@@ -28,7 +28,14 @@ export function loadExtensionConfig(): ResolvedExtensionConfig {
 }
 
 function normalizeProxyPreset(value: string | undefined): ProxyPresetId {
-  if (value === "burp" || value === "zap" || value === "mitmproxy" || value === "custom") {
+  if (
+    value === "burp" ||
+    value === "zap" ||
+    value === "mitmproxy" ||
+    value === "charles" ||
+    value === "proxyman" ||
+    value === "custom"
+  ) {
     return value;
   }
   return "none";

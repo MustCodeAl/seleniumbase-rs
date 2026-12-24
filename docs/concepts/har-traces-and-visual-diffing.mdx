@@ -1,0 +1,161 @@
+---
+title: "HAR archives, tracing, code coverage & visual diffing"
+sidebarTitle: "HAR, traces & visual diffing"
+description: "Recording, streaming, replaying, and exporting HAR 1.2 traffic; post-mortem CDP traces, video capture, V8 JavaScript coverage, Core Web Vitals, security header/cookie audits, and perceptual SSIM visual regression testing."
+---
+
+<Info>
+
+**In short:** when an end-to-end test fails in CI, a bare "element not found"
+string rarely tells you *why*. `seleniumbase-rs` turns browser runs into
+inspectable artifacts: **HAR 1.2** captures (with streaming JSONL, deterministic
+offline **`HarReplayer`**, and Burp/Postman/cURL export), interactive **CDP
+traces** (`sbrs trace show`), **video** recordings, **V8 JS coverage** (`LCOV`),
+**Core Web Vitals** & security audits, and perceptual **SSIM** visual diffs.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- HAR APIs in `sb_cdp`: `Page::start_har`, `start_har_with(HarOptions)`, `stream_to_jsonl`, `start_har_stream(HarStreamWriter)` with `HarStreamFormat::{JsonLines, HarChunks, RawEvents}`, `Har::export(HarExportFormat::{Har, BurpXml, Postman, Curl})`, `export_netscape_cookies`, CLI `sbrs har convert`, and offline replay via `Page::replay_har_with` / `Browser::replay_har_file` (`HarReplayer`, `HarReplayOptions`, `HarUnmatchedPolicy::{Fallback, Abort, NotFound}`).
+- Diagnostics in `sb_cdp`: `Page::start_trace` / `start_trace_with(dir, TraceOptions)` -> `TraceRecorder::stop()` -> `Trace` + `sbrs trace show`; `Page::start_video` / `start_video_with(VideoOptions)` -> `VideoRecorder` -> `VideoCapture::encode(..., VideoFormat::{Mp4, Webm})`; `Page::start_js_coverage` -> `JsCoverageRecorder` -> `JsCoverageReport::to_lcov` / `save_lcov`; `Page::web_vitals` / `assert_web_vitals(&WebVitalsBudget)`; `Page::assert_security_headers(&SecurityHeaderPolicy)` & `assert_cookie_security(&CookieSecurityPolicy)`.
+- Perceptual visual diffing (behind the `visual` Cargo feature): `seleniumbase_rs::visual::VisualBaseline` (`check_page`, `check`) and `BaseCase::assert_visual_match(name)` using RGB channel minimum MSSIM over 8×8 pixel windows (not `BaseCase::check_window`, which compares HTML DOM tag structure).
+
+</Visibility>
+
+## HAR 1.2 anatomy, streaming & deterministic replay
+
+An **HTTP Archive (HAR 1.2)** is a JSON ledger of every HTTP request and
+response a page made, structured around `log.entries[]`:
+
+| HAR field | What it records |
+|---|---|
+| `request` | Method, URL, HTTP version, headers, query params, cookies, and `postData` |
+| `response` | Status code, status text, headers, cookies, and `content` (size, MIME type, body text/base64) |
+| `timings` | Breakdown of `blocked`, `dns`, `connect`, `ssl`, `send`, `wait` (TTFB), and `receive` in milliseconds |
+| `cache` | Whether the browser satisfied the request from disk/memory cache |
+
+### Recording vs streaming for long runs
+
+Buffering hundreds of megabytes of response bodies in memory can exhaust RAM
+during long crawls. `sb_cdp` offers both in-memory capture and zero-bloat
+streaming (`src/sb_cdp/har/`):
+
+- **Bounded in-memory capture:** `let rec = page.start_har_with(HarOptions).await?; ... let har = rec.finish().await?;`
+- **Streaming to disk (`HarStreamWriter`):** `page.stream_to_jsonl("traffic.jsonl").await?`
+  or `page.start_har_stream(HarStreamWriter::from_path(path).await?.format(HarStreamFormat::...))`
+  writes incremental records in `HarStreamFormat::JsonLines`, `HarChunks`, or
+  `RawEvents` so memory stays flat.
+
+### Deterministic offline replay (`HarReplayer`)
+
+Recorded HAR files can double as an **offline mock backend** for flaky
+third-party APIs or deterministic CI runs. `HarReplayer` intercepts matching
+requests via CDP's `Fetch` domain and serves recorded responses directly:
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::sb_cdp::{HarReplayOptions, HarUnmatchedPolicy, Page};
+
+async fn test_offline_checkout(page: &Page) -> seleniumbase_rs::Result<()> {
+    let replayer = page
+        .replay_har_file(
+            "tests/fixtures/checkout.har",
+            HarReplayOptions::new()
+                .unmatched(HarUnmatchedPolicy::Abort)
+                .ignore_query(false),
+        )
+        .await?;
+
+    page.goto("https://shop.example.com/checkout").await?;
+    // ... assertions run against deterministic recorded responses ...
+    replayer.stop().await?;
+    Ok(())
+}
+```
+
+Choose `HarUnmatchedPolicy::Abort` to fail fast on unexpected external calls,
+`HarUnmatchedPolicy::NotFound` to return `404`, or `HarUnmatchedPolicy::Fallback`
+to let unmatched URLs reach the real network.
+
+### Converting HARs for security & API tooling
+
+Captured `Har` logs convert directly to external tool formats via
+`Har::export(HarExportFormat)` or the `sbrs` CLI:
+
+```bash
+sbrs har convert --from capture.har --format burp-xml --out capture.xml
+sbrs har convert --from capture.har --format postman --out collection.json
+sbrs har convert --from capture.har --format curl
+```
+
+Supported `HarExportFormat` variants are `Har`, `BurpXml`, `Postman` (Collection
+v2.1 via `to_postman_collection_v2_1`), and `Curl` (`to_curl_commands`), plus
+`to_netscape_cookies` / `export_netscape_cookies` for Netscape `cookies.txt`.
+
+## Post-mortem traces, video, JS coverage, Web Vitals & security audits
+
+Beyond network logs, `sb_cdp::Page` provides four orthogonal diagnostic
+recorders and two built-in policy assertions:
+
+```mermaid
+flowchart LR
+    PAGE["sb_cdp::Page"] --> TRACE["TraceRecorder<br/>actions + DOM + screenshots to sbrs trace show"]
+    PAGE --> VIDEO["VideoRecorder<br/>CDP screencast to frames / Mp4 / Webm"]
+    PAGE --> COV["JsCoverageRecorder<br/>V8 precise coverage to LCOV"]
+    PAGE --> VITALS["WebVitals and Security<br/>LCP/CLS/INP + CSP/HSTS/Cookie checks"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    class PAGE accent
+    class TRACE,VIDEO,COV,VITALS base
+```
+
+| Capability | `sb_cdp::Page` API | Output & purpose |
+|---|---|---|
+| **Interactive trace** | `start_trace(dir)` / `start_trace_with(dir, TraceOptions)` | Writes action timeline, screenshots, console logs, requests, and standalone `index.html`; inspect with `sbrs trace show <dir>` |
+| **Video screencast** | `start_video()` / `start_video_with(VideoOptions)` | Captures JPEG/PNG screencast frames; exports PNG sequence (`write_frames`) or encodes `VideoFormat::Mp4` / `VideoFormat::Webm` via `ffmpeg` |
+| **V8 JS coverage** | `start_js_coverage()` / `start_js_coverage_with(CoverageOptions)` | Measures byte-range execution across loaded scripts; exports standard `LCOV` via `JsCoverageReport::to_lcov` / `save_lcov` |
+| **Core Web Vitals** | `web_vitals()` / `assert_web_vitals(&WebVitalsBudget::good())` | Asserts `lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, and `ttfb_ms` against explicit budgets |
+| **Security policies** | `assert_security_headers(&SecurityHeaderPolicy::strict())` and `assert_cookie_security(&CookieSecurityPolicy::strict())` | Verifies CSP, HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and cookie `Secure`/`HttpOnly`/`SameSite` flags |
+
+## Perceptual visual diffing (`visual` feature)
+
+Comparing two screenshots byte-for-byte fails almost immediately in real
+browsers: subpixel font antialiasing, GPU rasterization rounding, and blink
+caret/scrollbar differences flip individual pixels even when the UI looks
+identical to a human.
+
+With the `visual` Cargo feature enabled, `seleniumbase_rs::visual::VisualBaseline`
+(also exposed on `BaseCase` as `sb.assert_visual_match(name)`) compares images
+using **Mean Structural Similarity (MSSIM)** in pure Rust (`image-compare`):
+
+1. **8 × 8 sliding windows across RGB:** MSSIM evaluates luminance, contrast, and
+   structure over 8 × 8 pixel windows for the red, green, and blue channels
+   independently and takes the **lowest** channel score (`1.0` = identical).
+2. **Threshold tuning (`0.999` default):** Because MSSIM averages across the
+   entire image, a large layout shift or rewritten heading drops the score
+   sharply (e.g., `~0.98`), while a single-word copy change on a large page may
+   only move the score to `~0.9992`. For subtle text regressions, capture an
+   element-scoped screenshot or raise `.threshold(0.9995)`.
+3. **Failure artifacts:** On the first run, the baseline PNG is created. On a
+   mismatch, the check fails and writes `<name>.actual.png` alongside a
+   grayscale-plus-red-highlight `<name>.diff.png`.
+
+<Warning>
+
+**Keep visual baselines per OS and fixed viewport size.** Font hinting and
+scrollbar geometry differ between macOS, Linux, and Windows, and `VisualBaseline`
+rejects screenshots whose dimensions do not match the saved baseline. Always
+set an explicit window/viewport size and use `.reset_visual_baseline` (or
+`VisualBaseline::update_baselines(true)`) only when reviewing intentional UI
+changes.
+
+</Warning>
+
+## Related reading
+
+- [The network, TCP, proxies and traffic capture](/concepts/network)
+- [Telemetry and observability](/concepts/telemetry-and-observability)
+- [Tracing runs](/guides/configure-runs/tracing)
+- [Remaining helpers & visual regression API](/api/remaining-helpers)

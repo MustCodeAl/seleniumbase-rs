@@ -50,9 +50,9 @@ use std::path::Path;
 use std::str::FromStr;
 
 use seleniumbase_rs::cli::plugin_cmd::PluginChoice;
-
+use seleniumbase_rs::common::shutdown::Shutdown;
 use seleniumbase_rs::config::env_vars;
-use seleniumbase_rs::mcp::{self, DEFAULT_LISTEN, HttpOptions, Profile, TOKEN_VAR};
+use seleniumbase_rs::mcp::{self, DEFAULT_LISTEN, HttpOptions, HttpServer, Profile, TOKEN_VAR};
 use seleniumbase_rs::{RuntimeConfig, SeleniumBaseError, init_tracing_from_runtime};
 
 // The sources name the parser crate `usage`; the dependency is `usage-rs`, which is the name
@@ -438,6 +438,30 @@ fn warn_if_shared(file: &str) {
 #[cfg(not(unix))]
 fn warn_if_shared(_file: &str) {}
 
+async fn serve_cli_http(
+    profile: Profile,
+    settings: mcp::Settings,
+    options: HttpOptions,
+) -> Result<(), SeleniumBaseError> {
+    options.validate()?;
+    let mut signals = Shutdown::install()?;
+    let server = HttpServer::bind(profile, settings, options).await?;
+    if let Some(warning) = server.warning() {
+        tracing::warn!("{warning}");
+    }
+    eprintln!(
+        "sbrs-mcp: listening on {} (server {})",
+        server.url(),
+        server.name()
+    );
+    server
+        .serve(async move {
+            let signal = signals.recv().await;
+            tracing::info!(%signal, "received a signal");
+        })
+        .await
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     diagnostic::install_panic_hook();
     let mut cli = Cli::parse();
@@ -472,7 +496,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         choice.log();
         match http {
-            Some(http) => mcp::serve_http(server, settings, http.options).await,
+            Some(http) => serve_cli_http(server, settings, http.options).await,
             None => mcp::serve_with(server, settings).await,
         }
     });

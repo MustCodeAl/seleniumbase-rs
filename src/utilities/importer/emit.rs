@@ -57,12 +57,14 @@ pub(super) enum Helper {
 /// What the generated code uses besides `Browser`.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Needs {
+    /// `DeviceMetrics` from `seleniumbase_rs::browser::options`.
+    pub(super) device_metrics: bool,
+    /// `NetworkThrottle` from `seleniumbase_rs::browser::options`.
+    pub(super) network_throttle: bool,
     /// Names imported from `seleniumbase_rs::sb_cdp`.
     pub(super) sb_cdp: BTreeSet<&'static str>,
     /// `Selector` from `seleniumbase_rs::utils::selectors`.
     pub(super) selector_buf: bool,
-    /// `TextMatching` from `seleniumbase_rs::utils::selectors`.
-    pub(super) text_matching: bool,
 
     pub(super) helpers: BTreeSet<Helper>,
 }
@@ -311,6 +313,12 @@ pub(super) fn whole(value: f64) -> Option<u64> {
         .then_some(value as u64)
 }
 
+/// A signed whole number that fits without precision loss, or `None`.
+pub(super) fn signed_whole(value: f64) -> Option<i64> {
+    (value.is_finite() && value.fract() == 0.0 && value.abs() <= MAX_EXACT_WHOLE_F64)
+        .then_some(value as i64)
+}
+
 /// Renders the file: the header, the imports, file-level unconverted comments, one
 /// `#[tokio::test]` per test and the support module the tests use.
 pub(super) fn render(tool: Tool, tests: &[TestOut], file_todos: &[Line], needs: &Needs) -> String {
@@ -326,6 +334,18 @@ pub(super) fn render(tool: Tool, tests: &[TestOut], file_todos: &[Line], needs: 
     );
     out.push('\n');
     if !tests.is_empty() {
+        match (needs.device_metrics, needs.network_throttle) {
+            (true, true) => out.push_str(
+                "use seleniumbase_rs::browser::options::{DeviceMetrics, NetworkThrottle};\n",
+            ),
+            (true, false) => {
+                out.push_str("use seleniumbase_rs::browser::options::DeviceMetrics;\n");
+            }
+            (false, true) => {
+                out.push_str("use seleniumbase_rs::browser::options::NetworkThrottle;\n");
+            }
+            (false, false) => {}
+        }
         let mut names: BTreeSet<&str> = needs.sb_cdp.clone();
         names.insert("Browser");
         let names = names.into_iter().collect::<Vec<_>>().join(", ");
@@ -336,9 +356,7 @@ pub(super) fn render(tool: Tool, tests: &[TestOut], file_todos: &[Line], needs: 
         }
         out.push_str("use seleniumbase_rs::tokio;\n");
 
-        if needs.selector_buf && needs.text_matching {
-            out.push_str("use seleniumbase_rs::utils::selectors::{Selector, TextMatching};\n");
-        } else if needs.selector_buf {
+        if needs.selector_buf {
             out.push_str("use seleniumbase_rs::utils::selectors::Selector;\n");
         }
         out.push('\n');
@@ -703,6 +721,10 @@ mod tests {
         assert_eq!(whole(3.0), Some(3));
         assert_eq!(whole(-1.0), None);
         assert_eq!(whole(1.5), None);
+        assert_eq!(signed_whole(3.0), Some(3));
+        assert_eq!(signed_whole(-42.0), Some(-42));
+        assert_eq!(signed_whole(1.5), None);
+        assert_eq!(signed_whole(f64::INFINITY), None);
     }
 
     #[test]

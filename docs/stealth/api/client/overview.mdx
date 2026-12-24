@@ -12,7 +12,7 @@ It is pure Rust, compiles with zero BoringSSL or cmake, and keeps the core `Plug
 
 ## When to use it
 
-Enable `default-features = false, features = ["client"]` when you drive Chrome directly with `sb_cdp::Browser` or `BaseCase` and want layered browser masking without pulling in scraping sessions (`session`) or BoringSSL (`network`).
+Enable `default-features = false, features = ["client"]` when you drive Chromium-family browsers directly with `sb_cdp::Browser` or any browser via `BaseCase` (`webdriver`) and want layered browser masking without pulling in scraping sessions (`session`) or BoringSSL (`network`).
 
 Keep the default `session` feature when you also want `CdpSession`, challenge mitigation, `ProxyPool`, `CookieJar`, and `Ledger`.
 

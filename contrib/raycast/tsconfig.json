@@ -9,6 +9,9 @@
     "lib": [
       "ES2023"
     ],
+    "types": [
+      "node"
+    ],
     "module": "commonjs",
     "target": "ES2023",
     "strict": true,

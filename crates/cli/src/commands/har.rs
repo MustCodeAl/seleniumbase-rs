@@ -19,9 +19,10 @@ pub(crate) enum HarConvertFormat {
     Cookies,
 }
 
-impl HarConvertFormat {
-    /// Parses a format token (`har`, `burp-xml`, `postman`, `curl`, `cookies`).
-    pub(crate) fn parse(raw: &str) -> Result<Self, String> {
+impl std::str::FromStr for HarConvertFormat {
+    type Err = String;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "har" => Ok(Self::Har),
             "burp-xml" | "burp_xml" | "burp" => Ok(Self::BurpXml),
@@ -158,11 +159,11 @@ mod tests {
 
     #[test]
     fn parse_rejects_unknown_format() {
-        assert!(HarConvertFormat::parse("burp-xml").is_ok());
-        assert!(HarConvertFormat::parse("postman").is_ok());
-        assert!(HarConvertFormat::parse("curl").is_ok());
-        assert!(HarConvertFormat::parse("cookies").is_ok());
-        assert!(HarConvertFormat::parse("har").is_ok());
-        assert!(HarConvertFormat::parse("invalid").is_err());
+        assert!("burp-xml".parse::<HarConvertFormat>().is_ok());
+        assert!("postman".parse::<HarConvertFormat>().is_ok());
+        assert!("curl".parse::<HarConvertFormat>().is_ok());
+        assert!("cookies".parse::<HarConvertFormat>().is_ok());
+        assert!("har".parse::<HarConvertFormat>().is_ok());
+        assert!("invalid".parse::<HarConvertFormat>().is_err());
     }
 }

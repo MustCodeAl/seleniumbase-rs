@@ -68,7 +68,7 @@ fn closed_targets(mock: &MockCtrl) -> Vec<String> {
 async fn until(log: &Log, count: usize) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while entries(log).len() < count {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await

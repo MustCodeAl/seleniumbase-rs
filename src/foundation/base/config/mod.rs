@@ -187,6 +187,51 @@ impl BrowserConfig {
             plugins: BrowserPlugins::default(),
         }
     }
+
+    /// Returns a headed Chrome configuration (`browser = Chrome`, `headless = false`).
+    #[must_use]
+    pub fn chrome() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.browser.headless = false;
+        config
+    }
+
+    /// Returns a headless Chrome configuration (`browser = Chrome`, `headless = true`).
+    #[must_use]
+    pub fn chrome_headless() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.browser.headless = true;
+        config
+    }
+
+    /// Returns a headed Firefox configuration (`browser = Firefox`, `headless = false`).
+    #[must_use]
+    pub fn firefox() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Firefox;
+        config.browser.headless = false;
+        config
+    }
+
+    /// Returns a headless Firefox configuration (`browser = Firefox`, `headless = true`).
+    #[must_use]
+    pub fn firefox_headless() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Firefox;
+        config.browser.headless = true;
+        config
+    }
+
+    /// Returns an undetected (UC) Chrome configuration (`browser = Chrome`, `mode = DriverMode::Uc`).
+    #[must_use]
+    pub fn uc() -> Self {
+        let mut config = Self::base();
+        config.browser.kind = Browser::Chrome;
+        config.session.mode = Some(DriverMode::Uc);
+        config
+    }
 }
 
 impl BrowserConfig {
@@ -1171,10 +1216,7 @@ impl BrowserConfigBuilder {
     }
 
     /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
-    pub fn trusted_ca_spkis(
-        mut self,
-        pins: impl IntoIterator<Item = impl Into<String>>,
-    ) -> Self {
+    pub fn trusted_ca_spkis(mut self, pins: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.config
             .browser
             .tls
@@ -1421,11 +1463,7 @@ mod stealth_conv {
                     .map(|position| position.to_string()),
                 user_agent: config.browser.user_agent.clone(),
                 locale: config.browser.lang.clone(),
-                proxy: config
-                    .browser
-                    .proxy
-                    .effective_server()
-                    .map(str::to_owned),
+                proxy: config.browser.proxy.effective_server().map(str::to_owned),
                 proxy_pac_url: config.browser.proxy.pac_url.clone(),
                 user_data_dir: config
                     .browser
@@ -1443,5 +1481,33 @@ mod stealth_conv {
                 session: config.session.clone(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::{Browser, BrowserConfig, DriverMode};
+
+    #[test]
+    fn infallible_browser_config_shortcuts_set_expected_defaults() {
+        let chrome = BrowserConfig::chrome();
+        assert_eq!(chrome.browser.kind, Browser::Chrome);
+        assert!(!chrome.browser.headless);
+
+        let chrome_hl = BrowserConfig::chrome_headless();
+        assert_eq!(chrome_hl.browser.kind, Browser::Chrome);
+        assert!(chrome_hl.browser.headless);
+
+        let ff = BrowserConfig::firefox();
+        assert_eq!(ff.browser.kind, Browser::Firefox);
+        assert!(!ff.browser.headless);
+
+        let ff_hl = BrowserConfig::firefox_headless();
+        assert_eq!(ff_hl.browser.kind, Browser::Firefox);
+        assert!(ff_hl.browser.headless);
+
+        let uc = BrowserConfig::uc();
+        assert_eq!(uc.browser.kind, Browser::Chrome);
+        assert_eq!(uc.session.mode, Some(DriverMode::Uc));
     }
 }

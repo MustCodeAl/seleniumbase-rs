@@ -254,7 +254,7 @@ pub use tokio;
 
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::base_case::{BaseCase, CdpNode, CookieExpiry, DriverId};
+pub use api::base_case::{BaseCase, CdpNode, CookieExpiry, DriverId, PolicyHandle};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::chart::{Chart, ChartType};
@@ -275,7 +275,9 @@ pub use api::switching::Alert;
 #[doc(inline)]
 pub use api::tour::TourTheme;
 #[doc(inline)]
-pub use api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
+pub use api::traits::{
+    AssertionApi, BrowserApi, CaptchaApi, ElementApi, NetworkState, ScreenshotApi,
+};
 #[doc(inline)]
 pub use browser::config::{
     Browser, Browser as BrowserKind, BrowserConfig, BrowserConfigBuilder, DriverMode,

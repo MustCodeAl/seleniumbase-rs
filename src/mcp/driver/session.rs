@@ -24,5 +24,6 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
             Schema::new(),
             w::close_browser,
         ),
+        w::devtools_endpoint_tool(),
     ]
 }

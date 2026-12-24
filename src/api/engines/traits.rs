@@ -157,6 +157,20 @@ pub trait AssertionApi: private::EngineCapability {
     ) -> impl Future<Output = crate::Result<()>> + Send;
 }
 
+/// Whether the browser's network connection is online or offline.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum NetworkState {
+    /// Normal network connectivity.
+    #[default]
+    Online,
+    /// Simulated offline mode.
+    Offline,
+}
+
 /// Screenshot capture operations.
 ///
 /// This trait is sealed and cannot be implemented for types outside `seleniumbase-rs`.
@@ -169,6 +183,9 @@ pub trait ScreenshotApi: private::EngineCapability {
 
     /// Return the current page screenshot as PNG bytes.
     fn screenshot_as_png(&self) -> impl Future<Output = crate::Result<Vec<u8>>> + Send;
+
+    /// Return a full-page screenshot as PNG bytes.
+    fn full_page_screenshot_as_png(&self) -> impl Future<Output = crate::Result<Vec<u8>>> + Send;
 }
 
 /// Cross-engine CAPTCHA challenge detection and solving.
@@ -301,6 +318,10 @@ impl ScreenshotApi for BaseCase {
 
     async fn screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
         BaseCase::screenshot_as_png(self).await
+    }
+
+    async fn full_page_screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
+        BaseCase::full_page_screenshot_as_png(self).await
     }
 }
 
@@ -442,6 +463,10 @@ impl ScreenshotApi for Page {
 
     async fn screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
         self.screenshot().await
+    }
+
+    async fn full_page_screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
+        Page::full_page_screenshot_as_png(self).await
     }
 }
 
@@ -634,6 +659,10 @@ mod tests {
         }
 
         async fn screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
+            Ok(b"\x89PNG".to_vec())
+        }
+
+        async fn full_page_screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
             Ok(b"\x89PNG".to_vec())
         }
     }

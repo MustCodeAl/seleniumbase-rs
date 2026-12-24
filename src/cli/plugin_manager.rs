@@ -1521,7 +1521,9 @@ mod tests {
         );
         let zap_hits = search_plugins(store.path(), Some("zap")).unwrap();
         assert!(
-            zap_hits.iter().any(|hit| hit.name == "zap" && !hit.installed),
+            zap_hits
+                .iter()
+                .any(|hit| hit.name == "zap" && !hit.installed),
             "{zap_hits:?}"
         );
         let burp_hits = search_plugins(store.path(), Some("burp")).unwrap();

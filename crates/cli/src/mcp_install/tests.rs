@@ -3,20 +3,19 @@
 //! the `claude` and `codex` programs are scripts on a `PATH` of the test's own that record the
 //! arguments they were given.
 
+mod audit;
 mod repair;
 mod upgrade;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use mcp_dock_lib_rs::apply;
+use mcp_dock_lib_rs::fsx::backup_path;
+use mcp_dock_lib_rs::{Client, Env, Existing, LaunchSpec, Os, Scope};
 use serde_json::Value;
 
-use super::apply;
-use super::apply::Scope;
-use super::client::Client;
-use super::entry::{Existing, LaunchSpec, Only, PlanInput, plan};
-use super::env::{Env, Os};
-use super::fsx::backup_path;
+use super::entry::{Only, PlanInput, plan};
 use super::{ClientsRequest, InstallRequest, UninstallRequest, clients, install, uninstall};
 
 const EXE: &str = "/opt/sbrs/sbrs-mcp";
@@ -67,6 +66,14 @@ impl Sandbox {
 
     fn mac() -> Self {
         Self::new(Os::Mac)
+    }
+
+    fn windows() -> Self {
+        Self::new(Os::Windows)
+    }
+
+    fn linux() -> Self {
+        Self::new(Os::Linux)
     }
 
     /// The config file of `client`.
@@ -978,7 +985,7 @@ fn clients_lists_what_is_registered() {
         assert!(text.contains(client.docs()), "{text}");
     }
     let cursor = text.split("cursor  Cursor").nth(1).unwrap();
-    let cursor = cursor.split("gemini-cli").next().unwrap();
+    let cursor = cursor.split("\ndroid  ").next().unwrap();
     assert!(cursor.contains("(found)"), "{cursor}");
     assert!(
         cursor.contains("user: seleniumbase-dev; project: none"),
@@ -1784,284 +1791,4 @@ fn all_uninstall_removes_the_registration_from_detected_clients() {
         outcome.err
     );
     assert!(sb.entries(Client::Cursor, Scope::User).is_empty());
-}
-
-#[test]
-fn all_28_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
-    for client in Client::ALL {
-        let sb = Sandbox::mac();
-        if client == Client::ClaudeCode {
-            // ClaudeCode requires the `claude` CLI on PATH; tested separately in `with_external_programs`.
-            assert!(client.user_path(&sb.env).is_some());
-            assert!(client.project_path(&sb.env).is_some());
-            continue;
-        }
-        let user_path = client.user_path(&sb.env).expect("mac user_path");
-        // Install
-        let res = sb.install(&[client.id()], |_| {});
-        assert_eq!(res.code, 0, "{}: {}", client.id(), res.err);
-        assert!(
-            user_path.exists(),
-            "{}: {} missing",
-            client.id(),
-            user_path.display()
-        );
-
-        // Detected once config exists
-        assert!(
-            client.detected(&sb.env),
-            "{} should be detected",
-            client.id()
-        );
-
-        // Idempotent re-install
-        let again = sb.install(&[client.id()], |_| {});
-        assert_eq!(again.code, 0, "{}: {}", client.id(), again.err);
-        assert!(
-            again.out.contains("unchanged"),
-            "{}: {}",
-            client.id(),
-            again.out
-        );
-
-        // Conflict refusal without --force
-        let conflict = sb.install(&[client.id()], |r| r.browser = "sb".to_owned());
-        assert_eq!(conflict.code, 2, "{}: expected conflict", client.id());
-
-        // Force replace
-        let forced = sb.install(&[client.id()], |r| {
-            r.browser = "sb".to_owned();
-            r.force = true;
-        });
-        assert_eq!(forced.code, 0, "{}: {}", client.id(), forced.err);
-
-        // Project scope if supported
-        if let Some(proj_path) = client.project_path(&sb.env) {
-            let proj = sb.install(&[client.id()], |r| r.scope = Scope::Project);
-            assert_eq!(proj.code, 0, "{} project: {}", client.id(), proj.err);
-            assert!(proj_path.exists(), "{} project path missing", client.id());
-        }
-
-        // Uninstall
-        let rm = sb.uninstall(&[client.id()], |_| {});
-        assert_eq!(rm.code, 0, "{} uninstall: {}", client.id(), rm.err);
-        assert!(
-            sb.entries(client, Scope::User).is_empty(),
-            "{} entries not empty after uninstall",
-            client.id()
-        );
-    }
-}
-
-#[test]
-fn audited_client_formats_and_fallback_detection() {
-    let sb = Sandbox::mac();
-
-    // Hermes YAML
-    let hermes_path = sb.user(Client::Hermes);
-    sb.put(&hermes_path, "# hermes\nmodel: hermes-3\n");
-    assert_eq!(sb.install(&["hermes"], |_| {}).code, 0);
-    let hermes_text = read(&hermes_path);
-    assert!(hermes_text.contains("model: hermes-3"), "{hermes_text}");
-    assert!(
-        hermes_text.contains("mcp_servers:\n  seleniumbase:"),
-        "{hermes_text}"
-    );
-
-    // OpenClaw nested mcp.servers
-    assert_eq!(sb.install(&["openclaw"], |_| {}).code, 0);
-    let openclaw_json: Value = serde_json::from_str(&read(&sb.user(Client::Openclaw))).unwrap();
-    assert!(openclaw_json["mcp"]["servers"]["seleniumbase"].is_object());
-
-    // Mistral Vibe TOML [[mcp_servers]] array
-    let vibe_path = sb.user(Client::Vibe);
-    sb.put(&vibe_path, "model = \"devstral\"\n");
-    assert_eq!(sb.install(&["vibe"], |_| {}).code, 0);
-    let vibe_text = read(&vibe_path);
-    assert!(vibe_text.contains("model = \"devstral\""), "{vibe_text}");
-    assert!(vibe_text.contains("[[mcp_servers]]"), "{vibe_text}");
-    assert!(vibe_text.contains("transport = \"stdio\""), "{vibe_text}");
-
-    // Copilot CLI LayoutKind::Copilot
-    assert_eq!(sb.install(&["copilot"], |_| {}).code, 0);
-    let copilot_json: Value = serde_json::from_str(&read(&sb.user(Client::Copilot))).unwrap();
-    assert_eq!(copilot_json["mcpServers"]["seleniumbase"]["type"], "local");
-    assert_eq!(
-        copilot_json["mcpServers"]["seleniumbase"]["tools"],
-        serde_json::json!(["*"])
-    );
-
-    // Kilo Opencode layout + jsonc
-    let kilo_jsonc = sb.env.home.join(".config").join("kilo").join("kilo.jsonc");
-    sb.put(&kilo_jsonc, "{}\n");
-    assert_eq!(Client::Kilo.user_path(&sb.env), Some(kilo_jsonc));
-    assert_eq!(sb.install(&["kilo"], |_| {}).code, 0);
-
-    // OMP typed stdio + legacy ~/.omp/mcp.json fallback
-    let omp_legacy = sb.env.home.join(".omp").join("mcp.json");
-    sb.put(&omp_legacy, "{}\n");
-    assert_eq!(Client::Omp.user_path(&sb.env), Some(omp_legacy));
-    assert_eq!(sb.install(&["omp"], |_| {}).code, 0);
-    let omp_json: Value = serde_json::from_str(&read(&sb.user(Client::Omp))).unwrap();
-    assert_eq!(omp_json["mcpServers"]["seleniumbase"]["type"], "stdio");
-
-    // Kimi legacy ~/.kimi/mcp.json fallback
-    let kimi_legacy = sb.env.home.join(".kimi").join("mcp.json");
-    sb.put(&kimi_legacy, "{}\n");
-    assert_eq!(Client::Kimi.user_path(&sb.env), Some(kimi_legacy));
-
-    // Kiro detects kiro-cli on PATH
-    let mut sb2 = Sandbox::mac();
-    let bin_dir = sb2._dir.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let kiro_cli = bin_dir.join("kiro-cli");
-    fs::write(&kiro_cli, "#!/bin/sh\nexit 0\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mut perms = fs::metadata(&kiro_cli).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&kiro_cli, perms).unwrap();
-    }
-    sb2.env.path = Some(bin_dir.into_os_string());
-    assert!(Client::Kiro.detected(&sb2.env));
-}
-
-#[test]
-fn raycast_print_config_generates_mcp_servers_json_without_writing() {
-    let sb = Sandbox::mac();
-    let path = sb.user(Client::Raycast);
-    let outcome = sb.install(&["raycast"], |r| r.dry_run = true);
-
-    assert_eq!(outcome.code, 0, "stderr: {}", outcome.err);
-    assert!(!path.exists(), "--print must not create {}", path.display());
-    assert!(
-        outcome.err.contains(apply::RAYCAST_CONFIG_WARNING),
-        "expected Raycast import guidance on stderr: {}",
-        outcome.err
-    );
-    assert!(
-        outcome.out.contains("\"mcpServers\""),
-        "expected mcpServers JSON preview: {}",
-        outcome.out
-    );
-    assert!(
-        outcome.out.contains("\"seleniumbase\""),
-        "expected browser server entry: {}",
-        outcome.out
-    );
-    assert!(
-        outcome.out.contains("\"seleniumbase-dev\""),
-        "expected dev server entry: {}",
-        outcome.out
-    );
-
-    let json_start = outcome.out.find('{').expect("JSON snippet start");
-    let snippet: Value = serde_json::from_str(&outcome.out[json_start..]).expect("valid JSON");
-    assert_eq!(snippet["mcpServers"]["seleniumbase"]["command"], EXE);
-    assert_eq!(
-        snippet["mcpServers"]["seleniumbase"]["args"],
-        serde_json::json!(["--server", "cdp"])
-    );
-    assert_eq!(
-        snippet["mcpServers"]["seleniumbase-dev"]["args"],
-        serde_json::json!(["--server", "dev"])
-    );
-}
-
-#[test]
-fn raycast_install_preserves_existing_servers_and_enforces_os_and_scope() {
-    let sb = Sandbox::mac();
-    let path = sb.user(Client::Raycast);
-    let existing = r#"{
-  "mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]
-    }
-  }
-}
-"#;
-    sb.put(&path, existing);
-
-    let installed = sb.install(&["raycast"], |_| {});
-    assert_eq!(installed.code, 0, "stderr: {}", installed.err);
-    assert_eq!(read(&backup_path(&path)), existing);
-
-    let doc: Value = serde_json::from_str(&read(&path)).expect("valid raycast config JSON");
-    assert_eq!(doc["mcpServers"]["filesystem"]["command"], "npx");
-    assert_eq!(doc["mcpServers"]["seleniumbase"]["command"], EXE);
-    assert_eq!(doc["mcpServers"]["seleniumbase-dev"]["command"], EXE);
-    assert!(Client::Raycast.detected(&sb.env));
-
-    // Project scope is refused without touching disk.
-    let project_refused = sb.install(&["raycast"], |r| r.scope = Scope::Project);
-    assert_eq!(project_refused.code, 2, "stderr: {}", project_refused.err);
-    assert!(
-        project_refused.err.contains("mcp-config.json"),
-        "{}",
-        project_refused.err
-    );
-
-    // Uninstall removes only seleniumbase entries and preserves existing servers.
-    let removed = sb.uninstall(&["raycast"], |_| {});
-    assert_eq!(removed.code, 0, "stderr: {}", removed.err);
-    let after: Value = serde_json::from_str(&read(&path)).expect("valid JSON after uninstall");
-    assert_eq!(after["mcpServers"]["filesystem"]["command"], "npx");
-    assert!(after["mcpServers"].get("seleniumbase").is_none());
-    assert!(after["mcpServers"].get("seleniumbase-dev").is_none());
-
-    // Windows installs to %APPDATA%/raycast/mcp-config.json.
-    let win = Sandbox::windows();
-    let win_res = win.install(&["raycast"], |_| {});
-    assert_eq!(win_res.code, 0, "stderr: {}", win_res.err);
-    assert!(win.user(Client::Raycast).exists());
-
-    // Linux is honestly refused because Raycast has no Linux build.
-    let linux = Sandbox::linux();
-    let linux_res = linux.install(&["raycast"], |_| {});
-    assert_eq!(linux_res.code, 2, "stderr: {}", linux_res.err);
-    assert!(
-        linux_res.err.contains("macOS and Windows only"),
-        "{}",
-        linux_res.err
-    );
-}
-
-#[test]
-fn raycast_cli_flag_parsing_and_clients_listing() {
-    use usage::Parser as _;
-
-    let parsed = crate::Cli::try_parse_from([
-        "sbrs-mcp", "install", "raycast", "--print", "--server", "cdp", "--only", "browser",
-    ])
-    .expect("sbrs-mcp install raycast --print parses");
-    let Some(crate::mcp_cmd::Command::Install(args)) = parsed.command else {
-        panic!("expected install subcommand, got {:?}", parsed.command);
-    };
-    let req = args.into_request(PathBuf::from(EXE));
-    assert_eq!(req.clients, ["raycast"]);
-    assert_eq!(req.browser, "cdp");
-    assert_eq!(req.only, Only::Browser);
-    assert!(req.dry_run);
-
-    let sb = Sandbox::mac();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let code = clients(
-        &sb.env,
-        &ClientsRequest {
-            name: "seleniumbase".to_owned(),
-        },
-        &mut out,
-        &mut err,
-    );
-    assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&err));
-    let listing = String::from_utf8(out).expect("utf-8 clients output");
-    assert!(listing.contains("raycast  Raycast"), "{listing}");
-    assert!(
-        listing.contains("https://manual.raycast.com/model-context-protocol"),
-        "{listing}"
-    );
-    assert!(listing.contains("mcp-config.json"), "{listing}");
 }

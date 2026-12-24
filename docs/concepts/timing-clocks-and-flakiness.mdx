@@ -1,0 +1,228 @@
+---
+title: "Browser timing, event loops, virtual clocks & flakiness"
+sidebarTitle: "Timing, clocks & flakiness"
+description: "Why browser tests flake under load: the main-thread event loop (macrotasks, microtasks, requestAnimationFrame, layout/paint/composite), hydration races, intent-driven auto-waiting with Locator::expect(), deterministic time travel with VirtualClock, retry taxonomy with ErrorRemediation and RetryPolicy, and debugging timing failures with traces."
+---
+
+<Info>
+
+**In short:** a browser page is an asynchronous single-threaded event loop
+interleaved with a rendering pipeline. A button can exist in the DOM while its
+click handler has not hydrated yet, while a CSS animation is still moving it,
+or while a skeleton overlay covers its center. Fixed `sleep()` calls guess how
+fast the machine happens to run that day. `seleniumbase-rs` eliminates timing
+guesswork through **auto-waiting `Locator` actions and `Locator::expect()`**,
+deterministic **`VirtualClock`** time control (`page.clock()`), structured
+**`ErrorRemediation` + `RetryPolicy`** recovery, and post-mortem **traces**.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- Pure CDP auto-waiting assertions live on `Locator::expect()` (`LocatorExpect`: `to_be_visible`, `to_be_hidden`, `to_exist`, `to_have_text`, `to_contain_text`, `to_have_attribute`, `to_be_checked`, `to_have_count`, plus `.not()` and `.timeout(Duration)`) and `Page::expect()` (`PageExpect`: `to_have_title`, `to_contain_title`, `to_have_url`, `to_contain_url`).
+- Virtual time control in `sb_cdp` is `page.clock()` returning `VirtualClock` (`install`, `pause_at`, `pause`, `resume`, `set_policy`, `fast_forward`, `step_by`, `now_ms`) with `VirtualTimePolicy::{Advance, Pause, PauseIfNetworkFetchesPending}`.
+- Error recovery uses `ErrorRemediation` (`Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal`) via `err.remediation()` and `RetryPolicy` (`webdriver`, `network`, `seleniumbase`, `every`, `retry`, `poll_until`). Never invent `sleep`-based workarounds in tests.
+
+</Visibility>
+
+## The browser main-thread event loop
+
+On each browser renderer thread, JavaScript execution, DOM updates, style
+recalculation, layout, paint, and input dispatch share **one event loop**.
+Understanding the order inside a single turn explains why events race:
+
+```mermaid
+flowchart LR
+    M["1. Macrotask<br/>(timer, network callback, click event)"] --> MI["2. Microtask Queue<br/>(Promise.then, queueMicrotask — drains completely)"]
+    MI --> RAF["3. Animation Frame<br/>(requestAnimationFrame callbacks)"]
+    RAF --> RENDER["4. Render Pipeline<br/>(Style to Layout to Paint to Composite)"]
+    RENDER --> M
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class M base
+    class MI remote
+    class RAF,RENDER accent
+```
+
+1. **Macrotasks:** One callback runs at a time (`setTimeout`, `MessageChannel`,
+   `fetch` completion, user input events). If a heavy script takes 350 ms, no
+   clicks or paints run until it yields.
+2. **Microtasks:** After every macrotask (and after every synchronous script
+   block), the engine drains **all** queued `Promise` continuations before
+   yielding to rendering. An infinite microtask loop starves painting forever.
+3. **`requestAnimationFrame` + Render Pipeline:** Roughly once per display
+   refresh (16.6 ms at 60 Hz, or throttled in background tabs), the browser runs
+   `rAF` callbacks, recalculates CSS styles, computes box geometry (**layout**),
+   rasterizes pixels (**paint**), and hands layers to the GPU (**composite**).
+
+### Hydration delays and animation motion
+
+Modern SSR/SPA apps (Next.js, Nuxt, React, Angular) ship HTML first so the page
+paints quickly, then download and execute JavaScript bundles to **hydrate**
+event listeners onto existing DOM nodes. Between initial paint and hydration:
+
+- The `<button>` already exists and is visible in the viewport.
+- Clicking it too early produces no network call or state transition because no
+  listener is attached yet.
+- Similarly, a CSS transition (`transition: transform 250ms`) or slide-in modal
+  can put an element at `(x, y)` on frame 1 and move it to `(x + 120, y)` on
+  frame 2—or place a backdrop overlay above it mid-fade.
+
+## Why fixed `sleep()` calls fail vs auto-waiting
+
+Hardcoding `tokio::time::sleep(Duration::from_secs(2))` creates two failure modes
+at once:
+
+- **Too short under CI contention:** Shared CI runners have noisy neighbors,
+  cold caches, and throttled CPUs; a 400 ms hydration step becomes 2,400 ms.
+- **Too slow when fast:** Every non-flaky run pays the full worst-case penalty
+  on every step.
+
+### Intent-driven auto-waiting and actionability
+
+`seleniumbase-rs` replaces arbitrary sleeps with **condition-driven polling**:
+
+1. **Fresh DOM lookup every poll (`Locator`):** Unlike raw WebDriver element IDs
+   that break with `StaleElementReferenceError` when React/Vue replaces a node,
+   `sb_cdp::Locator` re-evaluates its selector chain (`__sbcdp.resolve`) on
+   each poll iteration.
+2. **Actionability checks before acting:** Before `Locator::click` or `fill`
+   dispatches input (`src/sb_cdp/dom/locator_core.rs` + `helper.js`), `sb_cdp`
+   polls `poll_actionable_center` until the element satisfies visibility and
+   geometry invariants:
+   - **Attached & connected:** `el && el.isConnected`.
+   - **Visible:** Computed `display !== "none"`, `visibility` is neither
+     `hidden` nor `collapse`, `parseFloat(opacity) > 0`, and
+     `getBoundingClientRect()` has non-zero `width` and `height`.
+   - **Hit-target check:** Scrolls into view (`scrollIntoView({ block: "center", inline: "center", behavior: "instant" })`),
+     computes viewport coordinates including parent/OOPIF frame offsets
+     (`frameOrigin`), and inspects `document.elementFromPoint(localX, localY)`
+     to detect whether another element (spinner, cookie modal) covers the
+     target.
+3. **Retrying assertions (`Locator::expect()` & `Page::expect()`):** Assertions
+   keep polling until the expected condition holds or the timeout expires:
+
+```rust,ignore src/main.rs
+use std::time::Duration;
+use seleniumbase_rs::prelude::*;
+
+async fn verify_checkout_ready(page: &sb_cdp::Page) -> Result<()> {
+    // Polls until the badge is visible and matches text (no sleep needed)
+    page.locator("[data-testid='cart-count']")
+        .expect()
+        .timeout(Duration::from_secs(5))
+        .to_have_text("2")
+        .await?;
+
+    // Negated retrying assertion: waits for the loading spinner to disappear
+    page.locator(".loading-overlay")
+        .expect()
+        .not()
+        .to_be_visible()
+        .await?;
+
+    page.expect()
+        .to_contain_url("/checkout")
+        .await?;
+    Ok(())
+}
+```
+
+<Tip>
+
+On `BaseCase` (WebDriver), `click`, `type_text`, `assert_element`,
+`assert_text`, and `wait_for_element*` share the same wait-first model, and
+recent actions reuse the located `Element` with an automatic 1-shot
+`StaleElement` retry if the DOM re-renders mid-call.
+
+</Tip>
+
+## Deterministic time control with `VirtualClock`
+
+Even with auto-waiting, tests that verify **real-time timers**—debounced search
+inputs (`300 ms`), session idle timeouts (`15 min`), countdown banners, or JWT
+expiration—cannot wait 15 real minutes in CI.
+
+In Pure CDP, `page.clock()` returns a `VirtualClock` backed by Chromium's
+`Emulation.setVirtualTimePolicy`. Virtual time intercepts `Date.now()`,
+`new Date()`, `performance.now()`, `setTimeout`, `setInterval`, and
+`requestAnimationFrame` inside the renderer without waiting in wall-clock time:
+
+| Policy / Method | CDP behavior | When to use |
+|---|---|---|
+| `clock.install(Some(epoch_ms))` / `pause_at(epoch_ms)` | Installs virtual time paused at a fixed Unix millisecond timestamp | Deterministic snapshots, time-zone/expiry tests |
+| `clock.pause()` / `clock.resume()` | Freezes or resumes virtual time advancement | Inspecting mid-animation or mid-countdown states |
+| `clock.fast_forward(duration)` | Sets `VirtualTimePolicy::Advance` with a `budget` and waits for `Emulation.virtualTimeBudgetExpired` | Jumping past a 300 ms debounce or 5 min expiry instantly |
+| `clock.step_by(step, count)` | Advances virtual time in `count` discrete increments of `step` | Stepping frame-by-frame or interval-by-interval |
+| `VirtualTimePolicy::PauseIfNetworkFetchesPending` | Advances virtual time only while no network fetches are in flight | Deterministic page-load timing when async fetches run |
+
+```rust,ignore src/main.rs
+use std::time::Duration;
+use seleniumbase_rs::prelude::*;
+
+async fn test_session_expiry_banner(page: &sb_cdp::Page) -> Result<()> {
+    let clock = page.clock();
+    // Pin browser clock to 2026-01-01T00:00:00Z
+    clock.install(Some(1_767_225_600_000)).await?;
+    page.goto("https://example.com/dashboard").await?;
+
+    // Advance 15 minutes instantaneously in virtual time
+    clock.fast_forward(Duration::from_secs(15 * 60)).await?;
+
+    page.locator("[data-testid='session-expired']")
+        .expect()
+        .to_be_visible()
+        .await?;
+    clock.resume().await?;
+    Ok(())
+}
+```
+
+## Retry taxonomy: `ErrorRemediation` and `RetryPolicy`
+
+When a failure does occur, not all errors should be retried blindly. Retrying an
+invalid CSS selector (`ErrorKind::InvalidSelector`) wastes time; restarting a
+crashed browser (`ErrorKind::BrowserDisconnected`) fixes what a simple re-poll
+cannot.
+
+`seleniumbase-rs` classifies every `SeleniumBaseError` into a sealed recovery
+taxonomy via `error.remediation()`:
+
+| `ErrorRemediation` variant | Meaning | Typical action |
+|---|---|---|
+| `Retry` | Transient race, timeout, or network blip (`err.remediation().is_retryable()`) | Re-run the step with `RetryPolicy` backoff |
+| `RestartSession` | Browser crashed, WebSocket closed, or driver died | Dispose session and acquire a fresh browser/context |
+| `SolveChallenge` | Bot challenge or CAPTCHA encountered | Hand off to configured challenge hook or fail cleanly |
+| `FixInput` | Bad selector, invalid argument, malformed URL | Fail fast—do not retry |
+| `Terminal` | Unrecoverable configuration or environment failure | Abort run and surface `err.pretty()` diagnostics |
+
+For genuinely transient operations (flaky staging endpoints, external webhook
+propagation), `RetryPolicy` (`RetryPolicy::webdriver()`, `RetryPolicy::network()`,
+`RetryPolicy::seleniumbase()`, `RetryPolicy::every(interval)`) provides bounded
+exponential backoff via `policy.retry(op, |e| e.remediation().is_retryable())`
+and `poll_until(timeout, policy, op)`.
+
+## Diagnosing flaky waits with traces
+
+When an assertion still times out in CI, guessing from a single failure message
+is slow. Wrapping flaky runs in `page.start_trace(dir)` (`TraceRecorder`)
+captures an interactive timeline of every locator action, post-action DOM
+snapshot, screenshot, console log, and network request. Running:
+
+```bash
+sbrs trace show traces/checkout
+```
+
+opens the self-contained HTML trace viewer (`index.html`) so you can scrub
+frame-by-frame to see whether the element never rendered, stayed occluded by a
+banner, or failed an API request underneath.
+
+## Related reading
+
+- [How a page loads and renders](/concepts/how-a-page-loads)
+- [JavaScript, events and the Web APIs](/concepts/javascript-and-events)
+- [Error handling, configuration and browser management](/api/error-config-browser)
+- [Tracing runs](/guides/configure-runs/tracing)

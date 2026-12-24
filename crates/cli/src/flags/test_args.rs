@@ -1192,6 +1192,7 @@ mod tests {
                             "mode" => "cdp",
                             "page-load-strategy" => "eager",
                             "browser" => "chrome",
+                            "proxy-preset" => "burp",
                             _ => "x",
                         };
                         format!("--{spelling}={value}")

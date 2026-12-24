@@ -410,7 +410,10 @@ async fn wait_for_port(
             err.log_in_context("wait_for_port");
             return Err(err);
         }
-        let step = if started.elapsed() < Duration::from_millis(50) {
+        let elapsed = started.elapsed();
+        let step = if elapsed < Duration::from_millis(10) {
+            Duration::from_micros(500)
+        } else if elapsed < Duration::from_millis(50) {
             Duration::from_millis(2)
         } else {
             Duration::from_millis(5)

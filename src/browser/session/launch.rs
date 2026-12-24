@@ -45,42 +45,57 @@ pub(super) fn validate_mode_support(config: &BrowserConfig) -> Result<(), Seleni
     Ok(())
 }
 
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum ClientTarget {
+    Loopback,
+    Remote,
+}
+
+impl ClientTarget {
+    fn from_pool(pool: Option<&LoopbackPool>) -> Self {
+        if pool.is_some() {
+            Self::Loopback
+        } else {
+            Self::Remote
+        }
+    }
+}
+
 fn build_webdriver_http_client(
-    loopback: bool,
+    target: ClientTarget,
     timeout: Duration,
 ) -> Result<reqwest::Client, SeleniumBaseError> {
     let mut builder = reqwest::Client::builder()
         .timeout(timeout)
         .tcp_nodelay(true)
         .pool_max_idle_per_host(8);
-    if loopback {
+    if target == ClientTarget::Loopback {
         builder = builder.no_proxy().http1_only();
     }
     builder.build().map_err(|error| {
-        SeleniumBaseError::unsupported(format!("cannot build WebDriver HTTP client: {error:#}"))
-            .with_source(error)
+        SeleniumBaseError::unsupported("cannot build WebDriver HTTP client").with_source(error)
     })
 }
 
-type WebDriverClientCacheKey = (tokio::runtime::Id, bool, Duration);
+type WebDriverClientCacheKey = (tokio::runtime::Id, ClientTarget, Duration);
 
 fn cached_webdriver_http_client(
-    loopback: bool,
+    target: ClientTarget,
     timeout: Duration,
 ) -> Result<reqwest::Client, SeleniumBaseError> {
     let Ok(handle) = tokio::runtime::Handle::try_current() else {
-        return build_webdriver_http_client(loopback, timeout);
+        return build_webdriver_http_client(target, timeout);
     };
     static CACHE: OnceLock<Mutex<HashMap<WebDriverClientCacheKey, reqwest::Client>>> =
         OnceLock::new();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let key = (handle.id(), loopback, timeout);
+    let key = (handle.id(), target, timeout);
     if let Ok(guard) = cache.lock()
         && let Some(client) = guard.get(&key)
     {
         return Ok(client.clone());
     }
-    let client = build_webdriver_http_client(loopback, timeout)?;
+    let client = build_webdriver_http_client(target, timeout)?;
     if let Ok(mut guard) = cache.lock() {
         if guard.len() >= 16 {
             guard.clear();
@@ -94,7 +109,7 @@ fn cached_webdriver_http_client(
 ///
 /// Uses a persistent pooled HTTP/1.1 keep-alive `TcpStream` client
 /// (`LoopbackPool`) with `TCP_NODELAY` for loopback HTTP WebDriver servers, and
-/// falls back to a cached `reqwest::Client` (per `(tokio::runtime::Id, loopback,
+/// falls back to a cached `reqwest::Client` (per `(tokio::runtime::Id, ClientTarget,
 /// timeout)`) for remote endpoints or non-matching URIs.
 #[derive(Clone)]
 struct FastWebDriverHttpClient {
@@ -106,7 +121,8 @@ struct FastWebDriverHttpClient {
 impl FastWebDriverHttpClient {
     fn for_url(url: &str, timeout: Duration) -> Result<Self, SeleniumBaseError> {
         let loopback_pool = LoopbackPool::parse(url);
-        let http = cached_webdriver_http_client(loopback_pool.is_some(), timeout)?;
+        let http =
+            cached_webdriver_http_client(ClientTarget::from_pool(loopback_pool.as_ref()), timeout)?;
         Ok(Self {
             http,
             timeout,
@@ -150,23 +166,23 @@ impl HttpClient for FastWebDriverHttpClient {
         }
         let body = resp.bytes().await?;
         response.body(body).map_err(|error| {
-            WebDriverError::UnknownResponse(
-                status.as_u16(),
-                format!("invalid HTTP response: {error}"),
-            )
+            WebDriverError::from(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
         })
     }
 
     async fn new(&self) -> Arc<dyn HttpClient> {
         let loopback_pool = self.loopback_pool.as_ref().map(LoopbackPool::clone_fresh);
-        let http = build_webdriver_http_client(loopback_pool.is_some(), self.timeout)
-            .unwrap_or_else(|error| {
-                tracing::warn!(
-                    %error,
-                    "failed to build fallback WebDriver HTTP client; using default"
-                );
-                reqwest::Client::default()
-            });
+        let http = cached_webdriver_http_client(
+            ClientTarget::from_pool(loopback_pool.as_ref()),
+            self.timeout,
+        )
+        .unwrap_or_else(|error| {
+            tracing::warn!(
+                %error,
+                "failed to build fallback WebDriver HTTP client; using default"
+            );
+            reqwest::Client::default()
+        });
         Arc::new(Self {
             http,
             timeout: self.timeout,

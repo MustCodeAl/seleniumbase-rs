@@ -82,6 +82,9 @@ Rewrite the entries to this program, then say how to upgrade the program itself.
 \fIAliases: \fRupdate
 .RE
 .TP
+\fBaudit\fR
+Audit MCP client configs for broken binaries, malformed files, wrong keys, secrets, and skew.
+.TP
 \fBtools\fR
 List the tools of an MCP server, or show one with the schema of its arguments.
 .TP
@@ -107,7 +110,7 @@ Register sbrs\-mcp with MCP clients, so an assistant can use it.
 
 Registers two servers: the browser server as NAME (\-\-server picks cdp, driver or sb) and the development server as NAME\-dev, which starts no browser. \-\-only registers just one. Both start this program by its absolute path, because desktop apps do not have your shell PATH, and write their files to \-\-output\-dir (SB_MCP_OUTPUT_DIR).
 
-Clients: claude\-code, claude\-desktop, codex, cursor, gemini\-cli, grok, opencode, vscode, zed. `sbrs\-mcp clients` shows where each keeps its config. Claude Code and Codex are changed through their own `mcp` commands, the others by editing their config file: only the key that holds the servers changes, a backup FILE.bak\-sbrs\-mcp is written first, and a file with comments (JSONC) is never rewritten; the snippet to add by hand is printed instead.
+Supports 46 MCP clients via mcp\-dock\-lib\-rs (including Antigravity, Cursor, VS Code, Claude Code, Claude Desktop, Codex, JetBrains, Windsurf, Trae, Zed, Neovim, Raycast, Warp, Gemini CLI, OpenCode, Goose, Hermes, and more). `sbrs\-mcp clients` shows where each keeps its config. Claude Code and Codex are changed through their own `mcp` commands, the others by editing their config file: only the key that holds the servers changes, a backup FILE.bak\-mcp\-install is written first, and a file with comments (JSONC) is never rewritten; the snippet to add by hand is printed instead. After writing, each client is verified and any warning is printed to standard error.
 
 An entry of the same name that starts the same process is left as it is (exit 0). A different one is left alone and reported (exit 2) unless \-\-force replaces it. Exit status 2 also means a refusal: an unknown client, a scope the client does not have, a file that cannot be rewritten, or a program that is not on PATH.
 .PP
@@ -235,7 +238,7 @@ Find what is broken in the entries MCP clients hold for sbrs\-mcp, and fix it.
 
 Looks at every client that has a config here (its user config, and the project config in the current folder) for the entries that start sbrs\-mcp: NAME and NAME\-dev, and any other name that starts a program called sbrs\-mcp. It finds a program that is not there or is not executable, a path that is another sbrs\-mcp than this one, a relative name a desktop app may not find, the same server registered twice, and a name other than NAME and NAME\-dev (reported, left as it is). The fix points an entry at this program, keeping its arguments and environment, and removes the duplicate. Every finding and every fix is printed for each client.
 
-A config that cannot be read (JSON or TOML that does not parse, or JSON with comments) is reported and never rewritten. The rest of a config keeps its bytes, and the old file is kept as FILE.bak\-sbrs\-mcp, as `install` does. \-\-dry\-run writes and runs nothing.
+A config that cannot be read (JSON or TOML that does not parse, or JSON with comments) is reported and never rewritten. The rest of a config keeps its bytes, and the old file is kept as FILE.bak\-mcp\-install, as `install` does. \-\-dry\-run writes and runs nothing.
 
 Exit status: 0 when nothing is left broken, 1 when a fix failed or \-\-dry\-run found something to fix, 2 when something cannot be fixed by this command (an unreadable config, a client program that is not on PATH) or a client is unknown.
 .PP
@@ -286,6 +289,26 @@ Show what would be rewritten and which command would upgrade this program, and d
 Run the command that upgrades this program (brew or cargo), instead of printing it.
 
 Without it nothing is started: the command is printed for you to run.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+.SH "SBRS-MCP AUDIT"
+Audit MCP client configs for broken binaries, malformed files, wrong keys, secrets, and skew.
+
+Scans every supported client's user and project configs via mcp\-dock\-lib\-rs (or only the clients named with \-\-client) without requiring a prior server list. Reports missing binaries, dangling symlinks, syntax errors, wrong JSON root keys, plaintext secrets (redacted), insecure remote URLs, and cross\-client drift. Pass \-\-json for structured JSON output.
+
+Exit status: 0 when no critical or high\-severity issues are found, 1 when errors are found, 2 when an unknown client is requested.
+.PP
+\fBUsage:\fR sbrs\-mcp audit [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-client\fR \fI<CLIENT>\fR
+Audit only this client (repeatable); default: every supported client.
+.TP
+\fB\-\-json\fR
+Print the audit report as JSON.
 .TP
 \fB\-h, \-\-help\fR
 Print help

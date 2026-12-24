@@ -107,9 +107,15 @@ The chromedriver and Chrome major versions differ. Run `sbrs doctor`, then
 
 <Accordion title="Can it drive Firefox or Safari?" icon="globe">
 
-Firefox through the WebDriver engine (there are typed Firefox preferences); Safari
-launch options exist for the WebDriver engine. The pure CDP engine is Chrome and
-Chromium only. A `playwright` feature gives a Playwright-compatible mode.
+Firefox works through the WebDriver engine (`geckodriver` with typed Firefox
+preferences and BiDi fallbacks) as well as driverless `firefox_bidi::FirefoxBidiBrowser`.
+Safari launch options work through the WebDriver engine (`safaridriver`), and
+`Opera` runs via `chromedriver` (matching `Vivaldi`/`Opera` Chromium majors).
+The pure CDP engine supports Chromium-family browsers via
+`LaunchOptionsBuilder::browser(Browser)` (`Chrome`, `Chromium`, `Edge`, `Brave`,
+`Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`). For
+Playwright-style sidecar automation over an existing CDP browser, use the
+separate [`seleniumbase-rs-playwright`](/guides/browser-engines/playwright-mode) crate.
 
 </Accordion>
 
@@ -163,7 +169,7 @@ make that decision for you.
 
 <Accordion title="How complete is the port?" icon="list-check">
 
-Every upstream API has a status (888 implemented, 383 composed, 94
+Every upstream API has a status (1114 implemented, 208 composed, 55
 not-applicable, none planned), and most behaviour is tested against a mock or
 unit tests rather than a real browser.
 

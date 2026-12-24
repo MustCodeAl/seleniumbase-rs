@@ -54,6 +54,7 @@ pub fn host(settings: Settings) -> Host<BaseCase> {
     tools.push(w::page_info_tool());
     tools.extend(devtools::tools_named(&DEBUG_TOOLS));
     tools.extend(devtools::environment_tools());
+    tools.extend(devtools::plugin_tools());
     tools.extend(super::pagetools::tools());
     Host::new(SERVER_NAME, INSTRUCTIONS, tools, settings)
         .probe(devtools::probe::<BaseCase>)

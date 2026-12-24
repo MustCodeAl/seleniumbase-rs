@@ -573,7 +573,7 @@ fn every_table_entry_is_a_basecase_method_taking_those_arguments() {
             }
         }
 
-        let is_async = entry.flow != Flow::Try;
+        let is_async = matches!(entry.flow, Flow::Await | Flow::AwaitInfallible);
         if sig.asyncness != is_async && !builder {
             problems.push(format!(
                 "{py}: `{}` is{} async, the table says it is{}",
@@ -582,7 +582,7 @@ fn every_table_entry_is_a_basecase_method_taking_those_arguments() {
                 if is_async { "" } else { " not" }
             ));
         }
-        let fallible = entry.flow != Flow::AwaitInfallible;
+        let fallible = matches!(entry.flow, Flow::Await | Flow::Try);
         if (sig.ret == "Result") != fallible && !builder {
             problems.push(format!(
                 "{py}: `{}` returns {}, the table says it {} fail",
@@ -591,11 +591,16 @@ fn every_table_entry_is_a_basecase_method_taking_those_arguments() {
                 if fallible { "can" } else { "cannot" }
             ));
         }
+        let actual = if fallible {
+            sig.inner.as_str()
+        } else {
+            sig.ret.as_str()
+        };
         let inner_ok = match entry.ret {
-            Ret::Str => sig.inner == "String",
-            Ret::OptStr => sig.inner == "Option",
-            Ret::Bool => sig.inner == "bool",
-            Ret::ListStr => sig.inner == "Vec",
+            Ret::Str => actual == "String",
+            Ret::OptStr => actual == "Option",
+            Ret::Bool => actual == "bool",
+            Ret::ListStr => actual == "Vec",
             Ret::Unit | Ret::Alert | Ret::Other => true,
         };
         if !inner_ok && !builder {
@@ -981,4 +986,177 @@ fn pep_695_type_aliases_are_read_and_soft_keyword_stays_valid() {
         "{:?}",
         stmts[3]
     );
+}
+
+#[test]
+fn basecase_new_mappings_and_class_helpers_translate_cleanly() {
+    let source = r##"from seleniumbase import BaseCase
+
+class DemoTests(BaseCase):
+    def fetch_item(self, name):
+        self.open("https://example.test/%s" % name)
+        return self.get_text("h1")
+
+    def test_flow(self):
+        if not self.is_chromium():
+            self.skip("Chromium required")
+        item = self.fetch_item("widget")
+        self.assert_downloaded_file("report.csv", browser=True)
+        self.add_init_script("window.ready = true;")
+        self.emulate_color_scheme("dark")
+        self.set_network_state("offline")
+        self.grant_permissions(["geolocation"])
+        self.reset_permissions()
+        self.driver.quit()
+"##;
+    let out = super::convert(source, "demo");
+    assert!(
+        out.rust
+            .contains("async fn fetch_item(sb: &mut BaseCase, name: &str) -> Result<String>"),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust
+            .contains("let item = fetch_item(sb, \"widget\").await?;"),
+        "{}",
+        out.rust
+    );
+    assert!(out.rust.contains("if !sb.is_chromium()"), "{}", out.rust);
+    assert!(
+        out.rust
+            .contains("sb.assert_downloaded_file(\"report.csv\").await?;"),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust
+            .contains("sb.add_init_script(\"window.ready = true;\").await?;"),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust.contains(
+            "sb.emulate_color_scheme(seleniumbase_rs::sb_cdp::ColorScheme::Dark).await?;"
+        ),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust.contains(
+            "sb.set_network_state(seleniumbase_rs::api::traits::NetworkState::Offline).await?;"
+        ),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust.contains(
+            "sb.grant_permissions(&[seleniumbase_rs::sb_cdp::Permission::Geolocation]).await?;"
+        ),
+        "{}",
+        out.rust
+    );
+    assert!(
+        out.rust.contains("sb.reset_permissions().await?;"),
+        "{}",
+        out.rust
+    );
+    assert!(out.rust.contains("sb.quit().await?;"), "{}", out.rust);
+    syn::parse_file(&out.rust).unwrap_or_else(|e| panic!("{e}\n{}", out.rust));
+}
+
+#[test]
+fn cdp_table_new_mappings_translate_without_todos() {
+    let source = r##"from seleniumbase import sb_cdp
+
+sb = sb_cdp.Chrome()
+sb.goto("https://example.test/")
+sb.assert_downloaded_file("report.csv")
+attr = sb.get_attribute("#a", "href")
+sb.set_attribute("#a", "data-x", "1")
+enabled = sb.is_element_enabled("#btn")
+title = sb.get_title()
+src = sb.get_page_source()
+res = sb.execute_script("1 + 1")
+ua = sb.get_user_agent()
+loc = sb.get_locale_code()
+orig = sb.get_origin()
+online = sb.is_online()
+sb.clear_session_storage()
+sb.set_local_storage_item("k", "v")
+val = sb.get_local_storage_item("k")
+sb.remove_local_storage_item("k")
+sb.set_session_storage_item("s", "1")
+sval = sb.get_session_storage_item("s")
+sb.remove_session_storage_item("s")
+sb.assert_element_absent("#gone")
+sb.wait_for_text("Done", "#status")
+sb.wait_for_exact_text("Ready", "#state")
+sb.assert_no_js_errors()
+errs = sb.js_errors()
+rect = sb.get_gui_element_rect("#box")
+srect = sb.get_screen_rect()
+sb.set_window_size(1024, 768)
+sb.set_window_position(10, 20)
+sb.minimize_window()
+sb.bring_to_front()
+sb.bring_active_window_to_front()
+sb.add_init_script("window.x = 1;")
+sb.emulate_color_scheme("light")
+sb.set_network_state("online")
+sb.grant_permissions(["notifications"])
+sb.reset_permissions()
+sb.save_as_pdf_to_logs()
+sb.save_page_source_to_logs()
+"##;
+    let out = super::convert(source, "cdp_new");
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}\n{}",
+        out.diagnostics,
+        out.rust
+    );
+    for expected in [
+        "page.assert_downloaded_file(\"report.csv\", std::time::Duration::from_secs(10)).await?;",
+        "page.locator(\"#a\").attribute(\"href\").await?.unwrap_or_default();",
+        "page.locator(\"#a\").set_attribute(\"data-x\", \"1\").await?;",
+        "page.locator(\"#btn\").is_enabled().await.unwrap_or(false);",
+        "page.title().await?;",
+        "page.content().await?;",
+        "page.evaluate(\"1 + 1\").await?;",
+        "page.user_agent().await?;",
+        "page.locale_code().await?;",
+        "page.origin().await?;",
+        "page.is_online().await?;",
+        "page.session_storage().clear().await?;",
+        "page.local_storage().set(\"k\", \"v\").await?;",
+        "page.local_storage().get(\"k\").await?.unwrap_or_default();",
+        "page.local_storage().remove(\"k\").await?;",
+        "page.session_storage().set(\"s\", \"1\").await?;",
+        "page.session_storage().get(\"s\").await?.unwrap_or_default();",
+        "page.session_storage().remove(\"s\").await?;",
+        "page.locator(\"#gone\").expect().not().to_exist().await?;",
+        "page.locator(\"#status\").expect().to_contain_text(\"Done\").await?;",
+        "page.locator(\"#state\").expect().to_have_text(\"Ready\").await?;",
+        "page.assert_no_js_errors().await?;",
+        "page.js_errors().await?;",
+        "page.locator(\"#box\").screen_rect().await?;",
+        "page.screen_rect().await?;",
+        "page.window().set_bounds(0, 0, 1024, 768).await?;",
+        "page.window().minimize().await?;",
+        "page.bring_to_front().await?;",
+        "page.add_init_script(\"window.x = 1;\").await?;",
+        "page.emulation().color_scheme(ColorScheme::Light).await?;",
+        "page.emulation().offline(false).await?;",
+        "page.browser().grant_permissions(&[Permission::Notifications]).await?;",
+        "page.browser().reset_permissions().await?;",
+        "page.pdf().await?;",
+    ] {
+        assert!(
+            out.rust.contains(expected),
+            "missing `{expected}` in:\n{}",
+            out.rust
+        );
+    }
+    syn::parse_file(&out.rust).unwrap_or_else(|e| panic!("{e}\n{}", out.rust));
 }

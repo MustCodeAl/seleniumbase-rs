@@ -48,13 +48,24 @@ pub(super) fn proxy_spec(address: &ProxyAddress) -> String {
     }
 }
 
+/// How a proxy string is validated before creating a [`Proxy`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ProxyValidation {
+    /// Validate with [`ProxyAddress`] (the check Python SeleniumBase performs).
+    Checked,
+    /// Accept the Pure CDP proxy specification directly via [`Proxy::parse`].
+    Unchecked,
+}
+
 /// Reads a proxy string: the pure CDP engine's own lenient reading, or, for a
 /// proxy that came from a `BrowserConfig`, the check Python makes.
-pub(super) fn parse_proxy(text: &str, checked: bool) -> Result<Proxy, SeleniumBaseError> {
-    if checked {
-        Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?))
-    } else {
-        Proxy::parse(text)
+pub(super) fn parse_proxy(
+    text: &str,
+    validation: ProxyValidation,
+) -> Result<Proxy, SeleniumBaseError> {
+    match validation {
+        ProxyValidation::Checked => Proxy::parse(&proxy_spec(&text.parse::<ProxyAddress>()?)),
+        ProxyValidation::Unchecked => Proxy::parse(text),
     }
 }
 
@@ -232,7 +243,8 @@ impl Layer {
             | LaunchSwitch::DisableWebSecurity
             | LaunchSwitch::Swiftshader
             | LaunchSwitch::Maximize
-            | LaunchSwitch::DisableGpu => {
+            | LaunchSwitch::DisableGpu
+            | LaunchSwitch::EscEnd => {
                 self.switches
                     .insert(switch, matches!(state, SwitchState::On));
             }
@@ -510,11 +522,18 @@ impl Layers {
             .transpose()?;
         view.check_modes(&self.set)?;
         let proxy = match &view.merged.proxy {
-            Some(spec) => Some(parse_proxy(&spec.text.0, spec.checked)?),
+            Some(spec) => {
+                let validation = if spec.checked {
+                    ProxyValidation::Checked
+                } else {
+                    ProxyValidation::Unchecked
+                };
+                Some(parse_proxy(&spec.text.0, validation)?)
+            }
             None => view
                 .merged
                 .proxy_preset
-                .map(|preset| parse_proxy(preset.default_server(), true))
+                .map(|preset| parse_proxy(preset.default_server(), ProxyValidation::Checked))
                 .transpose()?,
         };
         let tls = TlsSettings {
@@ -605,106 +624,83 @@ impl Layers {
             source,
             ..
         } = view;
-        let Layer {
-            url,
-            cdp_url,
-            cdp_target,
-            headless,
-            ad_block,
-            user_data_dir,
-            user_agent,
-            lang,
-            timezone,
-            geolocation,
-            platform,
-            window_size,
-            window_position,
-            webrtc,
-            shield_webrtc,
-            proxy_bypass_list,
-            proxy_preset,
-            accept_insecure_certs,
-            virtual_display,
-            startup_timeout,
-            debugging_port,
-            extra_args,
-            extensions,
-            extension_archives,
-            prefs,
-            switches,
-            disable_features,
-            mut enable_features,
-            host_resolver_rules,
-            worker_init_scripts,
-            worker_overrides,
-            intercept_rules,
-            fallback_intercept_rules,
-            intercept_new_tabs,
-            init_scripts,
-            color_scheme,
-            ..
-        } = merged;
-
         let (user_agent, device) =
-            Self::resolve_mobile_device(mobile, metrics, user_agent, &source);
+            Self::resolve_mobile_device(mobile, metrics, merged.user_agent, &source);
         // The three that have fields of their own are not in the set.
-        let (mode, no_sandbox, switches) = profile_of(switches, parsed.sandbox_off_by_variable);
+        let (mode, no_sandbox, switches) =
+            profile_of(merged.switches, parsed.sandbox_off_by_variable);
+        let mut enable_features = merged.enable_features;
+        let merged_prefs = merge_launch_prefs(&switches, merged.prefs, &mut enable_features);
+        let proxy_bypass_list = resolve_proxy_bypass(merged.proxy_bypass_list, merged.proxy_preset);
 
-        let merged_prefs = merge_launch_prefs(&switches, prefs, &mut enable_features);
+        let mut init_scripts = merged.init_scripts;
+        if switches.contains(&LaunchSwitch::EscEnd) {
+            const SHIFT_ESC_INIT_JS: &str = include_str!("../../foundation/js_code/shift_esc.js");
+            if !init_scripts.iter().any(|s| s == SHIFT_ESC_INIT_JS) {
+                init_scripts.push(SHIFT_ESC_INIT_JS.to_owned());
+            }
+        }
 
         AssembledOptions {
-            url,
-            cdp_url,
-            cdp_target,
-            headless: headless.or_else(|| virtual_display.map(|_| false)),
+            url: merged.url,
+            cdp_url: merged.cdp_url,
+            cdp_target: merged.cdp_target,
+            headless: merged
+                .headless
+                .or_else(|| merged.virtual_display.map(|_| false)),
             source,
             mode,
-            ad_block: ad_block.unwrap_or(false),
+            ad_block: merged.ad_block.unwrap_or(false),
             proxy: parsed.proxy,
-            user_data_dir,
+            user_data_dir: merged.user_data_dir,
             user_agent,
-            lang,
-            timezone,
-            geolocation,
-            platform,
-            window_size,
-            window_position,
+            lang: merged.lang,
+            timezone: merged.timezone,
+            geolocation: merged.geolocation,
+            platform: merged.platform,
+            window_size: merged.window_size,
+            window_position: merged.window_position,
             no_sandbox,
-            webrtc,
-            shield_webrtc: shield_webrtc.unwrap_or(false),
-            extra_args,
-            extensions,
-            extension_archives,
+            webrtc: merged.webrtc,
+            shield_webrtc: merged.shield_webrtc.unwrap_or(false),
+            extra_args: merged.extra_args,
+            extensions: merged.extensions,
+            extension_archives: merged.extension_archives,
             prefs: merged_prefs,
-            host_resolver_rules,
-            worker_init_scripts,
-            worker_overrides,
-            intercept_rules,
-            fallback_intercept_rules,
-            intercept_new_tabs: intercept_new_tabs.unwrap_or(true),
+            host_resolver_rules: merged.host_resolver_rules,
+            worker_init_scripts: merged.worker_init_scripts,
+            worker_overrides: merged.worker_overrides,
+            intercept_rules: merged.intercept_rules,
+            fallback_intercept_rules: merged.fallback_intercept_rules,
+            intercept_new_tabs: merged.intercept_new_tabs.unwrap_or(true),
             init_scripts,
-            color_scheme,
-            disable_features,
+            color_scheme: merged.color_scheme,
+            disable_features: merged.disable_features,
             enable_features,
             disable_quic: false,
             switches,
             device,
-            proxy_bypass_list: match proxy_bypass_list {
-                Some(list) if !list.is_empty() => list,
-                _ => proxy_preset
-                    .map(ProxyPreset::proxy_bypass_list)
-                    .unwrap_or_default(),
-            },
+            proxy_bypass_list,
             proxy_pac_url: parsed.pac,
             trusted_ca_spkis: parsed.trusted_ca_spkis,
-            accept_insecure_certs: accept_insecure_certs.unwrap_or(false),
-            virtual_display,
+            accept_insecure_certs: merged.accept_insecure_certs.unwrap_or(false),
+            virtual_display: merged.virtual_display,
             #[cfg(feature = "plugins")]
             plugins: parsed.plugins.unwrap_or_default(),
-            startup_timeout: startup_timeout.unwrap_or(DEFAULT_STARTUP_TIMEOUT),
-            debugging_port: debugging_port.unwrap_or(0),
+            startup_timeout: merged.startup_timeout.unwrap_or(DEFAULT_STARTUP_TIMEOUT),
+            debugging_port: merged.debugging_port.unwrap_or(0),
             given: Arc::new(self),
         }
+    }
+}
+
+fn resolve_proxy_bypass(
+    proxy_bypass_list: Option<ProxyBypassList>,
+    proxy_preset: Option<ProxyPreset>,
+) -> ProxyBypassList {
+    match proxy_bypass_list {
+        Some(list) if !list.is_empty() => list,
+        _ => proxy_preset.map_or_default(ProxyPreset::proxy_bypass_list),
     }
 }
 

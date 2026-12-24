@@ -79,7 +79,7 @@ mod tests {
         let options = LaunchOptions::builder()
             .switch(LaunchSwitch::BlockImages, true)
             .switch(LaunchSwitch::BlockImages, false)
-            .switch(LaunchSwitch::EscEnd, true)
+            .switch(LaunchSwitch::RecSbCdp, true)
             .switch(LaunchSwitch::Enable3dApis, true)
             .build()
             .unwrap();

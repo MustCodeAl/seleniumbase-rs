@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "sbrs: offline tests",
+      "type": "shell",
+      "command": "cargo nextest run --features \"mcp-server test-util testing bdd\"",
+      "group": "test"
+    },
+    {
+      "label": "sbrs: devtools",
+      "type": "shell",
+      "command": "sbrs devtools"
+    },
+    {
+      "label": "sbrs: install MCP (VS Code)",
+      "type": "shell",
+      "command": "sbrs-mcp install vscode"
+    }
+  ]
+}

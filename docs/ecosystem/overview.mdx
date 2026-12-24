@@ -18,10 +18,10 @@ Summary for AI exports: the ecosystem spans built-in apps and plugins inside `se
 Two Tauri 3 desktop apps cover test-suite operations and multi-profile browser
 management:
 
-- **SeleniumBase Commander Desktop ([`apps/sbrs-desktop`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/apps/sbrs-desktop))**: Lives inside `seleniumbase-rs` as its own Cargo workspace on Tauri 3 (`tauri-runtime-wry`). Combines Commander (Rust test, example, and function discovery, multi-select queued runs, `-k` filters, `--features`, `--ignored`, `SB_*` toggles, and live streamed logs), the Behave runner (`.feature` discovery, tag filtering, scenario scaffolding), the Case Plans markdown editor (`case_plans/<name>.md`), and the Recorder and `latest_logs/` failure-artifact viewer in one native window.
+- **SeleniumBase Commander Desktop ([`apps/sbrs-desktop`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/apps/sbrs-desktop))**: Lives inside `seleniumbase-rs` as its own Cargo workspace on Tauri 3 (`tauri-runtime-wry`). Combines Commander (Rust test, example, and function discovery, multi-select queued runs, `-k` filters, `--features`, `--ignored`, `SB_*` toggles, and live streamed logs), the Behave runner (`.feature` discovery, tag filtering, scenario scaffolding), the Case Plans markdown editor (`case_plans/<name>.md`), and the Recorder and `latest_logs/` failure-artifact viewer in one native window. See [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui).
 - **Tauri Profile Manager ([`examples/tauri-profile-manager`](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager))**: Lives inside `tauri-plugin-sbrs-automation` on Tauri 3 with CEF (`tauri-runtime-cef`). Stores isolated browser profiles in an AES-256-GCM encrypted `ProfileVault` (`profiles.vault`) keyed from the OS keychain or `SB_PROFILE_PASSPHRASE`, launches profiles over Pure CDP, Docker WebDriver, or in-app CEF stealth windows with per-profile fingerprint init scripts and CDP overrides, randomizes coherent identities (`Fingerprint::randomized`), and serves a bearer-token-authenticated loopback REST API (`http://127.0.0.1:45001/api/v1`).
 
-## AI agent plugins and skill
+## AI agent plugins, IDE integrations, and skill
 
 The official agent bundle lives inside `seleniumbase-rs` at
 [`plugins/seleniumbase-rs/`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs)
@@ -29,8 +29,11 @@ and packages the `seleniumbase-rs` skill, guardrail rules, and `sbrs-mcp`
 (`--server cdp` and `--server dev`) for **Google Antigravity**
 (`.antigravity-plugin`), **Claude Code** (`.claude-plugin`), and **OpenAI Codex**
 (`.codex-plugin`), alongside `npx skills add MustCodeAl/seleniumbase-rs` and
-`sbrs-mcp install` for 27 MCP clients. See
-[MCP Server, Skill, and Plugins](/ecosystem/mcp/server).
+`sbrs-mcp install` across **46 AI clients** (powered by `mcp-dock-lib-rs`, with
+`sbrs-mcp audit` and post-install verification). Editor configs, tasks, Lua
+helpers, and the Raycast extension live under `contrib/{antigravity,jetbrains,neovim,vscode,zed,raycast}/`.
+See [MCP Server, Skill, and Plugins](/ecosystem/mcp/server) and
+[IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
 
 ## Plugins
 
@@ -39,7 +42,7 @@ and packages the `seleniumbase-rs` skill, guardrail rules, and `sbrs-mcp`
 Browser plugins as Rust crates: built-in plugins (`shield`, `crx`, `browser`,
 `fetcher`, `extractor`, `batcher`, `crawler`), community plugins
 (`block-resources`, `imap`, `behavior-dataset`, `cloud-logging`, `langchain`,
-`ocr`, `owasp`), a sandboxed WebAssembly host (`wasmi`), and a starter template.
+`ocr`, `owasp`, `zap`, `burp`), a sandboxed WebAssembly host (`wasmi`), and a starter template.
 See [Plugins](/plugins/overview).
 
 ## Stealth scraping
@@ -72,10 +75,11 @@ app. See [Tauri plugin](/ecosystem/integrations/tauri/overview).
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
 
-An Actix-web API server and TypeScript UI built on `seleniumbase-rs` and
-`seleniumbase-rs-plugin-extractor` for managing browser sessions
-(`/api/sessions`), inspecting state, and streaming live CDP events over
-WebSocket (`/api/sessions/:id/cdp`).
+A standalone Actix Web 4 API server and TypeScript UI (`v0.18.0`) built on `seleniumbase-rs` and
+`seleniumbase-rs-plugin-extractor` for interactive browser actions (`/api/actions/*`),
+AI Markdown and table extraction (`/api/extract/*`), Playwright/Puppeteer/Python code conversion
+(`/api/importer/convert`), web crawling (`/api/crawler/start`), and multi-account login flows
+(`/api/multi-login/run`). See [Web Studio](/ecosystem/integrations/web-studio).
 
 ## Stealth test suite
 
@@ -103,7 +107,19 @@ server. See [Homebrew tap](/ecosystem/integrations/homebrew).
 <Columns cols={3}>
 
 <Card title="MCP, skill, and plugins" icon="robot" color="#d32a61" href="/ecosystem/mcp/server">
-  Antigravity, Claude Code, and Codex plugins, Agent Skill, and sbrs-mcp.
+  Antigravity, Claude Code, and Codex plugins, Agent Skill, and sbrs-mcp across 46 clients.
+</Card>
+
+<Card title="IDE integrations & Raycast" icon="code" color="#693acf" href="/ecosystem/integrations/ide-integrations">
+  Ready-to-use configs for Antigravity, JetBrains/RustRover, Neovim, VS Code, Zed, and Raycast.
+</Card>
+
+<Card title="Desktop GUI & Native Automation" icon="desktop" color="#1a85d4" href="/ecosystem/integrations/desktop-gui">
+  Tauri 3 Commander Desktop GUI (apps/sbrs-desktop), sbrs commander TUI, and gui feature.
+</Card>
+
+<Card title="Web Studio" icon="browser" color="#1a85d4" href="/ecosystem/integrations/web-studio">
+  Standalone Actix Web 4 + Pure CDP browser workbench (seleniumbase-rs-web).
 </Card>
 
 <Card title="Plugins" icon="plug" color="#d47628" href="/plugins/overview">

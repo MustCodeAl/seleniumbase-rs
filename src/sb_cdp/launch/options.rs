@@ -458,6 +458,27 @@ impl LaunchOptions {
                 feature_list(&[], &host_resolver_rules)
             ));
         }
+        self.push_network_and_tls_args(&mut args);
+        self.push_window_and_locale_args(&mut args, maximized);
+        args.extend(super::switches::switch_arguments(&self.switches, headless));
+
+        if !self.extensions.is_empty() || !self.extension_archives.is_empty() {
+            // Branded Chrome ignores `--load-extension` since version 137; this
+            // switch lets `Extensions.loadUnpacked` load them instead.
+            args.push("--enable-unsafe-extension-debugging".to_owned());
+        } else if !extra_args
+            .iter()
+            .any(|arg| arg.starts_with("--load-extension"))
+        {
+            args.push("--disable-extensions".to_owned());
+        }
+        args.extend(extra_args);
+        // The first page the browser opens.
+        args.push("about:blank".to_owned());
+        args
+    }
+
+    fn push_network_and_tls_args(&self, args: &mut Vec<String>) {
         if self.disable_quic {
             args.push("--disable-quic".to_owned());
         }
@@ -483,7 +504,9 @@ impl LaunchOptions {
         {
             args.push("--ignore-certificate-errors".to_owned());
         }
+    }
 
+    fn push_window_and_locale_args(&self, args: &mut Vec<String>, maximized: bool) {
         if let Some(user_agent) = &self.user_agent {
             args.push(format!("--user-agent={user_agent}"));
         }
@@ -496,22 +519,6 @@ impl LaunchOptions {
         if let Some((x, y)) = self.window_position {
             args.push(format!("--window-position={x},{y}"));
         }
-        args.extend(super::switches::switch_arguments(&self.switches, headless));
-
-        if !self.extensions.is_empty() || !self.extension_archives.is_empty() {
-            // Branded Chrome ignores `--load-extension` since version 137; this
-            // switch lets `Extensions.loadUnpacked` load them instead.
-            args.push("--enable-unsafe-extension-debugging".to_owned());
-        } else if !extra_args
-            .iter()
-            .any(|arg| arg.starts_with("--load-extension"))
-        {
-            args.push("--disable-extensions".to_owned());
-        }
-        args.extend(extra_args);
-        // The first page the browser opens.
-        args.push("about:blank".to_owned());
-        args
     }
 
     /// Finds a browser binary according to these launch options.
@@ -623,6 +630,7 @@ impl LaunchOptions {
         settings.prefs.clone_from(&self.prefs);
         settings.extensions.clone_from(&self.extensions);
         settings.proxy = self.proxy.as_ref().map(|proxy| proxy.server().to_owned());
+        settings.trusted_ca_spkis.clone_from(&self.trusted_ca_spkis);
         settings.headless = self.is_headless();
         settings
             .host_resolver_rules
@@ -649,6 +657,7 @@ impl LaunchOptions {
             prefs,
             extensions,
             proxy,
+            trusted_ca_spkis,
             headless,
             host_resolver_rules,
             webrtc_policy,
@@ -671,6 +680,7 @@ impl LaunchOptions {
         self.extra_args = args;
         self.prefs = prefs;
         self.extensions = extensions;
+        self.trusted_ca_spkis = trusted_ca_spkis;
         self.host_resolver_rules = host_resolver_rules;
         self.disable_features = disable_features;
         self.enable_features = enable_features;
@@ -761,6 +771,59 @@ impl LaunchOptions {
     #[must_use]
     pub fn builder() -> LaunchOptionsBuilder {
         LaunchOptionsBuilder::default()
+    }
+
+    /// Returns launch options configured for headless execution.
+    #[must_use]
+    pub fn headless() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.headless = Some(true);
+        Self {
+            headless: Some(true),
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured for headed (visible window) execution.
+    #[must_use]
+    pub fn headed() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.headless = Some(false);
+        Self {
+            headless: Some(false),
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured for incognito mode.
+    #[must_use]
+    pub fn incognito() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.switches.insert(LaunchSwitch::Incognito, true);
+        Self {
+            mode: ProfileMode::Incognito,
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured to attach to an existing DevTools endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `cdp_url` is empty
+    /// or conflicts with default environment/launch layers.
+    pub fn connect_to(cdp_url: impl AsRef<str>) -> Result<Self, SeleniumBaseError> {
+        let url = cdp_url.as_ref().trim();
+        if url.is_empty() {
+            return Err(SeleniumBaseError::invalid_config("cdp_url cannot be empty"));
+        }
+        Self::builder().cdp_url(url).build()
     }
 
     /// A builder holding the settings these options were made from, to change
@@ -1353,10 +1416,7 @@ impl LaunchOptionsBuilder {
 
     /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
     #[must_use]
-    pub fn trusted_ca_spkis(
-        mut self,
-        pins: impl IntoIterator<Item = impl Into<String>>,
-    ) -> Self {
+    pub fn trusted_ca_spkis(mut self, pins: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.given
             .set
             .trusted_ca_spkis
@@ -1625,5 +1685,36 @@ impl LaunchOptionsBuilder {
     /// unknown, refuses its options or is named twice.
     pub fn build(self) -> Result<LaunchOptions, SeleniumBaseError> {
         Layers::resolve_assembled(*self.given).map(LaunchOptions::from_assembled)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::{LaunchOptions, ProfileMode};
+    use crate::error::ErrorKind;
+
+    #[test]
+    fn launch_options_shortcuts_set_expected_fields_and_preserve_into_builder() {
+        let hl = LaunchOptions::headless();
+        assert!(hl.is_headless());
+        let hl_rebuilt = hl
+            .into_builder()
+            .url("https://example.com")
+            .build()
+            .expect("rebuild headless");
+        assert!(hl_rebuilt.is_headless());
+        assert_eq!(hl_rebuilt.url(), Some("https://example.com"));
+
+        let hd = LaunchOptions::headed();
+        assert!(!hd.is_headless());
+
+        let inc = LaunchOptions::incognito();
+        assert_eq!(inc.mode, ProfileMode::Incognito);
+
+        let conn = LaunchOptions::connect_to("http://127.0.0.1:9222").expect("connect_to");
+        assert_eq!(conn.cdp_url(), Some("http://127.0.0.1:9222"));
+
+        let empty = LaunchOptions::connect_to("   ").expect_err("empty cdp_url fails");
+        assert!(matches!(empty.kind(), ErrorKind::InvalidConfig(_)));
     }
 }

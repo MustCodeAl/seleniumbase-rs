@@ -459,24 +459,42 @@ expression: text
         "idempotentHint": true,
         "openWorldHint": false,
         "readOnlyHint": true,
-        "title": "Run Deslopfy Check"
+        "title": "Run Unsloppy Check"
       },
-      "description": "Run `cargo deslopfy --format json` on a Cargo workspace or crate inside the current working directory and return structured JSON findings (read-only; fails cleanly if `cargo-deslopfy` is not installed).",
+      "description": "Run `unsloppy check --format json` on a workspace or crate inside the current working directory and return structured JSON findings (read-only; fails cleanly if `unsloppy` is not installed).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "changed_since": {
-            "description": "Optional git revision passed to `--changed-since <rev>` (for example `origin/main`)",
-            "type": "string"
+          "changed": {
+            "default": false,
+            "description": "Scan only git-changed and untracked files (`--changed`)",
+            "type": "boolean"
           },
           "project": {
             "description": "Workspace or crate directory inside the current working directory (defaults to `.`)",
+            "type": "string"
+          },
+          "strict": {
+            "default": false,
+            "description": "Treat warnings as failing exit code (`--strict`)",
+            "type": "boolean"
+          },
+          "tool": {
+            "description": "Filter findings to one analyzer (`--tool <name>`)",
+            "enum": [
+              "unsloppy",
+              "tokensave",
+              "deslopfy",
+              "deslop-please",
+              "antislop",
+              "custom-rule"
+            ],
             "type": "string"
           }
         },
         "type": "object"
       },
-      "name": "deslopfy_check",
+      "name": "unsloppy_check",
       "untrusted": false
     }
   ]

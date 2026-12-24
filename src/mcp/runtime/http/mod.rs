@@ -23,6 +23,7 @@
 
 mod gate;
 mod server;
+mod session;
 #[cfg(test)]
 mod tests;
 

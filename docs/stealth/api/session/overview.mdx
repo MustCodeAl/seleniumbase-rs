@@ -8,7 +8,7 @@ description: "API reference of seleniumbase_rs_stealth::session: CdpSession, cha
 
 `seleniumbase_rs_stealth::session` (`src/session/` in
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), enabled by default)
-owns stateful anti-bot sessions. With default features (zero BoringSSL), `CdpSession` drives a real Chrome through `sb_cdp` with challenge solving, proxy/fingerprint rotation, cookie jar, per-site ledger, and passport persistence. Enabling `features = ["network"]` unlocks `HttpSession` and `HybridSession` inside the same `session` module.
+owns stateful anti-bot sessions. With default features (zero BoringSSL), `CdpSession` drives a Chromium-family browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`) through `sb_cdp` with challenge solving, proxy/fingerprint rotation, cookie jar, per-site ledger, and passport persistence. Enabling `features = ["network"]` unlocks `HttpSession` and `HybridSession` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`) inside the same `session` module.
 
 ## When to use it
 

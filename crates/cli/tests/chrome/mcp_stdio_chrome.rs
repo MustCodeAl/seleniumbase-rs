@@ -458,7 +458,7 @@ async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
         match server {
             "driver" => assert_eq!(
                 listed.len(),
-                39,
+                44,
                 "the Driver() toolset, the debugging and page tools: {listed:?}"
             ),
             "sb" => assert!(
@@ -577,7 +577,7 @@ async fn the_dev_server_speaks_mcp_over_stdio_and_needs_no_browser() {
             "explain_error",
             "check_config",
             "diagnose_environment",
-            "deslopfy_check",
+            "unsloppy_check",
         ]
     );
     for tool in &tools {

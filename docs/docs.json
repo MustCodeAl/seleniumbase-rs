@@ -48,7 +48,7 @@
       "title": "Copy agent prompt",
       "description": "Paste into Antigravity, Gemini CLI, Claude Code, or Codex.",
       "icon": "sparkles",
-      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.17.7) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml."
+      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.18.0) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml."
     },
     {
       "title": "Open llms.txt",
@@ -58,7 +58,7 @@
     },
     {
       "title": "MCP, skill & plugin setup guide",
-      "description": "Antigravity, Claude Code, Codex plugins, Agent Skill, and all 27 MCP clients.",
+      "description": "Antigravity, Claude Code, Codex plugins, Agent Skill, and all 46 MCP clients.",
       "icon": "robot",
       "href": "/ecosystem/mcp/server"
     }
@@ -1166,6 +1166,7 @@
             "icon": "flask",
             "pages": [
               "guides/write-tests/rust-test-tooling",
+              "guides/write-tests/async-rust",
               "guides/write-tests/selectors",
               "guides/write-tests/utilities",
               "guides/write-tests/best-practices"
@@ -1386,6 +1387,9 @@
             "icon": "cubes",
             "pages": [
               "ecosystem/overview",
+              "ecosystem/integrations/ide-integrations",
+              "ecosystem/integrations/desktop-gui",
+              "ecosystem/integrations/web-studio",
               "ecosystem/integrations/browser-extension",
               {
                 "group": "Tauri",
@@ -1432,6 +1436,8 @@
                   "plugins/community/langchain",
                   "plugins/community/ocr",
                   "plugins/community/owasp",
+                  "plugins/community/zap",
+                  "plugins/community/burp",
                   "plugins/community/visual-cloud"
                 ]
               },
@@ -1757,7 +1763,9 @@
                         "expanded": true,
                         "pages": [
                           "concepts/how-a-page-loads",
-                          "concepts/browser-architecture"
+                          "concepts/browser-architecture",
+                          "concepts/multi-browser-engines",
+                          "concepts/browser-process-isolation-and-pooling"
                         ]
                       },
                       {
@@ -1769,7 +1777,10 @@
                           "concepts/cdp",
                           "concepts/devtools-protocol",
                           "concepts/mcp",
+                          "concepts/plugin-architecture-and-sandboxing",
+                          "concepts/workers-and-offline-apis",
                           "concepts/detection",
+                          "concepts/fingerprinting-and-wire-signals",
                           "concepts/captchas",
                           "concepts/browser-extensions"
                         ]
@@ -1779,7 +1790,9 @@
                         "icon": "sitemap",
                         "pages": [
                           "concepts/selectors-and-the-dom",
+                          "concepts/shadow-dom-iframes-and-cross-origin",
                           "concepts/javascript-and-events",
+                          "concepts/timing-clocks-and-flakiness",
                           "concepts/ai-web-extraction"
                         ]
                       },
@@ -1788,6 +1801,8 @@
                         "icon": "network-wired",
                         "pages": [
                           "concepts/network",
+                          "concepts/http3-and-quic",
+                          "concepts/tls-and-intercepting-proxies",
                           "concepts/network-patching",
                           "concepts/streaming-network-capture",
                           "concepts/bundling-and-caching"
@@ -1798,6 +1813,7 @@
                         "icon": "cookie-bite",
                         "pages": [
                           "concepts/sessions-and-state",
+                          "concepts/storage-cookies-and-auth",
                           "concepts/forms"
                         ]
                       },
@@ -1816,7 +1832,8 @@
                           "concepts/frontends-backends-and-apis",
                           "concepts/containers-and-deployment",
                           "concepts/modern-web",
-                          "concepts/telemetry-and-observability"
+                          "concepts/telemetry-and-observability",
+                          "concepts/har-traces-and-visual-diffing"
                         ]
                       },
                       {

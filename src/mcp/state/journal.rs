@@ -7,13 +7,14 @@
 //! text and scripts, and without what a successful call returned.
 
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 
 use jiff::ZonedDateTime;
 
 use serde_json::{Map, Value};
 
 use super::failure::shorten;
-use super::tool::Effect;
+use super::tool::{Effect, Output, ToolError};
 
 /// How many calls the log keeps; older ones are dropped first.
 pub(crate) const CAPACITY: usize = 200;
@@ -110,7 +111,60 @@ impl CallRecord {
             .unwrap_or(false)
     }
 
+    /// Shortens `arguments` for storage in the call journal without cloning
+    /// the full map first.
+    pub(crate) fn shorten_arguments(arguments: &Map<String, Value>) -> Map<String, Value> {
+        if arguments.is_empty() {
+            return Map::new();
+        }
+        arguments
+            .iter()
+            .map(|(name, value)| (name.clone(), shorten(value, ARGUMENT_LIMIT)))
+            .collect()
+    }
+
+    /// A record of `tool` called with pre-shortened `arguments`, ending in `result`.
+    pub(crate) fn from_result(
+        tool: &str,
+        effect: Effect,
+        arguments: Map<String, Value>,
+        result: Result<&Output, &ToolError>,
+    ) -> Self {
+        let mut writer = BoundedOutcomeWriter::new();
+        let ok = result.is_ok();
+        match result {
+            Ok(
+                Output::Text(text)
+                | Output::Structured { text, .. }
+                | Output::Json(Value::String(text)),
+            ) => {
+                writer.push_str(text);
+            }
+            Ok(Output::Json(value)) => {
+                if serde_json::to_writer_pretty(&mut writer, value).is_err() {
+                    writer = BoundedOutcomeWriter::new();
+                    let _ = write!(writer, "{value}");
+                }
+            }
+            Err(error) => {
+                let _ = write!(writer, "{error}");
+            }
+        }
+        let (outcome, outcome_chars) = writer.finish();
+        Self {
+            tool: tool.to_owned(),
+            effect,
+            arguments,
+            ok,
+            outcome,
+            outcome_chars,
+            at: rfc3339_auto(&ZonedDateTime::now()),
+            ms: 0,
+        }
+    }
+
     /// A record of `tool` called with `arguments`, ending in `outcome`.
+    #[cfg(test)]
     pub(crate) fn new(
         tool: &str,
         effect: Effect,
@@ -118,10 +172,7 @@ impl CallRecord {
         ok: bool,
         outcome: &str,
     ) -> Self {
-        let arguments = arguments
-            .iter()
-            .map(|(name, value)| (name.clone(), shorten(value, ARGUMENT_LIMIT)))
-            .collect();
+        let arguments = Self::shorten_arguments(arguments);
         let mut kept: String = outcome.chars().take(OUTCOME_LIMIT).collect();
         if kept.len() < outcome.len() {
             kept.push_str("...");
@@ -175,6 +226,141 @@ impl CallRecord {
             "at": self.at,
             "ms": self.ms,
         })
+    }
+}
+
+/// Bounded writer that keeps up to [`OUTCOME_LIMIT`] Unicode scalar values
+/// for journal previews while counting total rendered characters without
+/// allocating the full output string.
+struct BoundedOutcomeWriter {
+    preview: String,
+    chars: usize,
+    truncated: bool,
+    pending: [u8; 4],
+    pending_len: usize,
+}
+
+impl BoundedOutcomeWriter {
+    fn new() -> Self {
+        Self {
+            preview: String::with_capacity(OUTCOME_LIMIT + 3),
+            chars: 0,
+            truncated: false,
+            pending: [0; 4],
+            pending_len: 0,
+        }
+    }
+
+    fn push_char(&mut self, ch: char) {
+        if self.chars < OUTCOME_LIMIT {
+            self.preview.push(ch);
+        } else {
+            self.truncated = true;
+        }
+        self.chars += 1;
+    }
+
+    fn push_str(&mut self, s: &str) {
+        if s.is_empty() {
+            return;
+        }
+        if self.chars >= OUTCOME_LIMIT {
+            self.truncated = true;
+            self.chars += s.chars().count();
+            return;
+        }
+        for ch in s.chars() {
+            self.push_char(ch);
+        }
+    }
+
+    fn finish(mut self) -> (String, usize) {
+        if self.pending_len > 0 {
+            self.push_char('\u{FFFD}');
+        }
+        if self.truncated {
+            self.preview.push_str("...");
+        }
+        (self.preview, self.chars)
+    }
+}
+
+impl std::fmt::Write for BoundedOutcomeWriter {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.push_str(s);
+        Ok(())
+    }
+}
+
+impl std::io::Write for BoundedOutcomeWriter {
+    fn write(&mut self, mut buf: &[u8]) -> std::io::Result<usize> {
+        let total = buf.len();
+        if self.pending_len == 0 && buf.is_ascii() {
+            if self.chars >= OUTCOME_LIMIT {
+                if !buf.is_empty() {
+                    self.truncated = true;
+                    self.chars += buf.len();
+                }
+                return Ok(total);
+            }
+            let take = (OUTCOME_LIMIT - self.chars).min(buf.len());
+            if let Ok(prefix) = std::str::from_utf8(&buf[..take]) {
+                self.preview.push_str(prefix);
+            }
+            if take < buf.len() {
+                self.truncated = true;
+            }
+            self.chars += buf.len();
+            return Ok(total);
+        }
+        if self.pending_len > 0 {
+            while self.pending_len < 4 && !buf.is_empty() {
+                self.pending[self.pending_len] = buf[0];
+                self.pending_len += 1;
+                buf = &buf[1..];
+                let pending = self.pending;
+                let len = self.pending_len;
+                if let Ok(s) = std::str::from_utf8(&pending[..len]) {
+                    self.push_str(s);
+                    self.pending_len = 0;
+                    break;
+                }
+            }
+            if self.pending_len == 4 {
+                self.push_char('\u{FFFD}');
+                self.pending_len = 0;
+            }
+        }
+        while !buf.is_empty() {
+            match std::str::from_utf8(buf) {
+                Ok(s) => {
+                    self.push_str(s);
+                    break;
+                }
+                Err(err) => {
+                    let valid = err.valid_up_to();
+                    if valid > 0
+                        && let Ok(s) = std::str::from_utf8(&buf[..valid])
+                    {
+                        self.push_str(s);
+                    }
+                    let rest = &buf[valid..];
+                    if err.error_len().is_none() {
+                        let n = rest.len().min(4);
+                        self.pending[..n].copy_from_slice(&rest[..n]);
+                        self.pending_len = n;
+                        break;
+                    }
+                    self.push_char('\u{FFFD}');
+                    buf = &rest[1..];
+                }
+            }
+        }
+        Ok(total)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -341,5 +527,19 @@ mod tests {
         assert!(call.arguments["selector"].as_str().unwrap().len() < 2100);
         assert_eq!(call.redacted()["outcome"], Value::Null);
         assert!(call.redacted()["error"].as_str().unwrap().ends_with("..."));
+    }
+
+    #[test]
+    fn from_result_matches_rendered_outcome_preview_and_char_count() {
+        let payload = json!({
+            "items": (0..40).map(|i| format!("entry-{i}-über-αβγ")).collect::<Vec<_>>(),
+        });
+        let output = Output::Json(payload);
+        let rendered = output.render();
+        let expected = CallRecord::new("find_api", Effect::Inspect, &Map::new(), true, &rendered);
+        let actual = CallRecord::from_result("find_api", Effect::Inspect, Map::new(), Ok(&output));
+        assert_eq!(actual.outcome, expected.outcome);
+        assert_eq!(actual.outcome_chars, expected.outcome_chars);
+        assert_eq!(actual.redacted()["outcome"], expected.redacted()["outcome"]);
     }
 }

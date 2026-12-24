@@ -66,6 +66,8 @@ pub(super) enum Flow {
     AwaitInfallible,
     /// `sb.method(args)?`: not async, it can fail.
     Try,
+    /// `sb.method(args)`: synchronous and infallible.
+    Pure,
 }
 
 /// What a call gives back.
@@ -293,6 +295,19 @@ pub(super) static TABLE: &[Call] = &[
     ),
     act(&["get_new_driver"], "new_driver", &[]),
     act(&["open_new_tab"], "open_new_tab", &[omit("switch_to")]),
+    call(&["is_chromium"], "is_chromium", &[], Flow::Pure, Ret::Bool),
+    act(
+        &["assert_downloaded_file"],
+        "assert_downloaded_file",
+        &[s("file"), TIMEOUT, drop("browser")],
+    ),
+    call(
+        &["delete_downloaded_file_if_present"],
+        "delete_downloaded_file_if_present",
+        &[s("file"), drop("browser")],
+        Flow::Try,
+        Ret::Unit,
+    ),
     // Frames.
     act(
         &["switch_to_frame"],

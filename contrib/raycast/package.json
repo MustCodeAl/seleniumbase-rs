@@ -97,6 +97,14 @@
         {
           "title": "mitmproxy (127.0.0.1:8080)",
           "value": "mitmproxy"
+        },
+        {
+          "title": "Charles Proxy (127.0.0.1:8888)",
+          "value": "charles"
+        },
+        {
+          "title": "Proxyman (127.0.0.1:9090)",
+          "value": "proxyman"
         }
       ]
     }

@@ -144,7 +144,13 @@ export default function McpStatusCommand() {
   }, [config.sbrsMcpBin, config.workspaceDir]);
 
   useEffect(() => {
-    void refreshStatus();
+    refreshStatus().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to refresh MCP status",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
   }, [refreshStatus]);
 
   const handleStartHttpServer = async () => {
@@ -344,7 +350,15 @@ export default function McpStatusCommand() {
                     <Action
                       title={`Register via sbrs-mcp install ${target.installId}`}
                       icon={Icon.Download}
-                      onAction={() => void handleInstallClient(target.installId)}
+                      onAction={() => {
+                        handleInstallClient(target.installId).catch((err: unknown) => {
+                          showToast({
+                            style: Toast.Style.Failure,
+                            title: `Failed to install into ${target.title}`,
+                            message: err instanceof Error ? err.message : String(err),
+                          }).catch((toastErr: unknown) => console.error(toastErr));
+                        });
+                      }}
                     />
                     <Action.CopyToClipboard title="Copy Install Command" content={installCmd} />
                   </ActionPanel>
@@ -393,12 +407,28 @@ export default function McpStatusCommand() {
                     <Action
                       title={`Install into ${client.title}`}
                       icon={Icon.Download}
-                      onAction={() => void handleInstallClient(client.id)}
+                      onAction={() => {
+                        handleInstallClient(client.id).catch((err: unknown) => {
+                          showToast({
+                            style: Toast.Style.Failure,
+                            title: `Failed to install into ${client.title}`,
+                            message: err instanceof Error ? err.message : String(err),
+                          }).catch((toastErr: unknown) => console.error(toastErr));
+                        });
+                      }}
                     />
                     <Action
                       title="Copy Dry-Run Config Preview"
                       icon={Icon.Clipboard}
-                      onAction={() => void handleCopyPrintConfig(client.id)}
+                      onAction={() => {
+                        handleCopyPrintConfig(client.id).catch((err: unknown) => {
+                          showToast({
+                            style: Toast.Style.Failure,
+                            title: `Failed to copy ${client.title} preview`,
+                            message: err instanceof Error ? err.message : String(err),
+                          }).catch((toastErr: unknown) => console.error(toastErr));
+                        });
+                      }}
                     />
                     {client.configPath && client.configFound ? (
                       <Action.ShowInFinder title="Reveal Config in Finder" path={client.configPath} />

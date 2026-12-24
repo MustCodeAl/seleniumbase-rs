@@ -71,7 +71,13 @@ function TestExecutionDetail(props: {
   }, [props]);
 
   useEffect(() => {
-    void runNow();
+    runNow().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to run target",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
   }, [runNow]);
 
   const combinedOutput = state.result
@@ -183,7 +189,13 @@ export default function RunTestsCommand() {
   }, [config.sbrsBin, config.workspaceDir]);
 
   useEffect(() => {
-    void loadTargets();
+    loadTargets().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to load targets",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
   }, [loadTargets]);
 
   const buildRunArgs = (target: LocalTestTarget, headless: boolean): string[] => {
@@ -345,12 +357,28 @@ export default function RunTestsCommand() {
                 <Action
                   title="Run Headless"
                   icon={Icon.Play}
-                  onAction={() => void launchCustomFilter(trimmedSearch, true)}
+                  onAction={() => {
+                    launchCustomFilter(trimmedSearch, true).catch((err: unknown) => {
+                      showToast({
+                        style: Toast.Style.Failure,
+                        title: "Failed to launch test filter",
+                        message: err instanceof Error ? err.message : String(err),
+                      }).catch((toastErr: unknown) => console.error(toastErr));
+                    });
+                  }}
                 />
                 <Action
                   title="Run Visible Browser"
                   icon={Icon.Eye}
-                  onAction={() => void launchCustomFilter(trimmedSearch, false)}
+                  onAction={() => {
+                    launchCustomFilter(trimmedSearch, false).catch((err: unknown) => {
+                      showToast({
+                        style: Toast.Style.Failure,
+                        title: "Failed to launch test filter",
+                        message: err instanceof Error ? err.message : String(err),
+                      }).catch((toastErr: unknown) => console.error(toastErr));
+                    });
+                  }}
                 />
               </ActionPanel>
             }

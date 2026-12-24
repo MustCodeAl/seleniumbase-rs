@@ -9,6 +9,7 @@ import {
   classifyArtifact,
   formatBytes,
   formatCommandPreview,
+  parseDevtoolsJsonLine,
   parseMcpClientsOutput,
   parsePluginAuditJson,
   parsePluginListOutput,
@@ -96,6 +97,26 @@ describe("input validation and command builders", () => {
     assert.throws(() => validateTestFilter("--help"), SbrsError);
     assert.equal(resolveProxyAddress("custom", "socks5://127.0.0.1:9050"), "socks5://127.0.0.1:9050");
     assert.equal(resolveProxyAddress("custom", "127.0.0.1:8888"), "127.0.0.1:8888");
+    assert.equal(resolveProxyAddress("charles"), "http://127.0.0.1:8888");
+    assert.equal(resolveProxyAddress("proxyman"), "http://127.0.0.1:9090");
+
+    const charlesCmd = buildDevtoolsCommand({
+      browser: "chrome",
+      proxyPreset: "charles",
+      visibility: "visible",
+      port: "9222",
+    });
+    assert.ok(charlesCmd.args.includes("--proxy"));
+    assert.ok(charlesCmd.args.includes("http://127.0.0.1:8888"));
+
+    const proxymanCmd = buildDevtoolsCommand({
+      browser: "chrome",
+      proxyPreset: "proxyman",
+      visibility: "headless",
+      port: "9222",
+    });
+    assert.ok(proxymanCmd.args.includes("--proxy"));
+    assert.ok(proxymanCmd.args.includes("http://127.0.0.1:9090"));
   });
 
   it("resolves sibling sbrs-mcp binary when sbrsPath is absolute", () => {
@@ -179,6 +200,32 @@ describe("CLI output parsers", () => {
     assert.equal(audit.builtinByName.get("shield")?.highestRisk, "high");
     assert.equal(audit.builtinByName.get("shield")?.capabilities.length, 1);
     assert.equal(audit.installedByName.get("owasp")?.version, "0.1.0");
+  });
+
+  it("parses sbrs devtools --json output including Firefox BiDi ws_endpoint", () => {
+    const bidi = parseDevtoolsJsonLine(
+      JSON.stringify({
+        browser: "Firefox",
+        protocol: "webdriver-bidi",
+        port: 9222,
+        http_endpoint: "http://127.0.0.1:9222",
+        ws_endpoint: "ws://127.0.0.1:9222/session",
+      }),
+    );
+    assert.equal(bidi?.browserName, "Firefox");
+    assert.equal(bidi?.httpEndpoint, "http://127.0.0.1:9222");
+    assert.equal(bidi?.wsEndpoint, "ws://127.0.0.1:9222/session");
+
+    const cdp = parseDevtoolsJsonLine(
+      JSON.stringify({
+        browser: "Google Chrome",
+        http_url: "http://127.0.0.1:9222",
+        websocket_url: "ws://127.0.0.1:9222/devtools/browser/abc",
+      }),
+    );
+    assert.equal(cdp?.browserName, "Google Chrome");
+    assert.equal(cdp?.httpEndpoint, "http://127.0.0.1:9222");
+    assert.equal(cdp?.wsEndpoint, "ws://127.0.0.1:9222/devtools/browser/abc");
   });
 
   it("parses sbrs-mcp clients output and builds MCP config JSON", () => {

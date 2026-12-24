@@ -276,7 +276,7 @@ mod tests {
         };
         let options = request.launch_options().expect("options");
         let args = options.browser_args(std::path::Path::new("/tmp/devtools-profile"));
-        assert!(args.contains(&"--proxy-server=http://127.0.0.1:8080".to_owned()));
+        assert!(args.contains(&"--proxy-server=127.0.0.1:8080".to_owned()));
         assert!(args.contains(&"--proxy-bypass-list=<-loopback>".to_owned()));
         assert!(args.contains(&format!("--ignore-certificate-errors-spki-list={PIN}")));
         assert!(args.contains(&"--ignore-certificate-errors".to_owned()));

@@ -27,11 +27,12 @@ summarizes current compliance.
   `clippy::allow_attributes_without_reason`, with module-level
   `clippy::pedantic` enabled on `cookie`, `mcp`, `sb_cdp`, and `visual`.
   `RUSTDOCFLAGS="-D warnings" cargo doc` passes across all feature matrices.
-- **Automated slop and hygiene gates (`unsloppy` / `deslop`, `deslopfy.toml`)**:
+- **Automated slop and hygiene gates (`unsloppy`, `deslopfy.toml`)**:
   all 15 opt-in `cargo-deslopfy` rules (configured in `deslopfy.toml`) plus
   `deslop-please v0.3.0`, `antislop`, and native BeautifulRust checks are
-  orchestrated through `mise run deslop-gate` (retiring the standalone
-  `tools/deslopfy` wrapper and standalone `deslop-please` invocation) with
+  orchestrated through `mise run unsloppy-gate` (`deslop*` aliases remain in
+  `mise.toml`, retiring the standalone `tools/deslopfy` wrapper and standalone
+  `deslop-please` invocation) with
   **0 findings, 0 disabled core rules, 0 invariant violations**, and structural
   hygiene clean (`count=0`, `fixed_allowed=0`).
 - **Completed in v0.17.0**: directory-taking `BaseCase` cookie helpers

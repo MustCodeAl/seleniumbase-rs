@@ -1,0 +1,194 @@
+---
+title: "Storage partitioning, cookies, passkeys & WebAuthn"
+sidebarTitle: "Storage, cookies & WebAuthn"
+description: "How modern browsers partition cookies and web storage by top-level site, how seleniumbase-rs shares authenticated state via SessionStore and CookieJar, and how VirtualAuthenticator tests FIDO2 / WebAuthn / CTAP2 passkeys deterministically without hardware tokens."
+---
+
+<Info>
+
+**In short:** browser authentication state is no longer just a single global
+cookie jar. Modern browsers enforce **SameSite** defaults, **CHIPS
+(`Partitioned`)** cookies, and **storage partitioning** that key third-party
+`localStorage` and `IndexedDB` by the top-level site. For automated suites,
+`seleniumbase-rs` captures portable login state in **`Session` / `SessionStore`**
+and Netscape exports (`export_netscape_cookies`)—while **`VirtualAuthenticator`**
+emulates FIDO2 / CTAP2 passkeys in headless CI with zero physical security keys.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- Cookie and storage helpers on `sb_cdp::Page` are `page.cookies()` (`Cookies`: `all`, `set`, `clear`, `header`, `save`, `load`), `page.local_storage()`, and `page.session_storage()`. On `BaseCase`, use `cookie`, `cookies`, `add_cookie`, `delete_cookie`, `save_cookies`, `load_cookies`, `local_storage_item`, and `set_local_storage_item`.
+- Portable in-memory auth state uses `sb_cdp::Session` (`Session::new`, `Session::builder()`, `without_expired`) and `sb_cdp::SessionStore` (`save`, `load`, `prune_expired`), integrated with `BrowserPool` via `Lease::save_session` and `Lease::load_session`.
+- `CookieJar` (`from_cdp`, `to_cdp`, `receive`), `HttpSession`, and `HybridSession` live in the sibling `seleniumbase-rs-stealth` crate.
+- Passkey testing in `sb_cdp` uses `page.add_virtual_authenticator(VirtualAuthenticatorOptions)` returning `VirtualAuthenticator`, with `AuthenticatorProtocol::{Ctap2, U2f}`, `Ctap2Version::{Ctap2_0, Ctap2_1}`, `AuthenticatorTransport::{Internal, Usb, Nfc, Ble, Hybrid}`, and `WebAuthnCredential`.
+
+</Visibility>
+
+## Cookie attributes, prefixes & CHIPS (`Partitioned`)
+
+Every `Set-Cookie` header carries policy attributes that decide **when** the
+browser attaches the cookie and **who** can read it:
+
+| Attribute / Prefix | Enforcement rule | Test impact |
+|---|---|---|
+| `Domain` vs host-only | `Domain=example.com` matches subdomains; omitting `Domain` restricts the cookie to the exact origin host | Setting a cookie on `app.example.com` vs `example.com` creates two distinct entries |
+| `Path` | Only URLs under this path prefix receive the cookie | Scoped admin cookies (`Path=/admin`) never travel to `/api` |
+| `Secure` | Sent only over HTTPS (and `localhost` secure contexts) | Local `http://127.0.0.1` mock servers drop `Secure` cookies unless using HTTPS or `localhost` |
+| `HttpOnly` | Invisible to `document.cookie` | Only CDP (`page.cookies()`) or WebDriver (`sb.cookies()`) can read or inject it |
+| `SameSite=Strict \| Lax \| None` | `Strict` blocks cross-site sends; `Lax` (default) sends on top-level GET navigations; `None` requires `Secure` | Cross-site OAuth POST callbacks fail if session cookies use `Strict` |
+| `Partitioned` (CHIPS) | Keys a third-party cookie by `(top-level site, embedded origin)` | Embedded widgets on `a.test` and `b.test` hold isolated cookie jars even for the same widget host |
+| `__Host-` / `__Secure-` | `__Secure-` demands `Secure`; `__Host-` additionally forbids `Domain` and requires `Path=/` | Browser rejects `set_cookie` silently if required flags are missing |
+
+## Modern browser storage partitioning
+
+Historically, if `widget.vendor.com` was embedded in an `<iframe>` on both
+`site-a.com` and `site-b.com`, both embeds shared the same `localStorage`,
+`IndexedDB`, `CacheStorage`, and `BroadcastChannel`—allowing silent cross-site
+tracking.
+
+Modern Chromium, Firefox, and Safari enforce **state partitioning**: storage
+for embedded third-party origins is keyed by the tuple
+`(top-level site, embedded origin)` (plus ancestor bit). Consequently:
+
+- Logging into an embedded widget while visiting `site-a.com` no longer logs you
+  into that widget when embedded on `site-b.com`.
+- Injecting `localStorage` entries on the top-level page before navigating does
+  not populate a cross-origin iframe's partitioned storage; you must navigate to
+  the target origin (or frame context) first.
+
+## Portable auth state vs multi-step OAuth/OIDC
+
+Full browser OAuth 2.0 / OpenID Connect flows redirect across multiple origins,
+exchange PKCE challenges, and often trigger bot defenses or MFA on public
+identity providers. Running the full IdP login in every test wastes minutes and
+creates external flakiness.
+
+`seleniumbase-rs` supports three levels of portable authentication state:
+
+1. **In-memory `Session` + `SessionStore` (`sb_cdp`):** Captures both `Cookie`s
+   and per-origin `localStorage` entries (`Session::builder().cookies(...).local_storage(origin, entries).build()`),
+   strips expired cookies with `Session::without_expired(now)` or
+   `SessionStore::prune_expired(now)`, and integrates directly with `BrowserPool`
+   via `lease.save_session("admin")` / `lease.load_session("admin")`.
+2. **Disk & CLI portability (`cookies().save/load` & Netscape format):** Both
+   `BaseCase` (`save_cookies` / `load_cookies`) and `sb_cdp::Page`
+   (`page.cookies().save(path, filter)` / `load(path, filter)`) persist
+   portable `seleniumbase_rs::Cookie` sets, while `export_netscape_cookies`
+   writes standard `cookies.txt` for `curl` or external CLI tools.
+3. **HTTP-to-browser handoff (`CookieJar` in `seleniumbase-rs-stealth`):** When
+   authenticating via API first using `HttpSession` (or escalating with
+   `HybridSession`), `CookieJar` (`from_cdp`, `to_cdp`, `receive`) converts
+   RFC 6265 wire cookies directly into core `seleniumbase_rs::Cookie` structs
+   and vice versa so a browser context inherits the authenticated session
+   without replaying the login form.
+
+<Warning>
+
+Saved cookie files and `SessionStore` snapshots are **bearer credentials** until
+their tokens expire or are revoked. Keep them out of version control and CI
+artifacts; when persistent encrypted profiles are needed on disk, use
+`storage::ProfileVault` (enabled with the `turso` Cargo feature).
+
+</Warning>
+
+## How FIDO2 / WebAuthn / CTAP2 passkeys work
+
+Passkeys replace shared passwords with asymmetric public-key cryptography bound
+to the site's **Relying Party ID (`rpId`)** and verified origin:
+
+```mermaid
+sequenceDiagram
+    box rgba(100, 116, 139, 0.09)
+        participant RP as Relying Party Server
+        participant Browser as Browser WebAuthn API
+    end
+    box rgba(206, 66, 43, 0.08)
+        participant Auth as Hardware or Virtual Authenticator
+    end
+
+    RP-->>Browser: Registration challenge + rpId + user.id
+    Browser->>Browser: Verify origin matches rpId, build clientDataJSON
+    Browser->>Auth: CTAP2 MakeCredential(clientDataHash, rp, user)
+    Auth->>Auth: Generate key pair, increment signCount, sign attestation
+    Auth-->>Browser: PublicKeyCredential (attestationObject + credentialId)
+    Browser-->>RP: Store public key + credentialId for user
+
+    Note over RP,Auth: Later sign-in (Authentication)
+    RP-->>Browser: Assertion challenge + allowCredentials
+    Browser->>Auth: CTAP2 GetAssertion(rpIdHash, clientDataHash)
+    Auth->>Auth: Verify user presence / verification, sign with private key
+    Auth-->>RP: Signed assertion + authenticatorData
+    RP->>RP: Verify signature against stored public key
+```
+
+Because real passkeys require hardware biometrics (Touch ID, Windows Hello,
+YubiKey) and interactive OS dialogs, tests cannot click a WebAuthn OS prompt
+using DOM selectors.
+
+## Deterministic passkey testing with `VirtualAuthenticator`
+
+Pure CDP solves this by attaching an in-browser software authenticator via
+`Page::add_virtual_authenticator` (backed by CDP's `WebAuthn` domain). Chrome
+routes `navigator.credentials.create()` and `navigator.credentials.get()` to
+your `VirtualAuthenticator` with zero OS prompts:
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::sb_cdp::{
+    AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, Page,
+    VirtualAuthenticatorOptions,
+};
+
+async fn test_passkey_flow(page: &Page) -> seleniumbase_rs::Result<()> {
+    let auth = page
+        .add_virtual_authenticator(
+            VirtualAuthenticatorOptions::new()
+                .protocol(AuthenticatorProtocol::Ctap2)
+                .ctap2_version(Ctap2Version::Ctap2_1)
+                .transport(AuthenticatorTransport::Internal)
+                .has_resident_key(true)
+                .has_user_verification(true)
+                .automatic_presence_simulation(true)
+                .is_user_verified(true),
+        )
+        .await?;
+
+    page.goto("https://example.com/passkey-signup").await?;
+    page.locator("[data-testid='register-passkey']").click().await?;
+
+    // Inspect credentials stored inside the virtual token
+    let creds = auth.credentials().await?;
+    assert!(!creds.is_empty());
+
+    // Simulate user verification failing on next login attempt
+    auth.set_user_verified(false).await?;
+    // ... assert login prompt rejects unverified assertion ...
+
+    auth.remove().await?;
+    Ok(())
+}
+```
+
+### Controlling failure modes and credential state
+
+`VirtualAuthenticator` lets tests cover edge cases that are painful with real
+hardware:
+
+- **Resident (discoverable) keys vs non-resident:** Toggle `has_resident_key(bool)`
+  to test autofill / username-less passkey sign-in (`allowCredentials: []`).
+- **Biometric rejection & cancellation:** Call `auth.set_user_verified(false).await?`
+  or `auth.set_automatic_presence_simulation(false).await?` to test error
+  handling when a user cancels or fails biometric verification.
+- **Credential inspection & cleanup:** Read `WebAuthnCredential` records via
+  `auth.credentials().await?` (inspecting `credential_id`, `rp_id`,
+  `sign_count`, `is_resident_credential`, `backup_eligibility`, `backup_state`)
+  and revoke individual keys with `auth.remove_credential(&id)` or reset with
+  `auth.clear_credentials()`.
+
+## Related reading
+
+- [Sessions, cookies, storage and logging in](/concepts/sessions-and-state)
+- [Web security and browser policies](/concepts/web-security)
+- [Browser processes, profiles, contexts & pooling](/concepts/browser-process-isolation-and-pooling)
+- [Sessions, cookies and storage API](/api/cookies-storage)

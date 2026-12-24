@@ -1,17 +1,18 @@
 use std::borrow::Cow;
 
-use super::super::emit::{Helper, Line, float, rust_str, whole};
+use super::super::emit::{Helper, Line, float, rust_str, signed_whole, whole};
 use super::super::parser::{Arg, Expr, FnBody, Stmt, StmtKind};
 use super::super::selector::{self, Step};
 use super::tables::{
     Args, AssertionPolarity, BODY_TEXT_MATCHERS, DefaultMatchMode, ElementReadTarget, Ev,
     Expectation, Flavor, JEST_PAGE_MATCHERS, JestPageAction, JestPageSpec, KeyPress,
-    LOCATOR_STATE_MATCHERS, Lit, Matcher, NODE_ASSERT_MATCHERS, ORDER_OPS, PAGE_TEXT_MATCHERS,
-    Subject, TResult, Translator, Ty, VALUE_MATCHERS, assert_line, assert_null_line,
-    assert_truthy_line, check_options, code, code_line, eq_line, key_press, lookup_matcher,
-    not_converted, not_modifier, option, regex_text, text_matching,
+    LOCATOR_STATE_MATCHERS, Lit, MatchMode, Matcher, NODE_ASSERT_MATCHERS, ORDER_OPS,
+    PAGE_TEXT_MATCHERS, Subject, TResult, Translator, Ty, VALUE_MATCHERS, assert_line,
+    assert_null_line, assert_truthy_line, check_options, code, code_line, eq_line, key_press,
+    lookup_matcher, not_converted, not_modifier, option, parse_clock_duration_ms,
+    parse_clock_iso_ms, regex_text,
 };
-use crate::utils::selectors::{SelectorRef, css_quoted};
+use crate::utils::selectors::SelectorRef;
 
 impl Translator<'_> {
     pub(super) fn selector(&mut self, expr: &Expr) -> TResult<Vec<Step>> {
@@ -66,19 +67,33 @@ impl Translator<'_> {
             "getByRole" => {
                 let role = self.literal_text(args.need(0, "the role")?, "role")?;
                 let options = args.options(1)?;
-                check_options(name, &options, &["name", "exact"])?;
+                check_options(name, &options, &["name", "exact", "checked", "disabled"])?;
                 let role_name = option(&options, "name")
                     .map(|value| self.literal_text(value, "name"))
                     .transpose()?;
                 let exact = exact(self, &options)?;
-                (
-                    vec![Step::Role {
+                let checked = option(&options, "checked")
+                    .map(|value| self.boolean(value))
+                    .transpose()?;
+                let disabled = option(&options, "disabled")
+                    .map(|value| self.boolean(value))
+                    .transpose()?;
+                let step = if checked.is_none() && disabled.is_none() {
+                    Step::Role {
                         role,
                         name: role_name,
                         exact,
-                    }],
-                    false,
-                )
+                    }
+                } else {
+                    Step::RoleFiltered {
+                        role,
+                        name: role_name,
+                        exact,
+                        checked,
+                        disabled,
+                    }
+                };
+                (vec![step], false)
             }
             "getByText" | "getByLabel" | "getByPlaceholder" | "getByAltText" | "getByTitle" => {
                 let text = self.literal_text(args.need(0, "the text")?, "text")?;
@@ -88,20 +103,15 @@ impl Translator<'_> {
                 let step = match name {
                     "getByText" => Step::Text { text, exact },
                     "getByLabel" => Step::Label { text, exact },
-                    "getByPlaceholder" => {
-                        Step::Css(selector::attribute_css("placeholder", &text, exact))
-                    }
-                    "getByAltText" => Step::Css(selector::attribute_css("alt", &text, exact)),
-                    _ => Step::Css(selector::attribute_css("title", &text, exact)),
+                    "getByPlaceholder" => Step::Placeholder { text, exact },
+                    "getByAltText" => Step::AltText { text, exact },
+                    _ => Step::Title { text, exact },
                 };
                 (vec![step], false)
             }
             "getByTestId" => {
                 let id = self.literal_text(args.need(0, "the test id")?, "test id")?;
-                (
-                    vec![Step::Css(format!("[data-testid={}]", css_quoted(&id, '"')))],
-                    false,
-                )
+                (vec![Step::TestId(id)], false)
             }
             _ => return Ok(None),
         };
@@ -116,13 +126,6 @@ impl Translator<'_> {
                 step,
                 Step::Nth(_) | Step::Last | Step::Visible | Step::HasText(_)
             );
-            if matches!(
-                step,
-                Step::Role { .. } | Step::Text { .. } | Step::Label { .. }
-            ) {
-                self.needs.text_matching = true;
-            }
-
             if index == 0 && base == "page" && modifier {
                 return Err(
                     "a selector that starts with a position or a filter is not converted"
@@ -139,32 +142,91 @@ impl Translator<'_> {
                     out.push_str(&format!(".locator({arg})"));
                 }
                 Step::Role { role, name, exact } => {
-                    self.needs.selector_buf = true;
-                    let name = name
-                        .as_ref()
-                        .map_or_else(|| "None".to_owned(), |n| format!("Some({})", rust_str(n)));
-                    out.push_str(&format!(
-                        ".locator(Selector::role({}, {name}, {}))",
-                        rust_str(role),
-                        text_matching(*exact)
-                    ));
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    let opts = self.role_options_expr(name.as_deref(), mode, None, None);
+                    out.push_str(&format!(".by_role({}, {opts})", rust_str(role)));
+                }
+                Step::RoleFiltered {
+                    role,
+                    name,
+                    exact,
+                    checked,
+                    disabled,
+                } => {
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    let opts = self.role_options_expr(name.as_deref(), mode, *checked, *disabled);
+                    out.push_str(&format!(".by_role({}, {opts})", rust_str(role)));
                 }
                 Step::Text { text, exact } => {
-                    self.needs.selector_buf = true;
-                    out.push_str(&format!(
-                        ".locator(Selector::text({}, {}))",
-                        rust_str(text),
-                        text_matching(*exact)
-                    ));
+                    self.needs.sb_cdp.insert("TextMatch");
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    out.push_str(&format!(".by_text({}, {})", rust_str(text), mode.variant()));
                 }
                 Step::Label { text, exact } => {
-                    self.needs.selector_buf = true;
+                    self.needs.sb_cdp.insert("TextMatch");
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
                     out.push_str(&format!(
-                        ".locator(Selector::label({}, {}))",
+                        ".by_label({}, {})",
                         rust_str(text),
-                        text_matching(*exact)
+                        mode.variant()
                     ));
                 }
+                Step::Placeholder { text, exact } => {
+                    self.needs.sb_cdp.insert("TextMatch");
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    out.push_str(&format!(
+                        ".by_placeholder({}, {})",
+                        rust_str(text),
+                        mode.variant()
+                    ));
+                }
+                Step::AltText { text, exact } => {
+                    self.needs.sb_cdp.insert("TextMatch");
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    out.push_str(&format!(
+                        ".by_alt_text({}, {})",
+                        rust_str(text),
+                        mode.variant()
+                    ));
+                }
+                Step::Title { text, exact } => {
+                    self.needs.sb_cdp.insert("TextMatch");
+                    let mode = if *exact {
+                        MatchMode::Exact
+                    } else {
+                        MatchMode::Substring
+                    };
+                    out.push_str(&format!(
+                        ".by_title({}, {})",
+                        rust_str(text),
+                        mode.variant()
+                    ));
+                }
+                Step::TestId(id) => out.push_str(&format!(".by_test_id({})", rust_str(id))),
                 Step::HasText(text) => {
                     self.needs.selector_buf = true;
                     out.push_str(&format!(".locator(Selector::has_text({}))", rust_str(text)));
@@ -175,6 +237,35 @@ impl Translator<'_> {
             }
         }
         Ok(out)
+    }
+
+    fn role_options_expr(
+        &mut self,
+        name: Option<&str>,
+        mode: MatchMode,
+        checked: Option<bool>,
+        disabled: Option<bool>,
+    ) -> String {
+        self.needs.sb_cdp.insert("RoleOptions");
+        let mut opts = "RoleOptions::new()".to_owned();
+        if let Some(role_name) = name {
+            opts.push_str(&format!(".name({})", rust_str(role_name)));
+        }
+        if mode == MatchMode::Exact {
+            self.needs.sb_cdp.insert("TextMatch");
+            opts.push_str(".match_mode(TextMatch::Exact)");
+        }
+        match checked {
+            Some(true) => opts.push_str(".checked()"),
+            Some(false) => opts.push_str(".unchecked()"),
+            None => {}
+        }
+        match disabled {
+            Some(true) => opts.push_str(".disabled()"),
+            Some(false) => opts.push_str(".enabled()"),
+            None => {}
+        }
+        opts
     }
 
     fn css_arg(&mut self, css: &str) -> String {
@@ -234,10 +325,9 @@ impl Translator<'_> {
                 match whole(idx) {
                     Some(pos) => Ok(Ev::Locator(format!("{locator}.nth({pos})"))),
                     None if idx == -1.0 => Ok(Ev::Locator(format!("{locator}.last()"))),
-                    None if idx < 0.0 => {
-                        let offset = ((-idx) as usize).saturating_sub(1);
-                        Ok(Ev::Locator(format!("{locator}.iter().rev().nth({offset})")))
-                    }
+                    None if idx < 0.0 => Err(format!(
+                        "negative `nth({idx})` beyond `-1` is not converted on a `Locator`; collect with `.all().await?`"
+                    )),
                     None => Err(format!("`nth({idx})` is not converted")),
                 }
             }
@@ -439,6 +529,14 @@ impl Translator<'_> {
             "textContent" | "innerText" => {
                 Ok(Ev::Value(format!("{locator}.text().await?"), Ty::Str))
             }
+            "allInnerTexts" => Ok(Ev::Value(
+                format!("{locator}.all_texts().await?"),
+                Ty::ListStr,
+            )),
+            "allTextContents" => Ok(Ev::Value(
+                format!("{locator}.all_text_contents().await?"),
+                Ty::ListStr,
+            )),
             "inputValue" => {
                 self.needs.helpers.insert(Helper::FieldValue);
                 Ok(Ev::Value(
@@ -471,6 +569,10 @@ impl Translator<'_> {
             )),
             "isDisabled" => Ok(Ev::Value(
                 format!("!{locator}.is_enabled().await?"),
+                Ty::Bool,
+            )),
+            "isEditable" => Ok(Ev::Value(
+                format!("{locator}.is_editable().await?"),
                 Ty::Bool,
             )),
             "count" => Ok(Ev::Value(format!("{locator}.count().await?"), Ty::Count)),
@@ -660,13 +762,15 @@ impl Translator<'_> {
 
     pub(super) fn mouse_method(&mut self, name: &str, args: &[Arg]) -> TResult<Ev> {
         let args = Args::new(args)?;
+        match name {
+            "down" | "up" => return self.mouse_button_action(name, &args),
+            "wheel" => return self.mouse_wheel(&args),
+            "click" | "dblclick" | "move" => {}
+            _ => return Err(format!("`mouse.{name}()` is not converted")),
+        }
         let x = self.number(args.need(0, "the x coordinate")?)?;
         let y = self.number(args.need(1, "the y coordinate")?)?;
-        let point = format!(
-            "Point::new({}, {})",
-            float(x).ok_or("a coordinate that is not finite")?,
-            float(y).ok_or("a coordinate that is not finite")?
-        );
+        let point = Self::point_expr((x, y))?;
         let options = args.options(2)?;
         let method = match name {
             "click" => {
@@ -689,14 +793,176 @@ impl Translator<'_> {
                 check_options(name, &options, &["delay"])?;
                 "double_click"
             }
-            "move" => {
+            _ => {
                 check_options(name, &options, &["steps"])?;
                 "move_to"
             }
-            _ => return Err(format!("`mouse.{name}()` is not converted")),
         };
+        self.mouse_pos = (x, y);
         self.needs.sb_cdp.insert("Point");
         Ok(code(format!("page.mouse().{method}({point}).await?;")))
+    }
+
+    fn point_expr((x, y): (f64, f64)) -> TResult<String> {
+        Ok(format!(
+            "Point::new({}, {})",
+            float(x).ok_or("a coordinate that is not finite")?,
+            float(y).ok_or("a coordinate that is not finite")?,
+        ))
+    }
+
+    fn mouse_button_action(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        let options = args.options(0)?;
+        check_options(name, &options, &["button", "clickCount"])?;
+        if let Some(count) = option(&options, "clickCount")
+            && self.whole_number(count, "the click count")? != 1
+        {
+            return Err("this mouse button count is not converted".to_owned());
+        }
+        let button = option(&options, "button")
+            .map(|b| self.literal_text(b, "button"))
+            .transpose()?;
+        let button = match button.as_deref() {
+            None | Some("left") => "Left",
+            Some("right") => "Right",
+            Some("middle") => "Middle",
+            Some(other) => return Err(format!("the mouse button {other:?} is not converted")),
+        };
+        let point = Self::point_expr(self.mouse_pos)?;
+        self.needs.sb_cdp.insert("Point");
+        self.needs.sb_cdp.insert("Button");
+        Ok(code(format!(
+            "page.mouse().{name}({point}, Button::{button}).await?;"
+        )))
+    }
+
+    fn mouse_wheel(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        let (dx, dy) = if args.pos.len() == 2 && args.kw.is_empty() {
+            (
+                self.number(args.need(0, "the horizontal delta")?)?,
+                self.number(args.need(1, "the vertical delta")?)?,
+            )
+        } else {
+            let options = args.options(0)?;
+            check_options("wheel", &options, &["deltaX", "deltaY"])?;
+            if options.is_empty() {
+                return Err("`mouse.wheel()` without deltas is not converted".to_owned());
+            }
+            let dx = option(&options, "deltaX")
+                .map(|v| self.number(v))
+                .transpose()?
+                .unwrap_or(0.0);
+            let dy = option(&options, "deltaY")
+                .map(|v| self.number(v))
+                .transpose()?
+                .unwrap_or(0.0);
+            (dx, dy)
+        };
+        let point = Self::point_expr(self.mouse_pos)?;
+        let fdx = float(dx).ok_or("a wheel delta that is not finite")?;
+        let fdy = float(dy).ok_or("a wheel delta that is not finite")?;
+        self.needs.sb_cdp.insert("Point");
+        Ok(code(format!(
+            "page.mouse().wheel({point}, {fdx}, {fdy}).await?;"
+        )))
+    }
+
+    pub(super) fn clock_method(&mut self, name: &str, args: &[Arg]) -> TResult<Ev> {
+        let args = Args::new(args)?;
+        match name {
+            "install" => {
+                let options = args.options(0)?;
+                check_options(name, &options, &["time"])?;
+                match option(&options, "time") {
+                    None => Ok(code("page.clock().install(None).await?;".to_owned())),
+                    Some(expr) => {
+                        let ms = self.clock_epoch_ms(expr)?;
+                        Ok(code(format!("page.clock().install(Some({ms})).await?;")))
+                    }
+                }
+            }
+            "setFixedTime" | "pauseAt" => {
+                let expr = Self::clock_single_arg(name, &args, "time")?;
+                let ms = self.clock_epoch_ms(expr)?;
+                Ok(code(format!("page.clock().pause_at({ms}).await?;")))
+            }
+            "pause" => {
+                if !args.pos.is_empty() || !args.kw.is_empty() {
+                    return Err("`clock.pause()` with arguments is not converted".to_owned());
+                }
+                Ok(code("page.clock().pause().await?;".to_owned()))
+            }
+            "fastForward" | "runFor" => {
+                let expr = Self::clock_single_arg(name, &args, "ticks")?;
+                let ms = self.clock_duration_ms(expr)?;
+                Ok(code(format!(
+                    "page.clock().fast_forward(std::time::Duration::from_millis({ms})).await?;"
+                )))
+            }
+            "resume" => {
+                if !args.pos.is_empty() || !args.kw.is_empty() {
+                    return Err("`clock.resume()` with arguments is not converted".to_owned());
+                }
+                Ok(code("page.clock().resume().await?;".to_owned()))
+            }
+            _ => Err(format!("`clock.{name}()` is not converted")),
+        }
+    }
+
+    fn clock_single_arg<'e>(name: &str, args: &Args<'e>, kw_name: &str) -> TResult<&'e Expr> {
+        match (args.pos.as_slice(), args.kw.as_slice()) {
+            ([expr], []) => Ok(expr),
+            ([], [(key, expr)]) if key.as_ref() == kw_name => Ok(expr),
+            ([], []) => Err(format!(
+                "the `{kw_name}` argument of `clock.{name}()` is missing, which is not converted"
+            )),
+            _ => Err(format!(
+                "these arguments of `clock.{name}()` are not converted"
+            )),
+        }
+    }
+
+    fn clock_epoch_ms(&mut self, expr: &Expr) -> TResult<i64> {
+        let inner = match expr {
+            Expr::New { callee, args } if matches!(callee.as_ref(), Expr::Ident(name) if name == "Date") => {
+                match args.as_slice() {
+                    [Arg::Pos(arg)] => arg,
+                    _ => {
+                        return Err(
+                            "this `new Date(...)` clock timestamp is not converted".to_owned()
+                        );
+                    }
+                }
+            }
+            other => other,
+        };
+        match self.eval(inner)? {
+            Ev::Lit(Lit::Num(n)) => signed_whole(n).ok_or_else(|| {
+                format!("clock timestamp {n} is not a whole millisecond epoch value")
+            }),
+            Ev::Lit(Lit::Str(s)) => parse_clock_iso_ms(&s).ok_or_else(|| {
+                format!("clock timestamp {s:?} is not a supported UTC/offset ISO-8601 date")
+            }),
+            _ => Err(
+                "a clock timestamp that is not a number or ISO-8601 string is not converted"
+                    .to_owned(),
+            ),
+        }
+    }
+
+    fn clock_duration_ms(&mut self, expr: &Expr) -> TResult<u64> {
+        match self.eval(expr)? {
+            Ev::Lit(Lit::Num(n)) => whole(n).ok_or_else(|| {
+                format!("clock duration {n} is not a whole non-negative number of milliseconds")
+            }),
+            Ev::Lit(Lit::Str(s)) => parse_clock_duration_ms(&s).ok_or_else(|| {
+                format!("clock duration {s:?} is not a `MM:SS` or `HH:MM:SS` duration")
+            }),
+            _ => Err(
+                "a clock duration that is not a number or `MM:SS` string is not converted"
+                    .to_owned(),
+            ),
+        }
     }
 
     pub(super) fn subject(&mut self, expr: &Expr) -> TResult<Subject> {
@@ -908,6 +1174,19 @@ impl Translator<'_> {
         expected: Option<&Expr>,
         negate: bool,
     ) -> TResult<String> {
+        if ty == Ty::ListStr
+            && let Some(Expr::Array(items)) = expected
+        {
+            let mut literals = Vec::with_capacity(items.len());
+            for item in items {
+                literals.push(rust_str(&self.literal_text(item, "list item")?));
+            }
+            return Ok(eq_line(
+                subject,
+                &format!("[{}]", literals.join(", ")),
+                negate,
+            ));
+        }
         match (ty, self.eval_expected(expected)?) {
             (Ty::Bool, Ev::Lit(Lit::Bool(flag))) => Ok(assert_line(subject, flag == negate)),
             (Ty::Str | Ty::Json, Ev::Lit(Lit::Str(text))) => {
@@ -960,6 +1239,12 @@ impl Translator<'_> {
             }
             _ => return Err(not_converted()),
         };
+        if ty == Ty::ListStr && matcher == Matcher::Contains {
+            return Ok(assert_line(
+                &format!("{subject}.iter().any(|s| s == {needle})"),
+                negate,
+            ));
+        }
         let hay = match ty {
             Ty::Str => subject.to_owned(),
             Ty::OptStr => format!("{subject}.as_deref().unwrap_or_default()"),
@@ -1009,6 +1294,11 @@ impl Translator<'_> {
         match ty {
             Ty::Str => Ok(eq_line(
                 &format!("{subject}.chars().count()"),
+                &expected_len.to_string(),
+                negate,
+            )),
+            Ty::ListStr => Ok(eq_line(
+                &format!("{subject}.len()"),
                 &expected_len.to_string(),
                 negate,
             )),
@@ -1218,6 +1508,20 @@ impl Translator<'_> {
                 Ok(code(format!(
                     "support::expect_enabled(&{target}, {enabled}).await?;"
                 )))
+            }
+            "toBeEditable" => {
+                let options = args.options(0)?;
+                check_options(name, &options, &["timeout", "editable"])?;
+                if self.flip_bool_option(&options, "editable")? {
+                    negate = !negate;
+                }
+                let target = self.with_timeout(locator, &options)?;
+                let line = if negate {
+                    format!("assert!(!{target}.is_editable().await?);")
+                } else {
+                    format!("assert!({target}.is_editable().await?);")
+                };
+                Ok(code(line))
             }
             "toHaveCount" => {
                 let count = self.whole_number(args.need(0, "the count")?, "the count")?;

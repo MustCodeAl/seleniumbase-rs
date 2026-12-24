@@ -132,7 +132,10 @@ impl Har {
             SeleniumBaseError::new(
                 ErrorKind::Io(std::io::Error::new(
                     error.kind(),
-                    format!("cannot write exported traffic to {}: {error:#}", path.display()),
+                    format!(
+                        "cannot write exported traffic to {}: {error:#}",
+                        path.display()
+                    ),
                 )),
                 error,
             )
@@ -176,12 +179,7 @@ impl Har {
     ///
     /// Returns [`ErrorKind::Json`] if serialization fails.
     pub fn to_postman_collection_v2_1(&self, name: &str) -> Result<String, SeleniumBaseError> {
-        let items: Vec<Value> = self
-            .log
-            .entries
-            .iter()
-            .map(entry_to_postman_item)
-            .collect();
+        let items: Vec<Value> = self.log.entries.iter().map(entry_to_postman_item).collect();
         let collection = json!({
             "info": {
                 "name": name,
@@ -455,9 +453,7 @@ fn build_raw_response_bytes(entry: &HarEntry) -> Vec<u8> {
 
 fn write_burp_item(xml: &mut String, entry: &HarEntry) {
     let parsed_url = Url::parse(&entry.request.url).ok();
-    let protocol = parsed_url
-        .as_ref()
-        .map_or("http", Url::scheme);
+    let protocol = parsed_url.as_ref().map_or("http", Url::scheme);
     let host = parsed_url
         .as_ref()
         .and_then(Url::host_str)
@@ -502,7 +498,11 @@ fn write_burp_item(xml: &mut String, entry: &HarEntry) {
     let comment = entry.comment.as_deref().unwrap_or_default();
 
     xml.push_str("  <item>\n");
-    let _ = writeln!(xml, "    <time>{}</time>", escape_xml(&entry.started_date_time));
+    let _ = writeln!(
+        xml,
+        "    <time>{}</time>",
+        escape_xml(&entry.started_date_time)
+    );
     let _ = writeln!(xml, "    <url>{}</url>", escape_xml(&entry.request.url));
     let _ = writeln!(
         xml,
@@ -512,7 +512,11 @@ fn write_burp_item(xml: &mut String, entry: &HarEntry) {
     );
     let _ = writeln!(xml, "    <port>{port}</port>");
     let _ = writeln!(xml, "    <protocol>{}</protocol>", escape_xml(protocol));
-    let _ = writeln!(xml, "    <method>{}</method>", escape_xml(&entry.request.method));
+    let _ = writeln!(
+        xml,
+        "    <method>{}</method>",
+        escape_xml(&entry.request.method)
+    );
     let _ = writeln!(xml, "    <path>{}</path>", escape_xml(&path));
     let _ = writeln!(xml, "    <extension>{}</extension>", escape_xml(extension));
     let _ = writeln!(
@@ -560,8 +564,7 @@ fn entry_to_postman_item(entry: &HarEntry) -> Value {
         }
         let path_parts: Vec<&str> = url
             .path_segments()
-            .map(|segs| segs.filter(|s| !s.is_empty()).collect())
-            .unwrap_or_default();
+            .map_or_default(|segs| segs.filter(|s| !s.is_empty()).collect());
         obj.insert("path".to_owned(), json!(path_parts));
         if !entry.request.query_string.is_empty() {
             let query: Vec<Value> = entry
@@ -586,12 +589,11 @@ fn entry_to_postman_item(entry: &HarEntry) -> Value {
         let mut body = serde_json::Map::new();
         body.insert("mode".to_owned(), json!("raw"));
         body.insert("raw".to_owned(), json!(post_data.text));
-        if post_data
-            .mime_type
-            .to_ascii_lowercase()
-            .contains("json")
-        {
-            body.insert("options".to_owned(), json!({ "raw": { "language": "json" } }));
+        if post_data.mime_type.to_ascii_lowercase().contains("json") {
+            body.insert(
+                "options".to_owned(),
+                json!({ "raw": { "language": "json" } }),
+            );
         }
         request.insert("body".to_owned(), Value::Object(body));
     }
@@ -616,7 +618,10 @@ fn entry_to_curl(entry: &HarEntry) -> String {
             continue;
         }
         parts.push("-H".to_owned());
-        parts.push(shell_single_quote(&format!("{}: {}", header.name, header.value)));
+        parts.push(shell_single_quote(&format!(
+            "{}: {}",
+            header.name, header.value
+        )));
     }
 
     if let Some(post_data) = &entry.request.post_data
@@ -637,6 +642,114 @@ mod tests {
         HarResponse, HarTimings,
     };
 
+    fn sample_har_request() -> HarRequest {
+        HarRequest {
+            method: "POST".to_owned(),
+            url: "https://api.example.test:8443/v1/items?q=a&b=1".to_owned(),
+            http_version: "HTTP/1.1".to_owned(),
+            cookies: vec![HarCookie {
+                name: "sid".to_owned(),
+                value: "tok123".to_owned(),
+                path: Some("/".to_owned()),
+                domain: Some(".example.test".to_owned()),
+                expires: Some("2030-01-01T00:00:00Z".to_owned()),
+                http_only: Some(true),
+                secure: Some(true),
+                comment: None,
+            }],
+            headers: vec![
+                HarNameValue {
+                    name: ":authority".to_owned(),
+                    value: "api.example.test".to_owned(),
+                    comment: None,
+                },
+                HarNameValue {
+                    name: "Content-Type".to_owned(),
+                    value: "application/json".to_owned(),
+                    comment: None,
+                },
+                HarNameValue {
+                    name: "X-Note".to_owned(),
+                    value: "it's <safe> & \"quoted\"".to_owned(),
+                    comment: None,
+                },
+            ],
+            query_string: vec![
+                HarNameValue {
+                    name: "q".to_owned(),
+                    value: "a".to_owned(),
+                    comment: None,
+                },
+                HarNameValue {
+                    name: "b".to_owned(),
+                    value: "1".to_owned(),
+                    comment: None,
+                },
+            ],
+            post_data: Some(HarPostData {
+                mime_type: "application/json".to_owned(),
+                text: r#"{"msg":"o'clock"}"#.to_owned(),
+                comment: None,
+            }),
+            headers_size: -1,
+            body_size: 17,
+            comment: None,
+        }
+    }
+
+    fn sample_har_response() -> HarResponse {
+        HarResponse {
+            status: 201,
+            status_text: "Created".to_owned(),
+            http_version: "HTTP/1.1".to_owned(),
+            cookies: Vec::new(),
+            headers: vec![HarNameValue {
+                name: "Content-Type".to_owned(),
+                value: "application/json; charset=utf-8".to_owned(),
+                comment: None,
+            }],
+            content: HarContent {
+                size: 10,
+                compression: None,
+                mime_type: "application/json; charset=utf-8".to_owned(),
+                text: Some(r#"{"ok":true}"#.to_owned()),
+                encoding: None,
+                comment: None,
+            },
+            redirect_url: String::new(),
+            headers_size: -1,
+            body_size: 11,
+            comment: None,
+            transfer_size: Some(64),
+            error: None,
+        }
+    }
+
+    fn sample_har_entry() -> HarEntry {
+        HarEntry {
+            pageref: Some("page_1".to_owned()),
+            started_date_time: "2026-12-23T12:00:00.000Z".to_owned(),
+            time: 25.0,
+            request: sample_har_request(),
+            response: sample_har_response(),
+            cache: HarCache::default(),
+            timings: HarTimings {
+                blocked: 0.0,
+                dns: -1.0,
+                connect: -1.0,
+                send: 1.0,
+                wait: 10.0,
+                receive: 14.0,
+                ssl: -1.0,
+                comment: None,
+            },
+            server_ip_address: Some("127.0.0.1".to_owned()),
+            connection: Some("1".to_owned()),
+            comment: Some("xml <comment> & test".to_owned()),
+            resource_type: Some("xhr".to_owned()),
+        }
+    }
+
     fn sample_har() -> Har {
         Har {
             log: HarLog {
@@ -648,103 +761,7 @@ mod tests {
                 },
                 browser: None,
                 pages: Vec::new(),
-                entries: vec![HarEntry {
-                    pageref: Some("page_1".to_owned()),
-                    started_date_time: "2026-12-23T12:00:00.000Z".to_owned(),
-                    time: 25.0,
-                    request: HarRequest {
-                        method: "POST".to_owned(),
-                        url: "https://api.example.test:8443/v1/items?q=a&b=1".to_owned(),
-                        http_version: "HTTP/1.1".to_owned(),
-                        cookies: vec![HarCookie {
-                            name: "sid".to_owned(),
-                            value: "tok123".to_owned(),
-                            path: Some("/".to_owned()),
-                            domain: Some(".example.test".to_owned()),
-                            expires: Some("2030-01-01T00:00:00Z".to_owned()),
-                            http_only: Some(true),
-                            secure: Some(true),
-                            comment: None,
-                        }],
-                        headers: vec![
-                            HarNameValue {
-                                name: ":authority".to_owned(),
-                                value: "api.example.test".to_owned(),
-                                comment: None,
-                            },
-                            HarNameValue {
-                                name: "Content-Type".to_owned(),
-                                value: "application/json".to_owned(),
-                                comment: None,
-                            },
-                            HarNameValue {
-                                name: "X-Note".to_owned(),
-                                value: "it's <safe> & \"quoted\"".to_owned(),
-                                comment: None,
-                            },
-                        ],
-                        query_string: vec![
-                            HarNameValue {
-                                name: "q".to_owned(),
-                                value: "a".to_owned(),
-                                comment: None,
-                            },
-                            HarNameValue {
-                                name: "b".to_owned(),
-                                value: "1".to_owned(),
-                                comment: None,
-                            },
-                        ],
-                        post_data: Some(HarPostData {
-                            mime_type: "application/json".to_owned(),
-                            text: r#"{"msg":"o'clock"}"#.to_owned(),
-                            comment: None,
-                        }),
-                        headers_size: -1,
-                        body_size: 17,
-                        comment: None,
-                    },
-                    response: HarResponse {
-                        status: 201,
-                        status_text: "Created".to_owned(),
-                        http_version: "HTTP/1.1".to_owned(),
-                        cookies: Vec::new(),
-                        headers: vec![HarNameValue {
-                            name: "Content-Type".to_owned(),
-                            value: "application/json; charset=utf-8".to_owned(),
-                            comment: None,
-                        }],
-                        content: HarContent {
-                            size: 10,
-                            compression: None,
-                            mime_type: "application/json; charset=utf-8".to_owned(),
-                            text: Some(r#"{"ok":true}"#.to_owned()),
-                            encoding: None,
-                            comment: None,
-                        },
-                        redirect_url: String::new(),
-                        headers_size: -1,
-                        body_size: 11,
-                        comment: None,
-                        transfer_size: Some(64),
-                        error: None,
-                    },
-                    cache: HarCache::default(),
-                    timings: HarTimings {
-                        blocked: 0.0,
-                        dns: -1.0,
-                        connect: -1.0,
-                        send: 1.0,
-                        wait: 10.0,
-                        receive: 14.0,
-                        ssl: -1.0,
-                        comment: None,
-                    },
-                    server_ip_address: Some("127.0.0.1".to_owned()),
-                    connection: Some("1".to_owned()),
-                    comment: Some("xml <comment> & test".to_owned()),
-                    resource_type: Some("xhr".to_owned()),
-                }],
+                entries: vec![sample_har_entry()],
                 comment: None,
             },
         }
@@ -757,7 +774,10 @@ mod tests {
         let root = doc.root_element();
         assert_eq!(root.tag_name().name(), "items");
         assert!(root.attribute("burpVersion").is_some());
-        assert_eq!(root.attribute("exportTime"), Some("2026-12-23T12:00:00.000Z"));
+        assert_eq!(
+            root.attribute("exportTime"),
+            Some("2026-12-23T12:00:00.000Z")
+        );
 
         let item = root.children().find(|n| n.has_tag_name("item")).unwrap();
         let text_of = |tag: &str| {
@@ -767,7 +787,10 @@ mod tests {
                 .unwrap_or_default()
                 .to_owned()
         };
-        assert_eq!(text_of("url"), "https://api.example.test:8443/v1/items?q=a&b=1");
+        assert_eq!(
+            text_of("url"),
+            "https://api.example.test:8443/v1/items?q=a&b=1"
+        );
         assert_eq!(text_of("port"), "8443");
         assert_eq!(text_of("protocol"), "https");
         assert_eq!(text_of("method"), "POST");
@@ -802,7 +825,10 @@ mod tests {
         assert_eq!(item["request"]["url"]["query"][0]["key"], "q");
         assert_eq!(item["request"]["body"]["mode"], "raw");
         assert_eq!(item["request"]["body"]["raw"], r#"{"msg":"o'clock"}"#);
-        assert_eq!(item["request"]["body"]["options"]["raw"]["language"], "json");
+        assert_eq!(
+            item["request"]["body"]["options"]["raw"]["language"],
+            "json"
+        );
     }
 
     #[test]
@@ -820,7 +846,9 @@ mod tests {
     fn netscape_cookie_export_formats_header_httponly_and_sanitizes_control_chars() {
         let har_jar = sample_har().to_netscape_cookies();
         assert!(har_jar.starts_with("# Netscape HTTP Cookie File\n"));
-        assert!(har_jar.contains("#HttpOnly_.example.test\tTRUE\t/\tTRUE\t1893456000\tsid\ttok123\n"));
+        assert!(
+            har_jar.contains("#HttpOnly_.example.test\tTRUE\t/\tTRUE\t1893456000\tsid\ttok123\n")
+        );
 
         let cookies = vec![
             Cookie::new("session", "abc\r\nInjected")
@@ -834,7 +862,10 @@ mod tests {
 
     #[test]
     fn format_from_str_and_export_round_trip() {
-        assert_eq!("har".parse::<HarExportFormat>().unwrap(), HarExportFormat::Har);
+        assert_eq!(
+            "har".parse::<HarExportFormat>().unwrap(),
+            HarExportFormat::Har
+        );
         assert_eq!(
             "burp-xml".parse::<HarExportFormat>().unwrap(),
             HarExportFormat::BurpXml

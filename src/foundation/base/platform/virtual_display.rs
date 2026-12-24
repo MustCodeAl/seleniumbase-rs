@@ -86,11 +86,10 @@ impl XvfbProcess {
         let binary = which::which("Xvfb").map_err(|error| {
             SeleniumBaseError::browser_launch(
                 "Xvfb",
-                format!(
-                    "Xvfb is not installed or not on the PATH ({error}); install it (on Debian or Ubuntu: \
-                     apt install xvfb), or run headless"
-                ),
+                "Xvfb is not installed or not on the PATH; install it (on Debian or Ubuntu: \
+                 apt install xvfb), or run headless",
             )
+            .with_source(error)
         })?;
         Self::start_with(&binary, Path::new(SOCKET_DIR), Path::new("/tmp"), screen)
     }

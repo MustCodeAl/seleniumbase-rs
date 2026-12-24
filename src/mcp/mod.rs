@@ -44,8 +44,14 @@ mod host;
 mod http;
 #[path = "state/journal.rs"]
 mod journal;
+#[path = "tools/modern.rs"]
+mod modern;
+#[path = "tools/network_watch.rs"]
+mod network_watch;
 #[path = "state/pagetools.rs"]
 mod pagetools;
+#[path = "tools/sb_modern.rs"]
+mod sb_modern;
 
 #[path = "runtime/progress.rs"]
 mod progress;
@@ -70,6 +76,8 @@ pub mod client;
 
 pub mod dev;
 pub mod driver;
+#[path = "runtime/router.rs"]
+pub mod router;
 pub mod sb;
 #[path = "tools/stealth.rs"]
 mod stealth;
@@ -90,6 +98,7 @@ pub use resources::{
     JOURNAL_URI, MAX_OUTPUT_BYTES, OUTPUT_TEMPLATE, PAGE_SNAPSHOT_URI, PAGE_TEXT_URI, ResourceBody,
     ResourceDef, ResourceError, ResourceFuture, SESSION_URI,
 };
+pub use router::{ComposedHost, RouterExt, compose_routers, router_for_host};
 pub use schema::{Prop, Schema};
 /// The type of the bearer token (`HttpOptions::token`, `generate_token`,
 /// `client::Target::Http`) and the trait whose `expose_secret` reads it.

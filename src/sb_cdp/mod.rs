@@ -260,7 +260,9 @@ pub use state::{
 pub use trace::{Trace, TraceOptions, TraceRecorder};
 #[doc(inline)]
 pub use types::{
-    ElementInfo, OffsetFrom, PageInfo, Permission, Point, Rect, ScreenRect, Scroll, SelectBy, State,
+    ElementInfo, ImageFormat, LoadState, MediaOptions, MediaType, NetworkResponseEvent, OffsetFrom,
+    PageInfo, PdfOptions, Permission, Point, Rect, ReducedMotion, RoleOptions, ScreenRect,
+    ScreenshotOptions, Scroll, SelectBy, State, TextMatch,
 };
 #[doc(inline)]
 pub use video::{

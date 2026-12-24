@@ -362,7 +362,7 @@ fn import_playwright_leaves_a_todo_and_names_it_on_stderr() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("mocked.spec.js"),
-        "test('mocks', async ({ page }) => {\n  await page.route('**/api', r => r.abort());\n  await page.goto('https://example.test/');\n});\n",
+        "test('mocks', async ({ page }) => {\n  await page.route('**/api', r => { if (r.request().method() === 'POST') r.continue(); });\n  await page.goto('https://example.test/');\n});\n",
     )
     .unwrap();
 
@@ -370,8 +370,9 @@ fn import_playwright_leaves_a_todo_and_names_it_on_stderr() {
 
     assert!(output.status.success(), "a gap is a warning, not a failure");
     assert!(
-        stdout(&output)
-            .contains("// TODO(playwright): await page.route('**/api', r => r.abort());"),
+        stdout(&output).contains(
+            "// TODO(playwright): await page.route('**/api', r => { if (r.request().method() === 'POST') r.continue(); });"
+        ),
         "the gap is marked in the code: {}",
         stdout(&output)
     );

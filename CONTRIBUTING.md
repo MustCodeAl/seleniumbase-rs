@@ -168,7 +168,7 @@ seleniumbase-rs/               # the workspace root
 │   │   │   ├── mcp_server.rs  # the sbrs-mcp server
 │   │   │   ├── sbrs_dev.rs    # the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)
 │   │   │   ├── style.rs       # anstyle, anstream, and owo-colors CLI styling helpers
-│   │   │   └── mcp_install/   # sbrs-mcp install, uninstall, clients, repair and upgrade
+│   │   │   └── mcp_install/   # sbrs-mcp install, uninstall, clients, repair, upgrade and audit
 │   │   └── tests/             # every test that runs the real sbrs or sbrs-mcp binary
 │   ├── own-imports/           # tests that import only seleniumbase_rs: the proof that its re-exports work
 │   └── playwright/            # the package seleniumbase-rs-playwright: Stealthy Playwright Mode, rustwright attached to a stealthy sb_cdp browser
@@ -702,7 +702,7 @@ the result:
 - [ ] `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings` is clean.
 - [ ] `cargo nextest run --features "mcp-server test-util testing bdd"` passes.
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"` is clean.
-- [ ] `cargo deny check` and `mise run deslop-gate` are clean.
+- [ ] `cargo deny check` and `mise run unsloppy-gate` are clean.
 - [ ] A new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]` is in the
       `Dockerfile` skeleton.
 - [ ] `parity/api.toml` and `docs/why-rust/parity.mdx` are updated for a new API.

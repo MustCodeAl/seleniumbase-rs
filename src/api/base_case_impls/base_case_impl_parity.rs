@@ -173,11 +173,12 @@ impl BaseCase {
                     .await
             }
         };
-        reached.map_err(|_| {
+        reached.map_err(|error| {
             SeleniumBaseError::wait_timeout(
                 format!("'{css}' to be {ready}"),
                 Some(Duration::from_secs(timeout)),
             )
+            .with_source(error)
         })
     }
 
@@ -276,7 +277,7 @@ impl BaseCase {
             style,
         };
         if !self.post_with_messenger(message, &options).await {
-            println!("{}", fallback_line(style, message));
+            tracing::info!("{}", fallback_line(style, message));
         }
         if pause {
             tokio::time::sleep(shown + MESSAGE_SETTLE).await;

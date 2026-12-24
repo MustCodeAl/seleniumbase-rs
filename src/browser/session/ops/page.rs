@@ -471,6 +471,44 @@ impl BrowserSession {
         }
         Ok(())
     }
+
+    /// Prints the current page to PDF via the W3C WebDriver `POST /session/{id}/print`
+    /// endpoint (supported by Safari 16.4+, classic Firefox/geckodriver, and modern
+    /// ChromeDriver) and returns the decoded PDF bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no
+    /// session is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) if the
+    /// driver rejects `/print`, or [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
+    /// if the response has empty or invalid base64 PDF data.
+    pub async fn webdriver_print_pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        let driver = self.webdriver()?;
+        let params = thirtyfour::common::print::PrintParameters {
+            background: true,
+            shrink_to_fit: true,
+            ..Default::default()
+        };
+        let encoded = driver.print_page_base64(params).await?;
+        decode_base64_pdf(&encoded)
+    }
+}
+
+/// Decodes the base64 PDF payload returned by W3C WebDriver `POST /session/{id}/print`.
+fn decode_base64_pdf(encoded: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+    if encoded.is_empty() {
+        return Err(SeleniumBaseError::unsupported(
+            "W3C /print returned empty PDF data".to_owned(),
+        ));
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|error| {
+            SeleniumBaseError::unsupported(format!(
+                "W3C /print returned invalid base64 PDF data: {error:#}"
+            ))
+            .with_source(error)
+        })
 }
 
 /// Decodes the base64 `"data"` field of a screenshot protocol answer.
@@ -720,5 +758,52 @@ mod direct_ws_screenshot_tests {
         assert_eq!(mock.requests("/screenshot").len(), 1);
         assert_eq!(mock.requests("/goog/cdp/execute").len(), 0);
         assert_eq!(mock.requests("/moz/screenshot/full").len(), 0);
+    }
+
+    #[test]
+    fn decode_base64_pdf_accepts_valid_payload_and_rejects_empty_or_malformed() {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4\n");
+        let decoded = decode_base64_pdf(&encoded).expect("valid base64 PDF");
+        assert_eq!(decoded, b"%PDF-1.4\n");
+
+        let empty_err = decode_base64_pdf("").expect_err("empty payload rejected");
+        assert!(matches!(
+            empty_err.kind(),
+            crate::error::ErrorKind::Unsupported(_)
+        ));
+
+        let bad_err = decode_base64_pdf("%%%not-base64%%%").expect_err("invalid base64 rejected");
+        assert!(matches!(
+            bad_err.kind(),
+            crate::error::ErrorKind::Unsupported(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn webdriver_print_pdf_calls_w3c_print_and_decodes_base64() {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7\n");
+        let mock = MockWebDriver::start(json!({ "browserName": "Safari" }), move |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/print") => Reply::Value(json!(encoded)),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut config = BrowserConfig::builder()
+            .browser(crate::base::config::Browser::Safari)
+            .webdriver_url(mock.url())
+            .build()
+            .expect("valid config");
+        config.session.auto_start_driver = false;
+        let session = BrowserSession::connect(config).await.expect("connect");
+
+        let pdf = session
+            .webdriver_print_pdf()
+            .await
+            .expect("safari print fallback");
+        assert_eq!(pdf, b"%PDF-1.7\n");
+        let print_reqs = mock.requests("/print");
+        assert_eq!(print_reqs.len(), 1);
+        assert_eq!(print_reqs[0].body["background"], true);
+        assert_eq!(print_reqs[0].body["shrinkToFit"], true);
     }
 }

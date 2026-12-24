@@ -56,7 +56,13 @@ function PluginInfoDetail(props: {
         }
       }
     };
-    void fetchInfo();
+    fetchInfo().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to load plugin info",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
     return () => {
       cancelled = true;
     };
@@ -154,7 +160,13 @@ export default function ManagePluginsCommand() {
   }, [config.sbrsBin, config.workspaceDir]);
 
   useEffect(() => {
-    void refreshPlugins();
+    refreshPlugins().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to refresh plugins",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
   }, [refreshPlugins]);
 
   const mutatePlugin = async (action: "enable" | "disable" | "install" | "uninstall", rawName: string) => {
@@ -254,13 +266,29 @@ export default function ManagePluginsCommand() {
                 <Action
                   title="Disable Plugin"
                   icon={Icon.XMarkCircle}
-                  onAction={() => void mutatePlugin("disable", plugin.name)}
+                  onAction={() => {
+                    mutatePlugin("disable", plugin.name).catch((err: unknown) => {
+                      showToast({
+                        style: Toast.Style.Failure,
+                        title: "Failed to disable plugin",
+                        message: err instanceof Error ? err.message : String(err),
+                      }).catch((toastErr: unknown) => console.error(toastErr));
+                    });
+                  }}
                 />
               ) : (
                 <Action
                   title="Enable Plugin"
                   icon={Icon.CheckCircle}
-                  onAction={() => void mutatePlugin("enable", plugin.name)}
+                  onAction={() => {
+                    mutatePlugin("enable", plugin.name).catch((err: unknown) => {
+                      showToast({
+                        style: Toast.Style.Failure,
+                        title: "Failed to enable plugin",
+                        message: err instanceof Error ? err.message : String(err),
+                      }).catch((toastErr: unknown) => console.error(toastErr));
+                    });
+                  }}
                 />
               )
             ) : null}
@@ -268,7 +296,15 @@ export default function ManagePluginsCommand() {
               <Action
                 title="Install from Catalog"
                 icon={Icon.Download}
-                onAction={() => void mutatePlugin("install", plugin.name)}
+                onAction={() => {
+                  mutatePlugin("install", plugin.name).catch((err: unknown) => {
+                    showToast({
+                      style: Toast.Style.Failure,
+                      title: "Failed to install plugin",
+                      message: err instanceof Error ? err.message : String(err),
+                    }).catch((toastErr: unknown) => console.error(toastErr));
+                  });
+                }}
               />
             ) : null}
             {plugin.source === "installed" ? (
@@ -276,7 +312,15 @@ export default function ManagePluginsCommand() {
                 title="Uninstall Plugin"
                 icon={Icon.Trash}
                 style={Action.Style.Destructive}
-                onAction={() => void mutatePlugin("uninstall", plugin.name)}
+                onAction={() => {
+                  mutatePlugin("uninstall", plugin.name).catch((err: unknown) => {
+                    showToast({
+                      style: Toast.Style.Failure,
+                      title: "Failed to uninstall plugin",
+                      message: err instanceof Error ? err.message : String(err),
+                    }).catch((toastErr: unknown) => console.error(toastErr));
+                  });
+                }}
               />
             ) : null}
             <Action.CopyToClipboard title="Copy --plugin Flag" content={`--plugin ${plugin.name}`} />

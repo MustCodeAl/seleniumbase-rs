@@ -100,7 +100,7 @@ fn apply_generic_capabilities(
         caps.set_page_load_strategy(strategy.into())?;
     }
     if config.browser.tls.accepts_insecure_certs_capability() {
-        caps.set_accept_insecure_certs(true)?;
+        caps.accept_insecure_certs(true)?;
     }
     if config.session.bidi {
         caps.enable_bidi()?;
@@ -249,8 +249,8 @@ fn warn_about_chromium_only_switches(launch: &BrowserSettings) {
 }
 
 /// The preferences Firefox is asked for: the ones the switches set, the proxy,
-/// the user agent and the language, with the preferences named outright in the
-/// Firefox settings over them.
+/// the user agent, the language, platform, geolocation, and touch events, with
+/// the preferences named outright in the Firefox settings over them.
 ///
 /// Proxy/PAC credentials are stripped from Firefox preferences and answered
 /// over WebDriver BiDi (`network.authRequired` -> `network.continueWithAuth`).
@@ -270,7 +270,10 @@ fn firefox_preferences_for(
         from_settings.extend(proxy.firefox_preferences(&bypass));
         if launch.proxy.preset.is_some() {
             // Allow proxying localhost/127.0.0.1 in Firefox when an intercepting proxy preset is active.
-            from_settings.insert("network.proxy.allow_hijacking_localhost".into(), json!(true));
+            from_settings.insert(
+                "network.proxy.allow_hijacking_localhost".into(),
+                json!(true),
+            );
         }
     }
     if launch.tls.accepts_insecure_certs_capability() {
@@ -286,6 +289,24 @@ fn firefox_preferences_for(
     if let Some(locale) = &config.browser.lang {
         from_settings.insert("intl.accept_languages".into(), json!(locale));
     }
+    if let Some(platform) = config.platform() {
+        from_settings.insert("general.platform.override".into(), json!(platform));
+    }
+    if let Some((lat, lon, accuracy)) = config.geolocation() {
+        let acc = accuracy.unwrap_or(100.0);
+        from_settings.insert("geo.enabled".into(), json!(true));
+        from_settings.insert("geo.prompt.testing".into(), json!(true));
+        from_settings.insert("geo.prompt.testing.allow".into(), json!(true));
+        from_settings.insert(
+            "geo.provider.network.url".into(),
+            json!(format!(
+                "data:application/json,{{\"location\":{{\"lat\":{lat},\"lng\":{lon}}},\"accuracy\":{acc}}}"
+            )),
+        );
+    }
+    if launch.mobile || launch.device_metrics.is_some() {
+        from_settings.insert("dom.w3c_touch_events.enabled".into(), json!(1));
+    }
     Ok(config.session.firefox.preferences_over(from_settings))
 }
 
@@ -295,7 +316,7 @@ fn apply_chromium_capabilities<C: ChromiumLikeCapabilities>(
 ) -> Result<(), SeleniumBaseError> {
     crate::base::options::chromium::StealthOptions::from(config).apply_to(caps)?;
     if config.browser.tls.accepts_insecure_certs_capability() {
-        caps.set_accept_insecure_certs(true)?;
+        caps.accept_insecure_certs(true)?;
     }
     if config.session.bidi {
         caps.enable_bidi()?;
@@ -800,7 +821,7 @@ mod capability_tests {
                 .filter_map(Value::as_str)
                 .collect();
             assert!(
-                args.contains(&"--proxy-server=http://127.0.0.1:8080"),
+                args.contains(&"--proxy-server=127.0.0.1:8080"),
                 "{browser:?}: {args:?}"
             );
             assert!(
@@ -844,5 +865,67 @@ mod capability_tests {
             .build()
             .expect("valid safari config");
         assert_eq!(caps_json(&safari)["acceptInsecureCerts"], json!(true));
+    }
+
+    #[test]
+    fn firefox_maps_platform_geolocation_and_mobile_touch_preferences() {
+        let config = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .platform("MacIntel")
+            .geolocation(37.7749, -122.4194, Some(25.0))
+            .mobile(true)
+            .build()
+            .expect("valid firefox emulation config");
+        let prefs = &caps_json(&config)["moz:firefoxOptions"]["prefs"];
+        assert_eq!(prefs["general.platform.override"], json!("MacIntel"));
+        assert_eq!(prefs["geo.enabled"], json!(true));
+        assert_eq!(prefs["geo.prompt.testing"], json!(true));
+        assert_eq!(prefs["geo.prompt.testing.allow"], json!(true));
+        assert_eq!(
+            prefs["geo.provider.network.url"],
+            json!(
+                "data:application/json,{\"location\":{\"lat\":37.7749,\"lng\":-122.4194},\"accuracy\":25}"
+            )
+        );
+        assert_eq!(prefs["dom.w3c_touch_events.enabled"], json!(1));
+
+        // Default geolocation accuracy is 100.0 and device_metrics also enables touch events.
+        let metrics_only = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .geolocation(51.5, -0.12, None)
+            .device_metrics(crate::base::options::DeviceMetrics::new(390, 844, 3.0))
+            .build()
+            .expect("valid firefox metrics config");
+        let metrics_prefs = &caps_json(&metrics_only)["moz:firefoxOptions"]["prefs"];
+        let geo_url = metrics_prefs["geo.provider.network.url"]
+            .as_str()
+            .expect("geo provider url string");
+        let geo_json: Value = serde_json::from_str(
+            geo_url
+                .strip_prefix("data:application/json,")
+                .expect("data url prefix"),
+        )
+        .expect("valid geo json");
+        assert_eq!(
+            geo_json,
+            json!({ "location": { "lat": 51.5, "lng": -0.12 }, "accuracy": 100 })
+        );
+        assert_eq!(metrics_prefs["dom.w3c_touch_events.enabled"], json!(1));
+
+        // Explicit Firefox preferences take precedence over derived emulation prefs.
+        let mut firefox = FirefoxOptions::default();
+        firefox
+            .add_preferences("general.platform.override:Linux x86_64")
+            .expect("valid override pref");
+        let overridden = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .platform("Win32")
+            .firefox_options(firefox)
+            .build()
+            .expect("valid overridden config");
+        assert_eq!(
+            caps_json(&overridden)["moz:firefoxOptions"]["prefs"]["general.platform.override"],
+            json!("Linux x86_64")
+        );
     }
 }

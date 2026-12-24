@@ -8,8 +8,8 @@ description: "API reference for seleniumbase_rs_stealth::network::http3: Http3Cl
 
 `seleniumbase_rs_stealth::network::http3` (`src/network/http3/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) provides two capabilities:
 
-- **`network::http3::capture`** *(available with `features = ["network"]`)*: RFC 9001 Initial packet decryption (`decrypt_initial`, `client_initial_keys`), QUIC CRYPTO stream reassembly (`CryptoStream`), TLS `ClientHello` / transport parameter inspection (`parse_client_hello`, `parse_transport_params`), and HTTP/3 frame / SETTINGS / QPACK decoding (`parse_frames`, `parse_settings`, `decode_field_section`).
-- **HTTP/3 client & pool** *(available with `features = ["http3"]`, which enables `network`)*: `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3RequestKind`, `Http3Response`, and `Http3Error`, speaking one JSON object per line over stdin/stdout to the standalone `sbrs-h3d` helper (`h3d/`).
+- **`network::http3::capture`** *(available with `features = ["network"]`)*: RFC 9001 Initial packet decryption (`decrypt_initial`, `client_initial_keys`), QUIC CRYPTO stream reassembly (`CryptoStream`), TLS `ClientHello` / transport parameter inspection (`parse_client_hello`, `parse_transport_params`), and HTTP/3 frame / SETTINGS / QPACK decoding (`parse_frames`, `parse_settings`, `decode_field_section`), plus `Http3Mode` and `ParseHttp3ModeError`.
+- **HTTP/3 client & pool** *(available with `features = ["http3"]`, which enables `network`)*: `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3RequestKind`, `Http3Response`, and `Http3Error`, speaking one JSON object per line over stdin/stdout to the standalone `sbrs-h3d` helper (`h3d/`, `phantom-http = "=0.7.1"` with 29 `phantom-profile` selectors).
 
 See [HTTP/3 through a Helper Program](/stealth/advanced/network/http3) for installation of `sbrs-h3d` and `Alt-Svc` integration inside `HttpSession`, and [H3Spec](/stealth/api/network/h3-spec) for HTTP/3 / QUIC wire specifications.
 
@@ -60,6 +60,29 @@ pub enum Http3Error {
 - `Http3Error::Failed`: The helper ran but the request itself failed (`kind` is `"request"`, `"send"`, `"timeout"`, or `"body"`).
 - `Http3Error::Reply`: Malformed or unexpected helper JSON reply / serialization error / non-base64 payload.
 
+## `Http3Mode` (`network` and `http3`)
+
+```rust
+#[non_exhaustive]
+pub enum Http3Mode {
+    Disabled,
+    AltSvc,
+    PreferHttp3,
+    StrictHttp3,
+}
+
+impl Http3Mode {
+    pub const fn as_str(self) -> &'static str;
+    pub const fn is_enabled(self) -> bool;
+    pub const fn allows_fallback(self) -> bool;
+}
+```
+
+- `Disabled` *(default)*: Never attempt HTTP/3 automatically.
+- `AltSvc`: Parse RFC 7838 `Alt-Svc` (`h3` / `h3-29`, `ma=`, `clear`, `persist`) and upgrade subsequent hops, falling back to HTTP/2 with negative cooldown (`300s` default) on failure.
+- `PreferHttp3`: Attempt HTTP/3 on the first `https://` hop without waiting for `Alt-Svc`, falling back to HTTP/2 with negative cooldown on failure.
+- `StrictHttp3`: Require HTTP/3 on every `https://` hop without HTTP/2 fallback.
+
 ## `Http3Options`
 
 ```rust
@@ -68,6 +91,7 @@ impl Http3Options {
     pub fn program(self, program: impl Into<PathBuf>) -> Self;
     pub fn profile(self, name: impl Into<String>) -> Self;
     pub fn for_browser(self, browser: BrowserType, major: u32, os: OsType) -> Self;
+    pub fn for_browser_brand(self, brand: BrowserBrand, major: u32, os: OsType) -> Self;
     pub fn for_version(self, major: u32, os: OsType) -> Self;
     pub fn for_fingerprint(self, fingerprint: &Fingerprint) -> Self;
     pub fn request_kind(self, kind: Http3RequestKind) -> Self;
@@ -88,7 +112,7 @@ impl Http3Options {
 }
 ```
 
-- `for_browser` / `for_version` / `for_fingerprint`: Select a `phantom-profile` slug (`{family}-{major}-{os_slug}`, detecting `Edg/` and `OPR/` tokens in `for_fingerprint`).
+- `for_browser` / `for_browser_brand` / `for_version` / `for_fingerprint`: Select a `phantom-profile` slug (`{family}-{major}-{os_slug}`) across the 29 compiled catalog selectors (Chrome, Edge, Brave, Opera, Vivaldi, Firefox, Safari).
 - `socks5` / `connect_udp` / `proxy`: Configure UDP-capable egress (`socks5://`, `socks5h://` default for bare `host:port`, or RFC 9298 `connect-udp://` / MASQUE templates).
 - `root_cert_der` / `resolve`: Trust an additional DER root certificate and pin DNS resolution for local test servers.
 

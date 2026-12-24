@@ -9,6 +9,9 @@ use serde_json::{Map, Value, json};
 
 use crate::error::SeleniumBaseError;
 
+/// Chromium `--proxy-bypass-list` token that routes loopback traffic through the proxy.
+pub const LOOPBACK_BYPASS_OVERRIDE: &str = "<-loopback>";
+
 /// Hosts that the browser reaches directly instead of through the proxy.
 ///
 /// Python SeleniumBase takes it as `--proxy-bypass-list="*.foo.com;localhost"`:
@@ -64,7 +67,7 @@ impl ProxyBypassList {
     /// (`127.0.0.1`, `localhost`, `[::1]`) is routed through the configured proxy.
     #[must_use]
     pub fn from_loopback_override() -> Self {
-        Self(vec![super::LOOPBACK_BYPASS_OVERRIDE.to_owned()])
+        Self(vec![LOOPBACK_BYPASS_OVERRIDE.to_owned()])
     }
 
     /// The host patterns.

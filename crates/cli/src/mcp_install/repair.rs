@@ -2,19 +2,20 @@
 //! fixes it.
 //!
 //! The check reads each client's config through the same readers `clients` and `install` use,
-//! and the fix is written through the same editors (`apply::perform` with [`Task::Repair`]), so
-//! the rest of a file keeps its bytes, the old file is kept as `FILE.bak-sbrs-mcp`, and a file
-//! that cannot be parsed is reported and never rewritten.
+//! and the fix is written through the same editors (`mcp_dock_lib_rs::perform` with
+//! [`Task::Repair`]), so the rest of a file keeps its bytes, the old file is kept as
+//! `FILE.bak-mcp-install`, and a file that cannot be parsed is reported and never rewritten.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::apply::{Job, Scope, Task, perform, registered};
-use super::client::{Client, parse_clients};
+use mcp_dock_lib_rs::{
+    Client, ClientReport, Env, Job, Scope, Task, check_name, fsx, parse_clients, perform,
+    registered,
+};
+
 use super::entry::{Entry, Existing, LaunchSpec, Only, names};
-use super::env::Env;
-use super::report::{ClientReport, check_name};
 
 /// What `repair` was asked for.
 #[derive(Clone, Debug)]
@@ -164,7 +165,7 @@ impl<'a> Probe<'a> {
 
 /// `path` with its links resolved, or as it is when it cannot be (a program that is not there).
 fn resolved(path: &Path) -> PathBuf {
-    super::fsx::canonicalize_or_warn(path)
+    fsx::canonicalize_or_warn(path)
 }
 
 /// What an entry's command turns out to be.

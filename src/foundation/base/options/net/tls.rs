@@ -15,17 +15,15 @@ use base64::engine::general_purpose::STANDARD;
 use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 
-use super::{ProxyBypassList, ProxySettings};
-use crate::error::{ErrorKind, SeleniumBaseError};
+pub use super::proxy::LOOPBACK_BYPASS_OVERRIDE;
+use super::proxy::ProxyBypassList;
+use crate::error::SeleniumBaseError;
 
 /// Maximum certificate file size read when extracting SPKI pins (1 MiB).
 const MAX_CERT_FILE_BYTES: u64 = 1024 * 1024;
 
 /// Expected byte length of a SHA-256 digest.
 const SHA256_BYTES: usize = 32;
-
-/// Chromium `--proxy-bypass-list` token that routes loopback traffic through the proxy.
-pub const LOOPBACK_BYPASS_OVERRIDE: &str = "<-loopback>";
 
 const PEM_CERT_BEGIN: &str = "-----BEGIN CERTIFICATE-----";
 const PEM_CERT_END: &str = "-----END CERTIFICATE-----";
@@ -99,17 +97,6 @@ impl ProxyPreset {
     #[must_use]
     pub fn proxy_bypass_list(self) -> ProxyBypassList {
         ProxyBypassList::from_loopback_override()
-    }
-
-    /// Returns [`ProxySettings`] preconfigured with this preset's server and loopback override.
-    #[must_use]
-    pub fn proxy_settings(self) -> ProxySettings {
-        ProxySettings {
-            server: Some(self.default_server().to_owned()),
-            pac_url: None,
-            bypass_list: self.proxy_bypass_list(),
-            preset: Some(self),
-        }
     }
 }
 
@@ -221,7 +208,7 @@ impl TlsSettings {
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::InvalidConfig`] if any explicit SPKI pin is malformed or if
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if any explicit SPKI pin is malformed or if
     /// [`ca_cert`](Self::ca_cert) cannot be read or parsed as a PEM/DER X.509 certificate.
     pub fn resolve_spki_pins(&self) -> Result<Vec<String>, SeleniumBaseError> {
         let mut pins = Vec::new();
@@ -249,7 +236,8 @@ impl TlsSettings {
     /// Propagates validation or certificate parsing errors from [`resolve_spki_pins`](Self::resolve_spki_pins).
     pub fn chromium_spki_arg(&self) -> Result<Option<String>, SeleniumBaseError> {
         let pins = self.resolve_spki_pins()?;
-        Ok((!pins.is_empty()).then(|| format!("--ignore-certificate-errors-spki-list={}", pins.join(","))))
+        Ok((!pins.is_empty())
+            .then(|| format!("--ignore-certificate-errors-spki-list={}", pins.join(","))))
     }
 }
 
@@ -257,25 +245,20 @@ impl TlsSettings {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::InvalidConfig`] if `pin` contains whitespace or commas, is not
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `pin` contains whitespace or commas, is not
 /// valid standard Base64, or does not decode to a 32-byte SHA-256 digest.
 pub fn validate_spki_pin(pin: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = pin.trim();
-    if trimmed.is_empty()
-        || trimmed.contains(',')
-        || trimmed.chars().any(char::is_whitespace)
-    {
+    if trimmed.is_empty() || trimmed.contains(',') || trimmed.chars().any(char::is_whitespace) {
         return Err(SeleniumBaseError::invalid_config(format!(
             "invalid SPKI SHA-256 pin {pin:?}: expected a single Base64-encoded 32-byte digest"
         )));
     }
     let decoded = STANDARD.decode(trimmed).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::InvalidConfig(format!(
-                "invalid SPKI SHA-256 pin {trimmed:?}: invalid Base64 ({error})"
-            )),
-            error,
-        )
+        SeleniumBaseError::invalid_config(format!(
+            "invalid SPKI SHA-256 pin {trimmed:?}: invalid Base64"
+        ))
+        .with_source(error)
     })?;
     if decoded.len() != SHA256_BYTES {
         return Err(SeleniumBaseError::invalid_config(format!(
@@ -294,7 +277,7 @@ pub fn validate_spki_pin(pin: &str) -> Result<String, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::InvalidConfig`] if `der` is not a valid DER-encoded X.509 certificate
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `der` is not a valid DER-encoded X.509 certificate
 /// containing a `SubjectPublicKeyInfo` sequence.
 pub fn spki_pin_from_der(der: &[u8]) -> Result<String, SeleniumBaseError> {
     let (cert, trailing) = expect_der_tag(der, ASN1_TAG_SEQUENCE, "X.509 Certificate")?;
@@ -349,7 +332,7 @@ pub fn spki_pin_from_der(der: &[u8]) -> Result<String, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::InvalidConfig`] if no `CERTIFICATE` PEM block is present, if a block
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if no `CERTIFICATE` PEM block is present, if a block
 /// is unclosed or contains invalid Base64, or if any certificate DER payload is malformed.
 pub fn spki_pins_from_pem(pem: &str) -> Result<Vec<String>, SeleniumBaseError> {
     let mut pins = Vec::new();
@@ -366,12 +349,8 @@ pub fn spki_pins_from_pem(pem: &str) -> Result<Vec<String>, SeleniumBaseError> {
             .filter(|ch| !ch.is_ascii_whitespace())
             .collect();
         let der = STANDARD.decode(&b64_body).map_err(|error| {
-            SeleniumBaseError::new(
-                ErrorKind::InvalidConfig(format!(
-                    "invalid Base64 inside PEM certificate block: {error}"
-                )),
-                error,
-            )
+            SeleniumBaseError::invalid_config("invalid Base64 inside PEM certificate block")
+                .with_source(error)
         })?;
         let pin = spki_pin_from_der(&der)?;
         if !pins.contains(&pin) {
@@ -391,7 +370,7 @@ pub fn spki_pins_from_pem(pem: &str) -> Result<Vec<String>, SeleniumBaseError> {
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::InvalidConfig`] if `bytes` is empty or cannot be parsed as PEM or DER.
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `bytes` is empty or cannot be parsed as PEM or DER.
 pub fn spki_pins_from_bytes(bytes: &[u8]) -> Result<Vec<String>, SeleniumBaseError> {
     if bytes.is_empty() {
         return Err(SeleniumBaseError::invalid_config(
@@ -410,18 +389,13 @@ pub fn spki_pins_from_bytes(bytes: &[u8]) -> Result<Vec<String>, SeleniumBaseErr
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::InvalidConfig`] if `path` cannot be read, exceeds 1 MiB, or does not
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `path` cannot be read, exceeds 1 MiB, or does not
 /// contain a valid PEM/DER X.509 certificate.
 pub fn spki_pins_from_file(path: impl AsRef<Path>) -> Result<Vec<String>, SeleniumBaseError> {
     let path = path.as_ref();
     let meta = std::fs::metadata(path).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::InvalidConfig(format!(
-                "cannot read CA certificate {}: {error}",
-                path.display()
-            )),
-            error,
-        )
+        SeleniumBaseError::invalid_config(format!("cannot read CA certificate {}", path.display()))
+            .with_source(error)
     })?;
     if meta.len() > MAX_CERT_FILE_BYTES {
         return Err(SeleniumBaseError::invalid_config(format!(
@@ -431,22 +405,12 @@ pub fn spki_pins_from_file(path: impl AsRef<Path>) -> Result<Vec<String>, Seleni
         )));
     }
     let bytes = std::fs::read(path).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::InvalidConfig(format!(
-                "cannot read CA certificate {}: {error}",
-                path.display()
-            )),
-            error,
-        )
+        SeleniumBaseError::invalid_config(format!("cannot read CA certificate {}", path.display()))
+            .with_source(error)
     })?;
     spki_pins_from_bytes(&bytes).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::InvalidConfig(format!(
-                "invalid CA certificate {}: {error}",
-                path.display()
-            )),
-            error,
-        )
+        SeleniumBaseError::invalid_config(format!("invalid CA certificate {}", path.display()))
+            .with_source(error)
     })
 }
 
@@ -563,7 +527,10 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
             out.push(u8::try_from(value.len()).expect("short DER length fits u8"));
         } else {
             let bytes = value.len().to_be_bytes();
-            let first_nonzero = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len() - 1);
+            let first_nonzero = bytes
+                .iter()
+                .position(|&b| b != 0)
+                .unwrap_or(bytes.len() - 1);
             let len_slice = &bytes[first_nonzero..];
             out.push(0x80 | u8::try_from(len_slice.len()).expect("len octet count fits u8"));
             out.extend_from_slice(len_slice);
@@ -583,10 +550,7 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
             .collect();
         let der = STANDARD.decode(b64).expect("valid base64");
         assert_eq!(spki_pin_from_der(&der).unwrap(), TEST_EC_CERT_SPKI_PIN);
-        assert_eq!(
-            spki_pins_from_bytes(&der).unwrap(),
-            [TEST_EC_CERT_SPKI_PIN]
-        );
+        assert_eq!(spki_pins_from_bytes(&der).unwrap(), [TEST_EC_CERT_SPKI_PIN]);
         assert_eq!(
             spki_pins_from_bytes(TEST_EC_CERT_PEM.as_bytes()).unwrap(),
             [TEST_EC_CERT_SPKI_PIN]
@@ -644,7 +608,10 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
         let settings = TlsSettings::new()
             .with_trusted_ca_spki(TEST_EC_CERT_SPKI_PIN)
             .with_ca_cert(&pem_path);
-        assert_eq!(settings.resolve_spki_pins().unwrap(), [TEST_EC_CERT_SPKI_PIN]);
+        assert_eq!(
+            settings.resolve_spki_pins().unwrap(),
+            [TEST_EC_CERT_SPKI_PIN]
+        );
         assert_eq!(
             settings.chromium_spki_arg().unwrap().as_deref(),
             Some(format!("--ignore-certificate-errors-spki-list={TEST_EC_CERT_SPKI_PIN}").as_str())
@@ -666,12 +633,18 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
             assert_eq!(preset.as_str(), name);
             assert_eq!(preset.to_string(), name);
             assert_eq!(name.parse::<ProxyPreset>().unwrap(), preset);
-            assert_eq!(name.to_ascii_uppercase().parse::<ProxyPreset>().unwrap(), preset);
+            assert_eq!(
+                name.to_ascii_uppercase().parse::<ProxyPreset>().unwrap(),
+                preset
+            );
             assert_eq!(preset.default_server(), server);
             assert_eq!(preset.bypass_list_override(), "<-loopback>");
             let settings = preset.proxy_settings();
             assert_eq!(settings.server.as_deref(), Some(server));
-            assert_eq!(settings.bypass_list.to_chrome_value().as_deref(), Some("<-loopback>"));
+            assert_eq!(
+                settings.bypass_list.to_chrome_value().as_deref(),
+                Some("<-loopback>")
+            );
             assert_eq!(settings.preset, Some(preset));
         }
         assert!("unknown".parse::<ProxyPreset>().is_err());

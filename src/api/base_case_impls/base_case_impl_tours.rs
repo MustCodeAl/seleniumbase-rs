@@ -482,7 +482,7 @@ impl BaseCase {
         tokio::fs::create_dir_all(folder).await?;
         let path = crate::artifacts::confined_path(folder, filename)?;
         tokio::fs::write(&path, script).await?;
-        println!("\n>>> [{}] was saved!\n", path.display());
+        tracing::info!(path = %path.display(), "exported tour script");
         Ok(path)
     }
 }

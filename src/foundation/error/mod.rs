@@ -819,7 +819,7 @@ impl SeleniumBaseError {
     }
 
     /// Rewrites [`ErrorKind::Plugin`] failures into [`ErrorKind::InvalidConfig`] for CLI usage reporting.
-    #[cfg(feature = "plugins")]
+    #[cfg(all(feature = "cli", feature = "plugins"))]
     #[must_use]
     pub(crate) fn into_plugin_usage_error(self) -> Self {
         match &*self.kind {

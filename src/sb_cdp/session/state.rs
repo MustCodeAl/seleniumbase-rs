@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::core::TabCore;
 use super::page::Page;
 pub use super::types::ColorScheme;
+use super::types::MediaOptions;
 use crate::base::options::{DeviceMetrics, NetworkThrottle};
 use crate::cookie::Cookie;
 
@@ -670,6 +671,44 @@ impl Emulation {
             .await?;
         Ok(())
     }
+
+    /// Overrides CSS media type and preference media features (`Emulation.setEmulatedMedia`).
+    ///
+    /// Passing a default [`MediaOptions`] clears media overrides.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
+    pub async fn media(&self, options: &MediaOptions) -> Result<(), SeleniumBaseError> {
+        let mut params = serde_json::Map::new();
+        if let Some(media) = options.media {
+            params.insert("media".to_owned(), json!(media.as_str()));
+        }
+        let mut features = Vec::new();
+        if let Some(scheme) = options.color_scheme {
+            features.push(json!({
+                "name": "prefers-color-scheme",
+                "value": scheme.media_value(),
+            }));
+        }
+        if let Some(motion) = options.reduced_motion {
+            features.push(json!({
+                "name": "prefers-reduced-motion",
+                "value": motion.media_value(),
+            }));
+        }
+        if !features.is_empty() {
+            params.insert("features".to_owned(), Value::Array(features));
+        }
+        if params.is_empty() {
+            params.insert("media".to_owned(), json!(""));
+            params.insert("features".to_owned(), json!([]));
+        }
+        self.tab
+            .execute("Emulation.setEmulatedMedia", Value::Object(params))
+            .await?;
+        Ok(())
+    }
 }
 
 impl Page {
@@ -749,5 +788,42 @@ mod tests {
                 .any(|b| b["brand"] == "Google Chrome" && b["version"] == "159")
         );
         assert!(build_user_agent_metadata("CustomAgent/1.0", None).is_none());
+    }
+
+    #[tokio::test]
+    async fn emulation_media_dispatches_set_emulated_media() {
+        use super::super::Browser;
+        use super::super::types::{ColorScheme, MediaOptions, MediaType, ReducedMotion};
+
+        let (browser, mock) = Browser::new_mocked();
+        let page = browser.default_page().await.expect("page");
+        let opts = MediaOptions::new()
+            .media(MediaType::Print)
+            .color_scheme(ColorScheme::Dark)
+            .reduced_motion(ReducedMotion::Reduce);
+        page.emulation().media(&opts).await.expect("media");
+
+        let call = mock
+            .calls_to("Emulation.setEmulatedMedia")
+            .pop()
+            .expect("emulated media call");
+        assert_eq!(call.params["media"], "print");
+        assert_eq!(
+            call.params["features"],
+            json!([
+                { "name": "prefers-color-scheme", "value": "dark" },
+                { "name": "prefers-reduced-motion", "value": "reduce" },
+            ])
+        );
+
+        page.emulation()
+            .media(&MediaOptions::default())
+            .await
+            .expect("clear media");
+        let clear = mock
+            .calls_to("Emulation.setEmulatedMedia")
+            .pop()
+            .expect("clear media call");
+        assert_eq!(clear.params, json!({ "media": "", "features": [] }));
     }
 }

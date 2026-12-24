@@ -6,8 +6,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::base::ad_block_list::AdBlockList;
 use crate::base::config::BrowserConfig;
-use crate::base::options::{LaunchSwitch, PacUrl, ProxyAddress, firefox_preferences};
+use crate::base::options::{
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyAddress, VirtualDisplay,
+    WindowPosition, firefox_preferences,
+};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::DEFAULT_STARTUP_TIMEOUT;
 
@@ -25,6 +29,18 @@ pub struct FirefoxBidiOptions {
     pub(crate) prefs: BTreeMap<String, Value>,
     pub(crate) startup_timeout: Duration,
     pub(crate) command_timeout: Duration,
+    pub(crate) accept_insecure_certs: bool,
+    pub(crate) url: Option<String>,
+    pub(crate) timezone: Option<String>,
+    pub(crate) geolocation: Option<(f64, f64, Option<f64>)>,
+    pub(crate) window_position: Option<WindowPosition>,
+    pub(crate) mobile: bool,
+    pub(crate) device_metrics: Option<DeviceMetrics>,
+    pub(crate) ad_block: bool,
+    pub(crate) ad_block_list: Option<AdBlockList>,
+    pub(crate) extensions: Vec<PathBuf>,
+    pub(crate) extension_archives: Vec<ExtensionArchive>,
+    pub(crate) virtual_display: Option<VirtualDisplay>,
 }
 
 impl Default for FirefoxBidiOptions {
@@ -39,6 +55,18 @@ impl Default for FirefoxBidiOptions {
             prefs: BTreeMap::new(),
             startup_timeout: DEFAULT_STARTUP_TIMEOUT,
             command_timeout: DEFAULT_COMMAND_TIMEOUT,
+            accept_insecure_certs: false,
+            url: None,
+            timezone: None,
+            geolocation: None,
+            window_position: None,
+            mobile: false,
+            device_metrics: None,
+            ad_block: false,
+            ad_block_list: None,
+            extensions: Vec::new(),
+            extension_archives: Vec::new(),
+            virtual_display: None,
         }
     }
 }
@@ -106,6 +134,79 @@ impl FirefoxBidiOptions {
     pub fn prefs(&self) -> &BTreeMap<String, Value> {
         &self.prefs
     }
+
+    /// Whether `session.new` requests `acceptInsecureCerts: true`.
+    #[must_use]
+    pub const fn accept_insecure_certs(&self) -> bool {
+        self.accept_insecure_certs
+    }
+
+    /// Initial URL opened after the BiDi session connects, if set.
+    #[must_use]
+    pub fn url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+
+    /// Timezone override applied via `emulation.setTimezoneOverride`, if set.
+    #[must_use]
+    pub fn timezone(&self) -> Option<&str> {
+        self.timezone.as_deref()
+    }
+
+    /// Geolocation coordinates `(latitude, longitude, accuracy)` applied via
+    /// `emulation.setGeolocationOverride`, if set.
+    #[must_use]
+    pub const fn geolocation(&self) -> Option<(f64, f64, Option<f64>)> {
+        self.geolocation
+    }
+
+    /// Requested initial window position, if set.
+    #[must_use]
+    pub const fn window_position(&self) -> Option<WindowPosition> {
+        self.window_position
+    }
+
+    /// Whether mobile viewport/touch emulation is enabled.
+    #[must_use]
+    pub const fn is_mobile(&self) -> bool {
+        self.mobile
+    }
+
+    /// Explicit viewport metrics applied via `browsingContext.setViewport`, if set.
+    #[must_use]
+    pub const fn device_metrics(&self) -> Option<DeviceMetrics> {
+        self.device_metrics
+    }
+
+    /// Whether request-level ad blocking is enabled.
+    #[must_use]
+    pub const fn is_ad_block(&self) -> bool {
+        self.ad_block
+    }
+
+    /// Custom ad-block host list used when [`is_ad_block`](Self::is_ad_block) is enabled.
+    #[must_use]
+    pub const fn ad_block_list(&self) -> Option<&AdBlockList> {
+        self.ad_block_list.as_ref()
+    }
+
+    /// Unpacked extension directories to install via `webExtension.install`.
+    #[must_use]
+    pub fn extensions(&self) -> &[PathBuf] {
+        &self.extensions
+    }
+
+    /// Packed extension archives to install via `webExtension.install`.
+    #[must_use]
+    pub fn extension_archives(&self) -> &[ExtensionArchive] {
+        &self.extension_archives
+    }
+
+    /// Configured virtual display (`Xvfb`) geometry for headed Linux runs, if set.
+    #[must_use]
+    pub const fn virtual_display(&self) -> Option<VirtualDisplay> {
+        self.virtual_display
+    }
 }
 
 /// Fluent configuration builder that customizes Firefox binary discovery,
@@ -139,6 +240,21 @@ impl FirefoxBidiOptionsBuilder {
         if let Some(port) = launch.debugging_port {
             self.inner.debugging_port = port;
         }
+        self.inner.accept_insecure_certs = launch.tls.accept_insecure_certs;
+        self.inner.url.clone_from(&launch.url);
+        self.inner.timezone.clone_from(&launch.timezone);
+        self.inner.geolocation = launch.geolocation;
+        self.inner.window_position = launch.window_position;
+        self.inner.mobile = launch.mobile;
+        self.inner.device_metrics = launch.device_metrics;
+        self.inner.ad_block = launch.ad_block;
+        self.inner.ad_block_list.clone_from(&launch.ad_block_list);
+        self.inner.extensions.clone_from(&launch.extensions);
+        self.inner
+            .extension_archives
+            .clone_from(&config.session.extension_archives);
+        self.inner.virtual_display = launch.virtual_display;
+
         if let Some(size) = launch.window_size {
             push_unique(
                 &mut self.inner.extra_args,
@@ -160,9 +276,19 @@ impl FirefoxBidiOptionsBuilder {
         }
 
         let mut base_prefs = firefox_preferences(launch.switches_on());
-        if let Some(proxy) = &launch.proxy.server {
+        if let Some(proxy) = launch.proxy.effective_server() {
             let proxy: ProxyAddress = proxy.parse()?;
-            base_prefs.extend(proxy.firefox_preferences(&launch.proxy.bypass_list));
+            let bypass = launch.proxy.effective_bypass_list();
+            base_prefs.extend(proxy.firefox_preferences(&bypass));
+            if launch.proxy.preset.is_some() {
+                base_prefs.insert(
+                    "network.proxy.allow_hijacking_localhost".to_owned(),
+                    json!(true),
+                );
+            }
+        }
+        if launch.tls.accepts_insecure_certs_capability() {
+            base_prefs.insert("security.enterprise_roots.enabled".to_owned(), json!(true));
         }
         if let Some(pac) = &launch.proxy.pac_url {
             let pac: PacUrl = pac.parse()?;
@@ -173,6 +299,24 @@ impl FirefoxBidiOptionsBuilder {
         }
         if let Some(locale) = &launch.lang {
             base_prefs.insert("intl.accept_languages".to_owned(), json!(locale));
+        }
+        if let Some(platform) = &launch.platform {
+            base_prefs.insert("general.platform.override".to_owned(), json!(platform));
+        }
+        if let Some((lat, lon, accuracy)) = launch.geolocation {
+            let acc = accuracy.unwrap_or(100.0);
+            base_prefs.insert("geo.enabled".to_owned(), json!(true));
+            base_prefs.insert("geo.prompt.testing".to_owned(), json!(true));
+            base_prefs.insert("geo.prompt.testing.allow".to_owned(), json!(true));
+            base_prefs.insert(
+                "geo.provider.network.url".to_owned(),
+                json!(format!(
+                    "data:application/json,{{\"location\":{{\"lat\":{lat},\"lng\":{lon}}},\"accuracy\":{acc}}}"
+                )),
+            );
+        }
+        if launch.mobile || launch.device_metrics.is_some() {
+            base_prefs.insert("dom.w3c_touch_events.enabled".to_owned(), json!(1));
         }
         for (key, value) in config.session.firefox.preferences_over(base_prefs) {
             self.inner.prefs.insert(key, value);
@@ -241,6 +385,96 @@ impl FirefoxBidiOptionsBuilder {
     #[must_use]
     pub fn command_timeout(mut self, timeout: Duration) -> Self {
         self.inner.command_timeout = timeout;
+        self
+    }
+
+    /// Requests `acceptInsecureCerts: true` in `session.new` capabilities.
+    #[must_use]
+    pub const fn accept_insecure_certs(mut self) -> Self {
+        self.inner.accept_insecure_certs = true;
+        self
+    }
+
+    /// Sets an initial URL to open after the BiDi session connects.
+    #[must_use]
+    pub fn url(mut self, url: impl Into<String>) -> Self {
+        self.inner.url = Some(url.into());
+        self
+    }
+
+    /// Sets a timezone override applied via `emulation.setTimezoneOverride`.
+    #[must_use]
+    pub fn timezone(mut self, timezone: impl Into<String>) -> Self {
+        self.inner.timezone = Some(timezone.into());
+        self
+    }
+
+    /// Sets geolocation coordinates applied via `emulation.setGeolocationOverride`.
+    #[must_use]
+    pub const fn geolocation(
+        mut self,
+        latitude: f64,
+        longitude: f64,
+        accuracy: Option<f64>,
+    ) -> Self {
+        self.inner.geolocation = Some((latitude, longitude, accuracy));
+        self
+    }
+
+    /// Sets the initial window position applied where supported.
+    #[must_use]
+    pub const fn window_position(mut self, position: WindowPosition) -> Self {
+        self.inner.window_position = Some(position);
+        self
+    }
+
+    /// Enables mobile viewport and touch emulation.
+    #[must_use]
+    pub const fn mobile(mut self) -> Self {
+        self.inner.mobile = true;
+        self
+    }
+
+    /// Sets explicit viewport metrics applied via `browsingContext.setViewport`.
+    #[must_use]
+    pub const fn device_metrics(mut self, metrics: DeviceMetrics) -> Self {
+        self.inner.device_metrics = Some(metrics);
+        self
+    }
+
+    /// Enables request-level ad blocking.
+    #[must_use]
+    pub const fn ad_block(mut self) -> Self {
+        self.inner.ad_block = true;
+        self
+    }
+
+    /// Sets a custom ad-block host list and turns ad blocking on.
+    #[must_use]
+    pub fn ad_block_list(mut self, list: AdBlockList) -> Self {
+        self.inner.ad_block = true;
+        self.inner.ad_block_list = Some(list);
+        self
+    }
+
+    /// Appends an unpacked extension directory to install via `webExtension.install`.
+    #[must_use]
+    pub fn extension(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.inner.extensions.push(dir.into());
+        self
+    }
+
+    /// Appends a packed extension archive to install via `webExtension.install`.
+    #[must_use]
+    pub fn extension_archive(mut self, archive: ExtensionArchive) -> Self {
+        self.inner.extension_archives.push(archive);
+        self
+    }
+
+    /// Configures a virtual X display (`Xvfb`) for headed Linux runs.
+    #[must_use]
+    pub const fn virtual_display(mut self, display: VirtualDisplay) -> Self {
+        self.inner.virtual_display = Some(display);
         self
     }
 
@@ -330,5 +564,63 @@ mod tests {
         assert_eq!(opts.prefs()["network.proxy.http_port"], json!(8080));
         let rendered = serde_json::to_string(opts.prefs()).expect("serializes");
         assert!(!rendered.contains("hunter2"), "{rendered}");
+    }
+
+    #[test]
+    fn browser_config_preserves_tls_emulation_ad_block_proxy_preset_and_extensions() {
+        let ad_list = AdBlockList::from_hosts(["ads.example.com"]).expect("valid host");
+        let archive = ExtensionArchive::try_new("/tmp/helper.zip").expect("valid archive");
+        let config = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .allow_insecure_certs()
+            .start_page("https://example.com/start")
+            .timezone("America/New_York")
+            .geolocation(37.7749, -122.4194, Some(15.0))
+            .platform("Linux x86_64")
+            .window_position(WindowPosition::new(24, 48))
+            .mobile(true)
+            .device_metrics(DeviceMetrics::new(412, 915, 2.625))
+            .ad_block_list(ad_list.clone())
+            .proxy_preset(crate::base::options::ProxyPreset::Burp)
+            .extension_dir("/tmp/ff-unpacked-ext")
+            .extension_archive(archive.clone())
+            .virtual_display(VirtualDisplay::new(1440, 900))
+            .build()
+            .expect("valid config");
+
+        let opts = FirefoxBidiOptions::browser_config(&config).expect("bridge succeeds");
+        assert!(opts.accept_insecure_certs());
+        assert_eq!(opts.url(), Some("https://example.com/start"));
+        assert_eq!(opts.timezone(), Some("America/New_York"));
+        assert_eq!(opts.geolocation(), Some((37.7749, -122.4194, Some(15.0))));
+        assert_eq!(opts.window_position(), Some(WindowPosition::new(24, 48)));
+        assert!(opts.is_mobile());
+        assert_eq!(
+            opts.device_metrics(),
+            Some(DeviceMetrics::new(412, 915, 2.625))
+        );
+        assert!(opts.is_ad_block());
+        assert_eq!(opts.ad_block_list(), Some(&ad_list));
+        assert_eq!(opts.extensions(), &[PathBuf::from("/tmp/ff-unpacked-ext")]);
+        assert_eq!(opts.extension_archives(), &[archive]);
+        assert_eq!(opts.virtual_display(), Some(VirtualDisplay::new(1440, 900)));
+
+        assert_eq!(
+            opts.prefs()["security.enterprise_roots.enabled"],
+            json!(true)
+        );
+        assert_eq!(
+            opts.prefs()["general.platform.override"],
+            json!("Linux x86_64")
+        );
+        assert_eq!(opts.prefs()["dom.w3c_touch_events.enabled"], json!(1));
+        assert_eq!(opts.prefs()["geo.enabled"], json!(true));
+        assert_eq!(opts.prefs()["network.proxy.type"], json!(1));
+        assert_eq!(opts.prefs()["network.proxy.http"], json!("127.0.0.1"));
+        assert_eq!(opts.prefs()["network.proxy.http_port"], json!(8080));
+        assert_eq!(
+            opts.prefs()["network.proxy.allow_hijacking_localhost"],
+            json!(true)
+        );
     }
 }

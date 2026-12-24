@@ -1,21 +1,12 @@
 //! The session behind the Pure CDP server: a browser and the tab in use.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
-
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::error::SeleniumBaseError;
 use crate::mcp::ctx::Closeable;
 use crate::mcp::devtools::DevSession;
-use crate::mcp::failure::shorten;
+use crate::mcp::network_watch::{FailureDrain, NetworkWatch};
 use crate::sb_cdp::{Browser, HarRecorder, Page};
-
-/// The most failed requests a network watch keeps; older ones are dropped.
-const MAX_FAILURES: usize = 200;
-
-/// The most unfinished requests a network watch remembers the URL of.
-const MAX_PENDING: usize = 2000;
 
 /// The session behind the Pure CDP server: a browser and the tab in use.
 #[derive(Debug)]
@@ -24,80 +15,6 @@ pub struct Cdp {
     pub(super) page: Page,
     pub(super) network: Option<NetworkWatch>,
     pub(super) har: Option<HarRecorder>,
-}
-
-/// The failed requests of one tab, as its `Network` events report them.
-#[derive(Debug, Default)]
-struct NetworkLog {
-    /// URL and resource type of requests that have not finished yet.
-    pending: HashMap<String, (String, String)>,
-    failures: VecDeque<Value>,
-    dropped: usize,
-}
-
-impl NetworkLog {
-    /// Takes note of one `Network` event.
-    fn note(&mut self, method: &str, params: &Value) {
-        let id = params["requestId"].as_str().unwrap_or_default();
-        match method {
-            "Network.requestWillBeSent" => {
-                if self.pending.len() >= MAX_PENDING {
-                    self.pending.clear();
-                }
-                let url = params["request"]["url"].as_str().unwrap_or_default();
-                let kind = params["type"].as_str().unwrap_or_default();
-                self.pending
-                    .insert(id.to_owned(), (url.to_owned(), kind.to_owned()));
-            }
-            "Network.responseReceived" => {
-                let status = params["response"]["status"].as_u64().unwrap_or(0);
-                if status >= 400 {
-                    self.push(&json!({
-                        "url": params["response"]["url"],
-                        "status": status,
-                        "status_text": params["response"]["statusText"],
-                        "type": params["type"],
-                    }));
-                }
-            }
-            "Network.loadingFailed" => {
-                let (url, kind) = self.pending.remove(id).unwrap_or_default();
-                self.push(&json!({
-                    "url": url,
-                    "type": params["type"].as_str().unwrap_or(&kind),
-                    "error": params["errorText"],
-                    "blocked_reason": params["blockedReason"],
-                    "canceled": params["canceled"],
-                }));
-            }
-            "Network.loadingFinished" => {
-                self.pending.remove(id);
-            }
-            _ => {}
-        }
-    }
-
-    fn push(&mut self, failure: &Value) {
-        if self.failures.len() == MAX_FAILURES {
-            self.failures.pop_front();
-            self.dropped += 1;
-        }
-        self.failures.push_back(shorten(failure, 300));
-    }
-}
-
-/// Records the failed requests of one tab until it is dropped.
-#[derive(Debug)]
-pub(super) struct NetworkWatch {
-    page: Page,
-    log: Arc<Mutex<NetworkLog>>,
-    task: tokio::task::JoinHandle<()>,
-}
-
-impl Drop for NetworkWatch {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
 }
 
 impl DevSession for Cdp {
@@ -132,40 +49,22 @@ impl DevSession for Cdp {
         if self
             .network
             .as_ref()
-            .is_some_and(|watch| watch.page.is_same_target(&self.page))
+            .is_some_and(|watch| watch.matches_target(self.page.id()))
         {
             return Ok(true);
         }
-        // Subscribed first, so no event between the two calls is missed.
-        let mut events = self.page.events();
-        self.page.execute("Network.enable", json!({})).await?;
-        let log = Arc::new(Mutex::new(NetworkLog::default()));
-        let sink = Arc::clone(&log);
-        let task = tokio::spawn(async move {
-            while let Some(event) = events.next().await {
-                if event.method.starts_with("Network.") {
-                    crate::common::poison::locked(&sink).note(&event.method, &event.params);
-                }
-            }
-        });
         // A watch of another tab is dropped here, which stops it.
-        self.network = Some(NetworkWatch {
-            page: self.page.clone(),
-            log,
-            task,
-        });
+        self.network = Some(NetworkWatch::start_cdp_page(&self.page).await?);
         Ok(true)
     }
 
     fn network_failures(&mut self, clear: bool) -> Option<(Vec<Value>, usize)> {
-        let watch = self.network.as_ref()?;
-        let mut log = crate::common::poison::locked(&watch.log);
-        let found = (log.failures.iter().cloned().collect(), log.dropped);
-        if clear {
-            log.failures.clear();
-            log.dropped = 0;
-        }
-        Some(found)
+        let drain = if clear {
+            FailureDrain::Clear
+        } else {
+            FailureDrain::Keep
+        };
+        self.network.as_ref().map(|watch| watch.failures(drain))
     }
 }
 

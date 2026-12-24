@@ -15,11 +15,24 @@ impl BaseCase {
     /// [`ErrorKind::SessionNotStarted`] /
     /// [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
-    pub async fn save_screenshot(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
+    pub async fn save_screenshot(
+        &self,
+        filename: impl AsRef<Path>,
+    ) -> Result<PathBuf, SeleniumBaseError> {
         let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
         self.session.full_page_screenshot(&path).await?;
         Ok(path)
+    }
+
+    /// Captures a full-page screenshot and returns its PNG bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or
+    /// [`ErrorKind::WebDriver`] / [`ErrorKind::CdpDriver`] if capturing fails.
+    pub async fn full_page_screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        self.session.full_page_screenshot_as_png().await
     }
 
     /// Saves the current page as a PDF into the log folder of the running test.
@@ -33,7 +46,10 @@ impl BaseCase {
     /// Returns [`ErrorKind::InvalidConfig`] if `filename` is not
     /// a plain file name, [`ErrorKind::Io`] if creating the log folder or
     /// writing the PDF fails, or the errors of [`print_to_pdf`](Self::print_to_pdf).
-    pub async fn save_as_pdf_to_logs(&self, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
+    pub async fn save_as_pdf_to_logs(
+        &self,
+        filename: impl AsRef<Path>,
+    ) -> Result<PathBuf, SeleniumBaseError> {
         let dir = self.test_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;
         self.print_to_pdf(&path).await?;
@@ -52,7 +68,11 @@ impl BaseCase {
     /// found, [`ErrorKind::Io`] if writing the file fails, or
     /// [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if capturing the screenshot fails.
-    pub async fn save_element_as_image_file(&mut self, selector: impl Into<Selector>, filename: impl AsRef<Path>) -> Result<PathBuf, SeleniumBaseError> {
+    pub async fn save_element_as_image_file(
+        &mut self,
+        selector: impl Into<Selector>,
+        filename: impl AsRef<Path>,
+    ) -> Result<PathBuf, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let dir = ensure_latest_logs_dir_async().await?;
         let path = crate::artifacts::confined_path(&dir, filename)?;

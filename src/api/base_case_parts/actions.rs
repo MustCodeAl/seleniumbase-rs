@@ -164,11 +164,12 @@ impl BaseCase {
             .session
             .wait_for_visible_and_clear_input(selector.clone(), wait_secs)
             .await
-            .map_err(|_| {
+            .map_err(|error| {
                 SeleniumBaseError::wait_timeout(
                     format!("'{css}' to be {}", Ready::Visible),
                     Some(Duration::from_secs(wait_secs)),
                 )
+                .with_source(error)
             })?;
         self.record_selector("type_text", css, Some(text));
         self.demo_highlight(css).await?;
@@ -234,19 +235,52 @@ impl BaseCase {
         }
     }
 
-    /// Executes the `click_link_text` action.
+    /// Waits for a link with exact visible text `link_text` to become clickable
+    /// (up to the case's default timeout) and clicks it.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::TestLifecycle`] if skipped via Escape,
-    /// [`ErrorKind::ElementNotFound`] if no link matches `link_text`, or the
-    /// driver error when clicking.
+    /// Returns [`ErrorKind::TestLifecycle`] if skipped via Escape or the test
+    /// time limit elapsed, [`ErrorKind::InvalidSelector`] if `link_text` is empty,
+    /// [`ErrorKind::WaitTimeout`] if no matching link becomes clickable in time,
+    /// or the driver error when clicking.
     pub async fn click_link_text(&mut self, link_text: &str) -> Result<(), SeleniumBaseError> {
+        self.click_link_text_inner(link_text, None).await
+    }
+
+    /// Waits at most `timeout` for a link with exact visible text `link_text`
+    /// to become clickable instead of the case's default timeout, then clicks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`click_link_text`](Self::click_link_text).
+    pub async fn click_link_text_with_timeout(
+        &mut self,
+        link_text: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.click_link_text_inner(link_text, Some(timeout)).await
+    }
+
+    async fn click_link_text_inner(
+        &mut self,
+        link_text: &str,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
         self.skip_if_esc().await?;
         let selector = Selector::link_text(link_text.to_owned());
+        let element = self
+            .await_element_within(&selector, Ready::Clickable, self.wait_secs(timeout))
+            .await?;
         self.record("click_link_text", Some(link_text), None);
         let before = self.demo_page_before().await;
-        self.session.click(selector).await?;
+        match element.click().await {
+            Ok(()) => {}
+            Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
+                self.session.click(selector).await?;
+            }
+            Err(error) => return Err(error),
+        }
         self.demo_pause_after(before).await;
         self.arm_esc_end().await;
         Ok(())
@@ -404,18 +438,39 @@ impl BaseCase {
         hover_selector: impl Into<Selector>,
         click_selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.hover_and_click_inner(&hover_selector.into(), &click_selector.into())
+        self.hover_and_click_inner(&hover_selector.into(), &click_selector.into(), None)
             .await
+    }
+
+    /// Hovers over `hover_selector` and clicks `click_selector`, waiting at most
+    /// `timeout` per element instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`hover_and_click`](Self::hover_and_click).
+    pub async fn hover_and_click_with_timeout(
+        &mut self,
+        hover_selector: impl Into<Selector>,
+        click_selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.hover_and_click_inner(
+            &hover_selector.into(),
+            &click_selector.into(),
+            Some(timeout),
+        )
+        .await
     }
 
     async fn hover_and_click_inner(
         &mut self,
         hover_css: &Selector,
         click_css: &Selector,
+        timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
-        self.hover_inner(hover_css, None).await?;
+        self.hover_inner(hover_css, timeout).await?;
         self.sleep(0.1).await;
-        self.click_inner(click_css, None).await
+        self.click_inner(click_css, timeout).await
     }
 
     /// Selects the `<option>` with visible text `text`.
@@ -562,19 +617,45 @@ impl BaseCase {
         source_selector: impl Into<Selector>,
         target_selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.drag_and_drop_inner(&source_selector.into(), &target_selector.into())
+        self.drag_and_drop_inner(&source_selector.into(), &target_selector.into(), None)
             .await
+    }
+
+    /// Drags `source_selector` onto `target_selector`, waiting at most `timeout`
+    /// for each element to become visible instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`drag_and_drop`](Self::drag_and_drop).
+    pub async fn drag_and_drop_with_timeout(
+        &mut self,
+        source_selector: impl Into<Selector>,
+        target_selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.drag_and_drop_inner(
+            &source_selector.into(),
+            &target_selector.into(),
+            Some(timeout),
+        )
+        .await
     }
 
     async fn drag_and_drop_inner(
         &mut self,
         source_css: &Selector,
         target_css: &Selector,
+        timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let source = shadow_find::checked(source_css)?;
         let target = shadow_find::checked(target_css)?;
-        let source_el = self.await_element(source_css, Ready::Visible).await?;
-        let target_el = self.await_element(target_css, Ready::Visible).await?;
+        let wait_secs = self.wait_secs(timeout);
+        let source_el = self
+            .await_element_within(source_css, Ready::Visible, wait_secs)
+            .await?;
+        let target_el = self
+            .await_element_within(target_css, Ready::Visible, wait_secs)
+            .await?;
         self.record_selector("drag_and_drop", source_css, Some(&target_css.to_string()));
         self.demo_highlight(source_css).await?;
         self.demo_highlight(target_css).await?;
@@ -621,17 +702,34 @@ impl BaseCase {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.assert_element_inner(&selector.into()).await
+        self.assert_element_inner(&selector.into(), None).await
     }
 
-    async fn assert_element_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
-        let timeout = self.default_wait_secs();
-        let seen = match self.wait_for_element_visible(css, timeout).await {
-            Err(error) if error.is_wait_timeout() => {
-                Err(SeleniumBaseError::assertion_failed(format!(
-                    "expected element '{css}' to be visible after {timeout}s"
-                )))
-            }
+    /// Asserts that `selector` is displayed, waiting at most `timeout` instead
+    /// of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`assert_element`](Self::assert_element).
+    pub async fn assert_element_with_timeout(
+        &self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_element_inner(&selector.into(), Some(timeout))
+            .await
+    }
+
+    async fn assert_element_inner(
+        &self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
+        let wait_secs = self.wait_secs(timeout);
+        let seen = match self.wait_for_element_visible(css, wait_secs).await {
+            Err(error) if error.is_wait_timeout() => Err(SeleniumBaseError::assertion_failed(
+                format!("expected element '{css}' to be visible after {wait_secs}s"),
+            )),
             other => other,
         };
         if seen.is_ok() {
@@ -653,17 +751,35 @@ impl BaseCase {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.assert_element_absent_inner(&selector.into()).await
+        self.assert_element_absent_inner(&selector.into(), None)
+            .await
     }
 
-    async fn assert_element_absent_inner(&self, css: &Selector) -> Result<(), SeleniumBaseError> {
-        let timeout = self.default_wait_secs();
-        match self.wait_for_element_absent(css, timeout).await {
-            Err(error) if error.is_wait_timeout() => {
-                Err(SeleniumBaseError::assertion_failed(format!(
-                    "expected element '{css}' to be absent after {timeout}s"
-                )))
-            }
+    /// Asserts that `selector` is absent from the DOM, waiting at most `timeout`
+    /// instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`assert_element_absent`](Self::assert_element_absent).
+    pub async fn assert_element_absent_with_timeout(
+        &self,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_element_absent_inner(&selector.into(), Some(timeout))
+            .await
+    }
+
+    async fn assert_element_absent_inner(
+        &self,
+        css: &Selector,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
+        let wait_secs = self.wait_secs(timeout);
+        match self.wait_for_element_absent(css, wait_secs).await {
+            Err(error) if error.is_wait_timeout() => Err(SeleniumBaseError::assertion_failed(
+                format!("expected element '{css}' to be absent after {wait_secs}s"),
+            )),
             other => other,
         }
     }
@@ -695,7 +811,30 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] if the URL still does not contain
     /// `expected` when the default timeout expires.
     pub async fn assert_url_contains(&self, expected: &str) -> Result<(), SeleniumBaseError> {
-        let timeout = std::time::Duration::from_secs(self.default_wait_secs());
+        self.assert_url_contains_inner(expected, None).await
+    }
+
+    /// Asserts that the current URL contains `expected`, waiting at most `timeout`
+    /// instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`assert_url_contains`](Self::assert_url_contains).
+    pub async fn assert_url_contains_with_timeout(
+        &self,
+        expected: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_url_contains_inner(expected, Some(timeout))
+            .await
+    }
+
+    async fn assert_url_contains_inner(
+        &self,
+        expected: &str,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
+        let timeout = std::time::Duration::from_secs(self.wait_secs(timeout));
         let started = std::time::Instant::now();
         let mut last_url = String::new();
         loop {
@@ -1457,5 +1596,137 @@ impl BaseCase {
     pub async fn screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
         self.session.screenshot_as_png().await
     }
+}
 
+#[cfg(test)]
+mod tests_actions_timeout {
+    use super::webdriver_support::{MockWebDriver, Reply, element};
+    use super::*;
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    #[tokio::test]
+    async fn click_link_text_waits_for_late_link_and_times_out_with_custom_timeout() {
+        let born = Instant::now();
+        let driver = MockWebDriver::start(json!({}), move |request| {
+            let found = born.elapsed() >= Duration::from_millis(120);
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") if found => Reply::Value(element("lnk")),
+                ("POST", "/element") => Reply::Error(404, "no such element"),
+                ("GET", "/element/lnk/displayed" | "/element/lnk/enabled") => {
+                    Reply::Value(json!(true))
+                }
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut sb = driver.base_case().await;
+        sb.set_timeout(2).await.unwrap();
+
+        sb.click_link_text("Sign in").await.unwrap();
+        assert_eq!(driver.requests("/element/lnk/click").len(), 1);
+
+        let missing_driver = MockWebDriver::start(json!({}), |request| {
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") => Reply::Error(404, "no such element"),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut missing_sb = missing_driver.base_case().await;
+        let err = missing_sb
+            .click_link_text_with_timeout("Missing", Duration::from_millis(100))
+            .await
+            .unwrap_err();
+        assert!(matches!(err.kind(), ErrorKind::WaitTimeout(_)), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn drag_and_drop_and_hover_and_click_with_timeout_succeed_and_time_out() {
+        let ready_driver = MockWebDriver::start(json!({}), |request| {
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") => Reply::Value(element("a")),
+                ("GET", "/element/a/displayed" | "/element/a/enabled") => Reply::Value(json!(true)),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut sb = ready_driver.base_case().await;
+        sb.hover_and_click_with_timeout("#menu", "#item", Duration::from_secs(1))
+            .await
+            .unwrap();
+        sb.drag_and_drop_with_timeout("#src", "#dst", Duration::from_secs(1))
+            .await
+            .unwrap();
+
+        let missing_driver = MockWebDriver::start(json!({}), |request| {
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") => Reply::Error(404, "no such element"),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut missing_sb = missing_driver.base_case().await;
+        assert!(matches!(
+            missing_sb
+                .hover_and_click_with_timeout("#menu", "#item", Duration::from_millis(100))
+                .await
+                .unwrap_err()
+                .kind(),
+            ErrorKind::WaitTimeout(_)
+        ));
+        assert!(matches!(
+            missing_sb
+                .drag_and_drop_with_timeout("#src", "#dst", Duration::from_millis(100))
+                .await
+                .unwrap_err()
+                .kind(),
+            ErrorKind::WaitTimeout(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn assertion_timeout_variants_pass_and_fail_with_assertion_failed() {
+        let driver = MockWebDriver::start(json!({}), |request| {
+            let value = request.body["value"].as_str().unwrap_or_default();
+            match (request.method.as_str(), request.path.as_str()) {
+                ("POST", "/element") if value == "#present" => Reply::Value(element("p")),
+                ("POST", "/element") => Reply::Error(404, "no such element"),
+                ("POST", "/elements") if value == "#present" => Reply::Value(json!([element("p")])),
+                ("POST", "/elements") => Reply::Value(json!([])),
+                ("GET", "/element/p/displayed") => Reply::Value(json!(true)),
+                ("GET", "/url") => Reply::Value(json!("https://example.com/dashboard")),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let sb = driver.base_case().await;
+
+        sb.assert_element_with_timeout("#present", Duration::from_secs(1))
+            .await
+            .unwrap();
+        sb.assert_element_absent_with_timeout("#gone", Duration::from_secs(1))
+            .await
+            .unwrap();
+        sb.assert_url_contains_with_timeout("/dashboard", Duration::from_secs(1))
+            .await
+            .unwrap();
+
+        assert!(matches!(
+            sb.assert_element_with_timeout("#gone", Duration::from_millis(100))
+                .await
+                .unwrap_err()
+                .kind(),
+            ErrorKind::AssertionFailed(_)
+        ));
+        assert!(matches!(
+            sb.assert_element_absent_with_timeout("#present", Duration::from_millis(100))
+                .await
+                .unwrap_err()
+                .kind(),
+            ErrorKind::AssertionFailed(_)
+        ));
+        assert!(matches!(
+            sb.assert_url_contains_with_timeout("/missing", Duration::from_millis(100))
+                .await
+                .unwrap_err()
+                .kind(),
+            ErrorKind::AssertionFailed(_)
+        ));
+    }
 }

@@ -83,5 +83,12 @@ Variants: `Specimen::Build(Build)`, `Specimen::Machine(Machine)`, `Specimen::Pla
 | `pub fn firefox_user_agent(os: OsType, major: u32) -> String` | Firefox User-Agent across desktop (`Gecko/20100101`), Android, and iOS (`FxiOS/`). |
 | `pub const fn gecko_oscpu(os: OsType) -> Option<&'static str>` | `navigator.oscpu` for desktop/Android Firefox (`None` on `OsType::Ios`). Converts directly into `Spoof<String>` (`None` becomes `Spoof::Natural`, `Some(v)` becomes `Spoof::Value(v)`), so `.oscpu(gecko_oscpu(OsType::Windows))` works without unwrapping. |
 | `pub const fn gecko_build_id() -> &'static str` | Frozen Firefox `navigator.buildID` (`"20181001000000"`). |
+| `pub fn safari_macos_user_agent() -> String` | macOS desktop Safari 26.0 User-Agent string. |
+| `pub fn safari_ios_user_agent() -> String` | iOS Mobile Safari 26.0 User-Agent string (`iPhone OS 18_6`). |
+| `pub fn brave_user_agent(platform: &str, major: u32) -> String` / `brave_user_agent_for_os` | Brave User-Agent string (mirrors Chrome's frozen UA). |
+| `pub fn opera_user_agent(platform: &str, chrome_major: u32, opera_major: u32) -> String` / `opera_user_agent_for_os` | Opera User-Agent (`OPR/` on desktop/Android, `OPT/` on iOS). |
+| `pub fn vivaldi_user_agent(platform: &str, major: u32) -> String` / `vivaldi_user_agent_for_os` | Vivaldi User-Agent string. |
 | `pub fn chromium_hints(major: u32) -> ClientHints` | Brand list (`Not?A?Brand` GREASE + `Chromium` + `Google Chrome`) and known full version for `major`. |
 | `pub fn edge_hints(major: u32) -> ClientHints` | Microsoft Edge `ClientHints` renaming `Google Chrome` to `Microsoft Edge` with `{major}.0.0.0` full version. |
+| `pub fn brave_hints(major: u32) -> ClientHints` | Brave `ClientHints` replacing `Google Chrome` with `Brave`. |
+| `pub fn opera_hints(chrome_major: u32, opera_major: u32) -> ClientHints` | Opera `ClientHints` pairing `Opera` at `opera_major` with `Chromium` at `chrome_major`. |

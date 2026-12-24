@@ -7,6 +7,9 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         method: &str,
         args: &[Arg<'src, A>],
     ) -> TResult<Rendered> {
+        if let Some(helper) = self.lookup_helper(method) {
+            return self.render_helper_call(&helper, args);
+        }
         if self.cdp {
             return self.call_cdp(method, args);
         }
@@ -19,6 +22,42 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             )));
         };
         self.table_call(call, args)
+    }
+
+    fn render_helper_call(
+        &mut self,
+        helper: &super::super::tr::HelperSig,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Rendered> {
+        if args.len() != helper.params.len() {
+            return Err(Skip::error(format!(
+                "helper method '{}' expects {} argument(s), got {}",
+                helper.rust_name,
+                helper.params.len(),
+                args.len()
+            )));
+        }
+        let mut rendered_args = Vec::with_capacity(args.len() + 1);
+        rendered_args.push(if self.cdp { "page" } else { "sb" }.to_owned());
+        for (arg, param_ty) in args.iter().zip(&helper.params) {
+            let Arg::Pos(expr) = arg else {
+                return Err(Skip::warn(
+                    "keyword or spread arguments on a helper call are not translated",
+                ));
+            };
+            let code = match param_ty {
+                Ty::Str | Ty::String => self.str_arg(expr)?,
+                Ty::Int => self.argument(K::Int, expr)?,
+                Ty::Float => self.argument(K::Float, expr)?,
+                Ty::Bool => self.argument(K::Bool, expr)?,
+                _ => self.expr(expr)?.code,
+            };
+            rendered_args.push(code);
+        }
+        Ok(Rendered::awaiting(
+            format!("{}({}).await?", helper.rust_name, rendered_args.join(", ")),
+            helper.ret.clone(),
+        ))
     }
 
     fn render_special_call(
@@ -49,6 +88,23 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 Ty::Unit,
             )));
         }
+        if method == "set_messenger_theme" {
+            let arg = self.optional_str_arg(args.first(), "\"default\"")?;
+            let expr = match arg.trim_matches('"').to_ascii_lowercase().as_str() {
+                "flat" => "seleniumbase_rs::sb_cdp::MessengerTheme::Flat".to_owned(),
+                "future" | "default" => {
+                    "seleniumbase_rs::sb_cdp::MessengerTheme::Future".to_owned()
+                }
+                "block" => "seleniumbase_rs::sb_cdp::MessengerTheme::Block".to_owned(),
+                "air" => "seleniumbase_rs::sb_cdp::MessengerTheme::Air".to_owned(),
+                "ice" | "dark" => "seleniumbase_rs::sb_cdp::MessengerTheme::Ice".to_owned(),
+                _ => format!("{arg}.parse::<seleniumbase_rs::sb_cdp::MessengerTheme>()?"),
+            };
+            return Ok(Some(Rendered::awaiting(
+                format!("sb.set_messenger_theme({expr}).await?"),
+                Ty::Unit,
+            )));
+        }
         if let Some(&(_, default)) = SPECIAL_OPT_STR_CALLS.iter().find(|&&(py, _)| py == method) {
             let arg = self.optional_str_arg(args.first(), default)?;
             return Ok(Some(Rendered::awaiting(
@@ -66,6 +122,90 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 let text = self.optional_str_arg(args.get(1), "\"\"")?;
                 Rendered::awaiting(
                     format!("sb.human_type({selector}, {text}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "add_init_script" => {
+                let script = match args.first() {
+                    Some(Arg::Pos(expr)) => self.str_arg(expr)?,
+                    _ => return Err(Skip::error("add_init_script expects a script string")),
+                };
+                Rendered::awaiting(format!("sb.add_init_script({script}).await?"), Ty::String)
+            }
+            "emulate_color_scheme" => {
+                let variant = match args.first() {
+                    Some(Arg::Pos(Expr::Str(scheme))) => map_color_scheme_variant(scheme.as_ref())?,
+                    _ => {
+                        return Err(Skip::warn(
+                            "emulate_color_scheme with a non-literal scheme needs manual migration",
+                        ));
+                    }
+                };
+                Rendered::awaiting(
+                    format!(
+                        "sb.emulate_color_scheme(seleniumbase_rs::sb_cdp::ColorScheme::{variant}).await?"
+                    ),
+                    Ty::Unit,
+                )
+            }
+            "set_network_state" => {
+                let variant = match args.first() {
+                    Some(Arg::Pos(Expr::Str(state))) => {
+                        match state.trim().to_ascii_lowercase().as_str() {
+                            "offline" => "Offline",
+                            "online" => "Online",
+                            other => {
+                                return Err(Skip::warn(format!(
+                                    "unknown network state {other:?} in set_network_state"
+                                )));
+                            }
+                        }
+                    }
+                    Some(Arg::Pos(Expr::Bool(offline))) => {
+                        if *offline {
+                            "Offline"
+                        } else {
+                            "Online"
+                        }
+                    }
+                    _ => {
+                        return Err(Skip::warn(
+                            "set_network_state expects \"offline\" or \"online\"",
+                        ));
+                    }
+                };
+                Rendered::awaiting(
+                    format!(
+                        "sb.set_network_state(seleniumbase_rs::api::traits::NetworkState::{variant}).await?"
+                    ),
+                    Ty::Unit,
+                )
+            }
+            "set_offline" | "set_offline_mode" => {
+                let offline = match args.first() {
+                    Some(Arg::Pos(expr)) => self.argument(K::Bool, expr)?,
+                    _ => return Err(Skip::error("set_offline expects a boolean argument")),
+                };
+                let expr = if offline == "true" {
+                    "seleniumbase_rs::api::traits::NetworkState::Offline".to_owned()
+                } else if offline == "false" {
+                    "seleniumbase_rs::api::traits::NetworkState::Online".to_owned()
+                } else {
+                    format!(
+                        "if {offline} {{ seleniumbase_rs::api::traits::NetworkState::Offline }} \
+                         else {{ seleniumbase_rs::api::traits::NetworkState::Online }}"
+                    )
+                };
+                Rendered::awaiting(format!("sb.set_network_state({expr}).await?"), Ty::Unit)
+            }
+            "grant_permissions" => {
+                let variants = self.permission_variants_from_args(args)?;
+                let items: Vec<String> = variants
+                    .into_iter()
+                    .map(|v| format!("seleniumbase_rs::sb_cdp::Permission::{v}"))
+                    .collect();
+                Rendered::awaiting(
+                    format!("sb.grant_permissions(&[{}]).await?", items.join(", ")),
                     Ty::Unit,
                 )
             }
@@ -126,6 +266,7 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 code.push('?');
                 false
             }
+            Flow::Pure => false,
         };
         let ty = match call.ret {
             Ret::Unit => Ty::Unit,
@@ -527,12 +668,41 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             ))),
         }
     }
+
+    pub(in super::super) fn permission_variants_from_args(
+        &self,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Vec<&'static str>> {
+        let first = match args.first() {
+            Some(Arg::Pos(expr)) => expr,
+            _ => return Err(Skip::error("grant_permissions expects permissions")),
+        };
+        let mut variants = Vec::new();
+        match first {
+            Expr::List(items) | Expr::Tuple(items) => {
+                for item in items {
+                    let Expr::Str(name) = item else {
+                        return Err(Skip::warn(
+                            "grant_permissions with dynamic permission names needs manual migration",
+                        ));
+                    };
+                    variants.push(map_permission_variant(name.as_ref())?);
+                }
+            }
+            Expr::Str(name) => variants.push(map_permission_variant(name.as_ref())?),
+            _ => {
+                return Err(Skip::warn(
+                    "grant_permissions with dynamic permissions needs manual migration",
+                ));
+            }
+        }
+        Ok(variants)
+    }
 }
 
 #[derive(Clone, Copy)]
 enum ValueRet {
     Unit,
-    String,
     Unknown,
 }
 
@@ -540,13 +710,18 @@ impl ValueRet {
     fn into_ty(self) -> Ty {
         match self {
             Self::Unit => Ty::Unit,
-            Self::String => Ty::String,
             Self::Unknown => Ty::Unknown,
         }
     }
 }
 
 const SPECIAL_NO_ARG_CALLS: &[(&str, &str, ValueRet)] = &[
+    ("quit", "sb.quit().await?", ValueRet::Unit),
+    (
+        "reset_permissions",
+        "sb.reset_permissions().await?",
+        ValueRet::Unit,
+    ),
     ("reconnect", "sb.reconnect().await?", ValueRet::Unit),
     (
         "get_endpoint_url",
@@ -558,8 +733,6 @@ const SPECIAL_NO_ARG_CALLS: &[(&str, &str, ValueRet)] = &[
         "sb.uc_gui_click_captcha().await?",
         ValueRet::Unit,
     ),
-    ("markdown", "sb.markdown().await?", ValueRet::String),
-    ("get_markdown", "sb.markdown().await?", ValueRet::String),
 ];
 
 const SPECIAL_SELECTOR_CALLS: &[(&str, &str)] = &[
@@ -577,10 +750,7 @@ const UC_OPEN_METHODS: &[&str] = &[
     "uc_open_with_reconnect",
 ];
 
-const SPECIAL_OPT_STR_CALLS: &[(&str, &str)] = &[
-    ("set_messenger_theme", "\"default\""),
-    ("fill_form", "\"\""),
-];
+const SPECIAL_OPT_STR_CALLS: &[(&str, &str)] = &[];
 
 #[derive(Clone, Copy)]
 enum BuiltinKind {
@@ -751,6 +921,48 @@ fn positional_args_in<'e, 'src, A: Allocator, PA: Allocator + Copy>(
         }
     }
     Ok(values)
+}
+
+pub(in super::super) fn map_color_scheme_variant(scheme: &str) -> TResult<&'static str> {
+    match scheme.trim().to_ascii_lowercase().as_str() {
+        "dark" => Ok("Dark"),
+        "light" => Ok("Light"),
+        "no-preference" | "none" => Ok("NoPreference"),
+        other => Err(Skip::warn(format!(
+            "unknown color scheme {other:?} in emulate_color_scheme"
+        ))),
+    }
+}
+
+fn map_permission_variant(name: &str) -> TResult<&'static str> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "geolocation" => Ok("Geolocation"),
+        "notifications" => Ok("Notifications"),
+        "microphone" | "audiocapture" => Ok("Microphone"),
+        "camera" | "videocapture" => Ok("Camera"),
+        "clipboard" | "clipboard-read" | "clipboard-write" => Ok("Clipboard"),
+        "midi" => Ok("Midi"),
+        "sensors" | "accelerometer" | "gyroscope" | "magnetometer" => Ok("Sensors"),
+        "background-sync" => Ok("BackgroundSync"),
+        "background-fetch" => Ok("BackgroundFetch"),
+        "clipboard-sanitized-write" => Ok("ClipboardSanitizedWrite"),
+        "display-capture" => Ok("DisplayCapture"),
+        "durable-storage" => Ok("DurableStorage"),
+        "idle-detection" => Ok("IdleDetection"),
+        "local-fonts" => Ok("LocalFonts"),
+        "midi-sysex" => Ok("MidiSysex"),
+        "nfc" => Ok("Nfc"),
+        "payment-handler" => Ok("PaymentHandler"),
+        "periodic-background-sync" => Ok("PeriodicBackgroundSync"),
+        "storage-access" => Ok("StorageAccess"),
+        "top-level-storage-access" => Ok("TopLevelStorageAccess"),
+        "wake-lock-screen" => Ok("WakeLockScreen"),
+        "wake-lock-system" => Ok("WakeLockSystem"),
+        "window-management" => Ok("WindowManagement"),
+        other => Err(Skip::warn(format!(
+            "permission {other:?} in grant_permissions is not translated"
+        ))),
+    }
 }
 
 /// Colorama colour names (`Fore`, `Back`, `Style`) are printed as nothing.

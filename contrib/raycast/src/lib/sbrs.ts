@@ -5,7 +5,14 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 
-export type ProxyPresetId = "none" | "burp" | "zap" | "mitmproxy" | "custom";
+export type ProxyPresetId =
+  | "none"
+  | "burp"
+  | "zap"
+  | "mitmproxy"
+  | "charles"
+  | "proxyman"
+  | "custom";
 
 export type BrowserId =
   | "chrome"
@@ -69,6 +76,8 @@ export const PROXY_PRESETS: readonly ProxyPresetOption[] = [
   { id: "burp", title: "Burp Suite (127.0.0.1:8080)", address: "http://127.0.0.1:8080" },
   { id: "zap", title: "OWASP ZAP (127.0.0.1:8080)", address: "http://127.0.0.1:8080" },
   { id: "mitmproxy", title: "mitmproxy (127.0.0.1:8080)", address: "http://127.0.0.1:8080" },
+  { id: "charles", title: "Charles Proxy (127.0.0.1:8888)", address: "http://127.0.0.1:8888" },
+  { id: "proxyman", title: "Proxyman (127.0.0.1:9090)", address: "http://127.0.0.1:9090" },
   { id: "custom", title: "Custom Proxy Address" },
 ];
 
@@ -79,7 +88,7 @@ export const MCP_SERVER_PROFILES: readonly { id: McpServerProfile; title: string
   { id: "dev", title: "Dev (No Browser)", summary: "Library, CLI, and diagnostics tools only" },
 ];
 
-export const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
+const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
 export const TEST_RUN_TIMEOUT_MS = 300_000;
 export const DEFAULT_MCP_HTTP_LISTEN = "127.0.0.1:8931";
 const MAX_EXEC_BUFFER_BYTES = 10 * 1024 * 1024;
@@ -236,7 +245,7 @@ export function stripAnsi(input: string): string {
   return input.replace(ANSI_ESCAPE_RE, "");
 }
 
-export function expandHomePath(rawPath: string): string {
+function expandHomePath(rawPath: string): string {
   const trimmed = rawPath.trim();
   if (trimmed === "~") {
     return os.homedir();
@@ -276,7 +285,7 @@ export function resolveWorkspaceDirectory(rawWorkspace: string | undefined): str
  * Raycast GUI processes on macOS often inherit a minimal PATH without Homebrew, Cargo, or mise.
  * Extending PATH keeps default `sbrs` and `sbrs-mcp` lookups reliable without shell invocation.
  */
-export function buildChildEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
+function buildChildEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   const home = os.homedir();
   const sep = path.delimiter;
   const currentPath = process.env.PATH ?? "";
@@ -310,7 +319,7 @@ export function buildChildEnv(extra?: Record<string, string>): NodeJS.ProcessEnv
   };
 }
 
-export function validateBinaryPath(raw: string): string {
+function validateBinaryPath(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) {
     throw new SbrsError({
@@ -616,6 +625,38 @@ export function runBinary(
   });
 }
 
+export function parseDevtoolsJsonLine(line: string): {
+  httpEndpoint?: string;
+  wsEndpoint?: string;
+  browserName?: string;
+} | undefined {
+  const clean = stripAnsi(line).trim();
+  if (!clean.startsWith("{")) {
+    return undefined;
+  }
+  const parsed = JSON.parse(clean) as Record<string, unknown>;
+  const httpEndpoint =
+    typeof parsed.http_endpoint === "string"
+      ? parsed.http_endpoint
+      : typeof parsed.http_url === "string"
+        ? parsed.http_url
+        : typeof parsed.url === "string"
+          ? parsed.url
+          : undefined;
+  const wsEndpoint =
+    typeof parsed.ws_endpoint === "string"
+      ? parsed.ws_endpoint
+      : typeof parsed.websocket_url === "string"
+        ? parsed.websocket_url
+        : typeof parsed.ws_url === "string"
+          ? parsed.ws_url
+          : typeof parsed.browser_ws_url === "string"
+            ? parsed.browser_ws_url
+            : undefined;
+  const browserName = typeof parsed.browser === "string" ? parsed.browser : undefined;
+  return { httpEndpoint, wsEndpoint, browserName };
+}
+
 export function launchDevtoolsSession(
   sbrsBin: string,
   options: DevtoolsLaunchOptions,
@@ -671,32 +712,18 @@ export function launchDevtoolsSession(
         return;
       }
       try {
-        const parsed = JSON.parse(line) as Record<string, unknown>;
-        const httpEndpoint =
-          typeof parsed.http_endpoint === "string"
-            ? parsed.http_endpoint
-            : typeof parsed.http_url === "string"
-              ? parsed.http_url
-              : typeof parsed.url === "string"
-                ? parsed.url
-                : undefined;
-        const wsEndpoint =
-          typeof parsed.websocket_url === "string"
-            ? parsed.websocket_url
-            : typeof parsed.ws_url === "string"
-              ? parsed.ws_url
-              : typeof parsed.browser_ws_url === "string"
-                ? parsed.browser_ws_url
-                : undefined;
-        const browserName = typeof parsed.browser === "string" ? parsed.browser : undefined;
+        const parsed = parseDevtoolsJsonLine(line);
+        if (!parsed) {
+          return;
+        }
         finish({
           pid: child.pid ?? 0,
           command: validatedBinary,
           args,
           mode,
-          httpEndpoint,
-          wsEndpoint,
-          browserName,
+          httpEndpoint: parsed.httpEndpoint,
+          wsEndpoint: parsed.wsEndpoint,
+          browserName: parsed.browserName,
           rawOutput: line,
         });
       } catch {
@@ -811,7 +838,7 @@ export function parseTestListOutput(stdout: string): LocalTestTarget[] {
   return targets;
 }
 
-export async function discoverWorkspaceScenarios(workspaceDir: string): Promise<LocalTestTarget[]> {
+async function discoverWorkspaceScenarios(workspaceDir: string): Promise<LocalTestTarget[]> {
   const candidates = [
     workspaceDir,
     path.join(workspaceDir, "scenarios"),

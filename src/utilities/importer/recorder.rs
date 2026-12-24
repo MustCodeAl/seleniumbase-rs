@@ -8,7 +8,7 @@
 
 use std::alloc::Allocator;
 
-use super::emit::{Helper, float, rust_str, whole};
+use super::emit::{Helper, float, rust_str};
 use super::lexer::{Lexed, Tok};
 use super::parser::Expr;
 use super::selector::{self, Step};
@@ -170,6 +170,7 @@ pub(super) fn translate(
 #[derive(Clone, Copy)]
 enum StepKind {
     SetViewport,
+    EmulateNetworkConditions,
     Navigate,
     Click(&'static str),
     Hover,
@@ -183,6 +184,10 @@ enum StepKind {
 
 const STEP_TABLE: &[(&str, StepKind)] = &[
     ("setViewport", StepKind::SetViewport),
+    (
+        "emulateNetworkConditions",
+        StepKind::EmulateNetworkConditions,
+    ),
     ("navigate", StepKind::Navigate),
     ("click", StepKind::Click("click")),
     ("doubleClick", StepKind::Click("doubleClick")),
@@ -228,18 +233,26 @@ fn step_locator(
     translator.locator(&steps)
 }
 
-fn step_viewport(entries: &[(String, Expr)]) -> Result<Vec<String>, String> {
-    if matches!(field(entries, "isMobile"), Some(Expr::Bool(true))) {
-        return Err("a mobile viewport is not converted".to_owned());
-    }
-    let width = number_field(entries, "width").and_then(whole);
-    let height = number_field(entries, "height").and_then(whole);
-    let (Some(width), Some(height)) = (width, height) else {
-        return Err("a viewport without a whole width and height is not converted".to_owned());
-    };
-    Ok(vec![format!(
-        "page.window().set_bounds(0, 0, {width}, {height}).await?;"
-    )])
+fn strip_step_metadata(entries: &[(String, Expr)]) -> Vec<(String, Expr)> {
+    entries
+        .iter()
+        .filter(|(k, _)| !matches!(k.as_str(), "type" | "target" | "frame" | "assertedEvents"))
+        .cloned()
+        .collect()
+}
+
+fn step_viewport(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    translator.recorder_viewport(&strip_step_metadata(entries))
+}
+
+fn step_emulate_network_conditions(
+    entries: &[(String, Expr)],
+    translator: &mut Translator<'_>,
+) -> Result<Vec<String>, String> {
+    translator.recorder_network_throttle(&strip_step_metadata(entries))
 }
 
 fn step_click(
@@ -359,7 +372,8 @@ fn step_lines(step: &Expr, translator: &mut Translator<'_>) -> Result<Vec<String
             let url = text_field(entries, "url")?;
             return Ok(vec![format!("page.goto({}).await?;", rust_str(url))]);
         }
-        StepKind::SetViewport => step_viewport(entries)?,
+        StepKind::SetViewport => step_viewport(entries, translator)?,
+        StepKind::EmulateNetworkConditions => step_emulate_network_conditions(entries, translator)?,
         StepKind::Click(click_kind) => step_click(click_kind, entries, translator)?,
         StepKind::Hover => step_hover(entries, translator)?,
         StepKind::Change => step_change(entries, translator)?,

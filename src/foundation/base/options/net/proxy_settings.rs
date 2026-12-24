@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ProxyBypassList, ProxyPreset};
+use super::proxy::ProxyBypassList;
+use super::tls::ProxyPreset;
 use crate::base::net::Proxy;
 use crate::error::SeleniumBaseError;
 
@@ -59,9 +60,10 @@ impl ProxySettings {
     /// [`bypass_list`](Self::bypass_list), or `<-loopback>` when [`preset`](Self::preset) is set.
     #[must_use]
     pub fn effective_bypass_chrome_value(&self) -> Option<String> {
-        self.bypass_list
-            .to_chrome_value()
-            .or_else(|| self.preset.map(|preset| preset.bypass_list_override().to_owned()))
+        self.bypass_list.to_chrome_value().or_else(|| {
+            self.preset
+                .map(|preset| preset.bypass_list_override().to_owned())
+        })
     }
 
     /// Returns the effective [`ProxyBypassList`], falling back to the preset's `<-loopback>`
@@ -84,6 +86,25 @@ impl ProxySettings {
     /// `server` is set to an empty or unparseable proxy specification.
     pub fn parsed_server(&self) -> Result<Option<Proxy>, SeleniumBaseError> {
         self.effective_server().map(Proxy::parse).transpose()
+    }
+}
+
+impl ProxyPreset {
+    /// Returns [`ProxySettings`] preconfigured with this preset's server and loopback override.
+    #[must_use]
+    pub fn proxy_settings(self) -> ProxySettings {
+        ProxySettings::from(self)
+    }
+}
+
+impl From<ProxyPreset> for ProxySettings {
+    fn from(preset: ProxyPreset) -> Self {
+        Self {
+            server: Some(preset.default_server().to_owned()),
+            pac_url: None,
+            bypass_list: preset.proxy_bypass_list(),
+            preset: Some(preset),
+        }
     }
 }
 

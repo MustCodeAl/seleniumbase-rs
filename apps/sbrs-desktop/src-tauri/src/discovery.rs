@@ -159,11 +159,12 @@ pub fn inspect_workspace(
 
     let mut targets = Vec::new();
     if root.join("src").join("lib.rs").is_file() {
+        let cases = discover_unit_test_cases(&root.join("src"))?;
         targets.push(DiscoveredTarget {
             name: package_name.clone().unwrap_or_else(|| "lib".to_owned()),
             kind: TargetKind::UnitSuite,
             path: "src/lib.rs".to_owned(),
-            cases: Vec::new(),
+            cases,
         });
     }
     discover_rs_targets(
@@ -311,6 +312,50 @@ fn discover_rs_targets(
     Ok(())
 }
 
+fn discover_unit_test_cases(src_dir: &Path) -> Result<Vec<DiscoveredTestCase>, DiscoveryError> {
+    if !src_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    collect_rs_paths(src_dir, &mut files)?;
+    files.sort();
+    let mut cases = Vec::new();
+    for path in files {
+        cases.extend(parse_test_functions(&path));
+    }
+    Ok(cases)
+}
+
+fn collect_rs_paths(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), DiscoveryError> {
+    let entries = fs::read_dir(dir).map_err(|source| DiscoveryError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|source| DiscoveryError::Io {
+            path: dir.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs_paths(&path, out)?;
+        } else if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn is_test_attribute(trimmed: &str) -> bool {
+    let Some(inner) = trimmed.strip_prefix("#[").and_then(|s| s.strip_suffix(']')) else {
+        return false;
+    };
+    let attr_path = inner.split(['(', ' ']).next().unwrap_or("").trim();
+    matches!(attr_path, "test" | "rstest")
+        || attr_path.ends_with("::test")
+        || attr_path.ends_with("::rstest")
+}
+
 fn parse_test_functions(path: &Path) -> Vec<DiscoveredTestCase> {
     let Ok(source) = fs::read_to_string(path) else {
         return Vec::new();
@@ -321,7 +366,7 @@ fn parse_test_functions(path: &Path) -> Vec<DiscoveredTestCase> {
     for (idx, line) in source.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.starts_with("#[") {
-            if trimmed.contains("test") || trimmed.contains("rstest") {
+            if is_test_attribute(trimmed) {
                 saw_test_attr = true;
             }
             if trimmed.starts_with("#[ignore") {
@@ -341,6 +386,8 @@ fn parse_test_functions(path: &Path) -> Vec<DiscoveredTestCase> {
                 });
             }
             saw_test_attr = false;
+            saw_ignore_attr = false;
+        } else {
             saw_ignore_attr = false;
         }
     }
@@ -584,5 +631,71 @@ mod tests {
         assert!(safe_workspace_path(root, "tests/case_plans/a.md").is_ok());
         assert!(safe_workspace_path(root, "../etc/passwd").is_err());
         assert!(safe_workspace_path(root, "/etc/passwd").is_err());
+    }
+
+    struct TempDirGuard(PathBuf);
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn unit_suite_discovers_unit_test_functions_recursively_without_cfg_false_positives() {
+        let base = std::env::temp_dir().join(format!("sbrs_desktop_disc_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("src").join("nested")).expect("create src/nested");
+        let _guard = TempDirGuard(base.clone());
+
+        fs::write(
+            base.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        )
+        .expect("write Cargo.toml");
+        fs::write(
+            base.join("src").join("lib.rs"),
+            r#"
+mod nested;
+#[cfg(test)]
+mod tests {
+    fn helper_not_a_test() {}
+
+    #[test]
+    fn unit_sync_works() {}
+
+    #[ignore]
+    #[tokio::test]
+    async fn unit_async_ignored() {}
+}
+"#,
+        )
+        .expect("write lib.rs");
+        fs::write(
+            base.join("src").join("nested").join("mod.rs"),
+            r#"
+#[cfg(test)]
+mod nested_tests {
+    #[rstest]
+    fn unit_rstest_case() {}
+}
+"#,
+        )
+        .expect("write nested/mod.rs");
+
+        let snap = inspect_workspace(&base, None).expect("inspect workspace");
+        let unit = snap
+            .targets
+            .iter()
+            .find(|t| t.kind == TargetKind::UnitSuite)
+            .expect("unit suite target");
+        let names: Vec<&str> = unit.cases.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["unit_sync_works", "unit_async_ignored", "unit_rstest_case"]
+        );
+        assert!(!unit.cases[0].ignored);
+        assert!(unit.cases[1].ignored);
+        assert!(!unit.cases[2].ignored);
     }
 }

@@ -46,12 +46,19 @@ assert!(!diffs.is_empty());
 | `pub fn builder() -> FingerprintBuilder` | Starts an empty builder with every `Spoof` setting set to `Spoof::Natural`. |
 | `pub fn randomized(os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for `os` from `seed` with `StealthPolicy::balanced()`. Claims a weighted Chromium major (`154..=157`) on Chromium or Safari `18.1..=26.0` on iOS. |
 | `pub fn randomized_with_major(os: OsType, seed: u64, major: u32) -> Self` | Same as `randomized`, pinning the Chromium major version to `major` (ignored on `OsType::Ios`). |
+| `pub fn randomized_for_brand(brand: BrowserBrand, os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for any `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
+| `pub fn randomized_for_brand_with_major(brand: BrowserBrand, os: OsType, seed: u64, major: u32) -> Self` | Same as `randomized_for_brand`, pinned to `major` (for `Opera`, sets `OPR/` major while keeping `PRESET_OPERA_CHROMIUM_MAJOR`). |
+| `pub fn randomized_opera(os: OsType, seed: u64, chrome_major: u32, opera_major: u32) -> Self` | Synthesizes a randomized Opera persona pinned to explicit Chromium core and `OPR/` majors. |
 | `pub fn windows_desktop() -> Self` | Windows 10/11 desktop Chrome preset (`1920x1080`, 8 cores, `8.0` GiB, `America/New_York`, NVIDIA WebGL, `StealthPolicy::balanced()`). |
-| `pub fn edge_desktop() -> Self` | Windows desktop Microsoft Edge preset using `edge_user_agent` and `StealthPolicy::balanced()`. |
+| `pub fn edge_desktop() -> Self` / `edge_android() -> Self` | Windows desktop and Android Microsoft Edge presets using `edge_user_agent*` and `StealthPolicy::balanced()`. |
+| `pub fn brave_desktop() -> Self` / `brave_android() -> Self` | Windows desktop and Android Brave presets (`brave_user_agent*`, `"Brave"` Client Hints). |
+| `pub fn opera_desktop() -> Self` / `opera_android() -> Self` | Windows desktop and Android Opera presets (`opera_user_agent*`, `"Opera"` Client Hints). |
+| `pub fn vivaldi_desktop() -> Self` | Windows desktop Vivaldi preset (`vivaldi_user_agent*`). |
+| `pub fn firefox_desktop() -> Self` / `firefox_android() -> Self` | Windows desktop and Android Firefox Gecko presets (`oscpu`, `buildID`, empty `vendor`, `"20100101"` `productSub`, zero `Sec-CH-UA*`). |
 | `pub fn macos_desktop() -> Self` | macOS desktop Chrome preset (`MacIntel`, Apple Metal GPU, `en-US`, `StealthPolicy::balanced()`). |
 | `pub fn linux_desktop() -> Self` | Linux desktop Chrome preset (`X11; Linux x86_64`, NVIDIA/Mesa WebGL, `America/Chicago`, `StealthPolicy::balanced()`). |
-| `pub fn android_mobile() -> Self` | Android mobile Chrome preset (`412x915`, DPR `3.0`, 5 touch points, Adreno GPU, `StealthPolicy::balanced()`). |
-| `pub fn ios_mobile_safari() -> Self` | iPhone Mobile Safari 26.0 preset (`390x844`, DPR `3.0`, Apple GPU, `client_hints`/`battery`/`connection`/`bluetooth` set to `Spoof::Off`). |
+| `pub fn android_mobile() -> Self` / `chrome_android() -> Self` | Android mobile Chrome presets (`412x915`, DPR `3.0`, 5 touch points, Adreno GPU, `StealthPolicy::balanced()`). |
+| `pub fn safari_macos() -> Self` / `safari_ios() -> Self` / `ios_mobile_safari() -> Self` | macOS Safari 26 and iPhone Mobile Safari 26 presets (`390x844`, DPR `3.0`, Apple GPU, `client_hints`/`battery`/`connection`/`bluetooth` set to `Spoof::Off`). |
 
 ### Editing, serialization & file I/O
 
@@ -67,7 +74,8 @@ assert!(!diffs.is_empty());
 
 | Signature | Behavior |
 |---|---|
-| `pub const fn browser_type(&self) -> BrowserType` | Active browser persona (`Chromium`, `Firefox`, `MobileSafari`). |
+| `pub const fn browser_type(&self) -> BrowserType` | Active browser family (`Chromium`, `Firefox`, `MobileSafari`). |
+| `pub fn browser_brand(&self) -> BrowserBrand` | Inferred or configured browser brand (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
 | `pub const fn os_type(&self) -> OsType` | Active OS persona (`Windows`, `Macos`, `Linux`, `Android`, `Ios`). |
 | `pub const fn core_version(&self) -> Option<u32>` | Claimed Chromium major version, if explicitly set or drawn. |
 | `pub fn seed(&self) -> u64` | Deterministic noise/draw seed (`DEFAULT_SEED` if unset on an all-`Natural` fingerprint). |
@@ -139,7 +147,8 @@ Start from `Fingerprint::builder()` or `fp.to_builder()`, chain setters, and cal
 
 | Signature | Behavior |
 |---|---|
-| `pub fn browser_type(mut self, v: BrowserType) -> Self` | Sets browser persona (`Chromium`, `Firefox`, `MobileSafari`). |
+| `pub fn browser_type(mut self, v: BrowserType) -> Self` | Sets browser family (`Chromium`, `Firefox`, `MobileSafari`). |
+| `pub const fn browser_brand(mut self, browser_brand: BrowserBrand) -> Self` | Sets explicit browser brand (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
 | `pub fn os_type(mut self, v: OsType) -> Self` | Sets OS persona (defaults to UA-detected OS, else `OsType::Windows`). |
 | `pub fn core_version(mut self, v: u32) -> Self` | Sets Chromium major version claimed by random UA/Client Hints. |
 | `pub fn seed(mut self, v: u64) -> Self` | Sets deterministic RNG seed for `Spoof::Random` draws and canvas/audio noise. |

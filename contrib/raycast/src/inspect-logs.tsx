@@ -79,12 +79,24 @@ function ArtifactDetailPane(props: { artifact: LogArtifact }) {
       return;
     }
     setLoadingPreview(true);
-    void readArtifactPreview(artifact).then((content) => {
-      if (!cancelled) {
-        setPreview(content);
-        setLoadingPreview(false);
-      }
-    });
+    readArtifactPreview(artifact)
+      .then((content) => {
+        if (!cancelled) {
+          setPreview(content);
+          setLoadingPreview(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setPreview(undefined);
+          setLoadingPreview(false);
+        }
+        showToast({
+          style: Toast.Style.Failure,
+          title: "Could not read artifact preview",
+          message: err instanceof Error ? err.message : String(err),
+        }).catch((toastErr: unknown) => console.error(toastErr));
+      });
     return () => {
       cancelled = true;
     };
@@ -157,7 +169,13 @@ export default function InspectLogsCommand() {
   }, [config.workspaceDir]);
 
   useEffect(() => {
-    void loadArtifacts();
+    loadArtifacts().catch((err: unknown) => {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Could not load artifacts",
+        message: err instanceof Error ? err.message : String(err),
+      }).catch((toastErr: unknown) => console.error(toastErr));
+    });
   }, [loadArtifacts]);
 
   const visibleArtifacts = artifacts.filter((item) =>

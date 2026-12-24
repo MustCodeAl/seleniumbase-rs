@@ -2,7 +2,13 @@
 //! through it, the undetected mode, and the pure CDP page of an external
 //! attachment.
 
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
+
+use futures_util::StreamExt;
 use serde_json::{Value, json};
+use thirtyfour::bidi::events::BeforeRequestSent;
+use tokio::task::JoinHandle;
 
 use crate::base::config::BrowserConfig;
 use crate::base::devtools::CdpClient;
@@ -13,8 +19,24 @@ use crate::error::SeleniumBaseError;
 use crate::sb_cdp::DevToolsEndpoint;
 use crate::undetected::uc;
 
-use super::bidi::GeolocationCoordinates;
+use super::bidi::{GeolocationCoordinates, InterceptGuard, InterceptPhase};
 use super::browser_session::BrowserSession;
+
+#[derive(Clone, Copy)]
+enum BidiNetworkMode {
+    Online,
+    Offline,
+}
+
+struct BidiOfflineHandle {
+    guard: InterceptGuard,
+    task: JoinHandle<()>,
+}
+
+fn bidi_offline_registry() -> &'static Mutex<BTreeMap<String, BidiOfflineHandle>> {
+    static REGISTRY: OnceLock<Mutex<BTreeMap<String, BidiOfflineHandle>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
 
 /// How long [`BrowserSession::devtools_endpoint`] waits for a driver's browser
 /// to answer its `/json/version` probe.
@@ -374,11 +396,58 @@ impl BrowserSession {
         if let Some(page) = self.external_page.get() {
             return page.emulation().network_throttle(throttle).await;
         }
+        if self.has_bidi_endpoint()
+            && throttle.latency.is_zero()
+            && throttle.download.is_none()
+            && throttle.upload.is_none()
+        {
+            let mode = if throttle.offline {
+                BidiNetworkMode::Offline
+            } else {
+                BidiNetworkMode::Online
+            };
+            return self.bidi_set_network_mode(mode).await;
+        }
         self.require_devtools_channel()?;
         let cdp = self.devtools()?;
         for (method, params) in throttle.commands() {
             cdp.execute(method, params).await?;
         }
+        Ok(())
+    }
+
+    async fn bidi_set_network_mode(&self, mode: BidiNetworkMode) -> Result<(), SeleniumBaseError> {
+        let session_key = self.session_id().unwrap_or_default();
+        if matches!(mode, BidiNetworkMode::Online) {
+            let handle =
+                crate::common::poison::locked(bidi_offline_registry()).remove(&session_key);
+            if let Some(handle) = handle {
+                handle.task.abort();
+                handle.guard.remove().await?;
+            }
+            return Ok(());
+        }
+        if crate::common::poison::locked(bidi_offline_registry()).contains_key(&session_key) {
+            return Ok(());
+        }
+        let bidi = self.bidi().await?;
+        let mut events = bidi.subscribe::<BeforeRequestSent>().await?;
+        let guard = bidi
+            .network()
+            .add_intercept(vec![InterceptPhase::BeforeRequestSent], None)
+            .await?;
+        let worker_bidi = bidi.clone();
+        let task = tokio::spawn(async move {
+            while let Some(event) = events.next().await {
+                if event.is_blocked
+                    && let Err(error) = worker_bidi.network().fail_request(event.request.id).await
+                {
+                    tracing::debug!(%error, "WebDriver BiDi offline failRequest failed");
+                }
+            }
+        });
+        crate::common::poison::locked(bidi_offline_registry())
+            .insert(session_key, BidiOfflineHandle { guard, task });
         Ok(())
     }
 
@@ -676,7 +745,7 @@ mod network_throttle_tests {
     use super::*;
     use crate::base::config::DriverMode;
     use crate::base::options::NetworkThrottle;
-    use crate::common::webdriver_mock::{MockWebDriver, Reply};
+    use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
     use crate::sb_cdp::Browser;
 
     fn slow() -> NetworkThrottle {
@@ -951,7 +1020,6 @@ mod network_throttle_tests {
 
     #[tokio::test]
     async fn firefox_bidi_falls_back_for_geolocation_and_timezone() {
-        use crate::base::config::Browser;
         use crate::common::webdriver_mock::MockBidiServer;
 
         let bidi = MockBidiServer::start(|_| Ok(json!({}))).await;
@@ -960,7 +1028,7 @@ mod network_throttle_tests {
             |_| Reply::Value(Value::Null),
         );
         let mut config = BrowserConfig::builder()
-            .browser(Browser::Firefox)
+            .browser(crate::base::config::Browser::Firefox)
             .webdriver_url(driver.url())
             .bidi(true)
             .build()
@@ -978,7 +1046,8 @@ mod network_throttle_tests {
             .expect("timezone via Firefox BiDi");
 
         assert!(devtools_commands(&driver).is_empty());
-        let methods: Vec<String> = bidi.commands().into_iter().map(|c| c.method).collect();
+        let commands = bidi.commands();
+        let methods: Vec<&str> = commands.iter().map(|c| c.method.as_str()).collect();
         assert_eq!(
             methods,
             [
@@ -986,6 +1055,11 @@ mod network_throttle_tests {
                 "emulation.setTimezoneOverride",
             ]
         );
+        assert_eq!(
+            commands[0].params,
+            json!({ "coordinates": { "latitude": 51.5, "longitude": -0.12, "accuracy": 20.0 } })
+        );
+        assert_eq!(commands[1].params, json!({ "timezone": "Europe/London" }));
         session.quit().await.expect("quits");
     }
 
@@ -1047,7 +1121,6 @@ mod network_throttle_tests {
 
     #[tokio::test]
     async fn firefox_proxy_login_attaches_bidi_auth_sidecar() {
-        use crate::base::config::Browser;
         use crate::common::webdriver_mock::MockBidiServer;
 
         let (auth_tx, mut auth_rx) = tokio::sync::mpsc::channel(4);
@@ -1065,7 +1138,7 @@ mod network_throttle_tests {
             |_| Reply::Value(Value::Null),
         );
         let mut config = BrowserConfig::builder()
-            .browser(Browser::Firefox)
+            .browser(crate::base::config::Browser::Firefox)
             .webdriver_url(driver.url())
             .proxy("alice:secretpw@proxy.test:8080")
             .build()
@@ -1115,5 +1188,65 @@ mod network_throttle_tests {
         assert_eq!(second["action"], "provideCredentials");
         assert_eq!(second["credentials"]["username"], "alice");
         assert_eq!(second["credentials"]["password"], "secretpw");
+    }
+
+    #[tokio::test]
+    async fn firefox_bidi_offline_toggle_registers_and_removes_intercept() {
+        let (fail_tx, mut fail_rx) = tokio::sync::mpsc::channel::<Value>(4);
+        let bidi = MockBidiServer::start(move |cmd| match cmd.method.as_str() {
+            "network.addIntercept" => Ok(json!({ "intercept": "offline-1" })),
+            "network.failRequest" => {
+                let _ = fail_tx.try_send(cmd.params.clone());
+                Ok(json!({}))
+            }
+            _ => Ok(json!({})),
+        })
+        .await;
+        let driver = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut config = BrowserConfig::builder()
+            .browser(crate::base::config::Browser::Firefox)
+            .webdriver_url(driver.url())
+            .bidi(true)
+            .build()
+            .expect("valid firefox bidi config");
+        config.session.auto_start_driver = false;
+        let mut session = BrowserSession::connect(config).await.expect("connects");
+
+        session
+            .set_network_throttle(&NetworkThrottle {
+                offline: true,
+                ..NetworkThrottle::default()
+            })
+            .await
+            .expect("offline succeeds on bidi");
+        bidi.send_event(
+            "network.beforeRequestSent",
+            json!({
+                "context": "ctx-1",
+                "request": { "request": "req-off-1", "method": "GET", "url": "https://example.test/" },
+                "timestamp": 1,
+                "isBlocked": true,
+                "intercepts": ["offline-1"]
+            }),
+        );
+        let failed = fail_rx.recv().await.expect("failRequest emitted");
+        assert_eq!(failed["request"], "req-off-1");
+
+        session
+            .set_network_throttle(&NetworkThrottle::default())
+            .await
+            .expect("online restores cleanly on bidi");
+        session.quit().await.expect("quits");
+
+        let cmds = bidi.commands();
+        assert!(cmds.iter().any(|c| {
+            c.method == "network.addIntercept" && c.params["phases"] == json!(["beforeRequestSent"])
+        }));
+        assert!(cmds.iter().any(|c| {
+            c.method == "network.removeIntercept" && c.params["intercept"] == "offline-1"
+        }));
     }
 }

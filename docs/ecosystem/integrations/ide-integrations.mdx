@@ -1,0 +1,248 @@
+---
+title: "IDE Integrations & Raycast"
+sidebarTitle: "IDE integrations & Raycast"
+description: "Ready-to-use editor configs, rules, tasks, Lua helpers, and the Raycast extension under contrib/ for Antigravity, JetBrains/RustRover, Neovim, VS Code, Zed, and Raycast."
+keywords: ["ide", "antigravity", "jetbrains", "rustrover", "neovim", "vscode", "zed", "raycast", "mcp"]
+---
+
+The `contrib/` directory ships ready-to-use configurations and companion tools
+for **Antigravity**, **JetBrains / RustRover**, **Neovim (`mcphub.nvim`)**,
+**VS Code**, **Zed**, and **Raycast**, paired with automated registration via
+`sbrs-mcp install` (backed by
+[`mcp-dock-lib-rs`](https://github.com/MustCodeAl/mcp-dock-lib-rs) across 46 AI
+clients).
+
+<Note>
+
+Make sure `sbrs` and `sbrs-mcp` are installed first (via Homebrew
+`brew install MustCodeAl/tap/sbrs`, a release archive, or
+`cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`).
+Running `sbrs-mcp install <client>` writes the resolved absolute binary path so
+GUI editors do not depend on your interactive shell `PATH`.
+
+</Note>
+
+## Quick overview
+
+| Editor / Launcher | Directory | Automatic MCP install | Included files |
+| --- | --- | --- | --- |
+| Google Antigravity | `contrib/antigravity/` | `sbrs-mcp install antigravity` | `plugin.json`, `mcp_config.json`, `rules/sbrs.md`, `skills/sbrs-testing/SKILL.md` |
+| JetBrains / RustRover | `contrib/jetbrains/` | `sbrs-mcp install jetbrains` | `README.md`, `junie-mcp.json` |
+| Neovim (`mcphub.nvim`) | `contrib/neovim/` | `sbrs-mcp install mcphub-nvim` | `README.md`, `mcphub-servers.json`, `lua/sbrs.lua` |
+| Visual Studio Code | `contrib/vscode/` | `sbrs-mcp install vscode` | `mcp.json`, `tasks.json` |
+| Zed | `contrib/zed/` | `sbrs-mcp install zed` | `settings.json`, `tasks.json` |
+| Raycast (macOS & Windows) | `contrib/raycast/` | `sbrs-mcp install raycast` | TypeScript Raycast extension (`5` commands + unit tests) |
+
+---
+
+## Google Antigravity
+
+`contrib/antigravity/` packages a lightweight plugin starter (`plugin.json`,
+`mcp_config.json`, `rules/sbrs.md`, and `skills/sbrs-testing/SKILL.md`). For the
+full official Antigravity plugin bundle (including API guardrails and skills),
+install directly from `plugins/seleniumbase-rs`:
+
+```bash Terminal
+# Install the official Antigravity plugin
+agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs
+
+# Or register sbrs-mcp directly (global or project-scoped)
+sbrs-mcp install antigravity
+sbrs-mcp install antigravity --scope project
+```
+
+- **Global config**: `~/.gemini/config/mcp_config.json` (shared across Antigravity App, IDE, and `agy` CLI).
+- **Project config**: `.agents/mcp_config.json`.
+- **Manual config snippet (`contrib/antigravity/mcp_config.json`)**: registers `"seleniumbase"` (`--server cdp`) and `"seleniumbase-dev"` (`--server dev`).
+- **Included rule (`contrib/antigravity/rules/sbrs.md`)**: model-triggered rule preferring `--server cdp` for browser driving, `--server dev` for scaffolding/diagnostics, `sb` / `sb_cdp` fixtures, `seleniumbase_rs::tokio`, and retrying assertions.
+
+---
+
+## JetBrains & RustRover
+
+`contrib/jetbrains/` targets **RustRover**, IntelliJ IDEA, WebStorm, PyCharm,
+GoLand, and CLion via JetBrains Junie and AI Assistant MCP:
+
+```bash Terminal
+sbrs-mcp install jetbrains
+# Project-scoped (.junie/mcp/mcp.json):
+sbrs-mcp install jetbrains --scope project
+```
+
+Manual config snippet (`contrib/jetbrains/junie-mcp.json`, copied to
+`~/.junie/mcp/mcp.json` or `.junie/mcp/mcp.json`):
+
+```json contrib/jetbrains/junie-mcp.json
+{
+  "mcpServers": {
+    "seleniumbase": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "cdp"]
+    },
+    "seleniumbase-dev": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "dev"]
+    }
+  }
+}
+```
+
+Task definitions (`contrib/zed/tasks.json`, copied to `.zed/tasks.json` or `~/.config/zed/tasks.json`):
+
+- `sbrs: test` (`sbrs test`)
+- `sbrs: devtools (Chrome)` (`sbrs devtools --browser chrome`)
+- `sbrs: install MCP (Zed)` (`sbrs-mcp install zed`)
+- `sbrs: doctor` (`sbrs doctor`)
+
+Recommended RustRover External Tools and Run Configurations:
+
+- **Offline tests**: `cargo nextest run --features "mcp-server test-util testing bdd"`
+- **Open CDP DevTools**: `sbrs devtools`
+- **Record flow**: `sbrs record <file.rs>`
+- **Replay flow**: `sbrs replay <recording.json>`
+- **Import Playwright / Python / Selenium IDE export**: `sbrs import-pw <file>`, `sbrs import-python <file>`, `sbrs convert <file.py>`
+
+---
+
+## Neovim (`mcphub.nvim` + `sbrs.lua`)
+
+`contrib/neovim/` combines an automatic `mcphub.nvim` registration and a
+zero-dependency Lua helper (`contrib/neovim/lua/sbrs.lua`) built on `vim.system`
+and quickfix lists.
+
+```bash Terminal
+sbrs-mcp install mcphub-nvim
+# Project-scoped (.mcphub/servers.json):
+sbrs-mcp install mcphub-nvim --scope project
+```
+
+Add `contrib/neovim` to your `runtimepath` (or `lazy.nvim` spec) and initialize:
+
+```lua init.lua
+require("sbrs").setup({ server = "cdp" })
+```
+
+Registered Ex commands:
+
+| Command | Action |
+| --- | --- |
+| `:SbrsDevtools` | Launches `sbrs devtools` and streams output to quickfix |
+| `:SbrsRecord [url]` | Runs `sbrs record recorded_test.rs` (plus `--url <url>` when given) |
+| `:SbrsReplay <file>` | Replays a recorded JSON flow with file completion |
+| `:SbrsMcpInstall` | Runs `sbrs-mcp install mcphub-nvim` (`--only dev` when `server = "dev"`, else `--server <server>`) |
+
+Manual config snippet: `contrib/neovim/mcphub-servers.json` (`~/.config/mcphub/servers.json`).
+
+---
+
+## Visual Studio Code
+
+`contrib/vscode/` provides a workspace MCP config (`mcp.json`) and task
+definitions (`tasks.json`):
+
+```bash Terminal
+sbrs-mcp install vscode
+# Project-scoped (.vscode/mcp.json):
+sbrs-mcp install vscode --scope project
+```
+
+- Copy `contrib/vscode/mcp.json` to `.vscode/mcp.json` if configuring manually (uses VS Code's `"servers"` root key with `"type": "stdio"`).
+- Copy `contrib/vscode/tasks.json` to `.vscode/tasks.json` for three built-in tasks:
+  - `sbrs: offline tests` (`cargo nextest run --features "mcp-server test-util testing bdd"`)
+  - `sbrs: devtools` (`sbrs devtools`)
+  - `sbrs: install MCP (VS Code)` (`sbrs-mcp install vscode`)
+
+---
+
+## Zed
+
+`contrib/zed/settings.json` uses Zed's `"context_servers"` schema:
+
+```bash Terminal
+sbrs-mcp install zed
+```
+
+Manual snippet (`contrib/zed/settings.json`, merged into `~/.config/zed/settings.json` on macOS/Linux or `%APPDATA%\Zed\settings.json` on Windows):
+
+```json contrib/zed/settings.json
+{
+  "context_servers": {
+    "seleniumbase": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "cdp"]
+    },
+    "seleniumbase-dev": {
+      "command": "sbrs-mcp",
+      "args": ["--server", "dev"]
+    }
+  }
+}
+```
+
+Task definitions (`contrib/zed/tasks.json`, copied to `.zed/tasks.json` or `~/.config/zed/tasks.json`):
+
+- `sbrs: test` (`sbrs test`)
+- `sbrs: devtools (Chrome)` (`sbrs devtools --browser chrome`)
+- `sbrs: install MCP (Zed)` (`sbrs-mcp install zed`)
+- `sbrs: doctor` (`sbrs doctor`)
+
+---
+
+## Raycast extension
+
+`contrib/raycast/` is a Raycast extension for macOS and Windows that drives
+local `sbrs` and `sbrs-mcp` binaries without shell interpolation.
+
+### Commands
+
+| Command | Entrypoint | What it does |
+| --- | --- | --- |
+| **Open Browser DevTools** | `src/open-devtools.tsx` | Launches `sbrs devtools` with browser selector (Chrome, Chromium, Brave, Edge, Opera, Vivaldi, Firefox, Safari via `sbrs open`), proxy preset (`None`, `Burp`, `ZAP`, `mitmproxy`, `Charles`, `Proxyman`, `Custom`), start URL, port, and visible or headless mode. |
+| **Run Tests & Scenarios** | `src/run-tests.tsx` | Discovers Cargo tests (`sbrs test --list`) and JSON scenario files in your workspace, runs them with live toast feedback, and displays stdout/stderr. |
+| **Inspect Latest Failure Logs** | `src/inspect-logs.tsx` | Browses screenshots, HTML source, console logs, and HAR captures under `<workspace>/latest_logs` with Quick Look, Reveal in Finder, and Copy Path. |
+| **Manage Plugins** | `src/manage-plugins.tsx` | Lists built-in, installed, and community catalog plugins (`sbrs plugin list`, `search`, `audit --all --json`), shows declared capabilities and risk tiers, and enables/disables/installs/uninstalls plugins. |
+| **MCP Server Status & Config** | `src/mcp-status.tsx` | Probes and starts a local `sbrs-mcp` HTTP endpoint, lists detected MCP clients (`sbrs-mcp clients`), runs `sbrs-mcp install`, and copies `mcpServers` JSON snippets. |
+
+### Setup and verification
+
+Requires Node.js 20+ and the Raycast desktop app:
+
+```bash Terminal
+cd contrib/raycast
+npm install
+npm run dev
+```
+
+In Raycast Settings -> Extensions -> **SeleniumBase Rust**, you can optionally
+configure `sbrsPath`, `sbrsMcpPath`, `defaultWorkspace`, and
+`defaultProxyPreset`.
+
+To verify the extension locally:
+
+```bash Terminal
+cd contrib/raycast
+npm run typecheck   # TypeScript strict check (tsc --noEmit)
+npm run lint        # Raycast manifest and ESLint checks
+npm run build       # Production Raycast bundle
+npm test            # Node unit tests for argument builders and CLI parsers
+```
+
+All child processes in `contrib/raycast` invoke `node:child_process` `execFile`
+or `spawn(..., { shell: false })` with explicit argument arrays and timeouts;
+user inputs are validated before launch and never interpolated into a shell.
+
+To register `sbrs-mcp` inside Raycast AI itself:
+
+```bash Terminal
+sbrs-mcp install raycast --print
+sbrs-mcp install raycast
+```
+
+Then open **Manage MCP Servers** in Raycast and run **Import MCP Servers** on
+`~/.config/raycast/mcp-config.json`.
+
+## See also
+
+- [MCP servers](/ecosystem/mcp/server) for all 46 supported clients, `sbrs-mcp audit`, and Streamable HTTP.
+- [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui) for `apps/sbrs-desktop`, Commander TUI, and native `gui` helpers.
+- [Web Studio](/ecosystem/integrations/web-studio) for `MustCodeAl/seleniumbase-rs-web` (Actix Web 4 + Pure CDP browser studio).

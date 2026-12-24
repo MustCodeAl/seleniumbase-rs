@@ -30,12 +30,14 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | `unique_links()` | Returns unique `href` values from the page. |
 | `all_links()` | Returns all `href` values from the page. |
 | `link_status_code(url)` | Returns the HTTP status code for `url`. |
-| `metadata()` | Extracts structured metadata (`PageMetadata`: SEO title, description, OpenGraph, Twitter Cards, canonical URL) from the current page's HTML `<head>`. |
-| `json_ld::<T>()` | Extracts and deserializes Schema.org JSON-LD structured data (`Vec<T>`) from `<script type="application/ld+json">` tags, flattening top-level arrays and `@graph` structures. |
-| `table(selector)` | Extracts an HTML `<table>` matching `selector` into structured `TableData` with headers and rows. |
-| `markdown()` | Converts the current page HTML into clean, LLM-ready Markdown, stripping navigation, footers, scripts, and non-content elements. |
 | `text_with_timeout(selector, timeout)` | Waits up to `timeout` (`Duration`) and returns the element's text. |
 | `value_with_timeout(selector, timeout)` | Waits up to `timeout` and returns the element's `value` property/attribute. |
 | `attribute_with_timeout(selector, attr, timeout)` | Waits up to `timeout` and returns `attr` (`Option<String>`). |
 | `find_element_with_timeout(selector, timeout)` | Waits up to `timeout` and returns the matched [`Element`](/api/crate-root). |
 | `is_chromium()` | Returns `true` when the active browser is Chromium-based (`Chrome`, `Chromium`, `Edge`, `Brave`, `Vivaldi`, `Opera`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`). |
+
+<Note>
+
+HTML-to-Markdown conversion (`html_to_markdown`), SEO/OpenGraph metadata (`PageMetadata::from_html`), Schema.org JSON-LD (`extract_json_ld`), and HTML table parsing (`TableData::extract_all`) live in `seleniumbase-rs-plugin-extractor` and operate on HTML returned by `sb.page_source().await?`. See [AI & LLM Extraction](/guides/special-pages/ai-extraction).
+
+</Note>

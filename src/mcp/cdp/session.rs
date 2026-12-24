@@ -100,9 +100,7 @@ fn parse_cdp_browser(
     let Some(raw) = nonempty(args, "browser")? else {
         return Ok(None);
     };
-    let kind: crate::base::kind::Browser = raw.parse().map_err(|err| {
-        ToolError::invalid("browser", format!("unsupported browser '{raw}': {err}"))
-    })?;
+    let kind: crate::base::kind::Browser = raw.parse()?;
     if !kind.is_chromium_based() {
         return Err(ToolError::invalid(
             "browser",

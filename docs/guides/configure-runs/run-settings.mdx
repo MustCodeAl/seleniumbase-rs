@@ -346,7 +346,10 @@ times longer. Keep them off unless a person is watching.
 
 - **Code only.** Nothing reads these from the command line, the environment, a
   config file or `Settings`. The `sbrs` CLI and the MCP servers do not set them.
-  Use a helper like the one above.
+  Use a helper like the one above. (For CLI/env network and proxy configuration
+  such as `--proxy-preset`, `--ca-cert`, `--accept-insecure-certs`, and
+  `SB_TRUSTED_CA_SPKIS`, see [Customize runs](/settings/customizing-test-runs) and
+  [Browser profiles](/guides/configure-runs/browser-profiles#intercepting-proxies-and-ca-trust).)
 - **One `BaseCase`.** The settings belong to the `BaseCase` you called
   `set_run_settings` on. The extra browsers that `new_driver` opens belong to
   that same `BaseCase` and share its settings; another `BaseCase` starts from the

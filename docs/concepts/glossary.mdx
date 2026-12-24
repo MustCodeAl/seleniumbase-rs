@@ -109,9 +109,17 @@ See [Wire Formats and Impersonation](/stealth/advanced/network/wire-formats#read
 
 <Badge color="red">Network</Badge>
 
-Application-Layer Protocol Negotiation: the part of the TLS handshake where client and server agree on HTTP/1.1 or HTTP/2. On the browser's side, `MitmProxy` offers `http/1.1` only.
+Application-Layer Protocol Negotiation: the part of the TLS handshake where client and server agree on HTTP/1.1, HTTP/2, or HTTP/3 (`h3`). On the browser's side, `MitmProxy` offers `http/1.1` only.
 
 See [TLS Server and MitmProxy](/stealth/advanced/network/mitm-proxy).
+
+### Alt-Svc (RFC 7838)
+
+<Badge color="red">Network</Badge>
+
+An HTTPS response header (`Alt-Svc: h3=":443"; ma=86400`, or `Alt-Svc: clear`) through which an origin advertises an alternative transport such as HTTP/3 over QUIC. In `seleniumbase-rs-stealth`, `HttpSessionOptions::http3_alt_svc(true)` enables same-host upgrades with per-origin negative cooldowns when UDP is blocked, falling back to HTTP/2.
+
+See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic#alt-svc-discovery-rfc-7838-and-negative-cooldown).
 
 ### Argon2id
 
@@ -318,6 +326,14 @@ One thing a plugin may do, written as a stable string such as `launch.args`, `cd
 
 See [Capabilities](/plugins/api/capabilities).
 
+### Capability sandboxing
+
+<Badge color="orange">Plugins</Badge>
+
+Scoping plugin permissions (`HostScope`, `NetScope`, `PathScope`, `Risk`, `REFUSED_SWITCHES`) and isolating untrusted third-party modules inside `seleniumbase-rs-plugin`'s `wasmi` WebAssembly runtime. While native Rust plugins enforce API handles and declare host I/O (`Enforcement::DeclaredOnly`), `WasmPlugin` runs with zero host imports, bounded memory/fuel, and load-once extraction before the browser starts.
+
+See [Plugin hook pipelines and capability sandboxing](/concepts/plugin-architecture-and-sandboxing).
+
 ### Cargo feature
 
 <Badge color="yellow">Project</Badge>
@@ -469,6 +485,14 @@ See [SeleniumBase Commander](/ecosystem/cli/commander).
 A Git snapshot of all files with a message and a link to its parent commit. Its id is a hash of its content.
 
 See [Containers and deployment](/concepts/containers-and-deployment#git-in-five-ideas).
+
+### CONNECT-UDP / MASQUE (RFC 9298)
+
+<Badge color="red">Network</Badge>
+
+A proxying standard that tunnels UDP datagrams (including QUIC and HTTP/3) over an HTTP/2 or HTTP/3 capsule stream using a URI template such as `/.well-known/masque/udp/{target_host}/{target_port}/`, used where TCP-only `http://` `CONNECT` proxies cannot carry UDP.
+
+See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic#proxying-quic-socks5-udp-relay-and-masque-rfc-9298).
 
 ### Console
 
@@ -1016,9 +1040,9 @@ See [Wire Formats and Impersonation](/stealth/advanced/network/wire-formats#read
 
 <Badge color="red">Network</Badge>
 
-A newer fingerprint of a client's [ClientHello](#clienthello), written in three parts as `a_b_c` after FoxIO's definition. `JA4_r` and `JA4_ro` are the unhashed variants, and only JA4 itself is implemented here, not the other JA4+ methods.
+A newer fingerprint of a client's [ClientHello](#clienthello), written in three parts as `a_b_c` after FoxIO's definition: `a` records transport (`t`/`q`/`d`), TLS version, SNI presence, counts, and ALPN edge characters; `b` hashes sorted cipher suites; and `c` hashes sorted extensions (excluding SNI and ALPN) plus wire-order signature algorithms. `JA4_o`, `JA4_r`, and `JA4_ro` keep original order or unhashed IDs, and only JA4 itself is implemented here, not the other JA4+ methods.
 
-See [Wire Formats and Impersonation](/stealth/advanced/network/wire-formats#reading-the-wire-formats).
+See [Browser fingerprinting and wire-level signals](/concepts/fingerprinting-and-wire-signals#wire-layer-1-tls-clienthello-ja3-ja4-alpn-and-grease) and [Wire Formats and Impersonation](/stealth/advanced/network/wire-formats#reading-the-wire-formats).
 
 ### JSON-LD
 
@@ -1454,13 +1478,21 @@ See [Pure CDP: Chrome without a WebDriver](/guides/browser-engines/pure-cdp).
 
 ## Q
 
+### QPACK
+
+<Badge color="red">Network</Badge>
+
+The header compression format used by HTTP/3 (RFC 9204). Unlike HTTP/2's order-dependent HPACK, QPACK sends dynamic-table updates on separate unidirectional encoder and decoder streams so out-of-order QUIC packet loss never stalls unrelated requests.
+
+See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic#http-3-frames-and-qpack).
+
 ### QUIC
 
 <Badge color="red">Network</Badge>
 
-The UDP-based transport that carries HTTP/3. A [StealthPolicy](#stealthpolicy) can force it off (`--disable-quic`), force it on (`--enable-quic`) or leave it to Chrome.
+The UDP-based transport that carries HTTP/3, combining stream multiplexing and TLS 1.3 into one handshake. A [StealthPolicy](#stealthpolicy) can force it off (`--disable-quic`), force it on (`--enable-quic`), or leave it to Chrome, while `seleniumbase-rs-stealth` isolates its HTTP/3 client inside `sbrs-h3d`.
 
-See [Fingerprint & Stealth Profiles](/stealth/identity/policies).
+See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic) and [Fingerprint & Stealth Profiles](/stealth/identity/policies).
 
 ## R
 
@@ -1826,6 +1858,14 @@ A file (such as `app.js.map`) that maps positions in minified output back to the
 
 See [Source maps](/concepts/bundling-and-caching#source-maps).
 
+### SPKI pin
+
+<Badge color="red">Network</Badge>
+
+A Base64-encoded SHA-256 digest of an X.509 certificate's `SubjectPublicKeyInfo` (`AlgorithmIdentifier` plus public key). Passing `--ignore-certificate-errors-spki-list=<pins>` via `TlsSettings` lets Chromium trust an intercepting proxy's CA key strictly without disabling CORS, Same-Origin Policy, or validation for unrelated certificates.
+
+See [TLS, certificates, SPKI pinning and intercepting proxies](/concepts/tls-and-intercepting-proxies#spki-sha-256-pinning-vs-blanket-insecure-flags).
+
 ### Spoof
 
 <Badge color="purple">Stealth</Badge>
@@ -1857,6 +1897,14 @@ See [Selectors Guide](/guides/write-tests/selectors#selector-troubleshooting).
 How a [Fingerprint](#fingerprint)'s claims are delivered and which protections run beside them, such as the WebRTC leak policy, [canvas noise](#canvas-noise), [audio noise](#audio-noise) and the `window.chrome` stubs; it never changes what a setting claims. The presets are `default()` (only the `toString` mask and open shadow roots), `balanced()`, `native_only()` and `max()`.
 
 See [Fingerprint & Stealth Profiles](/stealth/identity/policies).
+
+### Streamable HTTP (MCP)
+
+<Badge color="gray">CLI</Badge>
+
+The HTTP transport for the [Model Context Protocol](#mcp) (`POST` for JSON-RPC requests, `GET` for server-sent streams, `DELETE` to end a session). `sbrs-mcp --listen ADDR` serves Streamable HTTP on `actix-web 4` + `rmcp-actix-web` with one isolated browser per session, `Host`/`Origin` DNS-rebinding checks, and bearer-token authentication (`SB_MCP_TOKEN`).
+
+See [How MCP messages travel](/concepts/mcp#how-mcp-messages-travel).
 
 ### HybridSession
 

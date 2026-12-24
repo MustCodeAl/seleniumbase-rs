@@ -5,12 +5,15 @@
 //! settings a `BaseCase` test gets from the settings file and `SB_*`.
 
 use std::net::{Ipv4Addr, TcpListener};
+use std::path::{Path, PathBuf};
 
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 
+use super::super::Rule;
 use super::layers::{Layer, ProxySpec};
 use super::types::Redacted;
 use crate::base::config::BrowserConfig;
+use crate::base::kind::Browser;
 use crate::base::options::{
     BrowserSettings, ChromiumSettings, LaunchSwitch, LocaleCode, ProxySettings, SessionSettings,
     TlsSettings,
@@ -49,7 +52,6 @@ pub(super) fn unused_settings(config: &BrowserConfig) -> Vec<&'static str> {
     note(driver_version.is_some(), "driver_version");
     note(!firefox.is_empty(), "firefox");
     note(!cdp_events.is_off(), "cdp_events");
-    note(config.browser.ad_block_list.is_some(), "ad_block_list");
     note(
         !config.cdp_discovery && !config.is_default_webdriver_url(),
         "webdriver_url",
@@ -60,7 +62,6 @@ pub(super) fn unused_settings(config: &BrowserConfig) -> Vec<&'static str> {
             LaunchSwitch::AutomationExtension => "use_auto_ext",
             LaunchSwitch::RecorderExtension => "recorder_ext",
             LaunchSwitch::ProxyForDriverDownload => "proxy_driver",
-            LaunchSwitch::EscEnd => "esc_end",
             LaunchSwitch::RecSbCdp => "rec_sb_cdp",
             LaunchSwitch::Headless1 => "headless1",
             _ => continue,
@@ -152,8 +153,7 @@ impl Layer {
             user_data_dir,
             extensions,
             ad_block,
-            // Not a launch setting: the WebDriver session sends the list over DevTools.
-            ad_block_list: _,
+            ad_block_list,
             switches: _,
             chromium:
                 ChromiumSettings {
@@ -167,24 +167,25 @@ impl Layer {
         } = browser;
 
         // A binary path and a browser kind are one choice of browser; the path comes first.
-        let (executable_path, browser_kind) = match executable_path {
-            Some(path) => (Some(path.clone()), None),
-            None if kind.is_chromium_based() => (None, Some(*kind)),
-            None => (None, None),
-        };
+        let (executable_path, browser_kind) = browser_source_of(*kind, executable_path.as_deref());
         let locale = lang.as_deref().map(LocaleCode::normalise);
-        let mut prefs = Map::new();
-        if let Some(code) = &locale {
-            prefs.insert("intl.accept_languages".to_owned(), json!(code));
-        }
+        let (ad_block, intercept_rules) = match (*ad_block, ad_block_list) {
+            (true, Some(list)) => (
+                None,
+                list.hosts().map(|host| Rule::block().site(host)).collect(),
+            ),
+            (true, None) => (Some(true), Vec::new()),
+            (false, _) => (None, Vec::new()),
+        };
         let mut layer = Self {
             headless: Some(*headless),
             browser: browser_kind,
             use_chromium: None,
             executable_path,
-            ad_block: ad_block.then_some(true),
+            ad_block,
+            intercept_rules,
             user_agent: user_agent.clone(),
-            lang: locale,
+            lang: locale.clone(),
             timezone: timezone.clone(),
             geolocation: *geolocation,
             platform: platform.clone(),
@@ -207,17 +208,8 @@ impl Layer {
             virtual_display: *virtual_display,
             debugging_port: debugging_port(browser),
             extensions: extensions.clone(),
-            extra_args: args
-                .iter()
-                .map(|arg| {
-                    if arg.starts_with('-') {
-                        arg.clone()
-                    } else {
-                        format!("--{arg}")
-                    }
-                })
-                .collect(),
-            prefs,
+            extra_args: normalised_extra_args(args),
+            prefs: locale_prefs(locale.as_deref()),
             disable_features: disable_features.clone(),
             host_resolver_rules: host_resolver_rules.iter().cloned().collect(),
             ..Self::default()
@@ -229,6 +221,37 @@ impl Layer {
     }
 }
 
+fn browser_source_of(
+    kind: Browser,
+    executable_path: Option<&Path>,
+) -> (Option<PathBuf>, Option<Browser>) {
+    match executable_path {
+        Some(path) => (Some(path.to_path_buf()), None),
+        None if kind.is_chromium_based() => (None, Some(kind)),
+        None => (None, None),
+    }
+}
+
+fn locale_prefs(locale: Option<&str>) -> Map<String, Value> {
+    let mut prefs = Map::new();
+    if let Some(code) = locale {
+        prefs.insert("intl.accept_languages".to_owned(), json!(code));
+    }
+    prefs
+}
+
+fn normalised_extra_args(args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            if arg.starts_with('-') {
+                arg.clone()
+            } else {
+                format!("--{arg}")
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::base::config::BrowserConfig;
@@ -236,7 +259,7 @@ mod tests {
         CapabilityOverrides, CdpEventCapture, LaunchSwitch, PageLoadStrategy, ProxyAddress,
     };
     use crate::sb_cdp::launch::bridge::unused_settings;
-    use crate::sb_cdp::launch::layers::{parse_proxy, proxy_spec};
+    use crate::sb_cdp::launch::layers::{ProxyValidation, parse_proxy, proxy_spec};
     use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
     use crate::sb_cdp::launch::types::Proxy;
 
@@ -264,8 +287,28 @@ mod tests {
                 "capabilities",
                 "driver_version",
                 "cdp_events",
-                "esc_end"
             ]
+        );
+    }
+
+    #[test]
+    fn esc_end_switch_is_wired_into_pure_cdp_init_scripts() {
+        let mut config = BrowserConfig::default();
+        config.browser.set(LaunchSwitch::EscEnd, true);
+        assert!(
+            unused_settings(&config).is_empty(),
+            "esc_end must not be listed as unused"
+        );
+        let options = LaunchOptionsBuilder::default()
+            .browser_config(&config)
+            .build()
+            .expect("launch options build");
+        assert!(
+            options
+                .init_scripts()
+                .iter()
+                .any(|script| script.contains("__sbEscEndHooked")),
+            "LaunchOptions must inject shift_esc init script when EscEnd is enabled"
         );
     }
 
@@ -281,9 +324,9 @@ mod tests {
 
     #[test]
     fn a_proxy_from_a_config_is_checked_and_an_explicit_one_is_not() {
-        assert!(parse_proxy("ftp://proxy.example:21", true).is_err());
-        assert!(parse_proxy("host:notaport", true).is_err());
-        assert!(parse_proxy("ftp://proxy.example:21", false).is_ok());
+        assert!(parse_proxy("ftp://proxy.example:21", ProxyValidation::Checked).is_err());
+        assert!(parse_proxy("host:notaport", ProxyValidation::Checked).is_err());
+        assert!(parse_proxy("ftp://proxy.example:21", ProxyValidation::Unchecked).is_ok());
     }
 
     #[test]
@@ -298,5 +341,55 @@ mod tests {
             .unwrap_err();
         assert!(!error.to_string().contains("hunter2"), "{error}");
         assert!(!format!("{error:?}").contains("hunter2"), "{error:?}");
+    }
+
+    #[test]
+    fn ad_block_list_is_bridged_into_block_rules_without_marking_it_unused() {
+        let list = crate::base::ad_block_list::AdBlockList::from_hosts([
+            "ads.example.com",
+            "tracker.example.net",
+        ])
+        .expect("valid host list");
+        let config = BrowserConfig::builder()
+            .ad_block_list(list)
+            .build()
+            .expect("valid config");
+
+        assert!(
+            unused_settings(&config).is_empty(),
+            "ad_block_list should not be listed as unused"
+        );
+
+        let options = LaunchOptionsBuilder::default()
+            .browser_config(&config)
+            .build()
+            .expect("launch options build");
+        assert!(
+            !options.ad_block,
+            "custom ad_block_list replaces the built-in ad_block list"
+        );
+        assert_eq!(
+            options.intercept_rules(),
+            [
+                super::Rule::block().site("ads.example.com"),
+                super::Rule::block().site("tracker.example.net"),
+            ]
+        );
+    }
+
+    #[test]
+    fn ad_block_list_does_not_block_when_ad_block_is_off() {
+        let mut config = BrowserConfig::default();
+        config.browser.ad_block_list = Some(
+            crate::base::ad_block_list::AdBlockList::from_hosts(["ads.example.com"])
+                .expect("valid host"),
+        );
+
+        let options = LaunchOptionsBuilder::default()
+            .browser_config(&config)
+            .build()
+            .expect("launch options build");
+        assert!(!options.ad_block);
+        assert_eq!(options.intercept_rules(), []);
     }
 }

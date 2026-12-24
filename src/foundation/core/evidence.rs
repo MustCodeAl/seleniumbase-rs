@@ -12,15 +12,28 @@ use crate::error::{Result, SeleniumBaseError};
 #[async_trait]
 pub trait PageEvidence: Sync {
     /// The current viewport as PNG bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if capturing the viewport screenshot fails.
     async fn screenshot_png(&self) -> Result<Vec<u8>>;
 
     /// The current document's HTML.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading the document source from the page fails.
     async fn page_source(&self) -> Result<String>;
 
     /// The current page's URL.
     ///
     /// The default is an [`Unsupported`](crate::ErrorKind::Unsupported)
     /// error, for page types that cannot tell; reports then leave it out.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) by default,
+    /// or an engine error if reading the current URL fails.
     async fn current_url(&self) -> Result<String> {
         Err(SeleniumBaseError::unsupported(
             "this page cannot report its URL",
@@ -42,6 +55,11 @@ pub trait PageEvidence: Sync {
 
     /// The current page's title. The default is an error, as for
     /// [`current_url`](Self::current_url).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) by default,
+    /// or an engine error if reading the page title fails.
     async fn page_title(&self) -> Result<String> {
         Err(SeleniumBaseError::unsupported(
             "this page cannot report its title",

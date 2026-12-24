@@ -4,30 +4,45 @@ use serde_json::json;
 
 use super::Cdp;
 use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::modern::{
+    add_pdf_schema_props, har_start_schema, har_stop_schema, parse_pdf_options,
+};
+use crate::mcp::network_watch::export_har_to_path;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{nonempty, write_file};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
-use crate::sb_cdp::{HarExportFormat, HarOptions};
+use crate::sb_cdp::{HarExportFormat, HarOptions, ScreenshotOptions};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
+    let save_schema = add_pdf_schema_props(
+        Schema::new()
+            .optional(
+                "format",
+                Prop::choice(&["screenshot", "html", "pdf"], "What to save").default("screenshot"),
+            )
+            .optional(
+                "filename",
+                Prop::string("Defaults to screenshot.png, page_source.html or page.pdf"),
+            )
+            .optional("folder", Prop::string("Sub-folder of the output directory"))
+            .optional(
+                "full_page",
+                Prop::boolean(
+                    "Capture the full scrollable page instead of only the viewport (screenshot \
+                     format)",
+                )
+                .default(false),
+            ),
+    );
     vec![
         ToolDef::new(
             "save_page",
             "Save Page",
-            "Save the active tab as a PNG screenshot, an HTML file or a PDF in the server's \
-             output directory. Replaces a file of the same name.",
+            "Save the active tab as a PNG screenshot (viewport or full_page), an HTML file, or a \
+             PDF (with optional layout/margin/scale settings) in the server's output directory. \
+             Replaces a file of the same name.",
             Effect::Overwrite,
-            Schema::new()
-                .optional(
-                    "format",
-                    Prop::choice(&["screenshot", "html", "pdf"], "What to save")
-                        .default("screenshot"),
-                )
-                .optional(
-                    "filename",
-                    Prop::string("Defaults to screenshot.png, page_source.html or page.pdf"),
-                )
-                .optional("folder", Prop::string("Sub-folder of the output directory")),
+            save_schema,
             save_page,
         ),
         ToolDef::new(
@@ -36,10 +51,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
             "Start recording the active tab's HTTP network traffic (HAR 1.2) until stop_har \
              is called. Calling start_har while a recording is already active fails.",
             Effect::Set,
-            Schema::new().optional(
-                "include_content",
-                Prop::boolean("Capture response bodies in the HAR recording").default(false),
-            ),
+            har_start_schema(),
             start_har,
         ),
         ToolDef::new(
@@ -49,23 +61,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
              Burp Suite XML, Postman Collection v2.1 JSON, or POSIX cURL commands in the \
              server's output directory.",
             Effect::Overwrite,
-            Schema::new()
-                .optional(
-                    "format",
-                    Prop::choice(
-                        &["har", "burp-xml", "postman", "curl"],
-                        "Export format for the captured traffic",
-                    )
-                    .default("har"),
-                )
-                .optional(
-                    "filename",
-                    Prop::string(
-                        "Output file name; defaults to capture.har, capture.burp.xml, \
-                         capture.postman_collection.json, or capture.curl.sh",
-                    ),
-                )
-                .optional("folder", Prop::string("Sub-folder of the output directory")),
+            har_stop_schema(),
             stop_har,
         ),
     ]
@@ -80,13 +76,22 @@ async fn save_page(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     };
     let name = nonempty(&args, "filename")?.unwrap_or(default_name);
     let path = ctx.output_path(nonempty(&args, "folder")?, name)?;
+    let full_page = args.bool_or("full_page", /* default = */ false)?;
+    let pdf_options = parse_pdf_options(&args)?;
     let session = ctx.session().await?;
     let page = &session.inner().page;
 
     let bytes = match format {
+        "screenshot" if full_page => {
+            page.screenshot_with(&ScreenshotOptions::new().full_page())
+                .await?
+        }
         "screenshot" => page.screenshot().await?,
         "html" => page.content().await?.into_bytes(),
-        _ => page.pdf().await?,
+        _ => match pdf_options {
+            Some(ref opts) => page.pdf_with(opts).await?,
+            None => page.pdf().await?,
+        },
     };
     write_file(&path, &bytes).await?;
     Ok(format!("Saved {format} as {}", path.display()).into())
@@ -112,9 +117,7 @@ async fn start_har(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
 
 async fn stop_har(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let format_str = args.choice("format", &["har", "burp-xml", "postman", "curl"], "har")?;
-    let format: HarExportFormat = format_str
-        .parse()
-        .map_err(|error| ToolError::invalid("format", format!("{error}")))?;
+    let format: HarExportFormat = format_str.parse()?;
     let filename = nonempty(&args, "filename")?.unwrap_or(format.default_filename());
     let path = ctx.output_path(nonempty(&args, "folder")?, filename)?;
 
@@ -125,15 +128,8 @@ async fn stop_har(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         ));
     };
     let har = recorder.finish().await?;
-    let entries = har.log.entries.len();
-    let exported = har.export(format)?;
-    write_file(&path, exported.as_bytes()).await?;
-    Ok(json!({
-        "format": format.as_str(),
-        "entries": entries,
-        "path": path.display().to_string(),
-    })
-    .into())
+    drop(session);
+    export_har_to_path(har, format, &path).await
 }
 
 #[cfg(test)]
@@ -148,19 +144,27 @@ mod tests {
         serde_json::from_value(value).expect("JSON object args")
     }
 
-    async fn mocked_cdp_host() -> (tempfile::TempDir, crate::mcp::Host<Cdp>, crate::sb_cdp::MockCtrl)
-    {
+    async fn mocked_cdp_host() -> (
+        tempfile::TempDir,
+        crate::mcp::Host<Cdp>,
+        crate::sb_cdp::MockCtrl,
+    ) {
         let dir = tempfile::tempdir().expect("tempdir");
         let (browser, ctrl) = Browser::new_mocked();
         ctrl.on("Target.getTargets", |_| {
-            json!({ "targetInfos": [{ "targetId": "T1", "type": "page", "url": "https://example.test/" }] })
+            Ok(json!({ "targetInfos": [{ "targetId": "T1", "type": "page", "url": "https://example.test/" }] }))
         });
-        ctrl.on("Target.attachToTarget", |_| json!({ "sessionId": "S1" }));
+        ctrl.on("Target.attachToTarget", |_| {
+            Ok(json!({ "sessionId": "S1" }))
+        });
         ctrl.on("Browser.getVersion", |_| {
-            json!({ "product": "Chrome/136.0.0.0" })
+            Ok(json!({ "product": "Chrome/136.0.0.0" }))
         });
-        let cdp = Cdp::attach(browser).await.expect("attach mocked browser");
-        let host = super::super::host(Settings::new(dir.path())).with_session(cdp);
+        let host = super::super::host(Settings::new(dir.path()));
+        host.ctx()
+            .start(async { Ok::<_, ToolError>(Cdp::attach(browser).await?) })
+            .await
+            .expect("attach mocked browser");
         (dir, host, ctrl)
     }
 
@@ -168,10 +172,7 @@ mod tests {
     async fn start_har_and_stop_har_export_all_supported_formats() {
         let (_dir, host, _ctrl) = mocked_cdp_host().await;
 
-        let err = host
-            .call("stop_har", object(json!({})))
-            .await
-            .unwrap_err();
+        let err = host.call("stop_har", object(json!({}))).await.unwrap_err();
         assert!(matches!(err, ToolError::Refused(_)), "{err:?}");
 
         for (format, filename, needle) in [
@@ -184,12 +185,9 @@ mod tests {
                 .call("start_har", object(json!({ "include_content": true })))
                 .await
                 .expect("start_har succeeds");
-            assert!(started.to_text().contains("\"recording\":true"));
+            assert_eq!(started.as_json().expect("json reply")["recording"], true);
 
-            let dup = host
-                .call("start_har", object(json!({})))
-                .await
-                .unwrap_err();
+            let dup = host.call("start_har", object(json!({}))).await.unwrap_err();
             assert!(matches!(dup, ToolError::Refused(_)), "{dup:?}");
 
             let stopped = host
@@ -199,7 +197,7 @@ mod tests {
                 )
                 .await
                 .expect("stop_har succeeds");
-            let payload: Value = serde_json::from_str(&stopped.to_text()).expect("json reply");
+            let payload = stopped.as_json().expect("json reply");
             assert_eq!(payload["format"], format);
             let written_path = payload["path"].as_str().expect("output path");
             let body = std::fs::read_to_string(written_path).expect("read exported file");

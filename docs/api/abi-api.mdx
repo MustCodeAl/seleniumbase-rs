@@ -183,7 +183,7 @@ changes. Pin to an exact version or a narrow range in production.
 | `testing` | Enables `rstest` fixtures (`sb`, `sb_cdp`), reruns, time limits, failure evidence, and debug prompts. | no |
 | `bdd` | Enables Gherkin `.feature` scenarios via `rstest-bdd`. | no |
 | `s3` | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). | no |
-| `mcp-server` | Enables the `mcp` module and `sbrs-mcp` servers using `rmcp` and `axum`. | no |
+| `mcp-server` | Enables the `mcp` module and `sbrs-mcp` servers using `rmcp`, `rmcp-actix-web`, and `rmcp-router`. | no |
 | `mcp-client` | Enables `mcp::client` (`McpClient`). | no |
 | `mcp-tokensave` | Enables the `tokensave_query` code-intelligence tool on `mcp::dev`. | no |
 | `plugins` / `plugins-builtin` | Enables browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins. | no |
@@ -195,7 +195,7 @@ changes. Pin to an exact version or a narrow range in production.
 | `turso` | Enables the `storage` module (`ResultStore`, `ProfileVault`, built on the embedded Turso database) and `sbrs report history`. | no |
 | `allure` | Enables Allure 2 result output (`core::allure`). | no |
 | `profiling` | Enables HDR latency-percentile profiling (`common::profiling` via `quantum-pulse`). | no |
-| `full-tracing` / `tokio-console` | Enables `tracing-timing` histograms or live Tokio task inspection. | no |
+| `full-tracing` / `tokio-console` | Enables lightweight span-duration timing (`SpanTimingLayer`) or live Tokio task inspection. | no |
 | `error-backtrace` | A backtrace on every `SeleniumBaseError` when `RUST_BACKTRACE` is set (`backtrace()`; printed by `{:?}` and `format_pretty`). | no |
 
 When adding feature-gated code, use `#[cfg(feature = "...")]` and declare the

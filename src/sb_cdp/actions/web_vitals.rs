@@ -12,30 +12,16 @@ use serde_json::Value;
 use super::page::Page;
 use crate::error::SeleniumBaseError;
 
-/// JavaScript probe that collects Core Web Vitals from the page's
-/// `PerformanceObserver` and `performance.getEntriesByType` APIs.
-pub(crate) const WEB_VITALS_PROBE_JS: &str = r"(() => {
+/// JavaScript probe that collects Core Web Vitals using buffered
+/// `PerformanceObserver` subscriptions (`largest-contentful-paint`,
+/// `layout-shift`, `event`) alongside `performance.getEntriesByType` for
+/// `paint` (`FCP`) and `navigation` (`TTFB`), resolving to a plain JSON object.
+pub(crate) const WEB_VITALS_PROBE_JS: &str = r"(() => new Promise((resolve) => {
     const perf = window.performance;
+    const empty = { lcp_ms: null, cls: null, inp_ms: null, fcp_ms: null, ttfb_ms: null };
     if (!perf || typeof perf.getEntriesByType !== 'function') {
-        return { lcp_ms: null, cls: null, inp_ms: null, fcp_ms: null, ttfb_ms: null };
-    }
-    const lcpEntries = perf.getEntriesByType('largest-contentful-paint') || [];
-    const lcp = lcpEntries.length > 0 ? lcpEntries[lcpEntries.length - 1].startTime : null;
-
-    const layoutShifts = perf.getEntriesByType('layout-shift') || [];
-    let cls = layoutShifts.length > 0 ? 0 : null;
-    for (const entry of layoutShifts) {
-        if (!entry.hadRecentInput && typeof entry.value === 'number') {
-            cls = (cls ?? 0) + entry.value;
-        }
-    }
-
-    const eventEntries = perf.getEntriesByType('event') || [];
-    let inp = null;
-    for (const entry of eventEntries) {
-        if (typeof entry.duration === 'number' && (inp === null || entry.duration > inp)) {
-            inp = entry.duration;
-        }
+        resolve(empty);
+        return;
     }
 
     const paintEntries = perf.getEntriesByType('paint') || [];
@@ -48,8 +34,84 @@ pub(crate) const WEB_VITALS_PROBE_JS: &str = r"(() => {
         ? Math.max(0, nav.responseStart - nav.requestStart)
         : null;
 
-    return { lcp_ms: lcp, cls, inp_ms: inp, fcp_ms: fcp, ttfb_ms: ttfb };
-})()";
+    let lcp = null;
+    let cls = null;
+    let inp = null;
+
+    const finish = () => resolve({ lcp_ms: lcp, cls, inp_ms: inp, fcp_ms: fcp, ttfb_ms: ttfb });
+
+    const consumeLcp = (entries) => {
+        for (const entry of entries) {
+            if (typeof entry.startTime === 'number') {
+                lcp = entry.startTime;
+            }
+        }
+    };
+    const consumeCls = (entries) => {
+        if (entries.length > 0 && cls === null) {
+            cls = 0;
+        }
+        for (const entry of entries) {
+            if (!entry.hadRecentInput && typeof entry.value === 'number') {
+                cls = (cls ?? 0) + entry.value;
+            }
+        }
+    };
+    const consumeInp = (entries) => {
+        for (const entry of entries) {
+            if (typeof entry.duration === 'number' && (inp === null || entry.duration > inp)) {
+                inp = entry.duration;
+            }
+        }
+    };
+
+    if (typeof PerformanceObserver !== 'function') {
+        consumeLcp(perf.getEntriesByType('largest-contentful-paint') || []);
+        consumeCls(perf.getEntriesByType('layout-shift') || []);
+        consumeInp(perf.getEntriesByType('event') || []);
+        finish();
+        return;
+    }
+
+    const supported = Array.isArray(PerformanceObserver.supportedEntryTypes)
+        ? PerformanceObserver.supportedEntryTypes
+        : null;
+    const observers = [];
+    const observeType = (type, handler) => {
+        if (supported && !supported.includes(type)) {
+            return;
+        }
+        try {
+            const observer = new PerformanceObserver((list) => handler(list.getEntries() || []));
+            observer.observe({ type, buffered: true });
+            observers.push([observer, handler]);
+        } catch (_) {}
+    };
+
+    observeType('largest-contentful-paint', consumeLcp);
+    observeType('layout-shift', consumeCls);
+    observeType('event', consumeInp);
+
+    const flush = () => {
+        for (const [observer, handler] of observers) {
+            try {
+                if (typeof observer.takeRecords === 'function') {
+                    handler(observer.takeRecords() || []);
+                }
+            } catch (_) {}
+            try {
+                observer.disconnect();
+            } catch (_) {}
+        }
+        finish();
+    };
+
+    if (observers.length === 0) {
+        finish();
+    } else {
+        setTimeout(flush, 0);
+    }
+}))()";
 
 /// Captured Core Web Vitals metrics for a page.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -340,5 +402,39 @@ mod tests {
         assert_eq!(report.vitals.lcp_ms, Some(1800.0));
         assert_eq!(report.vitals.cls, Some(0.02));
         assert_eq!(report.vitals.inp_ms, Some(120.0));
+
+        let eval_calls = ctrl.calls_to("Runtime.evaluate");
+        let last = eval_calls.last().expect("Runtime.evaluate was called");
+        assert_eq!(last.params["awaitPromise"], json!(true));
+        let expr = last.params["expression"].as_str().unwrap_or_default();
+        assert!(expr.contains("PerformanceObserver"));
+        assert!(expr.contains("buffered: true"));
+    }
+
+    #[test]
+    fn probe_script_guards_supported_entry_types_and_falls_back_cleanly() {
+        assert!(WEB_VITALS_PROBE_JS.contains("PerformanceObserver.supportedEntryTypes"));
+        assert!(WEB_VITALS_PROBE_JS.contains("buffered: true"));
+        assert!(WEB_VITALS_PROBE_JS.contains("takeRecords"));
+        assert!(WEB_VITALS_PROBE_JS.contains("disconnect"));
+        assert!(WEB_VITALS_PROBE_JS.contains("perf.getEntriesByType('largest-contentful-paint')"));
+    }
+
+    #[test]
+    fn parse_web_vitals_handles_partial_and_invalid_payloads() {
+        let partial = parse_web_vitals(json!({
+            "lcp_ms": 2100.0,
+            "cls": null,
+            "inp_ms": 95.0,
+            "fcp_ms": 800.0,
+            "ttfb_ms": null
+        }))
+        .expect("partial payload parses");
+        assert_eq!(partial.lcp_ms, Some(2100.0));
+        assert_eq!(partial.cls, None);
+        assert_eq!(partial.inp_ms, Some(95.0));
+
+        let err = parse_web_vitals(Value::Null).expect_err("null payload fails cleanly");
+        assert!(err.to_string().contains("Web Vitals"), "{err}");
     }
 }
