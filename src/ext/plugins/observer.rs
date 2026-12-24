@@ -100,11 +100,19 @@ pub trait TestPlugin: Send {
     }
 
     /// A test is about to run.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the plugin fails to initialize per-test state.
     async fn test_started(&mut self, _test: &str) -> Result<()> {
         Ok(())
     }
 
     /// A test failed. The page is still open, so evidence can be taken.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the plugin fails while collecting or recording failure evidence.
     async fn test_failed(
         &mut self,
         _test: &str,
@@ -115,6 +123,10 @@ pub trait TestPlugin: Send {
     }
 
     /// A test is over, whether it passed or failed, and its browser is closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the plugin fails while finalizing or flushing test records.
     async fn test_finished(
         &mut self,
         _test: &str,
@@ -309,7 +321,7 @@ impl Plugins {
                 return outcome;
             }
         };
-        self.run_cdp_test_on(name, began, browser, test).await
+        self.run_cdp_test_on(name, Some(began), browser, test).await
     }
 
     /// [`run_cdp_test`](Self::run_cdp_test) on a browser that is already
@@ -317,13 +329,14 @@ impl Plugins {
     pub(crate) async fn run_cdp_test_on<F>(
         &mut self,
         name: &str,
-        began: Instant,
+        began: Option<Instant>,
         browser: Browser,
         test: F,
     ) -> Result<()>
     where
         F: AsyncFnOnce(&Page) -> Result<()>,
     {
+        let began = began.unwrap_or_else(Instant::now);
         let mut case = match CdpCase::open(browser).await {
             Ok(case) => case,
             Err(error) => {
@@ -449,7 +462,7 @@ mod tests {
         let (browser, _mock) = Browser::new_mocked();
         Plugins::new()
             .with(recorder.clone())
-            .run_cdp_test_on("t", Instant::now(), browser, test)
+            .run_cdp_test_on("t", None, browser, test)
             .await
     }
 

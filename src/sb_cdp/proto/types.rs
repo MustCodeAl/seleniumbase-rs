@@ -543,14 +543,23 @@ pub(crate) fn build_user_agent_metadata(
     user_agent: &str,
     platform_override: Option<&str>,
 ) -> Option<serde_json::Value> {
-    let (brand_name, full_ver) = if let Some(v) = extract_ua_token(user_agent, "Edg/") {
-        ("Microsoft Edge", v)
-    } else if let Some(v) = extract_ua_token(user_agent, "Chromium/") {
-        ("Chromium", v)
-    } else {
-        ("Google Chrome", extract_ua_token(user_agent, "Chrome/")?)
-    };
+    let (brand_name, full_ver, chromium_full_ver) =
+        if let Some(v) = extract_ua_token(user_agent, "Edg/") {
+            ("Microsoft Edge", v, v)
+        } else if let Some(v) = extract_ua_token(user_agent, "OPR/") {
+            let chromium = extract_ua_token(user_agent, "Chrome/").unwrap_or(v);
+            ("Opera", v, chromium)
+        } else if let Some(v) = extract_ua_token(user_agent, "Chromium/") {
+            ("Chromium", v, v)
+        } else {
+            let v = extract_ua_token(user_agent, "Chrome/")?;
+            ("Google Chrome", v, v)
+        };
     let major = full_ver.split('.').next().unwrap_or(full_ver);
+    let chromium_major = chromium_full_ver
+        .split('.')
+        .next()
+        .unwrap_or(chromium_full_ver);
     let (ua_platform, platform_version) = detect_ua_platform(user_agent, platform_override);
     let architecture = if user_agent.contains("Macintosh")
         || cfg!(any(target_arch = "aarch64", target_arch = "arm"))
@@ -572,11 +581,11 @@ pub(crate) fn build_user_agent_metadata(
     let is_mobile = user_agent.contains("Mobile");
     let mut brands = vec![
         serde_json::json!({ "brand": "Not.A/Brand", "version": "24" }),
-        serde_json::json!({ "brand": "Chromium", "version": major }),
+        serde_json::json!({ "brand": "Chromium", "version": chromium_major }),
     ];
     let mut full_list = vec![
         serde_json::json!({ "brand": "Not.A/Brand", "version": "24.0.0.0" }),
-        serde_json::json!({ "brand": "Chromium", "version": full_ver }),
+        serde_json::json!({ "brand": "Chromium", "version": chromium_full_ver }),
     ];
     if brand_name != "Chromium" {
         brands.push(serde_json::json!({ "brand": brand_name, "version": major }));
@@ -595,6 +604,454 @@ pub(crate) fn build_user_agent_metadata(
         "wow64": false,
         "formFactors": [if is_mobile { "Mobile" } else { "Desktop" }],
     }))
+}
+
+/// Image encoding format for [`ScreenshotOptions`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ImageFormat {
+    /// Lossless PNG image (`"png"`).
+    #[default]
+    Png,
+    /// Lossy JPEG image (`"jpeg"`).
+    Jpeg,
+    /// WebP image (`"webp"`).
+    Webp,
+}
+
+impl ImageFormat {
+    /// The DevTools Protocol `format` string (`"png"`, `"jpeg"`, or `"webp"`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
+            Self::Webp => "webp",
+        }
+    }
+}
+
+/// Configuration for [`Page::screenshot_with`](super::page::Page::screenshot_with).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ScreenshotOptions {
+    /// Output image format (`Png`, `Jpeg`, or `Webp`).
+    pub format: ImageFormat,
+    /// Compression quality in `0..=100` (applies to `Jpeg` and `Webp`).
+    pub quality: Option<u8>,
+    /// Capture the entire scrollable page instead of only the viewport.
+    pub full_page: bool,
+    /// Restrict capture to a document-relative rectangle.
+    pub clip: Option<Rect>,
+    /// Make the default page background transparent for the capture.
+    pub omit_background: bool,
+}
+
+impl ScreenshotOptions {
+    /// Creates default PNG viewport screenshot options.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the output image format.
+    #[must_use]
+    pub const fn format(mut self, format: ImageFormat) -> Self {
+        self.format = format;
+        self
+    }
+
+    /// Sets the compression quality (`0..=100` for JPEG and WebP).
+    #[must_use]
+    pub const fn quality(mut self, quality: u8) -> Self {
+        self.quality = Some(quality);
+        self
+    }
+
+    /// Captures the full scrollable page beyond the current viewport.
+    #[must_use]
+    pub const fn full_page(mut self) -> Self {
+        self.full_page = true;
+        self
+    }
+
+    /// Clips the screenshot to `clip` in CSS pixels.
+    #[must_use]
+    pub const fn clip(mut self, clip: Rect) -> Self {
+        self.clip = Some(clip);
+        self
+    }
+
+    /// Hides the default white page background during capture.
+    #[must_use]
+    pub const fn omit_background(mut self) -> Self {
+        self.omit_background = true;
+        self
+    }
+}
+
+/// Configuration for [`Page::pdf_with`](super::page::Page::pdf_with).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PdfOptions {
+    /// Print in landscape orientation.
+    pub landscape: bool,
+    /// Render CSS background colors and images. Defaults to `true`.
+    pub print_background: bool,
+    /// Scale factor for webpage rendering (`0.1` to `2.0`).
+    pub scale: Option<f64>,
+    /// Paper width in inches.
+    pub paper_width: Option<f64>,
+    /// Paper height in inches.
+    pub paper_height: Option<f64>,
+    /// Top margin in inches.
+    pub margin_top: Option<f64>,
+    /// Bottom margin in inches.
+    pub margin_bottom: Option<f64>,
+    /// Left margin in inches.
+    pub margin_left: Option<f64>,
+    /// Right margin in inches.
+    pub margin_right: Option<f64>,
+    /// Paper ranges to print, such as `"1-5, 8, 11-13"`.
+    pub page_ranges: Option<String>,
+    /// HTML template for the print header.
+    pub header_template: Option<String>,
+    /// HTML template for the print footer.
+    pub footer_template: Option<String>,
+}
+
+impl Default for PdfOptions {
+    fn default() -> Self {
+        Self {
+            landscape: false,
+            print_background: true,
+            scale: None,
+            paper_width: None,
+            paper_height: None,
+            margin_top: None,
+            margin_bottom: None,
+            margin_left: None,
+            margin_right: None,
+            page_ranges: None,
+            header_template: None,
+            footer_template: None,
+        }
+    }
+}
+
+impl PdfOptions {
+    /// Creates default PDF options with `print_background` enabled.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Selects landscape page orientation instead of portrait.
+    #[must_use]
+    pub const fn landscape(mut self) -> Self {
+        self.landscape = true;
+        self
+    }
+
+    /// Selects portrait page orientation (the default).
+    #[must_use]
+    pub const fn portrait(mut self) -> Self {
+        self.landscape = false;
+        self
+    }
+
+    /// Enables printing CSS background colors and images (the default).
+    #[must_use]
+    pub const fn print_background(mut self) -> Self {
+        self.print_background = true;
+        self
+    }
+
+    /// Omits CSS background colors and images when printing.
+    #[must_use]
+    pub const fn omit_background(mut self) -> Self {
+        self.print_background = false;
+        self
+    }
+
+    /// Overrides the default `1.0` webpage rendering scale (Chrome accepts `0.1` to `2.0`).
+    #[must_use]
+    pub const fn scale(mut self, scale: f64) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+
+    /// Overrides Chrome's default `8.5` inch page width (must be positive).
+    #[must_use]
+    pub const fn paper_width(mut self, inches: f64) -> Self {
+        self.paper_width = Some(inches);
+        self
+    }
+
+    /// Overrides Chrome's default `11.0` inch page height (must be positive).
+    #[must_use]
+    pub const fn paper_height(mut self, inches: f64) -> Self {
+        self.paper_height = Some(inches);
+        self
+    }
+
+    /// Overrides Chrome's default `~0.4` inch top print margin (must be non-negative).
+    #[must_use]
+    pub const fn margin_top(mut self, inches: f64) -> Self {
+        self.margin_top = Some(inches);
+        self
+    }
+
+    /// Overrides Chrome's default `~0.4` inch bottom print margin (must be non-negative).
+    #[must_use]
+    pub const fn margin_bottom(mut self, inches: f64) -> Self {
+        self.margin_bottom = Some(inches);
+        self
+    }
+
+    /// Overrides Chrome's default `~0.4` inch left print margin (must be non-negative).
+    #[must_use]
+    pub const fn margin_left(mut self, inches: f64) -> Self {
+        self.margin_left = Some(inches);
+        self
+    }
+
+    /// Overrides Chrome's default `~0.4` inch right print margin (must be non-negative).
+    #[must_use]
+    pub const fn margin_right(mut self, inches: f64) -> Self {
+        self.margin_right = Some(inches);
+        self
+    }
+
+    /// Sets the page ranges to print (for example `"1-3"`).
+    #[must_use]
+    pub fn page_ranges(mut self, ranges: impl Into<String>) -> Self {
+        self.page_ranges = Some(ranges.into());
+        self
+    }
+
+    /// Sets the HTML template for the print header.
+    #[must_use]
+    pub fn header_template(mut self, template: impl Into<String>) -> Self {
+        self.header_template = Some(template.into());
+        self
+    }
+
+    /// Sets the HTML template for the print footer.
+    #[must_use]
+    pub fn footer_template(mut self, template: impl Into<String>) -> Self {
+        self.footer_template = Some(template.into());
+        self
+    }
+}
+
+/// Page lifecycle state for [`Page::wait_for_load_state`](super::page::Page::wait_for_load_state).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum LoadState {
+    /// Document parsing finished (`document.readyState != "loading"`).
+    DomContentLoaded,
+    /// Document and subresources finished loading (`document.readyState == "complete"`).
+    #[default]
+    Load,
+    /// No inflight network requests for a 500 ms quiet window.
+    NetworkIdle,
+}
+
+/// Emulated CSS media type for [`MediaOptions`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum MediaType {
+    /// Standard screen media (`"screen"`).
+    Screen,
+    /// Print media (`"print"`).
+    Print,
+}
+
+impl MediaType {
+    /// The DevTools Protocol `media` string (`"screen"` or `"print"`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Screen => "screen",
+            Self::Print => "print",
+        }
+    }
+}
+
+/// Emulated CSS `prefers-reduced-motion` media feature value for [`MediaOptions`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum ReducedMotion {
+    /// User prefers reduced motion (`"reduce"`).
+    Reduce,
+    /// User has no motion preference (`"no-preference"`).
+    #[default]
+    NoPreference,
+}
+
+impl ReducedMotion {
+    /// The CSS `prefers-reduced-motion` media feature value.
+    #[must_use]
+    pub const fn media_value(self) -> &'static str {
+        match self {
+            Self::Reduce => "reduce",
+            Self::NoPreference => "no-preference",
+        }
+    }
+}
+
+/// Media and accessibility preference overrides for [`Emulation::media`](super::state::Emulation::media).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct MediaOptions {
+    /// Emulated CSS media type (`screen` or `print`).
+    pub media: Option<MediaType>,
+    /// Emulated `prefers-color-scheme` value.
+    pub color_scheme: Option<ColorScheme>,
+    /// Emulated `prefers-reduced-motion` value.
+    pub reduced_motion: Option<ReducedMotion>,
+}
+
+impl MediaOptions {
+    /// Creates empty media overrides.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the emulated CSS media type.
+    #[must_use]
+    pub const fn media(mut self, media: MediaType) -> Self {
+        self.media = Some(media);
+        self
+    }
+
+    /// Sets the emulated `prefers-color-scheme` feature.
+    #[must_use]
+    pub const fn color_scheme(mut self, color_scheme: ColorScheme) -> Self {
+        self.color_scheme = Some(color_scheme);
+        self
+    }
+
+    /// Sets the emulated `prefers-reduced-motion` feature.
+    #[must_use]
+    pub const fn reduced_motion(mut self, reduced_motion: ReducedMotion) -> Self {
+        self.reduced_motion = Some(reduced_motion);
+        self
+    }
+}
+
+/// Details of a network response received on a [`Page`](super::page::Page).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NetworkResponseEvent {
+    /// DevTools request identifier.
+    pub request_id: String,
+    /// Full response URL.
+    pub url: String,
+    /// HTTP status code.
+    pub status: u16,
+    /// Response MIME type.
+    pub mime_type: String,
+    /// Response headers.
+    pub headers: BTreeMap<String, String>,
+}
+
+/// How semantic locators compare text against an element's text or label.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum TextMatch {
+    /// Match elements whose normalized text contains the needle (case-insensitive ASCII).
+    #[default]
+    Substring,
+    /// Match elements whose normalized text equals the needle exactly.
+    Exact,
+}
+
+impl TextMatch {
+    /// Converts to the underlying selector crate matching mode.
+    #[must_use]
+    pub(crate) const fn to_selector_matching(self) -> crate::base::selectors::TextMatching {
+        match self {
+            Self::Substring => crate::base::selectors::TextMatching::Contains,
+            Self::Exact => crate::base::selectors::TextMatching::Exact,
+        }
+    }
+}
+
+/// Options for [`Page::by_role`](super::page::Page::by_role) and [`Locator::by_role`](super::locator::Locator::by_role).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RoleOptions<'a> {
+    /// Accessible name to match.
+    pub name: Option<&'a str>,
+    /// How [`name`](Self::name) is matched.
+    pub match_mode: TextMatch,
+    /// Optional ARIA/native checked state filter.
+    pub checked: Option<bool>,
+    /// Optional ARIA/native disabled state filter.
+    pub disabled: Option<bool>,
+}
+
+impl<'a> RoleOptions<'a> {
+    /// Creates default role options with no name or state filters.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            name: None,
+            match_mode: TextMatch::Substring,
+            checked: None,
+            disabled: None,
+        }
+    }
+
+    /// Filters by accessible name.
+    #[must_use]
+    pub const fn name(mut self, name: &'a str) -> Self {
+        self.name = Some(name);
+        self
+    }
+
+    /// Sets how [`name`](Self::name) is matched.
+    #[must_use]
+    pub const fn match_mode(mut self, match_mode: TextMatch) -> Self {
+        self.match_mode = match_mode;
+        self
+    }
+
+    /// Requires elements to be checked (`aria-checked="true"` or HTML `checked`).
+    #[must_use]
+    pub const fn checked(mut self) -> Self {
+        self.checked = Some(true);
+        self
+    }
+
+    /// Requires elements to be unchecked.
+    #[must_use]
+    pub const fn unchecked(mut self) -> Self {
+        self.checked = Some(false);
+        self
+    }
+
+    /// Requires elements to be disabled (`disabled` or `aria-disabled="true"`).
+    #[must_use]
+    pub const fn disabled(mut self) -> Self {
+        self.disabled = Some(true);
+        self
+    }
+
+    /// Requires elements to be enabled (not `disabled` and not `aria-disabled="true"`).
+    #[must_use]
+    pub const fn enabled(mut self) -> Self {
+        self.disabled = Some(false);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -616,5 +1073,117 @@ mod plain_path_tests {
             plain_path(PathBuf::from("/private/var/x")),
             PathBuf::from("/private/var/x")
         );
+    }
+
+    #[test]
+    fn build_user_agent_metadata_recognizes_opera_client_hints() {
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
+                  (KHTML, like Gecko) Chrome/132.0.6834.160 Safari/537.36 OPR/117.0.5408.53";
+        let meta = build_user_agent_metadata(ua, None).expect("opera metadata");
+        let brands = meta["brands"].as_array().expect("brands array");
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117"),
+            "expected Opera 117 brand in {brands:?}"
+        );
+        assert!(
+            brands
+                .iter()
+                .any(|b| b["brand"] == "Chromium" && b["version"] == "132"),
+            "expected Chromium 132 brand in {brands:?}"
+        );
+        assert!(
+            !brands.iter().any(|b| b["brand"] == "Google Chrome"),
+            "Opera UA must not emit Google Chrome brand: {brands:?}"
+        );
+        let full_list = meta["fullVersionList"]
+            .as_array()
+            .expect("fullVersionList array");
+        assert!(
+            full_list
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117.0.5408.53"),
+            "expected Opera full version in {full_list:?}"
+        );
+        assert!(
+            full_list
+                .iter()
+                .any(|b| b["brand"] == "Chromium" && b["version"] == "132.0.6834.160"),
+            "expected Chromium full version in {full_list:?}"
+        );
+        assert_eq!(meta["fullVersion"], "117.0.5408.53");
+
+        // Opera UA without an explicit Chrome/ token still produces Opera hints.
+        let opr_only = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 OPR/117.0.0.0";
+        let meta_only = build_user_agent_metadata(opr_only, None).expect("opera-only metadata");
+        let brands_only = meta_only["brands"].as_array().expect("brands array");
+        assert!(
+            brands_only
+                .iter()
+                .any(|b| b["brand"] == "Opera" && b["version"] == "117")
+        );
+        assert!(!brands_only.iter().any(|b| b["brand"] == "Google Chrome"));
+    }
+
+    #[test]
+    fn option_builders_and_enums_have_expected_defaults() {
+        let shot = ScreenshotOptions::default();
+        assert_eq!(shot.format, ImageFormat::Png);
+        assert_eq!(shot.quality, None);
+        assert!(!shot.full_page);
+        assert_eq!(shot.clip, None);
+        assert!(!shot.omit_background);
+
+        let custom_shot = ScreenshotOptions::new()
+            .format(ImageFormat::Webp)
+            .quality(90)
+            .full_page()
+            .omit_background();
+        assert_eq!(custom_shot.format.as_str(), "webp");
+        assert_eq!(custom_shot.quality, Some(90));
+        assert!(custom_shot.full_page);
+        assert!(custom_shot.omit_background);
+
+        let pdf = PdfOptions::default();
+        assert!(pdf.print_background);
+        assert!(!pdf.landscape);
+        let custom_pdf = PdfOptions::new()
+            .landscape()
+            .omit_background()
+            .scale(0.9)
+            .margin_left(0.25)
+            .margin_right(0.25)
+            .margin_bottom(0.5)
+            .footer_template("<span>1</span>");
+        assert!(custom_pdf.landscape);
+        assert!(!custom_pdf.print_background);
+        assert_eq!(custom_pdf.scale, Some(0.9));
+        assert_eq!(
+            custom_pdf.footer_template.as_deref(),
+            Some("<span>1</span>")
+        );
+
+        let media = MediaOptions::new()
+            .media(MediaType::Screen)
+            .color_scheme(ColorScheme::Light)
+            .reduced_motion(ReducedMotion::NoPreference);
+        assert_eq!(media.media.map(MediaType::as_str), Some("screen"));
+        assert_eq!(
+            media.reduced_motion.map(ReducedMotion::media_value),
+            Some("no-preference")
+        );
+
+        assert_eq!(LoadState::default(), LoadState::Load);
+        assert_eq!(TextMatch::default(), TextMatch::Substring);
+        let role = RoleOptions::new()
+            .name("Save")
+            .match_mode(TextMatch::Exact)
+            .unchecked()
+            .disabled();
+        assert_eq!(role.name, Some("Save"));
+        assert_eq!(role.match_mode, TextMatch::Exact);
+        assert_eq!(role.checked, Some(false));
+        assert_eq!(role.disabled, Some(true));
     }
 }

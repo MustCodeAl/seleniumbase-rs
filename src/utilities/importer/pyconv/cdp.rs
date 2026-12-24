@@ -8,7 +8,10 @@
 use std::alloc::Allocator;
 
 use super::ast::{Arg, Expr};
-use super::table::{ASSERT_TIMEOUT, BY, Fill, HTML, K, P, TIMEOUT, by_named, n, omit, s, sd};
+use super::expr::map_color_scheme_variant;
+use super::table::{
+    ASSERT_TIMEOUT, BY, Fill, HTML, K, P, TIMEOUT, WAIT_TIMEOUT, by_named, drop, n, omit, s, sd,
+};
 use super::tr::{Rendered, Skip, TResult, Tr, Ty, bind_in, compare_operand, quote};
 use crate::common::arena::ScratchArena;
 
@@ -101,6 +104,22 @@ static CDP_TABLE: &[CdpCall] = &[
         "page.reload().await?",
     ),
     unit(&["maximize_window"], &[], "page.window().maximize().await?"),
+    unit(&["minimize_window"], &[], "page.window().minimize().await?"),
+    unit(
+        &["set_window_size"],
+        &[n("width"), n("height")],
+        "page.window().set_bounds(0, 0, {0}, {1}).await?",
+    ),
+    unit(
+        &["set_window_position"],
+        &[n("x"), n("y")],
+        "{ let bounds = page.window().bounds().await?; page.window().set_bounds({0}, {1}, bounds.width, bounds.height).await?; }",
+    ),
+    unit(
+        &["bring_active_window_to_front"],
+        &[],
+        "page.bring_to_front().await?",
+    ),
     unit(&["click"], ON, "page.locator({0}).click().await?"),
     unit(
         &["human_click", "uc_click"],
@@ -148,13 +167,6 @@ static CDP_TABLE: &[CdpCall] = &[
         &[s("selector"), s("text"), BY, TIMEOUT],
         "page.human_type({0}, {1}).await?",
     ),
-    value(
-        &["markdown", "get_markdown"],
-        &[],
-        "page.markdown().await?",
-        Ty::String,
-    ),
-    unit(&["fill_form"], &[s("data")], "page.fill_form({0}).await?"),
     unit(
         &["add_text", "send_keys", "press_keys"],
         &[s("selector"), s("text"), BY, TIMEOUT],
@@ -247,6 +259,21 @@ static CDP_TABLE: &[CdpCall] = &[
         "page.locator({0}).expect().not().to_be_visible().await?",
     ),
     unit(
+        &["assert_element_absent", "assert_element_not_present"],
+        ASSERT_ON,
+        "page.locator({0}).expect().not().to_exist().await?",
+    ),
+    unit(
+        &["assert_downloaded_file"],
+        &[s("file"), WAIT_TIMEOUT, drop("browser")],
+        "page.assert_downloaded_file({0}, std::time::Duration::from_secs({1})).await?",
+    ),
+    unit(
+        &["assert_no_js_errors"],
+        &[omit("exclude")],
+        "page.assert_no_js_errors().await?",
+    ),
+    unit(
         &["assert_text", "assert_text_visible"],
         TEXT_ON,
         "page.locator({1}).expect().to_contain_text({0}).await?",
@@ -265,6 +292,16 @@ static CDP_TABLE: &[CdpCall] = &[
         &["assert_exact_text_not_visible"],
         TEXT_ON,
         "page.locator({1}).expect().not().to_have_text({0}).await?",
+    ),
+    unit(
+        &["wait_for_text"],
+        TEXT_ON,
+        "page.locator({1}).expect().to_contain_text({0}).await?",
+    ),
+    unit(
+        &["wait_for_exact_text"],
+        TEXT_ON,
+        "page.locator({1}).expect().to_have_text({0}).await?",
     ),
     unit(
         &["assert_attribute"],
@@ -338,10 +375,114 @@ static CDP_TABLE: &[CdpCall] = &[
         "page.locator({0}).text().await?",
         Ty::String,
     ),
+    value(
+        &["get_attribute"],
+        &[
+            s("selector"),
+            s("attribute"),
+            BY,
+            TIMEOUT,
+            omit("hard_fail"),
+        ],
+        "page.locator({0}).attribute({1}).await?.unwrap_or_default()",
+        Ty::String,
+    ),
+    unit(
+        &["set_attribute"],
+        &[s("selector"), s("attribute"), s("value"), BY, TIMEOUT],
+        "page.locator({0}).set_attribute({1}, {2}).await?",
+    ),
+    value(
+        &["is_element_enabled", "is_enabled"],
+        &[s("selector"), BY],
+        "page.locator({0}).is_enabled().await.unwrap_or(false)",
+        Ty::Bool,
+    ),
+    value(
+        &["get_title", "get_page_title"],
+        &[],
+        "page.title().await?",
+        Ty::String,
+    ),
+    value(
+        &["get_page_source"],
+        &[],
+        "page.content().await?",
+        Ty::String,
+    ),
+    value(
+        &["execute_script", "evaluate"],
+        &[s("script")],
+        "page.evaluate({0}).await?",
+        Ty::Unknown,
+    ),
+    value(
+        &["get_user_agent"],
+        &[],
+        "page.user_agent().await?",
+        Ty::String,
+    ),
+    value(
+        &["get_locale_code"],
+        &[],
+        "page.locale_code().await?",
+        Ty::String,
+    ),
+    value(&["get_origin"], &[], "page.origin().await?", Ty::String),
+    value(&["is_online"], &[], "page.is_online().await?", Ty::Bool),
+    value(
+        &["get_gui_element_rect"],
+        ON,
+        "page.locator({0}).screen_rect().await?",
+        Ty::Unknown,
+    ),
+    value(
+        &["get_screen_rect"],
+        &[],
+        "page.screen_rect().await?",
+        Ty::Unknown,
+    ),
     unit(
         &["clear_local_storage"],
         &[],
         "page.local_storage().clear().await?",
+    ),
+    unit(
+        &["clear_session_storage"],
+        &[],
+        "page.session_storage().clear().await?",
+    ),
+    value(
+        &["get_local_storage_item"],
+        &[s("key")],
+        "page.local_storage().get({0}).await?.unwrap_or_default()",
+        Ty::String,
+    ),
+    unit(
+        &["set_local_storage_item"],
+        &[s("key"), s("value")],
+        "page.local_storage().set({0}, {1}).await?",
+    ),
+    unit(
+        &["remove_local_storage_item"],
+        &[s("key")],
+        "page.local_storage().remove({0}).await?",
+    ),
+    value(
+        &["get_session_storage_item"],
+        &[s("key")],
+        "page.session_storage().get({0}).await?.unwrap_or_default()",
+        Ty::String,
+    ),
+    unit(
+        &["set_session_storage_item"],
+        &[s("key"), s("value")],
+        "page.session_storage().set({0}, {1}).await?",
+    ),
+    unit(
+        &["remove_session_storage_item"],
+        &[s("key")],
+        "page.session_storage().remove({0}).await?",
     ),
     unit(
         &["delete_all_cookies"],
@@ -398,6 +539,20 @@ static CDP_TABLE: &[CdpCall] = &[
         &[],
         "page.screenshot().await?",
     ),
+    unit(
+        &["save_as_pdf_to_logs", "save_as_pdf", "print_to_pdf"],
+        &[omit("name")],
+        "page.pdf().await?",
+    ),
+    unit(
+        &[
+            "save_page_source_to_logs",
+            "save_page_source",
+            "save_as_html_to_logs",
+        ],
+        &[omit("name")],
+        "page.content().await?",
+    ),
     importing(
         &["scroll_down"],
         &[n("amount")],
@@ -418,10 +573,11 @@ static CDP_TABLE: &[CdpCall] = &[
     ),
     unit(&["reconnect"], &[], "page.reload().await?"),
     unit(&["switch_to_default_driver", "switch_to_driver"], &[], ""),
-    unit(
+    importing(
         &["set_messenger_theme"],
         &[s("theme")],
-        "page.set_messenger_theme({0}).await?",
+        "page.set_messenger_theme({0}.parse::<MessengerTheme>()?).await?",
+        &["MessengerTheme"],
     ),
     unit(
         &["remove_elements", "remove_element"],
@@ -440,8 +596,8 @@ static CDP_TABLE: &[CdpCall] = &[
     ),
     unit(
         &["uc_gui_press_keys", "uc_gui_press_key", "uc_gui_write"],
-        &[s("key")],
-        "page.keyboard().press({0}).await?",
+        &[s("text")],
+        "page.keyboard().type_text({0}).await?",
     ),
     unit(&["post_message"], &[s("message")], "println!(\"{}\", {0})"),
 ];
@@ -548,19 +704,141 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             "save_screenshot_to_logs" | "save_screenshot" => {
                 Rendered::awaiting("page.screenshot().await?", Ty::Unit)
             }
+            "save_as_pdf_to_logs" | "save_as_pdf" | "print_to_pdf" => {
+                Rendered::awaiting("page.pdf().await?", Ty::Unit)
+            }
+            "save_page_source_to_logs" | "save_page_source" | "save_as_html_to_logs" => {
+                Rendered::awaiting("page.content().await?", Ty::Unit)
+            }
+            "js_errors" | "get_js_errors" => {
+                Rendered::awaiting("page.js_errors().await?", Ty::List(Box::new(Ty::String)))
+            }
+            "bring_to_front" => {
+                if args.is_empty() {
+                    Rendered::awaiting("page.bring_to_front().await?", Ty::Unit)
+                } else {
+                    let selector = self.one_selector(method, args)?;
+                    Rendered::awaiting(
+                        format!("page.locator({selector}).scroll_into_view().await?"),
+                        Ty::Unit,
+                    )
+                }
+            }
+            "add_init_script" => {
+                let script = match args.first() {
+                    Some(Arg::Pos(expr)) => self.str_arg(expr)?,
+                    _ => return Err(Skip::error("add_init_script expects a script string")),
+                };
+                Rendered::awaiting(
+                    format!("page.add_init_script({script}).await?"),
+                    Ty::Unknown,
+                )
+            }
+            "emulate_color_scheme" => {
+                let variant = match args.first() {
+                    Some(Arg::Pos(Expr::Str(scheme))) => map_color_scheme_variant(scheme.as_ref())?,
+                    _ => {
+                        return Err(Skip::warn(
+                            "emulate_color_scheme with a non-literal scheme needs manual migration",
+                        ));
+                    }
+                };
+                self.imports.insert("ColorScheme");
+                Rendered::awaiting(
+                    format!("page.emulation().color_scheme(ColorScheme::{variant}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "set_network_state" => {
+                let offline = match args.first() {
+                    Some(Arg::Pos(Expr::Str(state))) => {
+                        match state.trim().to_ascii_lowercase().as_str() {
+                            "offline" => "true",
+                            "online" => "false",
+                            other => {
+                                return Err(Skip::warn(format!(
+                                    "unknown network state {other:?} in set_network_state"
+                                )));
+                            }
+                        }
+                    }
+                    Some(Arg::Pos(expr)) => {
+                        return Err(Skip::warn(format!(
+                            "set_network_state({}) needs manual migration",
+                            super::tr::py_repr(expr)
+                        )));
+                    }
+                    Some(Arg::Kw(_, _) | Arg::Spread(_)) => {
+                        return Err(Skip::warn(
+                            "set_network_state with keyword or spread arguments needs manual migration",
+                        ));
+                    }
+                    None => return Err(Skip::error("set_network_state expects a state")),
+                };
+                Rendered::awaiting(
+                    format!("page.emulation().offline({offline}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "set_offline" | "set_offline_mode" => {
+                let offline = match args.first() {
+                    Some(Arg::Pos(expr)) => self.argument(K::Bool, expr)?,
+                    _ => return Err(Skip::error("set_offline expects a boolean argument")),
+                };
+                Rendered::awaiting(
+                    format!("page.emulation().offline({offline}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "grant_permissions" => {
+                let variants = self.permission_variants_from_args(args)?;
+                self.imports.insert("Permission");
+                let items: Vec<String> = variants
+                    .into_iter()
+                    .map(|v| format!("Permission::{v}"))
+                    .collect();
+                Rendered::awaiting(
+                    format!(
+                        "page.browser().grant_permissions(&[{}]).await?",
+                        items.join(", ")
+                    ),
+                    Ty::Unit,
+                )
+            }
+            "reset_permissions" => {
+                Rendered::awaiting("page.browser().reset_permissions().await?", Ty::Unit)
+            }
             "solve_captcha"
             | "uc_gui_click_captcha"
             | "uc_gui_handle_captcha"
             | "uc_click_captcha" => Rendered::awaiting("page.solve_captcha().await?", Ty::Unit),
-            "internalize_links" => Rendered::awaiting("page.internalize_links().await?", Ty::Unit),
+            "internalize_links" => Rendered::awaiting(
+                "page.evaluate(\"document.querySelectorAll('a[target=\\\"_blank\\\"]').forEach(a => a.removeAttribute('target'))\").await?",
+                Ty::Unit,
+            ),
             "get_endpoint_url" => {
                 Rendered::plain("\"http://127.0.0.1:9222\".to_string()", Ty::String)
             }
             "get_current_url" => Rendered::awaiting("page.url().await?", Ty::String),
             "reconnect" => Rendered::awaiting("page.reload().await?", Ty::Unit),
-            "uc_gui_press_keys" | "uc_gui_press_key" | "uc_gui_write" => {
-                let key = self.first_expr_or(args, "\"Enter\"");
-                Rendered::awaiting(format!("page.keyboard().press({key}).await?"), Ty::Unit)
+            "uc_gui_write" => {
+                let text = self.first_expr_or(args, "\"\"");
+                Rendered::awaiting(
+                    format!("page.keyboard().type_text({text}).await?"),
+                    Ty::Unit,
+                )
+            }
+            "uc_gui_press_keys" | "uc_gui_press_key" => {
+                let raw = self.first_expr_or(args, "\"Enter\"");
+                if let Some(key_variant) = map_cdp_key_literal(&raw) {
+                    self.imports.insert("Key");
+                    Rendered::awaiting(
+                        format!("page.keyboard().press(Key::{key_variant}).await?"),
+                        Ty::Unit,
+                    )
+                } else {
+                    Rendered::awaiting(format!("page.keyboard().type_text({raw}).await?"), Ty::Unit)
+                }
             }
             "post_message" => {
                 let msg = self.first_expr_or(args, "\"\"");
@@ -568,10 +846,12 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             }
             "set_messenger_theme" => {
                 let theme = self.first_expr_or(args, "\"default\"");
-                Rendered::awaiting(
-                    format!("page.set_messenger_theme({theme}).await?"),
-                    Ty::Unit,
-                )
+                self.imports.insert("MessengerTheme");
+                let expr = map_messenger_theme_literal(&theme).map_or_else(
+                    || format!("{theme}.parse::<MessengerTheme>()?"),
+                    |v| format!("MessengerTheme::{v}"),
+                );
+                Rendered::awaiting(format!("page.set_messenger_theme({expr}).await?"), Ty::Unit)
             }
             "wait_for_timeout" => {
                 let ms = self.first_expr_or(args, "1000");
@@ -746,5 +1026,61 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             format!("page.locator({selector}).click().await?"),
             Ty::Unit,
         ))
+    }
+}
+
+/// Maps a rendered Rust string literal (e.g. `"\"Enter\""` or `"\" \""`) to a
+/// [`crate::sb_cdp::Key`] variant name, returning `None` for free text or
+/// non-literal expressions.
+fn map_cdp_key_literal(rendered: &str) -> Option<&'static str> {
+    let inner = rendered.strip_prefix('"')?.strip_suffix('"')?;
+    match inner.trim().to_ascii_lowercase().as_str() {
+        "enter" | "return" | "\\n" | "\\r" => Some("Enter"),
+        "tab" | "\\t" => Some("Tab"),
+        "esc" | "escape" => Some("Escape"),
+        "backspace" | "back_space" => Some("Backspace"),
+        "delete" | "del" => Some("Delete"),
+        "up" | "arrowup" | "arrow_up" => Some("ArrowUp"),
+        "down" | "arrowdown" | "arrow_down" => Some("ArrowDown"),
+        "left" | "arrowleft" | "arrow_left" => Some("ArrowLeft"),
+        "right" | "arrowright" | "arrow_right" => Some("ArrowRight"),
+        "home" => Some("Home"),
+        "end" => Some("End"),
+        "pageup" | "page_up" => Some("PageUp"),
+        "pagedown" | "page_down" => Some("PageDown"),
+        "insert" | "ins" => Some("Insert"),
+        "space" | "" if inner == " " || inner.trim().eq_ignore_ascii_case("space") => Some("Space"),
+        "pause" => Some("Pause"),
+        "shift" => Some("Shift"),
+        "control" | "ctrl" => Some("Control"),
+        "alt" | "option" => Some("Alt"),
+        "meta" | "command" | "cmd" | "win" => Some("Meta"),
+        "f1" => Some("F1"),
+        "f2" => Some("F2"),
+        "f3" => Some("F3"),
+        "f4" => Some("F4"),
+        "f5" => Some("F5"),
+        "f6" => Some("F6"),
+        "f7" => Some("F7"),
+        "f8" => Some("F8"),
+        "f9" => Some("F9"),
+        "f10" => Some("F10"),
+        "f11" => Some("F11"),
+        "f12" => Some("F12"),
+        _ => None,
+    }
+}
+
+/// Maps a rendered Rust string literal (e.g. `"\"air\""`) to a
+/// [`crate::sb_cdp::MessengerTheme`] variant name.
+fn map_messenger_theme_literal(rendered: &str) -> Option<&'static str> {
+    let inner = rendered.strip_prefix('"')?.strip_suffix('"')?;
+    match inner.trim().to_ascii_lowercase().as_str() {
+        "flat" => Some("Flat"),
+        "future" | "default" => Some("Future"),
+        "block" => Some("Block"),
+        "air" => Some("Air"),
+        "ice" | "dark" => Some("Ice"),
+        _ => None,
     }
 }

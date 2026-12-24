@@ -31,8 +31,14 @@ pub struct RunRequest {
     pub features: Option<String>,
     /// Include `#[ignore]`d tests (real-browser runs).
     pub include_ignored: bool,
-    /// Browser name (`chrome`, `edge`, `firefox`, `safari`, `chromium`).
+    /// Browser name (`chrome`, `chromium`, `edge`, `firefox`, `safari`, `brave`, `opera`, `vivaldi`, `comet`, `cft`, `chs`).
     pub browser: Option<String>,
+    /// Driver mode (`webdriver`, `cdp`, `uc`; maps to `SB_MODE`).
+    #[serde(default)]
+    pub driver_mode: Option<String>,
+    /// Proxy server specification (`SB_PROXY`).
+    #[serde(default)]
+    pub proxy: Option<String>,
     /// Run headless (`SB_HEADLESS=true`).
     pub headless: bool,
     /// Demo mode (`SB_DEMO=true`).
@@ -47,6 +53,18 @@ pub struct RunRequest {
     pub incognito: bool,
     /// Ad-block mode (`SB_AD_BLOCK=true`).
     pub ad_block: bool,
+    /// Shift+Esc recorder end hook (`SB_ESC_END=true`).
+    #[serde(default)]
+    pub esc_end: bool,
+    /// Write live dashboard HTML report (`SB_DASHBOARD=true`).
+    #[serde(default)]
+    pub dashboard: bool,
+    /// HTML report output path (`SB_HTML`).
+    #[serde(default)]
+    pub html_report: Option<String>,
+    /// Allure results output directory (`SB_ALLURE_DIR`).
+    #[serde(default)]
+    pub allure_dir: Option<String>,
     /// Custom arguments passed directly to `sbrs` when `mode == sbrs_cli`.
     pub cli_args: Option<Vec<String>>,
     /// Extra environment variables (`KEY=VALUE` pairs or map).
@@ -273,6 +291,35 @@ impl RunnerState {
     }
 }
 
+fn append_features(args: &mut Vec<String>, req: &RunRequest) {
+    if let Some(feat) = req
+        .features
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push("--features".to_owned());
+        args.push(feat.to_owned());
+    }
+}
+
+fn append_test_args(args: &mut Vec<String>, req: &RunRequest) {
+    append_features(args, req);
+    if let Some(filter) = req
+        .filter
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push(filter.to_owned());
+    }
+    if req.include_ignored {
+        args.push("--".to_owned());
+        args.push("--ignored".to_owned());
+        args.push("--nocapture".to_owned());
+    }
+}
+
 fn build_command(
     req: &RunRequest,
     sbrs_bin: Option<String>,
@@ -289,35 +336,15 @@ fn build_command(
                         .filter(|s| !s.is_empty())
                         .ok_or_else(|| "missing example target name".to_owned())?;
                     args.extend(["run".to_owned(), "--example".to_owned(), name.to_owned()]);
-                    if let Some(feat) = req
-                        .features
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        args.push("--features".to_owned());
-                        args.push(feat.to_owned());
+                    append_features(&mut args, req);
+                    if let Some(cli_args) = req.cli_args.as_deref().filter(|v| !v.is_empty()) {
+                        args.push("--".to_owned());
+                        args.extend(cli_args.iter().cloned());
                     }
                 }
                 TargetKind::UnitSuite => {
                     args.extend(["test".to_owned(), "--lib".to_owned()]);
-                    if let Some(feat) = req
-                        .features
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        args.push("--features".to_owned());
-                        args.push(feat.to_owned());
-                    }
-                    if let Some(filter) = req
-                        .filter
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        args.push(filter.to_owned());
-                    }
+                    append_test_args(&mut args, req);
                 }
                 TargetKind::IntegrationTest => {
                     let name = req
@@ -326,28 +353,7 @@ fn build_command(
                         .filter(|s| !s.is_empty())
                         .ok_or_else(|| "missing test target name".to_owned())?;
                     args.extend(["test".to_owned(), "--test".to_owned(), name.to_owned()]);
-                    if let Some(feat) = req
-                        .features
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        args.push("--features".to_owned());
-                        args.push(feat.to_owned());
-                    }
-                    if let Some(filter) = req
-                        .filter
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        args.push(filter.to_owned());
-                    }
-                    if req.include_ignored {
-                        args.push("--".to_owned());
-                        args.push("--ignored".to_owned());
-                        args.push("--nocapture".to_owned());
-                    }
+                    append_test_args(&mut args, req);
                 }
             }
             Ok(("cargo".to_owned(), args))
@@ -374,41 +380,153 @@ fn build_command(
     }
 }
 
-fn apply_env(cmd: &mut Command, req: &RunRequest) {
-    if let Some(browser) = req
-        .browser
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        cmd.env("SB_BROWSER", browser);
+fn collect_env(req: &RunRequest) -> Vec<(String, String)> {
+    let mut vars = Vec::new();
+    for (opt, key) in [
+        (req.browser.as_deref(), "SB_BROWSER"),
+        (req.driver_mode.as_deref(), "SB_MODE"),
+        (req.proxy.as_deref(), "SB_PROXY"),
+        (req.html_report.as_deref(), "SB_HTML"),
+        (req.allure_dir.as_deref(), "SB_ALLURE_DIR"),
+    ] {
+        if let Some(val) = opt.map(str::trim).filter(|s| !s.is_empty()) {
+            vars.push((key.to_owned(), val.to_owned()));
+        }
     }
-    if req.headless {
-        cmd.env("SB_HEADLESS", "true");
-    }
-    if req.demo {
-        cmd.env("SB_DEMO", "true");
-    }
-    if req.slow {
-        cmd.env("SB_SLOW", "true");
-    }
-    if req.uc {
-        cmd.env("SB_UC", "true");
-    }
-    if req.reuse_session {
-        cmd.env("SB_REUSE_SESSION", "true");
-    }
-    if req.incognito {
-        cmd.env("SB_INCOGNITO", "true");
-    }
-    if req.ad_block {
-        cmd.env("SB_AD_BLOCK", "true");
+    for (enabled, key) in [
+        (req.headless, "SB_HEADLESS"),
+        (req.demo, "SB_DEMO"),
+        (req.slow, "SB_SLOW"),
+        (req.uc, "SB_UC"),
+        (req.reuse_session, "SB_REUSE_SESSION"),
+        (req.incognito, "SB_INCOGNITO"),
+        (req.ad_block, "SB_AD_BLOCK"),
+        (req.esc_end, "SB_ESC_END"),
+        (req.dashboard, "SB_DASHBOARD"),
+    ] {
+        if enabled {
+            vars.push((key.to_owned(), "true".to_owned()));
+        }
     }
     if let Some(extra) = &req.extra_env {
         for (k, v) in extra {
             if !k.trim().is_empty() {
-                cmd.env(k.trim(), v);
+                vars.push((k.trim().to_owned(), v.clone()));
             }
         }
+    }
+    vars
+}
+
+fn apply_env(cmd: &mut Command, req: &RunRequest) {
+    for (k, v) in collect_env(req) {
+        cmd.env(k, v);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_request(kind: TargetKind) -> RunRequest {
+        RunRequest {
+            workspace: ".".to_owned(),
+            mode: RunMode::CargoTarget,
+            target: Some("smoke".to_owned()),
+            target_kind: Some(kind),
+            filter: None,
+            features: None,
+            include_ignored: false,
+            browser: None,
+            driver_mode: None,
+            proxy: None,
+            headless: false,
+            demo: false,
+            slow: false,
+            uc: false,
+            reuse_session: false,
+            incognito: false,
+            ad_block: false,
+            esc_end: false,
+            dashboard: false,
+            html_report: None,
+            allure_dir: None,
+            cli_args: None,
+            extra_env: None,
+        }
+    }
+
+    #[test]
+    fn unit_suite_appends_ignored_and_nocapture_when_include_ignored_is_set() {
+        let mut req = base_request(TargetKind::UnitSuite);
+        req.features = Some("testing".to_owned());
+        req.filter = Some("my_test".to_owned());
+        req.include_ignored = true;
+
+        let (bin, args) = build_command(&req, None).expect("unit suite command");
+        assert_eq!(bin, "cargo");
+        assert_eq!(
+            args,
+            [
+                "test",
+                "--lib",
+                "--features",
+                "testing",
+                "my_test",
+                "--",
+                "--ignored",
+                "--nocapture",
+            ]
+        );
+    }
+
+    #[test]
+    fn example_forwards_features_cli_args_and_browser_env_flags() {
+        let mut req = base_request(TargetKind::Example);
+        req.features = Some("mcp-server".to_owned());
+        req.cli_args = Some(vec!["--browser".to_owned()]);
+        req.browser = Some("firefox".to_owned());
+        req.headless = true;
+        req.ad_block = true;
+
+        let (bin, args) = build_command(&req, None).expect("example command");
+        assert_eq!(bin, "cargo");
+        assert_eq!(
+            args,
+            [
+                "run",
+                "--example",
+                "smoke",
+                "--features",
+                "mcp-server",
+                "--",
+                "--browser",
+            ]
+        );
+        let env = collect_env(&req);
+        assert!(env.contains(&("SB_BROWSER".to_owned(), "firefox".to_owned())));
+        assert!(env.contains(&("SB_HEADLESS".to_owned(), "true".to_owned())));
+        assert!(env.contains(&("SB_AD_BLOCK".to_owned(), "true".to_owned())));
+    }
+
+    #[test]
+    fn extended_driver_mode_proxy_and_report_flags_map_to_sb_env() {
+        let mut req = base_request(TargetKind::IntegrationTest);
+        req.browser = Some("brave".to_owned());
+        req.driver_mode = Some("cdp".to_owned());
+        req.proxy = Some("http://127.0.0.1:8080".to_owned());
+        req.esc_end = true;
+        req.dashboard = true;
+        req.html_report = Some("report.html".to_owned());
+        req.allure_dir = Some("allure-results".to_owned());
+
+        let env = collect_env(&req);
+        assert!(env.contains(&("SB_BROWSER".to_owned(), "brave".to_owned())));
+        assert!(env.contains(&("SB_MODE".to_owned(), "cdp".to_owned())));
+        assert!(env.contains(&("SB_PROXY".to_owned(), "http://127.0.0.1:8080".to_owned())));
+        assert!(env.contains(&("SB_ESC_END".to_owned(), "true".to_owned())));
+        assert!(env.contains(&("SB_DASHBOARD".to_owned(), "true".to_owned())));
+        assert!(env.contains(&("SB_HTML".to_owned(), "report.html".to_owned())));
+        assert!(env.contains(&("SB_ALLURE_DIR".to_owned(), "allure-results".to_owned())));
     }
 }

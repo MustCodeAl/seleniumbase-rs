@@ -218,13 +218,32 @@ impl Plan {
     }
 }
 
-/// The plugins of an attempt's browser, and its tab, for the test hooks.
+/// Page handle passed to plugin `on_test_end` hooks during a test attempt.
+#[cfg(feature = "plugins")]
+pub(crate) enum TestPluginPage<'a> {
+    /// Borrowed page handle (for example `&sb_cdp::Page`).
+    Borrowed(&'a dyn PageHandle),
+    /// Dynamically constructed page handle (for example WebDriver `DriverPage`).
+    Owned(Box<dyn PageHandle + Send + Sync + 'a>),
+}
+
+#[cfg(feature = "plugins")]
+impl TestPluginPage<'_> {
+    fn as_handle(&self) -> &dyn PageHandle {
+        match self {
+            Self::Borrowed(page) => *page,
+            Self::Owned(page) => &**page,
+        }
+    }
+}
+
+/// The plugins of an attempt's browser, and its optional tab handle, for the test hooks.
 #[cfg(feature = "plugins")]
 pub(crate) struct TestPlugins<'a> {
     /// The plugins the browser was launched with.
     pub set: &'a PluginSet,
-    /// The tab the test ran on; it is still open when the hooks run.
-    pub page: &'a dyn PageHandle,
+    /// The tab the test ran on, when available; it is still open when the hooks run.
+    pub page: Option<TestPluginPage<'a>>,
 }
 
 /// The open browser of one attempt, as the lifecycle needs it.
@@ -648,13 +667,9 @@ impl Lifecycle<'_> {
             (None, Ok(())) => TestOutcome::Passed,
             (None, Err(error)) => TestOutcome::Failed(error.to_string()),
         };
-        let verdict = crate::plugin_host::test_end(
-            plugins.set,
-            &self.test_info(),
-            &outcome,
-            Some(plugins.page),
-        )
-        .await;
+        let page = plugins.page.as_ref().map(TestPluginPage::as_handle);
+        let verdict =
+            crate::plugin_host::test_end(plugins.set, &self.test_info(), &outcome, page).await;
         match (verdict, ended) {
             (TestVerdict::Fail(message), Ok(())) => Some(SeleniumBaseError::assertion_failed(
                 format!("a plugin failed the test: {message}"),
@@ -782,8 +797,8 @@ mod tests {
             let first = !self.asked.lock().unwrap().contains(&kind);
             self.asked.lock().unwrap().push(kind);
             self.scenes.lock().unwrap().push((kind, scene.clone()));
-            // A person at the prompt takes five seconds.
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            // A person at the prompt takes five seconds on the paused test clock.
+            tokio::time::advance(Duration::from_secs(5)).await;
             Ok(if self.quit_at == Some(kind) {
                 PromptOutcome::Quit
             } else if self.retry_at == Some(kind) && first {

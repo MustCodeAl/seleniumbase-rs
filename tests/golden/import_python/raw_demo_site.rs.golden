@@ -1,6 +1,6 @@
 //! Example of using various CDP Mode commands.
 
-use seleniumbase_rs::sb_cdp::{SelectBy};
+use seleniumbase_rs::sb_cdp::SelectBy;
 use seleniumbase_rs::testing::{rstest, sb_cdp, SbCdp};
 use seleniumbase_rs::{tokio, Result};
 

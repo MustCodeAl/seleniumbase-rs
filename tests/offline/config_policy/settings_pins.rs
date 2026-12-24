@@ -76,6 +76,7 @@ fn sample(row: &OptionSpec, dir: &Path) -> Sample {
         "SB_CAP_STRING" => return text(r#"{"a":1}"#),
         "SB_EXTENSION_ZIP" => return text(&dir.join("ext.zip").display().to_string()),
         "SB_PROXY_BYPASS_LIST" => return text("a.test,b.test"),
+        "SB_PROXY_PRESET" => return text("burp"),
         "SB_FIREFOX_ARG" => return text("-headless"),
         "SB_FIREFOX_PREF" => return text("a.b:1"),
         "SB_DRIVER_VERSION" => return text("latest"),
@@ -130,6 +131,7 @@ fn sample(row: &OptionSpec, dir: &Path) -> Sample {
             "Position" => text("10,20"),
             "Metrics" => text("360,640,2"),
             "Strategy" => text("eager"),
+            "Preset" => text("burp"),
             other => panic!("no sample for the hint {other} of {}", row.env),
         },
         other => panic!("{} is not a row that reads a variable: {other:?}", row.env),
@@ -497,7 +499,8 @@ fn check_lists_every_problem_in_the_order_of_the_table() {
 
 /// Every variable the table reads, as of the first step of `docs/design/settings_v2.md`.
 /// A variable dropped or renamed by the regroup fails here; one added is added here.
-const VARIABLES: [&str; 116] = [
+const VARIABLES: [&str; 119] = [
+    "SB_ACCEPT_INSECURE_CERTS",
     "SB_ACCOUNT",
     "SB_AD_BLOCK",
     "SB_ALLURE_DIR",
@@ -505,6 +508,7 @@ const VARIABLES: [&str; 116] = [
     "SB_ARCHIVE_LOGS",
     "SB_BLOCK_IMAGES",
     "SB_BROWSER",
+    "SB_CA_CERT",
     "SB_CAP_FILE",
     "SB_CAP_STRING",
     "SB_CHECK_JS",
@@ -569,6 +573,7 @@ const VARIABLES: [&str; 116] = [
     "SB_PROXY_BYPASS_LIST",
     "SB_PROXY_DRIVER",
     "SB_PROXY_PAC_URL",
+    "SB_PROXY_PRESET",
     "SB_RECORDER",
     "SB_REC_GHERKIN",
     "SB_REC_PRINT",

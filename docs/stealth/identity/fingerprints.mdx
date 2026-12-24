@@ -102,11 +102,15 @@ WebGL strings, a time zone, and the policy
 | Preset | What it claims |
 |---|---|
 | `Fingerprint::windows_desktop()` | Chrome 156 on Windows 10, 1920x1080, 8 cores, 8 GB, `en-US`, `America/New_York`, an NVIDIA RTX 4070 Ti through ANGLE and Direct3D 11. |
-| `Fingerprint::edge_desktop()` | The Windows preset as Microsoft Edge 157. The user agent ends with `Edg/157.0.0.0`, and the Client Hints name `Microsoft Edge` where Chrome names itself `Google Chrome` (`randomize::edge_hints`; Edge's full versions are not in the Chrome table, so they are the frozen `157.0.0.0`). |
-| `Fingerprint::macos_desktop()` | Chrome 156 on macOS (`Macintosh; Intel Mac OS X 10_15_7`), 1920x1080, `America/Los_Angeles`, and the WebGL strings Chrome reports on a Mac: `Google Inc. (Apple)` and `ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)`. The user agent is Chrome's, not Safari's. |
-| `Fingerprint::linux_desktop()` | Chrome 156 on Linux x86_64, 1920x1080, `America/Chicago`, an NVIDIA RTX 4070 through ANGLE over OpenGL (`Google Inc. (NVIDIA Corporation)`), worded as a generated Linux identity words it. |
-| `Fingerprint::android_mobile()` | Chrome 156 on Android, in Chrome's frozen user agent (`Linux; Android 10; K`), 412x915 at a device pixel ratio of 3, 5 touch points, Adreno 740. |
-| `Fingerprint::ios_mobile_safari()` | Mobile Safari 26.0 on an iPhone (`iPhone OS 18_6`, the iOS version Safari 26 freezes in its user agent), 390x844 at a device pixel ratio of 3, 5 touch points, `Apple GPU`. Safari has no battery, network information, Web Bluetooth or Client Hints, so those are `Off`, and it has no `navigator.deviceMemory`, so none is claimed. |
+| `Fingerprint::edge_desktop()` / `edge_android()` | Microsoft Edge 157 on Windows (`Edg/157.0.0.0`, `"Microsoft Edge"` Client Hints) and Edge Android (`EdgA/`). |
+| `Fingerprint::brave_desktop()` / `brave_android()` | Brave on Windows and Android (`"Brave"` Client Hints brand + `navigator.brave.isBrave()`). |
+| `Fingerprint::opera_desktop()` / `opera_android()` | Opera on Windows and Android (`OPR/` user agent + `"Opera"` Client Hints). |
+| `Fingerprint::vivaldi_desktop()` | Vivaldi on Windows (`Vivaldi/` user agent + `"Vivaldi"` Client Hints). |
+| `Fingerprint::firefox_desktop()` / `firefox_android()` | Firefox Gecko persona on Windows and Android (`oscpu`, `buildID`, empty `vendor`, `"20100101"` `productSub`, zero `Sec-CH-UA*`). |
+| `Fingerprint::macos_desktop()` | Chrome 156 on macOS (`Macintosh; Intel Mac OS X 10_15_7`), 1920x1080, `America/Los_Angeles`, and the WebGL strings Chrome reports on a Mac: `Google Inc. (Apple)` and `ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)`. |
+| `Fingerprint::linux_desktop()` | Chrome 156 on Linux x86_64, 1920x1080, `America/Chicago`, an NVIDIA RTX 4070 through ANGLE over OpenGL (`Google Inc. (NVIDIA Corporation)`). |
+| `Fingerprint::android_mobile()` / `chrome_android()` | Chrome on Android, in Chrome's frozen user agent (`Linux; Android 10; K`), 412x915 at a device pixel ratio of 3, 5 touch points, Adreno 740. |
+| `Fingerprint::safari_macos()` / `safari_ios()` / `ios_mobile_safari()` | Safari 26 on macOS and iPhone (`iPhone OS 18_6`), `"Apple Computer, Inc."` `vendor`, `"20030107"` `productSub`, `window.safari`, and `Off` for battery/network/Bluetooth/Client Hints. |
 
 Every preset also carries a battery, network information, the speech voices of
 its system and Web Bluetooth (where its browser has them). It leaves the position
@@ -114,23 +118,23 @@ its system and Web Bluetooth (where its browser has them). It leaves the positio
 browser answers `permissions.query` for geolocation with `prompt`, so a preset
 that claimed one would stand out. `validate()` warns about a time zone without a
 position only when the policy grants permissions, which hands pages the real
-position. All six presets
+position. All presets
 validate without errors or warnings; the unit tests of
 `identity::fingerprint` check it. A preset holds no `Random`, so it is the same
 every time and its canvas noise is the same on every launch.
 
-Use the `fingerprint!` macro for shorter syntax. `safari` is an alias for `ios`,
-and `edge` is the Edge preset:
+Use the `fingerprint!` macro for shorter syntax (`windows`, `macos`, `linux`, `android`, `chrome_android`, `ios`, `safari`, `safari_macos`, `safari_ios`, `edge`, `edge_android`, `brave`, `brave_android`, `opera`, `opera_android`, `vivaldi`, `firefox`, `firefox_android`):
 
 ```rust
 use seleniumbase_rs_stealth::fingerprint;
 
 let fp = fingerprint!(windows);
 let fp = fingerprint!(edge);
-let fp = fingerprint!(macos);
-let fp = fingerprint!(linux);
-let fp = fingerprint!(android);
-let fp = fingerprint!(ios);
+let fp = fingerprint!(brave);
+let fp = fingerprint!(opera);
+let fp = fingerprint!(vivaldi);
+let fp = fingerprint!(firefox);
+let fp = fingerprint!(safari_macos);
 let fp = fingerprint!(safari); // same as ios
 ```
 
@@ -138,8 +142,7 @@ let fp = fingerprint!(safari); // same as ios
 
 A preset is one identity; a fleet of sessions that all share it is easy to
 spot. `Fingerprint::randomized(os, seed)` generates a different, believable
-identity for each seed instead. It is the builder with the settings of a persona
-set to `Random`, so you can draw the same way for any setting yourself:
+identity for each seed instead, and `Fingerprint::randomized_for_brand(brand, os, seed)`, `randomized_for_brand_with_major(brand, os, seed, major)`, and `randomized_opera(os, seed, chrome_major, opera_major)` do the same for any `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`):
 
 ```rust
 use seleniumbase_rs_stealth::identity::{Fingerprint, OsType};

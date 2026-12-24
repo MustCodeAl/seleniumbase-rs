@@ -26,7 +26,7 @@ Modern web automation requires high-fidelity observability without performance p
 
 <Visibility for="agents">
 
-Summary for AI exports: For BiDi streaming, enable `config.session.bidi = true` and call `sb.bidi_listen_logs().await?` or `sb.bidi_listen_network().await?` to obtain a `tokio::sync::mpsc::Receiver`. For large network capture, use `HarStreamWriter` / `page.stream_to_jsonl(path).await?` to write CDP network events directly to disk with `tokio::io::BufWriter` rather than buffering entries in RAM. For behavioral stealth, `ContextOptionsBuilder::fingerprint(fp)` provides per-lease fingerprint isolation in `BrowserPool::acquire_with(&options)`, while `sb.human_click(sel).await?` and `sb.human_type(sel, text).await?` emulate Bézier mouse curves and Gaussian keystroke pacing (50-120ms intervals).
+Summary for AI exports (v0.18.0): For BiDi streaming on WebDriver, enable `config.session.bidi = true` and call `sb.bidi_listen_logs().await?` or `sb.bidi_listen_network().await?` to obtain a `tokio::sync::mpsc::Receiver`. For driverless Firefox BiDi without `geckodriver`, use `firefox_bidi::FirefoxBidiBrowser` (`create_context`, `create_user_context`, `navigate`, `evaluate`, `tree`, `events`, `execute`, `apply_policy`, `set_timezone_override`, `set_geolocation_override`, `set_locale_override`, `set_viewport`, `print`, `capture_full_screenshot`, `set_permission`, `continue_with_auth` with `BidiAuthAction`, `remove_intercept`, `BrowserPolicy::ad_block`, `resource_type_from_bidi`). `BaseCase::set_timezone`, `BaseCase::set_geolocation`, and `BaseCase::print_to_pdf` fall back cleanly to BiDi or W3C `/print` on Firefox/Safari, `BaseCase::assert_no_js_errors` installs a JS error collector (`install_js_error_collector`) when CDP is absent, `BaseCase::human_click` falls back to W3C `ActionChain`, and `BaseCase::add_init_script` injects pre-load scripts across engines. For large network capture, use `HarStreamWriter` / `page.stream_to_jsonl(path).await?` to write CDP network events directly to disk with `tokio::io::BufWriter`. For behavioral stealth, `PageFingerprintExt` provides per-lease fingerprint isolation in `BrowserPool`, while `sb.human_click(sel).await?` and `sb.human_type(sel, text).await?` emulate Bézier mouse curves and Gaussian keystroke pacing.
 
 </Visibility>
 
@@ -214,6 +214,7 @@ async fn human_login_interaction(sb: Sb) -> Result<()> {
         sb.human_type("#password", "super_secret_passphrase").await?;
 
         // Human-like Bézier curve mouse trajectory with natural acceleration
+        // (uses CDP mouse events on Chromium, or W3C ActionChain fallback elsewhere)
         sb.human_click("#sign-in-button").await?;
 
         sb.assert_text("Dashboard", "#nav-header").await?;
@@ -222,3 +223,21 @@ async fn human_login_interaction(sb: Sb) -> Result<()> {
     .await
 }
 ```
+
+---
+
+## Driverless Firefox BiDi & Cross-Engine Fallbacks (`v0.18.0`)
+
+Beyond WebDriver BiDi streaming on `BaseCase`, `seleniumbase_rs::firefox_bidi::FirefoxBidiBrowser` connects directly to Firefox over `--remote-debugging-port` WebSocket with no `geckodriver` binary:
+
+- **Typed context, page & print operations**: `create_context`, `create_user_context`, `navigate`, `evaluate`, `tree`, `events`, `execute`, `set_viewport`, `set_permission`, `print`, `capture_full_screenshot`, and `close`.
+- **Emulation & policy**: `set_timezone_override`, `set_geolocation_override`, `set_locale_override`, and `apply_policy(&BrowserPolicy)` (including `BrowserPolicy::ad_block` rules).
+- **Proxy & HTTP basic/digest auth**: `continue_with_auth` with `BidiAuthAction` (`ProvideCredentials`, `Cancel`, `Default`) alongside `resource_type_from_bidi` (`ResourceType`) filtering.
+
+On `BaseCase` WebDriver sessions where CDP is unavailable (Firefox and Safari):
+
+- `BaseCase::set_timezone` and `BaseCase::set_geolocation` fall back to Firefox BiDi overrides when a BiDi session is active.
+- `BaseCase::print_to_pdf` uses CDP `Page.printToPDF` on Chromium, BiDi `browsingContext.print` on BiDi sessions, and the W3C WebDriver `/print` endpoint fallback on Firefox/Safari.
+- `BaseCase::assert_no_js_errors` falls back to an injected JS error collector (`install_js_error_collector`) on Safari and classic Firefox.
+- `BaseCase::add_init_script` installs pre-document scripts across engines.
+- `BaseCase::human_click` dispatches W3C `ActionChain` pointer steps when CDP mouse dispatch is unavailable.

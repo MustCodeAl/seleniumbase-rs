@@ -48,15 +48,15 @@ Summary for AI exports: depend on the single `seleniumbase-rs-stealth` crate by 
 | Capture tools `capture_tls` and `capture_hints` | `network::capture` (in default) | <Badge color="green">Available</Badge> |
 | Capture tool `capture_h2` | `network::capture::h2` (`network`) | <Badge color="green">Available</Badge> |
 | `WireFormat`, `WireFormatBuilder`, `WireFormat::client_builder` (wreq with BoringSSL) | `network::wire` (`network`) | <Badge color="green">Available</Badge> |
-| `Http3Client`, `Http3Pool`, `Alt-Svc` upgrade via standalone `h3d/` (`sbrs-h3d`) | `network::http3` (`http3`) | <Badge color="green">Available</Badge> |
+| `Http3Client`, `Http3Pool`, `Http3Mode`, RFC 7838 `Alt-Svc` + negative cooldown via `h3d/` (`sbrs-h3d`) | `network::http3` (`http3`, `Http3Mode` in `network`) | <Badge color="green">Available</Badge> |
 | RFC 6265 cookie jar | `session::jar` (`session`, default) | <Badge color="green">Available</Badge> |
 | `Identity`, its identity file, `EscalationPolicy` | `session::passport` (`session`, default) | <Badge color="green">Available</Badge> |
 | Challenge detection, mitigation policy, proxy pool, per-site state, events | `session` / `network::proxy` (default) | <Badge color="green">Available</Badge> |
-| `CdpSession` (a real Chrome, no TLS spoofing) | `session` (default) | <Badge color="green">Available</Badge> |
+| `CdpSession` (multi-browser Chromium CDP, no TLS spoofing) | `session` (default) | <Badge color="green">Available</Badge> |
 | Ephemeral-CA TLS server | `network::tls_server` (`network`) | <Badge color="green">Available</Badge> |
-| `HttpSession` | `session` (`network`) | <Badge color="green">Available</Badge> |
-| `MitmProxy` | `network::mitm` (`network`) | <Badge color="green">Available</Badge> |
-| `HybridSession` | `session` (`network`) | <Badge color="green">Available</Badge> |
+| `HttpSession` (multi-browser handoff + optional `Http3Mode`) | `session` (`network`) | <Badge color="green">Available</Badge> |
+| `MitmProxy` (Chromium SPKI + `FirefoxMitmPolicy` & BiDi auth + optional upstream H3) | `network::mitm` (`network`) | <Badge color="green">Available</Badge> |
+| `HybridSession` (Chromium CDP + Firefox WebDriver/`BiDi` leg behind `webdriver`) | `session` (`network`) | <Badge color="green">Available</Badge> |
 
 <Warning>
 
@@ -153,14 +153,14 @@ is read as a stream and capped. The page for it is [HttpSession](/stealth/advanc
 
 `HybridSession` holds one `Identity` (the fingerprint with its locale,
 the measured browser, the cookies, the client hints, and the <Tooltip tip="The exit address a request leaves through: one of your proxies, or the direct connection.">egress</Tooltip> they were
-earned through) and works in one of two modes. In HTTP mode an `HttpSession`
-sends the requests. In browser mode a real Chrome sends them behind the
+earned through) and works in one of two modes across Chromium-family browsers (CDP) and **Firefox** (WebDriver/`BiDi` behind `webdriver`). In HTTP mode an `HttpSession`
+sends the requests. In browser mode a real browser (`page()` for Chromium CDP, or `browser_session()` for Firefox WebDriver/`BiDi` with `FirefoxMitmPolicy` + BiDi `network.continueWithAuth`) sends them behind the
 `MitmProxy`, so both modes show the same handshake and a clearance earned in one
 is valid in the other. When a challenge appears in HTTP mode the session
 escalates to the browser, the browser solves it, and the cookies move into the
 identity; the session then goes back to HTTP (`EscalationPolicy` decides, and a
 clearance about to expire sends it back to the browser). The proxy and the HTTP
-client use the same proxy egress. A Chrome of another major version than the
+client use the same proxy egress. A browser of another major version than the
 measurement is refused before it loads a page. The page for it is
 [HybridSession](/stealth/advanced/session/hybrid-session).
 

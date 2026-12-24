@@ -17,7 +17,7 @@ use seleniumbase_rs_stealth::network::{EphemeralCa, TlsServerError};
 
 fn main() -> Result<(), TlsServerError> {
     let ca = EphemeralCa::generate()?;
-    println!("{}", ca.chrome_spki_arg());
+    println!("{}", ca.spki_launch_arg());
     Ok(())
 }
 ```
@@ -68,44 +68,48 @@ A certificate authority that lives in memory for one process, for loopback TLS o
 
 ```rust
 pub fn generate() -> Result<Self, TlsServerError>
+pub fn generate_with(options: CaOptions) -> Result<Self, TlsServerError>
 pub fn generate_at(options: CaOptions, now: SystemTime) -> Result<Self, TlsServerError>
 pub fn spki_pins(&self) -> [String; 2]
-pub fn chrome_spki_arg(&self) -> String
+pub fn spki_launch_arg(&self) -> String
 pub fn leaf_spki_pin(&self) -> &str
 pub fn certificate(&self) -> &X509Ref
+pub fn certificate_der(&self) -> Result<Vec<u8>, TlsServerError>
+pub fn certificate_pem(&self) -> Result<String, TlsServerError>
 pub fn options(&self) -> CaOptions
 pub fn not_after_unix(&self) -> i64
 pub fn cached_leaves(&self) -> usize
+pub fn leaf_for_now(&self, host: &Host<String>) -> Result<Arc<LeafCert>, TlsServerError>
 pub fn leaf_for(
         &self,
         host: &Host<String>,
         now: SystemTime,
-    ) -> Result<Arc<Leaf>, TlsServerError>
+    ) -> Result<Arc<LeafCert>, TlsServerError>
 ```
 
 
 - `generate`: Creates a CA with [`CaOptions::default`], valid from now.
-- `generate_at`: Creates a CA with `options`, valid from `now` (backdated by [`CLOCK_SKEW_ALLOWANCE`]).
+- `generate_with` / `generate_at`: Creates a CA with `options`, valid from now or `now` (backdated by [`CLOCK_SKEW_ALLOWANCE`]).
 - `spki_pins`: The pins of the two public keys: base64 of the SHA-256 of the `SubjectPublicKeyInfo` of the CA key and of the shared leaf key, in that order.
-- `chrome_spki_arg`: The Chrome switch for this CA's leaves: `--ignore-certificate-errors-spki-list=&lt;leaf pin&gt;`. Chrome honours it only together with `--user-data-dir`.
+- `spki_launch_arg`: The Chrome switch for this CA's leaves: `--ignore-certificate-errors-spki-list=&lt;leaf pin&gt;`. Chrome honours it only together with `--user-data-dir`.
 - `leaf_spki_pin`: The pin of the shared leaf key: base64 of the SHA-256 of its `SubjectPublicKeyInfo`.
-- `certificate`: The self-signed CA certificate.
+- `certificate` / `certificate_der` / `certificate_pem`: The self-signed CA certificate (as `X509Ref`, DER bytes, or PEM string).
 - `options`: The lifetimes and cache bound this CA was created with.
 - `not_after_unix`: The end of the CA's validity, in seconds since the Unix epoch.
 - `cached_leaves`: How many leaves the cache holds now.
-- `leaf_for`: The leaf for `host` at `now`: the cached one while it is valid for longer than [`CaOptions::leaf_renew_margin`], otherwise a newly issued one.
+- `leaf_for_now` / `leaf_for`: The leaf for `host`: the cached one while it is valid for longer than [`CaOptions::leaf_renew_margin`], otherwise a newly issued one.
 
-### `Leaf`
+### `LeafCert`
 
 <Badge color="blue" shape="pill">struct</Badge>
 
 ```rust
-pub struct Leaf
+pub struct LeafCert
 ```
 
 One leaf certificate for one CONNECT host, signed by an [`EphemeralCa`].
 
-### `Leaf` methods
+### `LeafCert` methods
 
 <Badge color="yellow" shape="pill">method</Badge>
 
@@ -201,7 +205,7 @@ Builds the server context for intercepted connections.
 ```rust
 pub async fn accept<S>(
     acceptor: &SslAcceptor,
-    leaf: &Leaf,
+    leaf: &LeafCert,
     stream: S,
     handshake_timeout: Duration,
 ) -> Result<SslStream<S>, TlsServerError>

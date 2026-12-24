@@ -21,9 +21,9 @@ use serde_json::Value;
 
 #[cfg(feature = "webdriver")]
 use super::Deadline;
-#[cfg(feature = "plugins")]
-use super::lifecycle::TestPlugins;
 use super::lifecycle::{Finalizer, Lifecycle, Plan, TerminalPrompter, TestCase, say_on_stderr};
+#[cfg(feature = "plugins")]
+use super::lifecycle::{TestPluginPage, TestPlugins};
 use super::report::{self, Reporting};
 #[cfg(feature = "webdriver")]
 use crate::BaseCase;
@@ -288,7 +288,22 @@ impl Sb {
     {
         let mut plan = self.config.plan("WebDriver")?;
         plan.spot = Some(spot);
-        let browser = self.config.settings()?.to_browser_config();
+        let settings = self.config.settings()?;
+        #[cfg_attr(
+            not(feature = "plugins"),
+            expect(
+                unused_mut,
+                reason = "only the plugins feature attaches plugin selection"
+            )
+        )]
+        let mut browser = settings.to_browser_config();
+        #[cfg(feature = "plugins")]
+        if !settings.plugins.is_empty() {
+            browser = browser
+                .into_builder()
+                .plugin_selection(&settings.plugins)
+                .build()?;
+        }
         let test_id = self.config.test.id.clone();
 
         self.config
@@ -541,7 +556,7 @@ impl TestCase for CdpCase {
         let set = self.browser.plugins();
         (!set.is_empty()).then_some(TestPlugins {
             set,
-            page: &self.page,
+            page: Some(TestPluginPage::Borrowed(&self.page)),
         })
     }
 }
@@ -562,6 +577,14 @@ impl TestCase for BaseCase {
 
     fn extend_clock(&mut self, paused: Duration) {
         self.extend_time_limit(paused);
+    }
+
+    #[cfg(feature = "plugins")]
+    fn test_plugins(&self) -> Option<TestPlugins<'_>> {
+        self.test_plugin_parts().map(|(set, page)| TestPlugins {
+            set,
+            page: page.map(TestPluginPage::Owned),
+        })
     }
 }
 
@@ -649,5 +672,142 @@ mod tests {
         let shown = format!("{cdp:?}");
         assert!(shown.starts_with("SbCdp {"), "{shown}");
         assert!(shown.contains("test_id"), "{shown}");
+    }
+
+    #[cfg(all(feature = "webdriver", feature = "plugins"))]
+    struct HookRecorder {
+        verdict: seleniumbase_rs_plugin::TestVerdict,
+        events: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    #[cfg(all(feature = "webdriver", feature = "plugins"))]
+    #[seleniumbase_rs_plugin::async_trait]
+    impl seleniumbase_rs_plugin::Plugin for HookRecorder {
+        fn name(&self) -> &'static str {
+            "hook-recorder"
+        }
+
+        fn metadata(&self) -> seleniumbase_rs_plugin::Metadata {
+            seleniumbase_rs_plugin::Metadata::new(seleniumbase_rs_plugin::Category::Core)
+                .capability(seleniumbase_rs_plugin::Capability::TestHooks)
+        }
+
+        async fn on_test_start(
+            &self,
+            test: &seleniumbase_rs_plugin::TestInfo,
+        ) -> seleniumbase_rs_plugin::Result<()> {
+            self.events
+                .lock()
+                .unwrap()
+                .push(format!("start:{}", test.name));
+            Ok(())
+        }
+
+        async fn on_test_end(
+            &self,
+            _test: &seleniumbase_rs_plugin::TestInfo,
+            outcome: &seleniumbase_rs_plugin::TestOutcome,
+            page: Option<&dyn seleniumbase_rs_plugin::PageHandle>,
+        ) -> seleniumbase_rs_plugin::Result<seleniumbase_rs_plugin::TestVerdict> {
+            let page_url = match page {
+                Some(p) => p.url().await.unwrap_or_else(|e| format!("err:{e}")),
+                None => "none".to_owned(),
+            };
+            self.events
+                .lock()
+                .unwrap()
+                .push(format!("end:{outcome:?}:{page_url}"));
+            Ok(self.verdict.clone())
+        }
+    }
+
+    #[cfg(all(feature = "webdriver", feature = "plugins"))]
+    #[tokio::test]
+    async fn webdriver_sb_lifecycle_runs_plugin_test_hooks_and_passes_page_handle() {
+        use seleniumbase_rs_plugin::{PluginSet, TestVerdict};
+        use std::sync::Mutex;
+
+        let driver = crate::api::base_case::webdriver_support::MockWebDriver::start(
+            serde_json::json!({ "browserName": "chrome" }),
+            |req| match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/url") | ("POST", "/execute/sync") => {
+                    crate::api::base_case::webdriver_support::Reply::Value(serde_json::json!(
+                        "https://example.test/after"
+                    ))
+                }
+                ("GET", "/window") => {
+                    crate::api::base_case::webdriver_support::Reply::Value(serde_json::json!("w1"))
+                }
+                _ => crate::api::base_case::webdriver_support::Reply::Value(Value::Null),
+            },
+        );
+
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let set = PluginSet::new()
+            .with(HookRecorder {
+                verdict: TestVerdict::Keep,
+                events: Arc::clone(&events),
+            })
+            .unwrap();
+        let mut config = crate::BrowserConfig::builder()
+            .webdriver_url(driver.url())
+            .plugins(set)
+            .build()
+            .unwrap();
+        config.session.auto_start_driver = false;
+
+        let plan =
+            Plan::from_settings(&Settings::default(), "suite::wd_hooks", "WebDriver").unwrap();
+        let result = Lifecycle {
+            plan: &plan,
+            prompter: &TerminalPrompter,
+            finalizers: &[],
+            say: &say_on_stderr,
+            panic_hook: crate::common::color::install_panic_hook,
+        }
+        .run(
+            async |_| Box::pin(BaseCase::new(config.clone())).await,
+            async |_| Ok(()),
+        )
+        .await;
+        result.expect("passing test keeps Ok(())");
+        let log = events.lock().unwrap().clone();
+        assert_eq!(
+            log,
+            [
+                "start:suite::wd_hooks",
+                "end:Passed:https://example.test/after"
+            ]
+        );
+
+        let fail_events = Arc::new(Mutex::new(Vec::new()));
+        let fail_set = PluginSet::new()
+            .with(HookRecorder {
+                verdict: TestVerdict::Fail("policy violation".to_owned()),
+                events: Arc::clone(&fail_events),
+            })
+            .unwrap();
+        let fail_config = crate::BrowserConfig::builder()
+            .plugins(fail_set)
+            .build()
+            .unwrap();
+        let err = Lifecycle {
+            plan: &plan,
+            prompter: &TerminalPrompter,
+            finalizers: &[],
+            say: &say_on_stderr,
+            panic_hook: crate::common::color::install_panic_hook,
+        }
+        .run(
+            async |_| Ok(BaseCase::without_session(fail_config.clone())),
+            async |_| Ok(()),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("policy violation"), "{err}");
+        assert_eq!(
+            fail_events.lock().unwrap().as_slice(),
+            ["start:suite::wd_hooks", "end:Passed:none"]
+        );
     }
 }

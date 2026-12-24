@@ -16,7 +16,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::js_code::quote;
@@ -446,7 +446,7 @@ async fn a_download_that_never_finishes_times_out_and_says_it_began() {
     );
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
     let (browser, mock) = Browser::new_mocked();
     let page = browser
@@ -458,7 +458,7 @@ async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
     mock.on("Runtime.evaluate", |_| {
         Ok(exception("Error: HTTP 404 Not Found"))
     });
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
 
     let error = page
         .download_file("https://files.test/missing", folder.path())
@@ -592,7 +592,7 @@ async fn a_click_that_starts_no_download_times_out_naming_the_selector() {
     );
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn a_downloaded_file_is_found_in_the_folder_downloads_go_to() {
     let (page, _mock) = quick_page().await;
     let folder = tempfile::tempdir().unwrap();
@@ -640,10 +640,10 @@ async fn a_file_that_does_not_arrive_times_out_naming_it_and_the_folder() {
     );
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn only_a_plain_file_name_can_be_asserted() {
     let (page, _mock) = quick_page().await;
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
 
     for name in ["../secret.txt", "dir/file.txt", ""] {
         let error = page

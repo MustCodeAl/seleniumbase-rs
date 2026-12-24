@@ -5,13 +5,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use mcp_dock_lib_rs::fsx::backup_path;
+use mcp_dock_lib_rs::{Client, LaunchSpec, Scope};
 use serde_json::{Map, Value};
 
 use super::{Outcome, Sandbox, read};
-use crate::mcp_install::apply::Scope;
-use crate::mcp_install::client::Client;
-use crate::mcp_install::entry::LaunchSpec;
-use crate::mcp_install::fsx::backup_path;
 use crate::mcp_install::repair::{Finding, Issue, RepairRequest, examine, repair};
 
 /// Makes a file that stands for a program; `executable` sets its mode bits on Unix.
@@ -568,7 +566,7 @@ fn an_unreadable_config_does_not_stop_the_others_from_being_repaired() {
 
     assert_eq!(outcome.code, 2, "the unreadable one is left broken");
     let entries =
-        crate::mcp_install::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
+        mcp_dock_lib_rs::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
     assert_eq!(
         entries["seleniumbase"].as_ref().unwrap().command,
         exe.to_str().unwrap()

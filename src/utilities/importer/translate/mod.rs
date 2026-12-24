@@ -8,6 +8,7 @@
 //! [`rust_str`] and comments; identifiers only through [`var_ident`].
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use super::emit::{
     Helper, Line, Needs, TestOut, Tool, float, one_line, render, rust_str, todo_source, var_ident,
@@ -17,10 +18,17 @@ use super::parser::{Arg, Expr, FnBody, Pattern, Stmt, StmtKind};
 use super::selector::Step;
 use super::{ImportDiagnostic, ImportSeverity};
 
+mod context_ops;
 mod locator_assert;
+mod page_emulation;
+mod page_media_pdf;
+mod page_network;
 mod tables;
 #[cfg(test)]
 mod tests;
+
+use page_network::NetworkEventKind;
+use tables::EmitTarget;
 
 use tables::{
     Args, AssertionPolarity, Ev, Expectation, KeyPress, Matcher, TResult, camel, check_options,
@@ -43,7 +51,9 @@ impl<'s> Translator<'s> {
             diagnostics: Vec::new(),
             scope: HashMap::new(),
             lines: Vec::new(),
+            pending_page_setup: Vec::new(),
             page_bound: false,
+            mouse_pos: (0.0, 0.0),
             current: (1, 0, 0),
         }
     }
@@ -52,13 +62,16 @@ impl<'s> Translator<'s> {
     pub(super) fn begin(&mut self) {
         self.scope.clear();
         self.lines.clear();
+        self.pending_page_setup.clear();
         self.page_bound = false;
+        self.mouse_pos = (0.0, 0.0);
     }
 
     /// Binds `name` to the test's page, as a fixture or a global does.
     pub(super) fn bind_page(&mut self, name: &str) {
         self.scope.insert(name.to_owned(), Var::Page);
         self.page_bound = true;
+        self.flush_pending_page_setup();
     }
 
     pub(super) fn bind(&mut self, name: &str, var: Var) {
@@ -241,6 +254,7 @@ impl<'s> Translator<'s> {
             | Ev::List(_)
             | Ev::Keyboard
             | Ev::Mouse
+            | Ev::Clock
             | Ev::Lit(_)
             | Ev::Nothing => {}
         }
@@ -280,7 +294,7 @@ impl<'s> Translator<'s> {
                 Var::Declared
             }
             Ev::Nothing => Var::Object(Obj::Module),
-            Ev::Keyboard | Ev::Mouse | Ev::Expect(_) => {
+            Ev::Keyboard | Ev::Mouse | Ev::Clock | Ev::Expect(_) => {
                 return Err("keeping this in a variable is not converted".to_owned());
             }
         };
@@ -314,17 +328,28 @@ impl<'s> Translator<'s> {
 
     fn with_block(&mut self, items: &[(Expr, Option<String>)], body: &[Stmt]) -> TResult<()> {
         let mut wait_after = false;
+        let mut network_waits: Vec<(String, Ty, Option<String>)> = Vec::new();
         for (item, name) in items {
             match page_call_name(item).as_deref() {
                 Some("expectNavigation") => {
                     wait_after = true;
                     continue;
                 }
+                Some("expectResponse") => {
+                    let (future_expr, ty) =
+                        self.expect_network_call(NetworkEventKind::Response, item)?;
+                    network_waits.push((future_expr, ty, name.clone()));
+                    continue;
+                }
+                Some("expectRequest") => {
+                    let (future_expr, ty) =
+                        self.expect_network_call(NetworkEventKind::Request, item)?;
+                    network_waits.push((future_expr, ty, name.clone()));
+                    continue;
+                }
                 Some(
                     method @ ("expectPopup"
                     | "expectDownload"
-                    | "expectResponse"
-                    | "expectRequest"
                     | "expectFileChooser"
                     | "expectConsoleMessage"
                     | "expectEvent"
@@ -347,7 +372,43 @@ impl<'s> Translator<'s> {
                 self.scope.insert(name.clone(), var);
             }
         }
+        let body_start = self.lines.len();
         self.run(body);
+        if network_waits.len() == 1
+            && let [Line::Code(action)] = &self.lines[body_start..]
+            && let Some(action_future) = action.strip_suffix(".await?;")
+            && !action_future.starts_with("let ")
+        {
+            let action_future = action_future.to_owned();
+            self.lines.truncate(body_start);
+            if let Some((wait_future, ty, binding)) = network_waits.into_iter().next() {
+                match binding {
+                    Some(name) => {
+                        let rust = var_ident(&name);
+                        self.push_code(format!(
+                            "let (_, {rust}) = tokio::try_join!({action_future}, {wait_future})?;"
+                        ));
+                        self.scope.insert(name, Var::Value { rust, ty });
+                    }
+                    None => {
+                        self.push_code(format!(
+                            "tokio::try_join!({action_future}, {wait_future})?;"
+                        ));
+                    }
+                }
+            }
+        } else {
+            for (wait_future, ty, binding) in network_waits {
+                match binding {
+                    Some(name) => {
+                        let rust = var_ident(&name);
+                        self.push_code(format!("let {rust} = {wait_future}.await?;"));
+                        self.scope.insert(name, Var::Value { rust, ty });
+                    }
+                    None => self.push_code(format!("{wait_future}.await?;")),
+                }
+            }
+        }
         if wait_after {
             self.push_code("page.wait_for_load().await?;".to_owned());
         }
@@ -403,10 +464,9 @@ impl<'s> Translator<'s> {
                     (Ev::List(code), None) if idx == -1.0 => {
                         Ok(Ev::Locator(format!("{code}.last()")))
                     }
-                    (Ev::List(code), None) if idx < 0.0 => {
-                        let offset = ((-idx) as usize).saturating_sub(1);
-                        Ok(Ev::Locator(format!("{code}.iter().rev().nth({offset})")))
-                    }
+                    (Ev::List(_), None) if idx < 0.0 => Err(format!(
+                        "negative index `{idx}` beyond `-1` is not converted on a `Locator`; collect with `.all().await?`"
+                    )),
                     _ => Err("indexing this value is not converted".to_owned()),
                 }
             }
@@ -518,6 +578,19 @@ impl<'s> Translator<'s> {
         }
     }
 
+    /// Text where an `impl Into<String>` is expected (avoids `&String` which does not
+    /// implement `Into<String>`).
+    pub(super) fn owned_string_arg(&mut self, expr: &Expr) -> TResult<String> {
+        match self.eval(expr)? {
+            Ev::Lit(Lit::Str(literal)) => Ok(rust_str(&literal)),
+            Ev::Lit(Lit::Num(num)) => Ok(rust_str(&super::parser::format_number(num))),
+            Ev::Value(code, Ty::Str) => Ok(format!("{code}.as_str()")),
+            _ => {
+                Err("a value that is not text, where text is expected, is not converted".to_owned())
+            }
+        }
+    }
+
     /// Text that must be known now (a selector, a role, a key).
     pub(super) fn literal_text(&mut self, expr: &Expr, what: &str) -> TResult<String> {
         match self.eval(expr)? {
@@ -556,6 +629,7 @@ impl<'s> Translator<'s> {
             Ev::Page => match name {
                 "keyboard" => Ok(Ev::Keyboard),
                 "mouse" => Ok(Ev::Mouse),
+                "clock" => Ok(Ev::Clock),
                 "url" => Ok(Ev::Value("page.url().await?".to_owned(), Ty::Str)),
                 _ => Err(format!("`page.{name}` is not converted")),
             },
@@ -572,6 +646,25 @@ impl<'s> Translator<'s> {
             Ev::Value(code, Ty::Str) if name == "length" => {
                 Ok(Ev::Value(format!("{code}.chars().count()"), Ty::Count))
             }
+            Ev::Value(code, Ty::ListStr) if name == "length" => {
+                Ok(Ev::Value(format!("{code}.len()"), Ty::Count))
+            }
+            Ev::Value(code, Ty::Response) => match name {
+                "url" => Ok(Ev::Value(format!("{code}.url.clone()"), Ty::Str)),
+                "status" => Ok(Ev::Value(format!("usize::from({code}.status)"), Ty::Count)),
+                "ok" => Ok(Ev::Value(
+                    format!("(200..300).contains(&{code}.status)"),
+                    Ty::Bool,
+                )),
+                "value" => Ok(Ev::Value(code, Ty::Response)),
+                _ => Err(format!("`.{name}` on a response is not converted")),
+            },
+            Ev::Value(code, Ty::Request) => match name {
+                "url" => Ok(Ev::Value(format!("{code}.url.clone()"), Ty::Str)),
+                "method" => Ok(Ev::Value(format!("{code}.method.clone()"), Ty::Str)),
+                "value" => Ok(Ev::Value(code, Ty::Request)),
+                _ => Err(format!("`.{name}` on a request is not converted")),
+            },
             Ev::Expect(mut expectation) => match name {
                 "not" => {
                     expectation.negate = !expectation.negate;
@@ -599,12 +692,25 @@ impl<'s> Translator<'s> {
             Ev::Locator(code) => self.locator_method(&code, name, args),
             Ev::List(code) => match name {
                 "count" => Ok(Ev::Value(format!("{code}.count().await?"), Ty::Count)),
+                "first" => Ok(Ev::Locator(format!("{code}.first()"))),
+                "last" => Ok(Ev::Locator(format!("{code}.last()"))),
+                "nth" => {
+                    let pos =
+                        self.whole_number(Args::new(args)?.need(0, "the index")?, "the index")?;
+                    Ok(Ev::Locator(format!("{code}.nth({pos})")))
+                }
+                "allTextContents" => Ok(Ev::Value(
+                    format!("{code}.all_text_contents().await?"),
+                    Ty::ListStr,
+                )),
+                "allInnerTexts" => Ok(Ev::Value(format!("{code}.all_texts().await?"), Ty::ListStr)),
                 _ => Err(format!(
                     "`.{name}()` on a list of elements is not converted"
                 )),
             },
             Ev::Keyboard => self.keyboard_method(name, args),
             Ev::Mouse => self.mouse_method(name, args),
+            Ev::Clock => self.clock_method(name, args),
             Ev::Object(obj) => self.object_method(obj, name, args),
             Ev::Expect(expectation) => self.expect_method(expectation, name, args),
             Ev::Value(code, ty) => self.value_method(&code, ty, name, args),
@@ -709,6 +815,23 @@ impl<'s> Translator<'s> {
                 };
                 Ok(Ev::Value(format!("{code}.{method}({needle})"), Ty::Bool))
             }
+            (Ty::ListStr, "includes") => {
+                let needle = self.text(args.need(0, "the text")?)?;
+                Ok(Ev::Value(
+                    format!("{code}.iter().any(|s| s == {needle})"),
+                    Ty::Bool,
+                ))
+            }
+            (Ty::Response, "url") => Ok(Ev::Value(format!("{code}.url.clone()"), Ty::Str)),
+            (Ty::Response, "status") => {
+                Ok(Ev::Value(format!("usize::from({code}.status)"), Ty::Count))
+            }
+            (Ty::Response, "ok") => Ok(Ev::Value(
+                format!("(200..300).contains(&{code}.status)"),
+                Ty::Bool,
+            )),
+            (Ty::Request, "url") => Ok(Ev::Value(format!("{code}.url.clone()"), Ty::Str)),
+            (Ty::Request, "method") => Ok(Ev::Value(format!("{code}.method.clone()"), Ty::Str)),
             _ => Err(format!("`.{name}()` on a value is not converted")),
         }
     }
@@ -729,37 +852,19 @@ impl<'s> Translator<'s> {
             (
                 Obj::Browser,
                 "newContext" | "createBrowserContext" | "createIncognitoBrowserContext",
-            ) => {
-                let options = Args::new(args)?.options(0)?;
-                if !options.is_empty() {
-                    let reason = format!(
-                        "the options of `{name}()` are not carried over; set them on the page instead"
-                    );
-                    self.todo(&reason);
-                }
-                Ok(Ev::Object(Obj::Context))
-            }
+            ) => self.browser_new_context(name, args),
             (Obj::Browser | Obj::Context, "close") => Ok(Ev::Nothing),
-            (Obj::Context, "addCookies") => {
-                let args = Args::new(args)?;
-                match args.need(0, "the cookies")? {
-                    Expr::Array(items) => self.cookies(items),
-                    _ => Err("cookies that are not an array literal are not converted".to_owned()),
-                }
-            }
-            (Obj::Context, "clearCookies") if self.page_bound => {
-                Ok(code("page.cookies().clear().await?;".to_owned()))
-            }
             (Obj::Browser, "pages") => {
                 Err("`browser.pages()` (several tabs) is not converted".to_owned())
             }
             (Obj::Browser, _) => Err(format!("`browser.{name}()` is not converted")),
-            (Obj::Context, _) => Err(format!("`context.{name}()` is not converted")),
+            (Obj::Context, _) => self.context_method(name, args),
             (Obj::Console, "log" | "info" | "warn" | "error" | "debug") => self.log(args),
             (Obj::Promise, "all" | "allSettled") => self.promise_all(args),
             (Obj::Assert, _) => self.node_assert(name, args),
             (Obj::Expect, "soft") => self.function("expect", args),
             (Obj::Test, "step") => self.test_step(args),
+            (Obj::Test, "use") => self.test_use(args),
             (Obj::Test, "slow" | "setTimeout") => Ok(Ev::Nothing),
             (Obj::Re, "compile") => {
                 let args = Args::new(args)?;
@@ -795,6 +900,7 @@ impl<'s> Translator<'s> {
             return Err("a second page (popups, several tabs) is not converted".to_owned());
         }
         self.page_bound = true;
+        self.flush_pending_page_setup();
         Ok(Ev::Page)
     }
 
@@ -925,17 +1031,24 @@ impl<'s> Translator<'s> {
                     .to_owned(),
             );
         };
-        let mut now = Vec::new();
-        let mut after = Vec::new();
+        let mut evaluated = Vec::with_capacity(items.len());
+        let mut has_network_wait = false;
+        let mut all_futures = !items.is_empty();
         for item in items {
+            let call = page_call_name(item);
+            if matches!(call.as_deref(), Some("waitForResponse" | "waitForRequest")) {
+                has_network_wait = true;
+            }
             let waits = matches!(
-                page_call_name(item).as_deref(),
+                call.as_deref(),
                 Some(
                     "waitForNavigation"
                         | "waitForLoadState"
                         | "waitForURL"
                         | "waitForUrl"
                         | "waitForNetworkIdle"
+                        | "waitForResponse"
+                        | "waitForRequest"
                 )
             );
             let lines = match self.eval(item)? {
@@ -944,6 +1057,32 @@ impl<'s> Translator<'s> {
                 Ev::Nothing => Vec::new(),
                 _ => return Err("this Promise.all() is not converted".to_owned()),
             };
+            if let [Line::Code(single)] = lines.as_slice()
+                && !single.trim_end().starts_with("let ")
+                && single.trim_end().ends_with(".await?;")
+            {
+                evaluated.push((waits, lines));
+            } else {
+                all_futures = false;
+                evaluated.push((waits, lines));
+            }
+        }
+        if has_network_wait && all_futures {
+            let futures: Vec<String> = evaluated
+                .iter()
+                .filter_map(|(_, lines)| match lines.as_slice() {
+                    [Line::Code(single)] => single
+                        .trim_end()
+                        .strip_suffix(".await?;")
+                        .map(str::to_owned),
+                    _ => None,
+                })
+                .collect();
+            return Ok(code(format!("tokio::try_join!({})?;", futures.join(", "))));
+        }
+        let mut now = Vec::new();
+        let mut after = Vec::new();
+        for (waits, lines) in evaluated {
             // A wait for the navigation an action causes goes after the action.
             if waits {
                 after.extend(lines);
@@ -1011,6 +1150,7 @@ impl<'s> Translator<'s> {
             "isChecked",
             "isEnabled",
             "isDisabled",
+            "isEditable",
             "setInputFiles",
             "$eval",
             "$$eval",
@@ -1048,18 +1188,16 @@ impl<'s> Translator<'s> {
                 check_options(name, &options, &["timeout", "waitUntil"])?;
                 self.wait_for_url(args.need(0, "the URL")?)
             })(),
-            "waitForLoadState" => (|| {
-                if let Some(state) = args.get(0) {
-                    let state = self.literal_text(state, "load state")?;
-                    if !matches!(state.as_str(), "load" | "domcontentloaded" | "networkidle") {
-                        return Err(format!("the load state {state:?} is not converted"));
-                    }
-                }
-                Ok(code("page.wait_for_load().await?;".to_owned()))
-            })(),
-            "waitForNavigation" | "waitForNetworkIdle" => {
-                Ok(code("page.wait_for_load().await?;".to_owned()))
+            "waitForLoadState" => self.page_wait_for_load_state(args),
+            "waitForNavigation" => Ok(code("page.wait_for_load().await?;".to_owned())),
+            "waitForNetworkIdle" => {
+                self.needs.sb_cdp.insert("LoadState");
+                Ok(code(
+                    "page.wait_for_load_state(LoadState::NetworkIdle).await?;".to_owned(),
+                ))
             }
+            "waitForResponse" => self.page_wait_for_network_event(NetworkEventKind::Response, args),
+            "waitForRequest" => self.page_wait_for_network_event(NetworkEventKind::Request, args),
             "waitForTimeout" => (|| {
                 let ms = self.number(args.need(0, "the time")?)?;
                 self.sleep_ms(ms)
@@ -1081,15 +1219,8 @@ impl<'s> Translator<'s> {
     fn page_emulation_or_state(&mut self, name: &str, args: &Args<'_>) -> Option<TResult<Ev>> {
         Some(match name {
             "setViewportSize" | "setViewport" => self.page_viewport(name, args),
-            "setUserAgent" => (|| {
-                let agent = self.text(args.need(0, "the user agent")?)?;
-                if args.pos.len() > 1 {
-                    return Err("setUserAgent() with client hints is not converted".to_owned());
-                }
-                Ok(code(format!(
-                    "page.emulation().user_agent({agent}, None).await?;"
-                )))
-            })(),
+            "setUserAgent" => self.page_set_user_agent(args),
+            "setExtraHTTPHeaders" => self.set_extra_http_headers(args, EmitTarget::Direct),
             "setDefaultTimeout" | "setDefaultNavigationTimeout" => (|| {
                 let ms = self.whole_number(args.need(0, "the timeout")?, "the timeout")?;
                 Ok(code(format!(
@@ -1097,17 +1228,16 @@ impl<'s> Translator<'s> {
                 )))
             })(),
             "screenshot" => self.screenshot("page", args),
-            "pdf" => (|| {
-                let options = args.options(0)?;
-                check_options(name, &options, &["path"])?;
-                match option(&options, "path") {
-                    Some(path) => {
-                        let path = self.text(path)?;
-                        Ok(code(format!("std::fs::write({path}, page.pdf().await?)?;")))
-                    }
-                    None => Ok(code("page.pdf().await?;".to_owned())),
+            "pdf" => self.page_pdf(args),
+            "route" => self.page_route(args, EmitTarget::Direct),
+            "setRequestInterception" => (|| {
+                if !self.boolean(args.need(0, "the interception flag")?)? {
+                    Ok(Ev::Nothing)
+                } else {
+                    Err("request interception (`setRequestInterception()`) is not converted".to_owned())
                 }
             })(),
+            "emulateNetworkConditions" => self.page_emulate_network_conditions(args),
             "title" => Ok(Ev::Value("page.title().await?".to_owned(), Ty::Str)),
             "url" => Ok(Ev::Value("page.url().await?".to_owned(), Ty::Str)),
             "content" => Ok(Ev::Value("page.content().await?".to_owned(), Ty::Str)),
@@ -1141,21 +1271,27 @@ impl<'s> Translator<'s> {
             "deleteCookie" | "clearCookies" => {
                 Ok(code("page.cookies().clear().await?;".to_owned()))
             }
-            "markdown" => Ok(Ev::Value("page.markdown().await?".to_owned(), Ty::Str)),
-            "fillForm" | "fill_form" => (|| {
-                let data = self.text(args.need(0, "the data")?)?;
-                Ok(code(format!("page.fill_form({data}).await?;")))
-            })(),
+            "emulateMedia" => self.page_emulate_media(name, args),
+            "emulateMediaFeatures" => self.page_emulate_media_features(args),
+            "emulateTimezone" => self.page_emulate_timezone(args),
+            "setOfflineMode" => self.page_set_offline(args),
+            "setGeolocation" => self.page_set_geolocation(args),
+            "addInitScript" | "evaluateOnNewDocument" => self.page_add_init_script(name, args),
+            "addScriptTag" => self.page_add_tag(name, "add_script_tag", args),
+            "addStyleTag" => self.page_add_tag(name, "add_style_tag", args),
+            "routeFromHAR" | "routeFromHar" => self.page_route_from_har(name, args),
+            "markdown" => Err(
+                "`page.markdown()` has no direct `sb_cdp::Page` method; read text via `page.locator(\"body\").text().await?`".to_owned(),
+            ),
+            "fillForm" | "fill_form" => Err(
+                "`page.fill_form(...)` has no direct `sb_cdp::Page` method; fill fields with `page.locator(sel).fill(val).await?`".to_owned(),
+            ),
             _ => return None,
         })
     }
 
     fn page_viewport(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
-        let options = if args.pos.is_empty() {
-            args.kw.clone()
-        } else {
-            args.options(0)?
-        };
+        let options = args.options(0)?;
         check_options(
             name,
             &options,
@@ -1168,45 +1304,293 @@ impl<'s> Translator<'s> {
                 "isLandscape",
             ],
         )?;
-        for (key, expected) in [
-            ("deviceScaleFactor", Lit::Num(1.0)),
-            ("isMobile", Lit::Bool(false)),
-            ("hasTouch", Lit::Bool(false)),
-            ("isLandscape", Lit::Bool(false)),
-        ] {
-            if let Some(value) = option(&options, key) {
-                match self.eval(value)? {
-                    Ev::Lit(lit) if lit == expected => {}
-                    _ => {
-                        return Err(format!("the `{key}` option of `{name}()` is not converted"));
-                    }
-                }
-            }
+        if let Some(value) = option(&options, "isLandscape")
+            && !matches!(self.eval(value)?, Ev::Lit(Lit::Bool(false)))
+        {
+            return Err(format!(
+                "the `isLandscape` option of `{name}()` is not converted"
+            ));
         }
+        let dpr = match option(&options, "deviceScaleFactor") {
+            Some(value) => {
+                let ratio = self.number(value)?;
+                if ratio <= 0.0 {
+                    return Err(format!(
+                        "the `deviceScaleFactor` option of `{name}()` must be positive"
+                    ));
+                }
+                ratio
+            }
+            None => 1.0,
+        };
+        let is_mobile = option(&options, "isMobile")
+            .map(|value| self.boolean(value))
+            .transpose()?
+            .unwrap_or(false);
+        let has_touch = option(&options, "hasTouch")
+            .map(|value| self.boolean(value))
+            .transpose()?
+            .unwrap_or(false);
         let width = option(&options, "width").ok_or("a viewport without a width")?;
         let height = option(&options, "height").ok_or("a viewport without a height")?;
         let width = self.whole_number(width, "the width")?;
         let height = self.whole_number(height, "the height")?;
+        if !is_mobile && !has_touch && dpr == 1.0 {
+            return Ok(code(format!(
+                "page.window().set_bounds(0, 0, {width}, {height}).await?;"
+            )));
+        }
+        let w = u32::try_from(width)
+            .ok()
+            .ok_or_else(|| format!("viewport width {width} out of u32 range"))?;
+        let h = u32::try_from(height)
+            .ok()
+            .ok_or_else(|| format!("viewport height {height} out of u32 range"))?;
+        let dpr_lit = float(dpr).ok_or("a deviceScaleFactor that is not finite")?;
+        self.needs.device_metrics = true;
+        let mut lines = vec![Line::Code(format!(
+            "page.emulation().device_metrics(DeviceMetrics::new({w}, {h}, {dpr_lit}), {is_mobile}).await?;"
+        ))];
+        if has_touch {
+            lines.push(Line::Code(
+                "page.emulation().touch(true).await?;".to_owned(),
+            ));
+        }
+        Ok(Ev::Lines(lines))
+    }
+
+    pub(super) fn color_scheme_variant(
+        &mut self,
+        name: &str,
+        expr: &Expr,
+    ) -> TResult<&'static str> {
+        match self.eval(expr)? {
+            Ev::Lit(Lit::Str(scheme)) => match scheme.trim().to_ascii_lowercase().as_str() {
+                "dark" => Ok("Dark"),
+                "light" => Ok("Light"),
+                "no-preference" => Ok("NoPreference"),
+                _ => Err(format!(
+                    "the colorScheme {scheme:?} of `{name}()` is not converted"
+                )),
+            },
+            Ev::Lit(Lit::Null) => Ok("NoPreference"),
+            _ => Err(format!(
+                "a dynamic colorScheme in `{name}()` is not converted"
+            )),
+        }
+    }
+
+    fn page_emulate_media_features(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        if args.pos.len() != 1 || !args.kw.is_empty() {
+            return Err("`emulateMediaFeatures()` expects a single feature list".to_owned());
+        }
+        let variant = match args.pos.as_slice() {
+            [Expr::Null | Expr::Undefined] => "NoPreference",
+            [Expr::Array(items)] => match items.as_slice() {
+                [] => "NoPreference",
+                [Expr::Object(entries)] => {
+                    let feature = entries.iter().find(|(k, _)| k == "name").map(|(_, v)| v);
+                    let value = entries.iter().find(|(k, _)| k == "value").map(|(_, v)| v);
+                    let (Some(feature), Some(value)) = (feature, value) else {
+                        return Err(
+                            "`emulateMediaFeatures()` feature missing `name` or `value`".to_owned()
+                        );
+                    };
+                    if self.literal_text(feature, "media feature name")? != "prefers-color-scheme" {
+                        return Err(
+                            "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
+                                .to_owned(),
+                        );
+                    }
+                    self.color_scheme_variant("emulateMediaFeatures", value)?
+                }
+                _ => {
+                    return Err(
+                        "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
+                            .to_owned(),
+                    );
+                }
+            },
+            _ => {
+                return Err(
+                    "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
+                        .to_owned(),
+                );
+            }
+        };
+        self.needs.sb_cdp.insert("ColorScheme");
         Ok(code(format!(
-            "page.window().set_bounds(0, 0, {width}, {height}).await?;"
+            "page.emulation().color_scheme(ColorScheme::{variant}).await?;"
+        )))
+    }
+
+    fn page_emulate_timezone(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        if args.pos.len() != 1 || !args.kw.is_empty() {
+            return Err("`emulateTimezone()` expects a single timezone id".to_owned());
+        }
+        let tz = self.text(args.need(0, "the timezone")?)?;
+        Ok(code(format!("page.emulation().timezone({tz}).await?;")))
+    }
+
+    fn page_set_offline(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        if args.pos.len() != 1 || !args.kw.is_empty() {
+            return Err("`setOfflineMode()` expects a single boolean".to_owned());
+        }
+        let offline = self.boolean(args.need(0, "the offline flag")?)?;
+        Ok(code(format!("page.emulation().offline({offline}).await?;")))
+    }
+
+    fn page_set_geolocation(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        let options = args.options(0)?;
+        check_options(
+            "setGeolocation",
+            &options,
+            &["latitude", "longitude", "accuracy"],
+        )?;
+        let lat =
+            self.number(option(&options, "latitude").ok_or("geolocation without latitude")?)?;
+        let lon =
+            self.number(option(&options, "longitude").ok_or("geolocation without longitude")?)?;
+        let acc = option(&options, "accuracy")
+            .map(|v| self.number(v))
+            .transpose()?
+            .unwrap_or(0.0);
+        let flat = float(lat).ok_or("a latitude that is not finite")?;
+        let flon = float(lon).ok_or("a longitude that is not finite")?;
+        let facc = float(acc).ok_or("an accuracy that is not finite")?;
+        Ok(code(format!(
+            "page.emulation().geolocation({flat}, {flon}, {facc}).await?;"
+        )))
+    }
+
+    fn page_add_init_script(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        if let Some(first) = args.get(0)
+            && !matches!(first, Expr::Object(_))
+        {
+            if args.pos.len() > 1 || !args.kw.is_empty() {
+                return Err(format!("`{name}()` with arguments is not converted"));
+            }
+            let script = self.script(first)?;
+            return Ok(code(format!("page.add_init_script({script}).await?;")));
+        }
+        let options = args.options(0)?;
+        check_options(name, &options, &["content", "script", "path"])?;
+        let content = option(&options, "content");
+        let script_opt = option(&options, "script");
+        let path = option(&options, "path");
+        match (content, script_opt, path) {
+            (Some(expr), None, None) | (None, Some(expr), None) => {
+                let script = self.script(expr)?;
+                Ok(code(format!("page.add_init_script({script}).await?;")))
+            }
+            (None, None, Some(expr)) => {
+                let path = self.text(expr)?;
+                Ok(code(format!(
+                    "page.add_init_script(std::fs::read_to_string({path})?).await?;"
+                )))
+            }
+            (None, None, None) => Err(format!(
+                "`{name}()` without a script source is not converted"
+            )),
+            _ => Err(format!(
+                "`{name}()` with more than one source option is not converted"
+            )),
+        }
+    }
+
+    fn page_add_tag(&mut self, name: &str, rust_method: &str, args: &Args<'_>) -> TResult<Ev> {
+        let options = args.options(0)?;
+        check_options(name, &options, &["url", "content", "path"])?;
+        let source = match (
+            option(&options, "url"),
+            option(&options, "content"),
+            option(&options, "path"),
+        ) {
+            (Some(url), None, None) => {
+                format!("TagSource::url({})", self.owned_string_arg(url)?)
+            }
+            (None, Some(content), None) => {
+                format!("TagSource::content({})", self.owned_string_arg(content)?)
+            }
+            (None, None, Some(path)) => format!(
+                "TagSource::content(std::fs::read_to_string({})?)",
+                self.text(path)?
+            ),
+            (None, None, None) => {
+                return Err(format!(
+                    "`{name}()` without `url`, `content`, or `path` is not converted"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "`{name}()` with more than one source option is not converted"
+                ));
+            }
+        };
+        self.needs.sb_cdp.insert("TagSource");
+        Ok(code(format!("page.{rust_method}({source}).await?;")))
+    }
+
+    fn page_route_from_har(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
+        let path = self.text(args.need(0, "the HAR file path")?)?;
+        let options = args.options(1)?;
+        check_options(name, &options, &["url", "notFound", "update"])?;
+        if let Some(update) = option(&options, "update")
+            && self.boolean(update)?
+        {
+            return Err(format!(
+                "`{name}({{ update: true }})` (HAR recording) is not converted; use `page.start_har()`"
+            ));
+        }
+        let mut opts = String::from("HarReplayOptions::new()");
+        if let Some(url_expr) = option(&options, "url") {
+            match self.eval(url_expr)? {
+                Ev::Lit(Lit::Str(filter)) => {
+                    let _ = write!(opts, ".url_filter({})", rust_str(&filter));
+                }
+                Ev::Value(code, Ty::Str) => {
+                    let _ = write!(opts, ".url_filter({code}.as_str())");
+                }
+                Ev::Lit(Lit::Regex { .. }) => {
+                    return Err(format!(
+                        "`{name}()` with a regular expression `url` filter is not converted"
+                    ));
+                }
+                _ => {
+                    return Err(format!("this `url` filter in `{name}()` is not converted"));
+                }
+            }
+        }
+        if let Some(not_found) = option(&options, "notFound") {
+            let policy = match self.literal_text(not_found, "notFound policy")?.as_str() {
+                "abort" => "Abort",
+                "fallback" => "Fallback",
+                other => {
+                    return Err(format!(
+                        "the `notFound` policy {other:?} of `{name}()` is not converted"
+                    ));
+                }
+            };
+            self.needs.sb_cdp.insert("HarUnmatchedPolicy");
+            let _ = write!(opts, ".unmatched(HarUnmatchedPolicy::{policy})");
+        }
+        self.needs.sb_cdp.insert("HarReplayOptions");
+        Ok(code(format!(
+            "let _har_replay = page.replay_har_file({path}, {opts}).await?;"
         )))
     }
 
     fn page_unsupported(name: &str) -> TResult<Ev> {
         match name {
-            "route" | "unroute" | "routeFromHAR" | "routeFromHar" | "setRequestInterception" => {
-                Err(format!(
-                    "request interception (`{name}()`) is not converted"
-                ))
-            }
+            "unroute" => Err(format!(
+                "request interception (`{name}()`) is not converted"
+            )),
             "on"
             | "once"
             | "off"
             | "addListener"
             | "removeListener"
             | "waitForEvent"
-            | "waitForRequest"
-            | "waitForResponse"
             | "waitForFileChooser"
             | "waitForDevicePrompt" => Err(format!(
                 "event handlers and waits for events (`{name}()`) are not converted"
@@ -1337,26 +1721,7 @@ impl<'s> Translator<'s> {
     }
 
     fn screenshot(&mut self, base: &str, args: &Args<'_>) -> TResult<Ev> {
-        let options = args.options(0)?;
-        check_options(
-            "screenshot",
-            &options,
-            &["path", "fullPage", "timeout", "animations"],
-        )?;
-        if let Some(full) = option(&options, "fullPage")
-            && self.boolean(full)?
-        {
-            return Err("a full-page screenshot is not converted".to_owned());
-        }
-        match option(&options, "path") {
-            Some(path) => {
-                let path = self.text(path)?;
-                Ok(code(format!(
-                    "std::fs::write({path}, {base}.screenshot().await?)?;"
-                )))
-            }
-            None => Ok(code(format!("{base}.screenshot().await?;"))),
-        }
+        self.page_or_locator_screenshot(base, args)
     }
 
     /// The JavaScript for `evaluate()`, as a Rust string literal: a string is

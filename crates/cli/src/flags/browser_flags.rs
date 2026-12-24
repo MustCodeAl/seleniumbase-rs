@@ -206,6 +206,12 @@ macro_rules! browser_flags {
                 choices("normal", "eager", "none"), help = $help)]]
             [value $env] $($more)*);
     };
+    (@kind $n:tt $i:tt $f:tt $p:tt ($long:tt, [$($al:tt)*], $sb:tt, $env:tt, [value(Preset)], $help:tt) $($more:tt)*) => {
+        browser_flags!(@emit $n $i $f $p
+            [#[usage(long = $long, $($al)* global, value_name = "PRESET",
+                choices("burp", "zap", "mitmproxy", "charles", "proxyman"), help = $help)]]
+            [value $env] $($more)*);
+    };
     (@kind $n:tt $i:tt $f:tt $p:tt ($long:tt, [$($al:tt)*], $sb:tt, $env:tt, [value(Seconds)], $help:tt) $($more:tt)*) => {
         browser_flags!(@emit $n $i $f $p
             [#[usage(long = $long, $($al)* global, value_name = "SECONDS",

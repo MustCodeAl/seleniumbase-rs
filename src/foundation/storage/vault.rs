@@ -138,10 +138,11 @@ impl ProfileVault {
         let key = VaultKey(derive_key(passphrase, &salt, iterations)?);
         match check {
             Some(sealed) => {
-                let opened = open_sealed(&key, CHECK_AAD, &sealed).map_err(|_| {
+                let opened = open_sealed(&key, CHECK_AAD, &sealed).map_err(|error| {
                     SeleniumBaseError::authentication(
                         "that passphrase does not open this vault".to_owned(),
                     )
+                    .with_source(error)
                 })?;
                 if opened.as_slice() != CHECK_PLAINTEXT {
                     return Err(SeleniumBaseError::authentication(
@@ -278,7 +279,7 @@ impl ProfileVault {
         while let Some(row) = rows.next().await? {
             let (collection, id) = (db::text(&row, 0)?, db::text(&row, 1)?);
             let plain = open_sealed(&self.key, &doc_aad(&collection, &id), &blob(&row, 2)?)
-                .map_err(|_| integrity_error(&collection, &id))?;
+                .map_err(|error| integrity_error(&collection, &id).with_source(error))?;
             docs.push((collection, id, plain));
         }
         drop(rows);
@@ -311,12 +312,10 @@ impl ProfileVault {
 
     fn decode<T: DeserializeOwned>(&self, collection: &str, id: &str, sealed: &[u8]) -> Result<T> {
         let plain = open_sealed(&self.key, &doc_aad(collection, id), sealed)
-            .map_err(|_| integrity_error(collection, id))?;
+            .map_err(|error| integrity_error(collection, id).with_source(error))?;
         serde_json::from_slice(&plain).map_err(|error| {
-            SeleniumBaseError::database(format!(
-                "{collection}/{id} is not the expected document: {error:#}"
-            ))
-            .with_source(error)
+            SeleniumBaseError::database(format!("{collection}/{id} is not the expected document"))
+                .with_source(error)
         })
     }
 }
@@ -351,8 +350,9 @@ fn integrity_error(collection: &str, id: &str) -> SeleniumBaseError {
 
 fn random_salt() -> Result<[u8; SALT_LEN]> {
     let mut salt = [0_u8; SALT_LEN];
-    SystemRandom::new().fill(&mut salt).map_err(|_| {
+    SystemRandom::new().fill(&mut salt).map_err(|error| {
         SeleniumBaseError::unsupported("the system random number generator failed".to_owned())
+            .with_source(crate::common::encryption::CryptoFailure(error))
     })?;
     Ok(salt)
 }
@@ -361,8 +361,9 @@ fn random_salt() -> Result<[u8; SALT_LEN]> {
 fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     let sealing = aead_key(key)?;
     let mut nonce = [0_u8; NONCE_LEN];
-    SystemRandom::new().fill(&mut nonce).map_err(|_| {
+    SystemRandom::new().fill(&mut nonce).map_err(|error| {
         SeleniumBaseError::unsupported("the system random number generator failed".to_owned())
+            .with_source(crate::common::encryption::CryptoFailure(error))
     })?;
     // Sized so that appending the tag does not reallocate and leave a copy of the document
     // behind; the buffer is wiped when it is dropped.
@@ -374,7 +375,10 @@ fn seal(key: &VaultKey, aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
             Aad::from(aad),
             &mut *sealed,
         )
-        .map_err(|_| SeleniumBaseError::unsupported("encryption failed".to_owned()))?;
+        .map_err(|error| {
+            SeleniumBaseError::unsupported("encryption failed".to_owned())
+                .with_source(crate::common::encryption::CryptoFailure(error))
+        })?;
     let mut out = Vec::with_capacity(NONCE_LEN + sealed.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&sealed);
@@ -399,7 +403,10 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Zeroizing<Ve
             Aad::from(aad),
             &mut buffer[..],
         )
-        .map_err(|_| SeleniumBaseError::unsupported("decryption failed".to_owned()))?
+        .map_err(|error| {
+            SeleniumBaseError::unsupported("decryption failed".to_owned())
+                .with_source(crate::common::encryption::CryptoFailure(error))
+        })?
         .len();
     // The document is at the front of the buffer: cut the tag off, and the whole buffer is
     // wiped when the caller drops it.
@@ -410,7 +417,10 @@ fn open_sealed(key: &VaultKey, aad: &[u8], sealed: &[u8]) -> Result<Zeroizing<Ve
 fn aead_key(key: &VaultKey) -> Result<LessSafeKey> {
     UnboundKey::new(&AES_256_GCM, &key.0[..])
         .map(LessSafeKey::new)
-        .map_err(|_| SeleniumBaseError::unsupported("the vault key is unusable".to_owned()))
+        .map_err(|error| {
+            SeleniumBaseError::unsupported("the vault key is unusable".to_owned())
+                .with_source(crate::common::encryption::CryptoFailure(error))
+        })
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -420,7 +430,9 @@ fn b64(bytes: &[u8]) -> String {
 fn unb64(text: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(text)
-        .map_err(|_| SeleniumBaseError::database("the vault header is damaged".to_owned()))
+        .map_err(|error| {
+            SeleniumBaseError::database("the vault header is damaged".to_owned()).with_source(error)
+        })
 }
 
 fn blob(row: &turso::Row, idx: usize) -> Result<Vec<u8>> {

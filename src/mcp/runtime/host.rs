@@ -39,6 +39,7 @@ struct Shared<S> {
     name: &'static str,
     instructions: &'static str,
     tools: Vec<ToolDef<S>>,
+    described_tools: Vec<Tool>,
     tool_index: HashMap<&'static str, usize>,
     ctx: Ctx<S>,
     probe: Option<Probe<S>>,
@@ -85,11 +86,13 @@ impl<S: Send + 'static> Host<S> {
             // Preserve `Vec::iter().find` first-match precedence if duplicate names exist.
             tool_index.entry(tool.name()).or_insert(index);
         }
+        let described_tools = tools.iter().map(ToolDef::describe).collect();
         Self {
             shared: Arc::new(Shared {
                 name,
                 instructions,
                 tools,
+                described_tools,
                 tool_index,
                 ctx: Ctx::new(settings),
                 probe: None,
@@ -353,6 +356,13 @@ impl<S: Send + 'static> Host<S> {
     /// came when one cannot be: the call then fails on that ref, and the
     /// failure report is about the ref the client wrote.
     async fn resolved_or_original(&self, arguments: Map<String, Value>) -> Map<String, Value> {
+        let has_refs = self.shared.refs_verify.is_some()
+            && arguments.iter().any(|(name, value)| {
+                refs::is_selector_arg(name) && value.as_str().and_then(refs::parse_ref).is_some()
+            });
+        if !has_refs {
+            return arguments;
+        }
         self.resolve_refs(arguments.clone())
             .await
             .unwrap_or_else(|error| {
@@ -394,7 +404,7 @@ impl<S: Send + 'static> Host<S> {
     /// The tools as clients see them: name, description, schema, annotations.
     #[must_use]
     pub fn describe_tools(&self) -> Vec<Tool> {
-        self.shared.tools.iter().map(ToolDef::describe).collect()
+        self.shared.described_tools.clone()
     }
 
     /// The shared context, for tests that inspect or seed the session.
@@ -437,17 +447,13 @@ impl<S: Send + 'static> Host<S> {
             .find_tool(name)
             .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
         let arguments = self.resolve_refs(arguments).await?;
-        let logged = arguments.clone();
+        let logged_args = CallRecord::shorten_arguments(&arguments);
         let started = std::time::Instant::now();
         let result = tool
             .call(self.ctx_for(progress), Args::new(arguments))
             .await;
-        let outcome = match &result {
-            Ok(output) => output.render(),
-            Err(error) => error.to_string(),
-        };
         self.shared.ctx.record(
-            CallRecord::new(name, tool.effect(), &logged, result.is_ok(), &outcome)
+            CallRecord::from_result(name, tool.effect(), logged_args, result.as_ref())
                 .with_elapsed(started.elapsed()),
         );
         result

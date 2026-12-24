@@ -60,6 +60,8 @@ pub fn host(settings: Settings) -> Host<BaseCase> {
     tools.extend(stealth::tools());
     tools.extend(devtools::tools());
     tools.extend(devtools::environment_tools());
+    tools.extend(devtools::plugin_tools());
+    tools.extend(super::sb_modern::sb_tools());
     tools.extend(super::pagetools::tools());
     Host::new(SERVER_NAME, INSTRUCTIONS, tools, settings)
         .probe(devtools::probe::<BaseCase>)

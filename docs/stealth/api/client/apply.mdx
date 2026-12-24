@@ -90,7 +90,9 @@ pub trait PageScriptTarget {
 
 ### `LaunchOptionsFingerprintExt` & `BrowserConfigFingerprintExt`
 
-Attach a `Fingerprint` or `StealthLayer` before launch (caller-set `user_agent`, `lang`, `timezone`, `geolocation`, and `platform` take precedence over defaults; disallowed switches are filtered automatically; when `client_hints` is `Spoof::Off`, `LaunchOptionsFingerprintExt` also installs a fallback browser-wide `Fetch` rule via `fallback_intercept_rule` so `sec-ch-*` and legacy `Accept-CH` headers are stripped on every tab and `target="_blank"` popup unless overridden by higher-priority rules or `intercept_new_tabs(false)`):
+Attach a `Fingerprint` or `StealthLayer` before launch (caller-set `user_agent`, `lang`, `timezone`, `geolocation`, and `platform` take precedence over defaults; disallowed switches are filtered automatically). On Chromium-family browsers, when `client_hints` is `Spoof::Off`, `LaunchOptionsFingerprintExt` also installs a fallback browser-wide `Fetch` rule stripping `sec-ch-*` and legacy `Accept-CH` headers on every tab and `target="_blank"` popup unless overridden by higher-priority rules or `intercept_new_tabs(false)`.
+
+On **Firefox** (`BrowserConfigFingerprintExt` via `StealthLaunchHook`), `before_launch` populates `dom.webdriver.enabled = false`, `general.useragent.override`, `general.platform.override`, `general.oscpu.override`, `general.buildID.override`, `intl.accept_languages`, `geo.enabled` / `geo.prompt.testing*`, `layout.css.prefers-color-scheme.content-override`, WebRTC ICE prefs, and `moz:firefoxOptions.env.TZ` (preserving explicit caller preferences/env). `on_browser` aligns unpinned versions via `session.status` / `Browser.getVersion`, and `on_page_created` dispatches WebDriver `BiDi` `emulation.setGeolocationOverride`, `emulation.setLocaleOverride`, and `emulation.setTimezoneOverride` alongside the init script. On **Safari**, WebDriver runs Tier B post-navigation script injection.
 
 | Trait | Type | Methods |
 |---|---|---|

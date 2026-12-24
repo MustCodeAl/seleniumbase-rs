@@ -250,11 +250,19 @@
     };
   }
 
-  // Scrolls an element to the middle of the viewport and returns the viewport
-  // coordinates of its centre, ready for synthetic mouse events.
+  // Scrolls an element to the middle of the viewport if it is not already
+  // fully inside it, and returns the viewport coordinates of its centre, ready
+  // for synthetic mouse events.
   function center(el) {
-    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-    const r = el.getBoundingClientRect();
+    let r = el.getBoundingClientRect();
+    const view = el.ownerDocument.defaultView || window;
+    const inView = r.width > 0 && r.height > 0
+      && r.top >= 0 && r.left >= 0
+      && r.bottom <= view.innerHeight && r.right <= view.innerWidth;
+    if (!inView || view.frameElement) {
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      r = el.getBoundingClientRect();
+    }
     if (r.width === 0 && r.height === 0) {
       throw new Error("sbcdp:not-interactable:the element has no size");
     }
@@ -325,6 +333,35 @@
       el.value = value;
     }
     el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  // Validates that `el` is editable, focuses it, sets its value using the
+  // cached native prototype setter, and dispatches `input` + `change` events.
+  function fillValue(el, val) {
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (el.disabled || el.readOnly) {
+        throw new Error("sbcdp:not-interactable:the element is not editable");
+      }
+      el.focus();
+      if (tag === "INPUT") {
+        if (INPUT_VALUE_SETTER) INPUT_VALUE_SETTER.call(el, val); else el.value = val;
+      } else {
+        if (TEXTAREA_VALUE_SETTER) TEXTAREA_VALUE_SETTER.call(el, val); else el.value = val;
+      }
+    } else if (el.isContentEditable) {
+      el.focus();
+      el.textContent = val;
+    } else {
+      throw new Error("sbcdp:not-interactable:the element is not editable");
+    }
+    el.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      composed: true,
+      inputType: "insertText",
+      data: val,
+    }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
@@ -411,7 +448,7 @@
 
   window.__sbcdp = {
     resolve, search, one, visible, info, center, frameOrigin, blockedSteps, blockedFrame,
-    setValue, focus, caretToEnd, selectOption, flash,
+    setValue, fillValue, focus, caretToEnd, selectOption, flash,
     textOf, fieldText, rectOf, attrs, urlsOf, errors,
   };
 })();

@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -136,78 +136,102 @@ fn target_triple() -> &'static str {
     }
 }
 
+struct MockReleaseServer {
+    base_url: String,
+    addr: SocketAddr,
+    stop: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl MockReleaseServer {
+    fn base_url(&self) -> &str {
+        &self.base_url
+    }
+}
+
+impl Drop for MockReleaseServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(self.addr);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 fn spawn_mock_release_server(
     archive_name: String,
     archive_bytes: Vec<u8>,
     sums_text: String,
-) -> (String, Arc<AtomicBool>, thread::JoinHandle<()>) {
+) -> MockReleaseServer {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
     let addr = listener.local_addr().unwrap();
     let base_url = format!("http://{addr}");
     let stop = Arc::new(AtomicBool::new(false));
-    let stop_flag = stop.clone();
+    let stop_flag = Arc::clone(&stop);
 
     let server_base = base_url.clone();
     let handle = thread::spawn(move || {
-        while !stop_flag.load(Ordering::Relaxed) {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let _ = stream.set_nonblocking(false);
-                    let mut buf = [0u8; 4096];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]);
-                    let path = req
-                        .lines()
-                        .next()
-                        .and_then(|l| l.split_whitespace().nth(1))
-                        .unwrap_or("/");
-
-                    let (status, ctype, body): (&str, &str, Vec<u8>) = if path == "/releases/latest"
-                        || path.starts_with("/releases/tags/")
-                    {
-                        let json = serde_json::json!({
-                            "tag_name": "v99.0.0",
-                            "assets": [
-                                {
-                                    "name": archive_name,
-                                    "browser_download_url": format!("{server_base}/download/{archive_name}")
-                                },
-                                {
-                                    "name": "SHA256SUMS.txt",
-                                    "browser_download_url": format!("{server_base}/download/SHA256SUMS.txt")
-                                }
-                            ]
-                        });
-                        (
-                            "200 OK",
-                            "application/json",
-                            serde_json::to_vec(&json).unwrap(),
-                        )
-                    } else if path == "/download/SHA256SUMS.txt" {
-                        ("200 OK", "text/plain", sums_text.as_bytes().to_vec())
-                    } else if path == format!("/download/{archive_name}") {
-                        ("200 OK", "application/octet-stream", archive_bytes.clone())
-                    } else {
-                        ("404 Not Found", "text/plain", b"not found".to_vec())
-                    };
-                    let header = format!(
-                        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        body.len()
-                    );
-                    stream
-                        .write_all(header.as_bytes())
-                        .expect("write HTTP response headers");
-                    stream.write_all(&body).expect("write HTTP response body");
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(std::time::Duration::from_millis(10));
-                }
-                Err(_) => break,
+        while !stop_flag.load(Ordering::SeqCst) {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            if stop_flag.load(Ordering::SeqCst) {
+                break;
             }
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let path = req
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .unwrap_or("/");
+
+            let (status, ctype, body): (&str, &str, Vec<u8>) = if path == "/releases/latest"
+                || path.starts_with("/releases/tags/")
+            {
+                let json = serde_json::json!({
+                    "tag_name": "v99.0.0",
+                    "assets": [
+                        {
+                            "name": archive_name,
+                            "browser_download_url": format!("{server_base}/download/{archive_name}")
+                        },
+                        {
+                            "name": "SHA256SUMS.txt",
+                            "browser_download_url": format!("{server_base}/download/SHA256SUMS.txt")
+                        }
+                    ]
+                });
+                (
+                    "200 OK",
+                    "application/json",
+                    serde_json::to_vec(&json).unwrap(),
+                )
+            } else if path == "/download/SHA256SUMS.txt" {
+                ("200 OK", "text/plain", sums_text.as_bytes().to_vec())
+            } else if path == format!("/download/{archive_name}") {
+                ("200 OK", "application/octet-stream", archive_bytes.clone())
+            } else {
+                ("404 Not Found", "text/plain", b"not found".to_vec())
+            };
+            let header = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream
+                .write_all(header.as_bytes())
+                .expect("write HTTP response headers");
+            stream.write_all(&body).expect("write HTTP response body");
         }
     });
-    (base_url, stop, handle)
+    MockReleaseServer {
+        base_url,
+        addr,
+        stop,
+        handle: Some(handle),
+    }
 }
 
 #[cfg(unix)]
@@ -249,18 +273,20 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     let bad_sums = format!(
         "0000000000000000000000000000000000000000000000000000000000000000  {archive_name}\n"
     );
-    let (base_bad, stop_bad, handle_bad) =
+    let server_bad =
         spawn_mock_release_server(archive_name.clone(), archive_bytes.clone(), bad_sums);
     let fail = command_in(
         local_sbrs.to_str().unwrap(),
         dir.path(),
-        &[("SB_UPGRADE_API_BASE", &format!("{base_bad}/releases"))],
+        &[(
+            "SB_UPGRADE_API_BASE",
+            &format!("{}/releases", server_bad.base_url()),
+        )],
     )
     .args(["upgrade", "--method", "archive", "--force"])
     .output()
     .unwrap();
-    stop_bad.store(true, Ordering::Relaxed);
-    let _ = handle_bad.join();
+    drop(server_bad);
     assert!(!fail.status.success(), "checksum mismatch must fail");
     assert!(
         stderr(&fail).contains("checksum mismatch"),
@@ -281,13 +307,15 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
         .unwrap()
         .to_owned();
     let good_sums = format!("{real_hash}  {archive_name}\n");
-    let (base_ok, stop_ok, handle_ok) =
-        spawn_mock_release_server(archive_name, archive_bytes, good_sums);
+    let server_ok = spawn_mock_release_server(archive_name, archive_bytes, good_sums);
 
     let check = command_in(
         local_sbrs.to_str().unwrap(),
         dir.path(),
-        &[("SB_UPGRADE_API_BASE", &format!("{base_ok}/releases"))],
+        &[(
+            "SB_UPGRADE_API_BASE",
+            &format!("{}/releases", server_ok.base_url()),
+        )],
     )
     .args(["upgrade", "--method", "archive", "--check", "--json"])
     .output()
@@ -300,13 +328,15 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     let ok = command_in(
         local_sbrs.to_str().unwrap(),
         dir.path(),
-        &[("SB_UPGRADE_API_BASE", &format!("{base_ok}/releases"))],
+        &[(
+            "SB_UPGRADE_API_BASE",
+            &format!("{}/releases", server_ok.base_url()),
+        )],
     )
     .args(["upgrade", "--method", "archive", "--force", "--json"])
     .output()
     .unwrap();
-    stop_ok.store(true, Ordering::Relaxed);
-    let _ = handle_ok.join();
+    drop(server_ok);
     assert!(ok.status.success(), "{}", stderr(&ok));
     let ok_json: serde_json::Value = serde_json::from_str(&stdout(&ok)).unwrap();
     assert_eq!(ok_json["status"], "upgraded");

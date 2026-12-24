@@ -1,4 +1,4 @@
-# `sbrs` CLI and `sbrs-mcp` Reference (`v0.17.7`)
+# `sbrs` CLI and `sbrs-mcp` Reference (`v0.18.0`)
 
 ## Installing the Binaries
 
@@ -7,10 +7,10 @@
 brew install MustCodeAl/tap/sbrs
 
 # mise
-mise use -g sbrs@0.17.7
+mise use -g sbrs@0.18.0
 
 # Cargo (Rust 1.100+)
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.17.7 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.0 seleniumbase-rs-cli --locked
 ```
 
 Binaries installed: `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
@@ -34,13 +34,14 @@ Binaries installed: `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
 | `cdp` (recommended) | Driverless Pure CDP browser control (navigate, click, type, screenshots, accessibility, network, console, storage) |
 | `driver` | WebDriver `Driver` MCP toolset |
 | `sb` | WebDriver `BaseCase` MCP toolset |
-| `dev` | Offline developer tools (13 default): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check` |
+| `dev` | Offline developer tools (13 default): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check` |
 
-## Registering `sbrs-mcp` Across 27 AI Clients
+## Registering `sbrs-mcp` Across 46 AI Clients
 
 ```bash
-# List all 27 supported clients and detected config paths
+# List all 46 supported clients, detected config paths, and audit installations
 sbrs-mcp clients
+sbrs-mcp audit
 
 # Register both browser (cdp) and dev MCP servers
 sbrs-mcp install antigravity

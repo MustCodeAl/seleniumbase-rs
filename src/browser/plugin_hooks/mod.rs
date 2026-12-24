@@ -245,6 +245,9 @@ pub(crate) fn settings_of(config: &BrowserConfig, family: BrowserFamily) -> Laun
                 .server
                 .as_deref()
                 .map(without_credentials);
+            settings
+                .trusted_ca_spkis
+                .clone_from(&config.browser.tls.trusted_ca_spkis);
         }
         BrowserFamily::Firefox => {
             settings.args = config.session.firefox.args().to_vec();
@@ -255,6 +258,9 @@ pub(crate) fn settings_of(config: &BrowserConfig, family: BrowserFamily) -> Laun
                 .server
                 .as_deref()
                 .map(without_credentials);
+            settings
+                .trusted_ca_spkis
+                .clone_from(&config.browser.tls.trusted_ca_spkis);
         }
         _ => {}
     }
@@ -287,6 +293,7 @@ pub(crate) fn apply_settings(
         prefs,
         extensions,
         proxy,
+        trusted_ca_spkis,
         headless,
         host_resolver_rules,
         webrtc_policy,
@@ -326,6 +333,9 @@ pub(crate) fn apply_settings(
             }
             if proxy != before.proxy {
                 config.browser.proxy.server = proxy;
+            }
+            if trusted_ca_spkis != before.trusted_ca_spkis {
+                config.browser.tls.trusted_ca_spkis = trusted_ca_spkis;
             }
         }
         BrowserFamily::Firefox => {
@@ -555,6 +565,36 @@ fn firefox_options(
 ///
 /// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin is refused or a hook fails,
 /// and what [`apply_settings`] returns.
+fn check_webdriver_host(
+    plugins: &PluginSet,
+    context: &LaunchContext,
+    host: &HostInfo,
+) -> Result<(), SeleniumBaseError> {
+    match plugins.check_with(context, host) {
+        Ok(()) => Ok(()),
+        Err(seleniumbase_rs_plugin::PluginError::Unsupported { capability, .. })
+            if capability == seleniumbase_rs_plugin::Capability::TestHooks.to_string() =>
+        {
+            plugins.check(context)?;
+            for row in plugins.audit() {
+                if row.capability == seleniumbase_rs_plugin::Capability::Task
+                    || (host.kind() == HostKind::WebDriverOther
+                        && matches!(row.capability, seleniumbase_rs_plugin::Capability::Raw(_)))
+                {
+                    return Err(seleniumbase_rs_plugin::PluginError::Unsupported {
+                        plugin: row.plugin,
+                        capability: row.capability.to_string(),
+                        host: host.name(),
+                    }
+                    .into());
+                }
+            }
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub(crate) async fn before_launch(
     mut config: BrowserConfig,
 ) -> Result<BrowserConfig, SeleniumBaseError> {
@@ -567,11 +607,11 @@ pub(crate) async fn before_launch(
     config.plugins = config.plugins().for_launch().into();
     let plugins = config.plugins().clone();
     let host = webdriver_host(&plugins, family);
-    plugins.check_with(&launch_context(&config, family), &host)?;
+    check_webdriver_host(&plugins, &launch_context(&config, family), &host)?;
     let mut settings = settings_of(&config, family);
     plugins.before_launch(&mut settings).await?;
     apply_settings(&mut config, family, settings)?;
-    plugins.check_with(&launch_context(&config, family), &host)?;
+    check_webdriver_host(&plugins, &launch_context(&config, family), &host)?;
     Ok(config)
 }
 
@@ -633,6 +673,33 @@ impl SessionPlugins {
     pub(crate) fn with_blocked(mut self, urls: Vec<String>) -> Self {
         self.blocked = urls;
         self
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn test_parts<'a>(
+        &'a self,
+        driver: Option<&'a WebDriver>,
+    ) -> (
+        &'a PluginSet,
+        Option<Box<dyn PageHandle + Send + Sync + 'a>>,
+    ) {
+        let page = driver.map(|d| self.page_handle(d));
+        (&self.set, page)
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn page_handle<'a>(
+        &'a self,
+        driver: &'a WebDriver,
+    ) -> Box<dyn PageHandle + Send + Sync + 'a> {
+        Box::new(DriverPage {
+            driver,
+            family: self.family,
+            bidi: self.bidi,
+            scripts: Mutex::new(Vec::new()),
+            preloaded: Mutex::new(Vec::new()),
+            blocked: Mutex::new(self.blocked.clone()),
+        })
     }
 
     /// Calls `on_browser`, then prepares the window the session is on.

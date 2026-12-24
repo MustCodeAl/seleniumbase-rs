@@ -1,0 +1,192 @@
+---
+title: "Async Rust Patterns & Concurrency"
+sidebarTitle: "Async Rust & concurrency"
+description: "Idiomatic async Rust patterns for seleniumbase-rs: using the re-exported tokio runtime, bounding concurrency with BrowserPool and JoinSet, Send + Sync safety, retries, and graceful browser cleanup."
+keywords: ["async", "tokio", "concurrency", "browserpool", "joinset", "retry", "send", "sync"]
+---
+
+Every browser engine in `seleniumbase-rs` (`BaseCase` over WebDriver, `sb_cdp`
+over Pure CDP, and the Playwright bridge) is built on async Rust and Tokio.
+Following a few async patterns keeps test suites fast, avoids leaked browser
+processes, and prevents runtime version mismatches.
+
+## Use the re-exported `tokio` runtime
+
+`seleniumbase-rs` re-exports the exact `tokio` crate it links against. Import
+`seleniumbase_rs::tokio` instead of adding a separate `tokio` entry to your
+`Cargo.toml` so `#[tokio::main]`, `#[tokio::test]`, timers, and synchronization
+primitives share one runtime version:
+
+```rust
+use seleniumbase_rs::testing::{rstest, sb_cdp, SbCdp};
+use seleniumbase_rs::{tokio, Result};
+
+#[rstest]
+#[tokio::test]
+async fn home_page_loads(sb_cdp: SbCdp) -> Result<()> {
+    sb_cdp
+        .run(async |page| {
+            page.goto("https://example.com").await?;
+            page.locator("h1").expect().to_be_visible().await?;
+            Ok(())
+        })
+        .await
+}
+```
+
+When using `seleniumbase-rs-cdp` standalone, import `seleniumbase_rs_cdp::tokio`
+the same way.
+
+<Tip>
+
+Prefer `sb: Sb` (WebDriver) or `sb_cdp: SbCdp` (Pure CDP) fixtures from the
+`testing` feature whenever writing tests: `.run(async |...| ...)` guarantees
+clean browser teardown and captures failure artifacts even if an assertion or
+navigation returns `Err`.
+
+</Tip>
+
+## Bounded concurrency with `BrowserPool`
+
+Launching an unbounded number of Chromium processes in parallel quickly exhausts
+CPU and RAM. For parallel scraping, multi-URL checks, or service workers, use
+[`BrowserPool`](/api/pure-cdp/pool) with `PoolOptions` to cap both browser
+processes and isolated contexts per browser, and drive work with
+`tokio::task::JoinSet`:
+
+```rust,no_run
+use std::sync::Arc;
+use std::time::Duration;
+
+use seleniumbase_rs::sb_cdp::{BrowserPool, LaunchOptions, PoolOptions};
+use seleniumbase_rs::{tokio, Result};
+
+async fn fetch_titles(urls: Vec<String>) -> Result<Vec<(String, String)>> {
+    let launch = LaunchOptions::builder().headless(true).build()?;
+    let options = PoolOptions::builder()
+        .max_browsers(2)
+        .contexts_per_browser(4)
+        .retire_after(50)
+        .acquire_timeout(Duration::from_secs(30))
+        .build()?;
+    let pool = Arc::new(BrowserPool::new(launch, options));
+
+    let mut set = tokio::task::JoinSet::new();
+    for url in urls {
+        let pool = Arc::clone(&pool);
+        set.spawn(async move {
+            let lease = pool.acquire().await?;
+            let result = async {
+                lease.page().goto(&url).await?;
+                let title = lease.page().title().await?;
+                Ok::<_, seleniumbase_rs::SeleniumBaseError>((url, title))
+            }
+            .await;
+            lease.release().await;
+            result
+        });
+    }
+
+    let mut results = Vec::new();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok(Ok(item)) => results.push(item),
+            Ok(Err(err)) => {
+                pool.close().await;
+                return Err(err);
+            }
+            Err(join_err) => {
+                pool.close().await;
+                return Err(seleniumbase_rs::SeleniumBaseError::invalid_config(
+                    join_err.to_string(),
+                ));
+            }
+        }
+    }
+
+    pool.close().await;
+    Ok(results)
+}
+```
+
+Key guarantees of this pattern:
+
+- **`lease.release().await` runs on both `Ok` and `Err`**: the inner `async { ... }.await` block catches `?` early returns so the lease is always returned and the isolated context (cookies, storage, tabs) is discarded.
+- **`pool.close().await` runs on every exit path**: Chromium child processes are cleanly terminated rather than orphaned.
+- **Process recycling (`retire_after`)**: long-running workers automatically replace browsers after a fixed lease budget to bound Chromium memory growth.
+
+## Retries and error remediation
+
+Every fallible API returns `Result<T, SeleniumBaseError>`. Use
+`RetryPolicy::retry` with `SeleniumBaseError::is_transient` (or inspect
+`error.remediation()`) instead of hand-rolled retry loops or fixed sleeps:
+
+```rust,no_run
+use seleniumbase_rs::{ErrorRemediation, RetryPolicy, SeleniumBaseError};
+use seleniumbase_rs::sb_cdp::Page;
+
+async fn load_title(page: &Page, url: &str) -> Result<String, SeleniumBaseError> {
+    RetryPolicy::network()
+        .retry(
+            || async {
+                page.goto(url).await?;
+                page.title().await
+            },
+            |err| matches!(err.remediation(), ErrorRemediation::Retry),
+        )
+        .await
+}
+```
+
+Built-in presets on `RetryPolicy`:
+
+| Preset | Attempts | Base delay | Max delay | Intended use |
+| --- | ---: | --- | --- | --- |
+| `RetryPolicy::default()` | 3 | 200 ms | 5 s | General transient operations |
+| `RetryPolicy::webdriver()` | 3 | 250 ms | 3 s | WebDriver element lookups |
+| `RetryPolicy::network()` | 5 | 500 ms | 10 s | Navigations, downloads, HTTP calls |
+| `RetryPolicy::seleniumbase()` | 6 | 1 s | 32 s | Matches Python `retry_on_exception` |
+
+## Deadlines and cancellation safety
+
+Wrap multi-step flows with `tokio::time::timeout` so a stalled external page
+cannot hang a CI worker indefinitely, and always close the browser outside the
+timed future:
+
+```rust,no_run
+use std::time::Duration;
+
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs::{tokio, Result, SeleniumBaseError};
+
+async fn bounded_scrape(url: &str) -> Result<String> {
+    let browser = Browser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let outcome = tokio::time::timeout(Duration::from_secs(30), async {
+        let page = browser.default_page().await?;
+        page.goto(url).await?;
+        page.title().await
+    })
+    .await;
+    let _ = browser.close().await;
+
+    match outcome {
+        Ok(inner) => inner,
+        Err(_) => Err(SeleniumBaseError::timeout(
+            format!("bounded_scrape({url})"),
+            Duration::from_secs(30),
+        )),
+    }
+}
+```
+
+## Avoid blocking the async executor
+
+- **Never call blocking filesystem or CPU-heavy work directly inside async handlers**: use `tokio::fs` for file I/O (screenshots, HAR files, downloads) and `tokio::task::spawn_blocking` for synchronous parsing or image diffing.
+- **Do not hold `std::sync::Mutex` guards across `.await`**: lock, copy or update the data, drop the guard, then `.await` — or use `tokio::sync::Mutex` only when asynchronous exclusion is actually required.
+- **Prefer retrying assertions over `tokio::time::sleep`**: `locator.expect().to_be_visible().await?` and `page.wait_for_function(...)` finish as soon as the DOM settles without baking arbitrary delays into parallel runs.
+
+## See also
+
+- [Pure CDP: Pool API](/api/pure-cdp/pool) for `BrowserPool`, `PoolOptions`, `Lease`, and `SessionStore`.
+- [Writing Browser Tests](/guides/write-tests/rust-test-tooling) for `sb`, `sb_cdp`, `cargo-nextest`, and BDD fixtures.
+- [Best Practices](/guides/write-tests/best-practices) for deterministic selectors and flaky-test avoidance.

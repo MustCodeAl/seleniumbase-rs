@@ -13,6 +13,7 @@ mod clicks;
 mod conditions;
 mod files;
 mod forms;
+mod modern;
 mod navigation;
 mod page;
 mod script;
@@ -57,6 +58,7 @@ pub fn host(settings: Settings) -> Host<Cdp> {
     );
     tools.extend(devtools::tools());
     tools.extend(devtools::environment_tools());
+    tools.extend(devtools::plugin_tools());
     tools.extend(super::pagetools::tools());
     // A task's results and errors are what the pages it visited held.
     tools.push(tasks::tool().untrusted());
@@ -95,6 +97,7 @@ fn tools() -> Vec<ToolDef<Cdp>> {
         challenges::tools(),
         files::tools(),
         script::tools(),
+        modern::tools(),
     ]
     .into_iter()
     .flatten()

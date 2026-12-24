@@ -3,50 +3,57 @@ title: "Design: dependency review of the five repositories"
 sidebarTitle: "Dependency review"
 ---
 
-Status: **refreshed for v0.17.0 (2026-12-15)**. The original pre-change review
+Status: **refreshed for v0.18.0 (2026-12-23)**. The original pre-change review
 from `lane/deps-review` (`404208aa`, 2026-11-06) is preserved below as the
 baseline; this top section records current `Cargo.lock` versions and resolved
-actions across all six repositories and their nested workspaces.
+actions across all repositories and their nested workspaces.
 
-## v0.17.0 lockfile and audit status
+## v0.18.0 lockfile and audit status
 
-### Workspace summary (`Cargo.lock` / `package.json`, v0.17.0)
+### Workspace summary (`Cargo.lock` / `package.json`, v0.18.0)
 
 | Workspace | Total locked packages | Direct dependencies | Multi-version crates | Security / audit status |
 | --- | ---: | ---: | ---: | --- |
-| Core: `seleniumbase-rs` (5 workspace crates) | 831 | 76 | 66 | `cargo deny --workspace check` clean (`0` vulnerabilities; 7 documented unmaintained-transitive ignores in `deny.toml`) |
-| Stealth: `seleniumbase-rs-stealth` (`v0.17.0`) | 355 | 26 | 7 | `cargo deny --all-features check` clean (`0` vulnerabilities) |
+| Core: `seleniumbase-rs` (5 workspace crates) | 854 | 76 | 66 | `cargo deny --workspace check` clean (`0` vulnerabilities; documented unmaintained-transitive ignores in `deny.toml`) |
+| Stealth: `seleniumbase-rs-stealth` (`v0.17.3`) | 355 | 26 | 7 | `cargo deny --all-features check` clean (`0` vulnerabilities) |
 | Stealth HTTP/3 helper: `h3d/` (`sbrs-h3d`) | 216 | 6 | 8 | Pinned `phantom-http 0.7.1`; `h3 0.0.9`, `h3-quinn 0.0.12`, `quinn 0.11.12`, `rcgen 0.14.12` |
-| Plugins: `seleniumbase-rs-plugins` (`v0.14.0`) | 362 | 19 | 11 | Clean (`wasmi 2.0.6`, `reqwest 0.13.5`, `rustls 0.23.49`, `zip 9.9.0`) |
-| Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.3.0`) | 444 | 5 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs 0.17.0`, `seleniumbase-rs-stealth 0.17.0`) |
-| Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` | 818 | 18 | 80 | Refreshed (`actix-web 4.23.1`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`) |
-| Web Studio: `seleniumbase-rs-web` (`v0.17.0`) | 378 | 12 | 16 | Clean (`actix-web 4.23.1`, `seleniumbase-rs 0.17.0`, `seleniumbase-rs-plugin 0.14.0`) |
-| Companion: `seleniumbase-rs-companion` (`e2e/`) | 300 | 4 | 5 | `happy-dom 21.0.4` (GHSA-834v-8h66-3h79 resolved), `seleniumbase-rs 0.17.0`, `seleniumbase-rs-stealth 0.17.0` |
+| Plugins: `seleniumbase-rs-plugins` (`v0.15.0`) | 362 | 19 | 11 | Clean (`wasmi 2.0.6`, `reqwest 0.13.5`, `rustls 0.23.49`, `zip 9.10.1`) |
+| Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.3.0`) | 444 | 5 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs`, `seleniumbase-rs-stealth`) |
+| Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` | 818 | 18 | 80 | Refreshed (`actix-web 4`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`) |
+| Web Studio: `seleniumbase-rs-web` (`v0.18.0`) | 378 | 12 | 16 | Clean (`actix-web 4`, `seleniumbase-rs v0.18.0`, `seleniumbase-rs-plugin-extractor`) |
+| Companion: `seleniumbase-rs-companion` (`e2e/`) | 300 | 4 | 5 | `happy-dom 21.0.4` (GHSA-834v-8h66-3h79 resolved), `seleniumbase-rs`, `seleniumbase-rs-stealth` |
 
-### Key current lockfile versions in core (`seleniumbase-rs` `0.17.0`)
+### Key current lockfile versions in core (`seleniumbase-rs` `0.18.0`)
 
-- **Runtime and protocols**: `tokio 1.54.2`, `thirtyfour 0.38.3` (optional behind
+- **Runtime and protocols**: `tokio 1.55.0`, `thirtyfour 0.38.3` (optional behind
   default `webdriver` feature), `reqwest 0.13.5`, `rustls 0.23.49`,
-  `tokio-tungstenite 0.30.0`, `rmcp 3.14.0`, `axum 0.8.9`, `rustwright 0.3.1`,
-  `http 1.6.0`, `bytes 1.12.2`.
+  `tokio-tungstenite 0.30.0`, `rmcp 3.17.0`, `actix-web 4.24.2`,
+  `rmcp-actix-web 0.13.7`, `rmcp-router 0.13.1`, `rustwright 0.3.2`,
+  `http 1.6.0`, `bytes 1.12.2` (`axum` removed).
 - **Security and crypto**: `ring 0.17.14`, `argon2 0.6.0`, `secrecy 0.10.3`,
   `subtle 2.6.1`, `zeroize 1.9.2`.
 - **Parsing, CLI, storage, and observability**: `serde 1.0.230`,
-  `serde_json 1.0.157`, `toml 1.2.3+spec-1.1.0`, `toml_edit 0.25.21+spec-1.1.0`,
-  `zip 9.9.0`, `flate2 1.1.11`, `jiff 1.1.1`, `usage-rs 7.6.0`,
-  `turso 0.8.4`, `quantum-pulse 0.1.13` (opt-in `profiling`),
-  `seleniumbase-rs-plugin* 0.14.0` (git rev `8b9461df`).
+  `serde_json 1.0.157`, `thiserror 2.0.24`, `uuid 1.30.0`,
+  `toml 1.2.3+spec-1.1.0`, `toml_edit 0.25.22+spec-1.1.0`,
+  `zip 9.10.1`, `flate2 1.1.11`, `jiff 1.1.1`, `usage-rs 7.7.0`,
+  `mcp-dock-lib-rs 0.4.0` (46 AI clients + `sbrs-mcp audit`), `turso 0.8.4`,
+  `quantum-pulse 0.1.13` (opt-in `profiling`),
+  `seleniumbase-rs-plugin* 0.15.0` (git rev `5fe5328d`).
 
 ### Resolution of the original ten actions
 
-- **Resolved**: `tauri-profile-manager` lockfile refreshed (closing its 17
-  advisories); companion `happy-dom` upgraded to `21.0.4`; all repository
-  lockfiles refreshed via `cargo update` through v0.17.0 (`jiff 1.1.1`, `tokio 1.54.2`,
-  `rmcp 3.14.0`); direct `chrono`
-  dependency removed from both core and stealth in favor of `jiff` (`chrono`
-  only enters transitively via `rmcp`, `schemars`, and `async-imap`); `ocrs` /
-  `rten` moved out of core to `seleniumbase-rs-plugin-ocr`; companion, Tauri, and web
-  core pins brought up to `0.17.0`.
+- **Resolved**: `axum` removed from core in `v0.18.0` and replaced by
+  `actix-web 4.24.2` + `rmcp-actix-web 0.13.7` + `rmcp-router 0.13.1` for
+  Streamable HTTP MCP serving; `mcp-dock-lib-rs 0.4.0` adopted in `crates/cli`;
+  `tauri-profile-manager` lockfile refreshed (closing its 17 advisories);
+  companion `happy-dom` upgraded to `21.0.4`; all repository lockfiles refreshed
+  via `cargo update` through `v0.18.0` (`jiff 1.1.1`, `tokio 1.55.0`,
+  `rmcp 3.17.0`, `usage-rs 7.7.0`, `thiserror 2.0.24`, `uuid 1.30.0`, `zip 9.10.1`);
+  direct `chrono` dependency removed from both core and stealth in favor of
+  `jiff` (`chrono` only enters transitively via `rmcp`, `schemars`, and
+  `async-imap`); `ocrs` / `rten` moved out of core to
+  `seleniumbase-rs-plugin-ocr`; `seleniumbase-rs-plugins` bumped to `v0.15.0`
+  (`5fe5328d`).
 - **Still tracked**: `printpdf 0.12.14` remains a dev-only test-fixture
   dependency (pulling unmaintained `bincode 1.x` in dev builds only, ignored as
   `RUSTSEC-2025-0141` in `deny.toml`); `pdf-extract 0.12.1` (opt-in `pdf`
@@ -183,7 +190,7 @@ Use and verdict:
 | Crate | Used by | Features | Why we use it | Verdict |
 |---|---|---|---|---|
 | `async-trait` | library | defaults | Object-safe async methods (the capability traits, plugin and launcher traits). | keep. Keep while the traits are used as `dyn`; check native async fn in traits against Rust 1.99 before dropping it (to verify). |
-| `axum` | library | no defaults, `http1`, `tokio` | `mcp::http`: the router and listener that serve rmcp's streamable HTTP service. | keep. Only `tokio` and `http1`; optional (`mcp-server`). |
+| `axum` *(removed in v0.18.0)* | library | no defaults, `http1`, `tokio` | *(Historical baseline)* `mcp::http`: replaced in `v0.18.0` by `actix-web 4` + `rmcp-actix-web 0.13.7` + `rmcp-router 0.13.1`. | *(Replaced in v0.18.0; see top summary.)* |
 | `base64` | library | defaults | Base64 for CDP payloads (screenshots, PDFs) and HTTP headers. | keep |
 | `bytes` | library | defaults | Names the types of thirtyfour's `HttpClient` trait, which `browser::reuse` implements. | keep. Already in the graph through thirtyfour. |
 | `chrono` | library | defaults | Only `mcp::devtools` still uses it; the manifest says so. | replace. Move the one file that still uses it (`mcp::devtools`) to jiff, the crate's clock, and drop chrono. |

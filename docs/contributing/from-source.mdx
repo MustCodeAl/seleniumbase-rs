@@ -131,7 +131,7 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.17.7): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
+Summary for AI exports (v0.18.0): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
 
 </Visibility>
 
@@ -332,7 +332,7 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
 <LayoutFile name="style.rs" note="anstyle, anstream, and owo-colors CLI styling helpers" />
-<LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair and upgrade" />
+<LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair, upgrade and audit" />
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
 </LayoutDir>
@@ -381,10 +381,16 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="contrib" note="files that are not part of the crate">
+<LayoutDir name="antigravity" note="Antigravity IDE rules, workflows, and MCP configuration templates" />
+<LayoutDir name="jetbrains" note="JetBrains IDE (RustRover, IntelliJ, WebStorm, PyCharm) MCP and run configurations" />
 <LayoutDir name="mise" note="mise plugins">
 <LayoutDir name="sbrs" note="vfox plugin that installs sbrs and sbrs-mcp release binaries" />
 </LayoutDir>
+<LayoutDir name="neovim" note="Neovim Lua plugin (sbrs.nvim) with Ex commands and mcphub integration" />
+<LayoutDir name="raycast" note="Raycast extension with quick browser, recorder, and MCP commands" />
 <LayoutDir name="tldr" note="draft tldr-pages entries for sbrs, kept to propose upstream" />
+<LayoutDir name="vscode" note="VS Code tasks, launch configs, and MCP settings templates" />
+<LayoutDir name="zed" note="Zed editor context_servers and tasks configuration templates" />
 </LayoutDir>
 <LayoutDir name="apps" note="desktop GUI applications">
 <LayoutDir name="sbrs-desktop" note="SeleniumBase Commander Desktop GUI built with Tauri 3" />
@@ -395,7 +401,6 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutFile name="test_sync_docs_metadata.py" note="unit tests for scripts/sync_docs_metadata.py" />
 </LayoutDir>
 <LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
-<LayoutDir name="deslopfy" note="standalone deslopfy and zero-suppression invariant checker" />
 <LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
 <LayoutDir name="mdx-check" note="mise run mdx: builds every docs page as Docs7 does" />
 <LayoutDir name="parity" note="extracts, seeds and renders the parity manifest (docs/why-rust/parity.mdx)" />

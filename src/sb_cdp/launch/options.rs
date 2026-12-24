@@ -14,7 +14,8 @@ use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
 use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
 use crate::base::options::{
-    DeviceMetrics, LaunchSwitch, PacUrl, ProxyBypassList, VirtualDisplay, WebRtcPolicy,
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyBypassList, ProxyPreset,
+    TlsSettings, VirtualDisplay, WebRtcPolicy,
 };
 #[cfg(feature = "plugins")]
 use crate::base::plugin_convert as convert;
@@ -75,6 +76,9 @@ pub struct LaunchOptions {
     pub(crate) extra_args: Vec<String>,
     /// Unpacked extension folders, loaded over the protocol once the browser runs.
     pub(crate) extensions: Vec<PathBuf>,
+    /// Packed `.zip`/`.crx` extension archives unpacked into the launch profile
+    /// if missing and loaded via `Extensions.loadUnpacked`.
+    pub(crate) extension_archives: Vec<ExtensionArchive>,
     /// Preferences written into the profile before the browser starts.
     pub(crate) prefs: Map<String, Value>,
     /// `--host-resolver-rules` entries, joined into the one switch Chrome reads.
@@ -104,6 +108,11 @@ pub struct LaunchOptions {
     /// The proxy auto-config file; a login it asks for is answered over the
     /// protocol.
     pub(crate) proxy_pac_url: Option<PacUrl>,
+    /// Validated Base64-encoded SHA-256 SPKI pins for `--ignore-certificate-errors-spki-list`.
+    pub(crate) trusted_ca_spkis: Vec<String>,
+    /// Standalone certificate-error bypass (`--ignore-certificate-errors` + CDP
+    /// `Security.setIgnoreCertificateErrors`) without disabling CORS/SOP.
+    pub(crate) accept_insecure_certs: bool,
     /// The virtual screen a headed browser opens its window on (Linux).
     pub(crate) virtual_display: Option<VirtualDisplay>,
 
@@ -145,6 +154,7 @@ impl LaunchOptions {
             shield_webrtc: a.shield_webrtc,
             extra_args: a.extra_args,
             extensions: a.extensions,
+            extension_archives: a.extension_archives,
             prefs: a.prefs,
             host_resolver_rules: a.host_resolver_rules,
             worker_init_scripts: a.worker_init_scripts,
@@ -161,6 +171,8 @@ impl LaunchOptions {
             device: a.device,
             proxy_bypass_list: a.proxy_bypass_list,
             proxy_pac_url: a.proxy_pac_url,
+            trusted_ca_spkis: a.trusted_ca_spkis,
+            accept_insecure_certs: a.accept_insecure_certs,
             virtual_display: a.virtual_display,
             #[cfg(feature = "plugins")]
             plugins: a.plugins,
@@ -446,6 +458,27 @@ impl LaunchOptions {
                 feature_list(&[], &host_resolver_rules)
             ));
         }
+        self.push_network_and_tls_args(&mut args);
+        self.push_window_and_locale_args(&mut args, maximized);
+        args.extend(super::switches::switch_arguments(&self.switches, headless));
+
+        if !self.extensions.is_empty() || !self.extension_archives.is_empty() {
+            // Branded Chrome ignores `--load-extension` since version 137; this
+            // switch lets `Extensions.loadUnpacked` load them instead.
+            args.push("--enable-unsafe-extension-debugging".to_owned());
+        } else if !extra_args
+            .iter()
+            .any(|arg| arg.starts_with("--load-extension"))
+        {
+            args.push("--disable-extensions".to_owned());
+        }
+        args.extend(extra_args);
+        // The first page the browser opens.
+        args.push("about:blank".to_owned());
+        args
+    }
+
+    fn push_network_and_tls_args(&self, args: &mut Vec<String>) {
         if self.disable_quic {
             args.push("--disable-quic".to_owned());
         }
@@ -461,7 +494,19 @@ impl LaunchOptions {
             // Chrome is never given the login; the protocol answers it.
             args.push(format!("--proxy-pac-url={}", pac.url()));
         }
+        if !self.trusted_ca_spkis.is_empty() {
+            args.push(format!(
+                "--ignore-certificate-errors-spki-list={}",
+                self.trusted_ca_spkis.join(",")
+            ));
+        }
+        if self.accept_insecure_certs && !self.switches.contains(&LaunchSwitch::DisableWebSecurity)
+        {
+            args.push("--ignore-certificate-errors".to_owned());
+        }
+    }
 
+    fn push_window_and_locale_args(&self, args: &mut Vec<String>, maximized: bool) {
         if let Some(user_agent) = &self.user_agent {
             args.push(format!("--user-agent={user_agent}"));
         }
@@ -474,22 +519,6 @@ impl LaunchOptions {
         if let Some((x, y)) = self.window_position {
             args.push(format!("--window-position={x},{y}"));
         }
-        args.extend(super::switches::switch_arguments(&self.switches, headless));
-
-        if !self.extensions.is_empty() {
-            // Branded Chrome ignores `--load-extension` since version 137; this
-            // switch lets `Extensions.loadUnpacked` load them instead.
-            args.push("--enable-unsafe-extension-debugging".to_owned());
-        } else if !extra_args
-            .iter()
-            .any(|arg| arg.starts_with("--load-extension"))
-        {
-            args.push("--disable-extensions".to_owned());
-        }
-        args.extend(extra_args);
-        // The first page the browser opens.
-        args.push("about:blank".to_owned());
-        args
     }
 
     /// Finds a browser binary according to these launch options.
@@ -519,6 +548,12 @@ impl LaunchOptions {
                         )
                     })
             }
+            BrowserSource::Kind(kind) => crate::base::binaries::locate(*kind).ok_or_else(|| {
+                SeleniumBaseError::browser_launch(
+                    kind.as_str(),
+                    format!("no {kind} binary was found; install it or set executable_path"),
+                )
+            }),
             BrowserSource::Chrome => find_system_chrome().ok_or_else(|| {
                 SeleniumBaseError::browser_launch(
                     "google-chrome",
@@ -595,6 +630,7 @@ impl LaunchOptions {
         settings.prefs.clone_from(&self.prefs);
         settings.extensions.clone_from(&self.extensions);
         settings.proxy = self.proxy.as_ref().map(|proxy| proxy.server().to_owned());
+        settings.trusted_ca_spkis.clone_from(&self.trusted_ca_spkis);
         settings.headless = self.is_headless();
         settings
             .host_resolver_rules
@@ -621,6 +657,7 @@ impl LaunchOptions {
             prefs,
             extensions,
             proxy,
+            trusted_ca_spkis,
             headless,
             host_resolver_rules,
             webrtc_policy,
@@ -643,6 +680,7 @@ impl LaunchOptions {
         self.extra_args = args;
         self.prefs = prefs;
         self.extensions = extensions;
+        self.trusted_ca_spkis = trusted_ca_spkis;
         self.host_resolver_rules = host_resolver_rules;
         self.disable_features = disable_features;
         self.enable_features = enable_features;
@@ -733,6 +771,59 @@ impl LaunchOptions {
     #[must_use]
     pub fn builder() -> LaunchOptionsBuilder {
         LaunchOptionsBuilder::default()
+    }
+
+    /// Returns launch options configured for headless execution.
+    #[must_use]
+    pub fn headless() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.headless = Some(true);
+        Self {
+            headless: Some(true),
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured for headed (visible window) execution.
+    #[must_use]
+    pub fn headed() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.headless = Some(false);
+        Self {
+            headless: Some(false),
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured for incognito mode.
+    #[must_use]
+    pub fn incognito() -> Self {
+        let base = Self::default();
+        let mut given = (*base.given).clone();
+        given.set.switches.insert(LaunchSwitch::Incognito, true);
+        Self {
+            mode: ProfileMode::Incognito,
+            given: Arc::new(given),
+            ..base
+        }
+    }
+
+    /// Returns launch options configured to attach to an existing DevTools endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `cdp_url` is empty
+    /// or conflicts with default environment/launch layers.
+    pub fn connect_to(cdp_url: impl AsRef<str>) -> Result<Self, SeleniumBaseError> {
+        let url = cdp_url.as_ref().trim();
+        if url.is_empty() {
+            return Err(SeleniumBaseError::invalid_config("cdp_url cannot be empty"));
+        }
+        Self::builder().cdp_url(url).build()
     }
 
     /// A builder holding the settings these options were made from, to change
@@ -839,6 +930,18 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn headless(mut self, headless: bool) -> Self {
         self.given.set.headless = Some(headless);
+        self
+    }
+
+    /// Selects which Chromium-based browser kind (`Chrome`, `Chromium`, `Edge`,
+    /// `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`,
+    /// `ChromeHeadlessShell`) to locate via [`crate::base::binaries::locate`].
+    ///
+    /// Non-Chromium kinds (`Firefox`, `Safari`, `InternetExplorer`, `Remote`)
+    /// are rejected by [`build`](Self::build).
+    #[must_use]
+    pub fn browser(mut self, browser: crate::base::kind::Browser) -> Self {
+        self.given.set.browser = Some(browser);
         self
     }
 
@@ -988,6 +1091,18 @@ impl LaunchOptionsBuilder {
     #[must_use]
     pub fn extension(mut self, dir: impl Into<PathBuf>) -> Self {
         self.given.set.extensions.push(dir.into());
+        self
+    }
+
+    /// Loads a packed `.zip` or `.crx` extension archive once the browser runs.
+    ///
+    /// Unpacks the archive into the launch profile directory if not already
+    /// extracted, then loads it over `Extensions.loadUnpacked`.
+    #[must_use]
+    pub fn extension_archive(mut self, archive: ExtensionArchive) -> Self {
+        if !self.given.set.extension_archives.contains(&archive) {
+            self.given.set.extension_archives.push(archive);
+        }
         self
     }
 
@@ -1262,6 +1377,61 @@ impl LaunchOptionsBuilder {
         self
     }
 
+    /// Configures a local intercepting proxy preset (`Burp`, `Zap`, `Mitmproxy`, `Charles`,
+    /// `Proxyman`), defaulting the proxy server and Chromium's `<-loopback>` bypass override.
+    #[must_use]
+    pub fn proxy_preset(mut self, preset: ProxyPreset) -> Self {
+        self.given.set.proxy_preset = Some(preset);
+        self
+    }
+
+    /// Applies a [`TlsSettings`] bundle (CA certificate file, explicit SPKI pins, and
+    /// standalone insecure certificate acceptance).
+    #[must_use]
+    pub fn tls(mut self, tls: TlsSettings) -> Self {
+        if let Some(ca_cert) = tls.ca_cert {
+            self.given.set.ca_cert = Some(ca_cert);
+        }
+        self.given.set.trusted_ca_spkis.extend(tls.trusted_ca_spkis);
+        if tls.accept_insecure_certs {
+            self.given.set.accept_insecure_certs = Some(true);
+        }
+        self
+    }
+
+    /// Trusts a PEM- or DER-encoded CA certificate via its SPKI SHA-256 pin
+    /// (`--ignore-certificate-errors-spki-list`), keeping CORS and Same-Origin Policy intact.
+    #[must_use]
+    pub fn ca_cert(mut self, path: impl Into<PathBuf>) -> Self {
+        self.given.set.ca_cert = Some(path.into());
+        self
+    }
+
+    /// Appends a Base64-encoded SHA-256 SPKI pin to trust (`--ignore-certificate-errors-spki-list`).
+    #[must_use]
+    pub fn trusted_ca_spki(mut self, pin: impl Into<String>) -> Self {
+        self.given.set.trusted_ca_spkis.push(pin.into());
+        self
+    }
+
+    /// Appends multiple Base64-encoded SHA-256 SPKI pins to trust.
+    #[must_use]
+    pub fn trusted_ca_spkis(mut self, pins: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.given
+            .set
+            .trusted_ca_spkis
+            .extend(pins.into_iter().map(Into::into));
+        self
+    }
+
+    /// Accepts untrusted TLS certificates (`--ignore-certificate-errors` and CDP
+    /// `Security.setIgnoreCertificateErrors`) without disabling CORS or Same-Origin Policy.
+    #[must_use]
+    pub fn allow_insecure_certs(mut self) -> Self {
+        self.given.set.accept_insecure_certs = Some(true);
+        self
+    }
+
     /// The proxy auto-config (PAC) file to use (`--proxy-pac-url`), written
     /// `[user:password@]URL`; the URL must end in `.pac`.
     ///
@@ -1515,5 +1685,36 @@ impl LaunchOptionsBuilder {
     /// unknown, refuses its options or is named twice.
     pub fn build(self) -> Result<LaunchOptions, SeleniumBaseError> {
         Layers::resolve_assembled(*self.given).map(LaunchOptions::from_assembled)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::{LaunchOptions, ProfileMode};
+    use crate::error::ErrorKind;
+
+    #[test]
+    fn launch_options_shortcuts_set_expected_fields_and_preserve_into_builder() {
+        let hl = LaunchOptions::headless();
+        assert!(hl.is_headless());
+        let hl_rebuilt = hl
+            .into_builder()
+            .url("https://example.com")
+            .build()
+            .expect("rebuild headless");
+        assert!(hl_rebuilt.is_headless());
+        assert_eq!(hl_rebuilt.url(), Some("https://example.com"));
+
+        let hd = LaunchOptions::headed();
+        assert!(!hd.is_headless());
+
+        let inc = LaunchOptions::incognito();
+        assert_eq!(inc.mode, ProfileMode::Incognito);
+
+        let conn = LaunchOptions::connect_to("http://127.0.0.1:9222").expect("connect_to");
+        assert_eq!(conn.cdp_url(), Some("http://127.0.0.1:9222"));
+
+        let empty = LaunchOptions::connect_to("   ").expect_err("empty cdp_url fails");
+        assert!(matches!(empty.kind(), ErrorKind::InvalidConfig(_)));
     }
 }

@@ -26,5 +26,6 @@ running.",
             w::close_browser,
         ),
         w::page_info_tool(),
+        w::devtools_endpoint_tool(),
     ]
 }

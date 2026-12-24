@@ -230,6 +230,12 @@ macro_rules! test_options {
                 choices("normal", "eager", "none"), help = $help, help_heading = $h)]]
             [value $env] $($more)*);
     };
+    (@kind $h:tt $names:tt $ids:tt $fields:tt $pushes:tt ($long:tt, [$($al:tt)*], $sb:tt, $env:tt, [value(Preset)], $help:tt) $($more:tt)*) => {
+        test_options!(@emit $names $ids $fields $pushes
+            [#[usage(long = $long, $($al)* value_name = "PRESET",
+                choices("burp", "zap", "mitmproxy", "charles", "proxyman"), help = $help, help_heading = $h)]]
+            [value $env] $($more)*);
+    };
     (@kind $h:tt $names:tt $ids:tt $fields:tt $pushes:tt ($long:tt, [$($al:tt)*], $sb:tt, $env:tt, [value(Browser)], $help:tt) $($more:tt)*) => {
         test_options!(@emit $names $ids $fields $pushes
             [#[usage(long = $long, $($al)* value_name = "BROWSER",
@@ -1186,6 +1192,7 @@ mod tests {
                             "mode" => "cdp",
                             "page-load-strategy" => "eager",
                             "browser" => "chrome",
+                            "proxy-preset" => "burp",
                             _ => "x",
                         };
                         format!("--{spelling}={value}")

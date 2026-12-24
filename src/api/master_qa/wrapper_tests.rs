@@ -4,7 +4,6 @@
 // `ROOT_LOCK`.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -210,7 +209,6 @@ async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
 
 #[tokio::test]
 #[serial_test::serial(env)]
-
 async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
@@ -221,7 +219,7 @@ async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
             .build(),
     );
 
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let verdict = qa.verify("Is it blue?").await.unwrap();
 
     assert_eq!(verdict, Some(true));

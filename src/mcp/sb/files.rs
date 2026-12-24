@@ -3,6 +3,7 @@
 
 use crate::api::base_case::BaseCase;
 use crate::mcp::ctx::ToolDef;
+use crate::mcp::modern::add_pdf_schema_props;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::Effect;
 use crate::mcp::webdriver as w;
@@ -12,11 +13,17 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
         ToolDef::new(
             "save_screenshot",
             "Save Screenshot",
-            "Save a PNG screenshot of the page in the server's output directory.",
+            "Save a PNG screenshot of the page (viewport or full_page) in the server's output \
+             directory.",
             Effect::Overwrite,
             Schema::new()
                 .optional("name", Prop::string("File name").default("screenshot.png"))
-                .optional("folder", Prop::string("Sub-folder of the output directory")),
+                .optional("folder", Prop::string("Sub-folder of the output directory"))
+                .optional(
+                    "full_page",
+                    Prop::boolean("Capture the full scrollable page instead of only the viewport")
+                        .default(false),
+                ),
             w::save_screenshot,
         ),
         ToolDef::new(
@@ -35,11 +42,14 @@ pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
         ToolDef::new(
             "print_to_pdf",
             "Print To PDF",
-            "Save the page as a PDF in the server's output directory.",
+            "Save the page as a PDF in the server's output directory, with optional layout, \
+             margin, scale, and page range settings.",
             Effect::Overwrite,
-            Schema::new()
-                .optional("name", Prop::string("File name").default("page.pdf"))
-                .optional("folder", Prop::string("Sub-folder of the output directory")),
+            add_pdf_schema_props(
+                Schema::new()
+                    .optional("name", Prop::string("File name").default("page.pdf"))
+                    .optional("folder", Prop::string("Sub-folder of the output directory")),
+            ),
             w::print_to_pdf,
         ),
         ToolDef::new(

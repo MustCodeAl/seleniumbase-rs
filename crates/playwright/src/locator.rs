@@ -74,11 +74,19 @@ pub(crate) enum LocatorQuery {
         text: String,
         exact: bool,
     },
+    AltText {
+        text: String,
+        exact: bool,
+    },
+    Title {
+        text: String,
+        exact: bool,
+    },
     TestId(String),
 }
 
 impl LocatorQuery {
-    fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         match self {
             Self::Selector(sel) => sel.clone(),
             Self::Role {
@@ -92,6 +100,8 @@ impl LocatorQuery {
             Self::Text { text, .. } => format!("text={text:?}"),
             Self::Label { text, .. } => format!("label={text:?}"),
             Self::Placeholder { text, .. } => format!("placeholder={text:?}"),
+            Self::AltText { text, .. } => format!("alt_text={text:?}"),
+            Self::Title { text, .. } => format!("title={text:?}"),
             Self::TestId(id) => format!("test_id={id:?}"),
         }
     }
@@ -133,6 +143,16 @@ impl LocatorQuery {
             }),
             Self::Placeholder { text, exact } => seleniumbase_rs::json::json!({
                 "kind": "placeholder",
+                "value": text,
+                "exact": exact,
+            }),
+            Self::AltText { text, exact } => seleniumbase_rs::json::json!({
+                "kind": "altText",
+                "value": text,
+                "exact": exact,
+            }),
+            Self::Title { text, exact } => seleniumbase_rs::json::json!({
+                "kind": "title",
                 "value": text,
                 "exact": exact,
             }),
@@ -265,6 +285,16 @@ const queryAll = (spec) => {
   if (spec.kind === 'placeholder') {
     return Array.from(document.querySelectorAll('[placeholder]')).filter((el) =>
       matchText(el.getAttribute('placeholder'), spec.value, spec.exact)
+    );
+  }
+  if (spec.kind === 'altText') {
+    return Array.from(document.querySelectorAll('[alt]')).filter((el) =>
+      matchText(el.getAttribute('alt'), spec.value, spec.exact)
+    );
+  }
+  if (spec.kind === 'title') {
+    return Array.from(document.querySelectorAll('[title]')).filter((el) =>
+      matchText(el.getAttribute('title'), spec.value, spec.exact)
     );
   }
   if (spec.kind === 'label') {
@@ -748,12 +778,29 @@ impl PlaywrightLocator {
         Ok(Point { x, y })
     }
 
-    async fn eval_with_picker(&self, tail_js: &str) -> Result<Value, SeleniumBaseError> {
+    pub(crate) fn page_handle(&self) -> &Page {
+        &self.page
+    }
+
+    pub(crate) fn query_matches_expr(&self, map_fn: &str) -> Result<String, SeleniumBaseError> {
+        let spec = self.query.to_js_spec()?;
+        let nth_js = self.nth.map_or_else(|| "null".to_owned(), Nth::to_js);
+        Ok(format!(
+            "(() => {{ {RESOLVE_HELPERS_JS} \
+             const ms = queryAll({spec}); \
+             const n = {nth_js}; \
+             const selected = n === null ? ms : (n === 'first' ? ms.slice(0, 1) : (n === 'last' ? (ms.length ? [ms[ms.length - 1]] : []) : (n < ms.length ? [ms[n]] : []))); \
+             return selected.map({map_fn}); \
+             }})()"
+        ))
+    }
+
+    pub(crate) async fn eval_with_picker(&self, tail_js: &str) -> Result<Value, SeleniumBaseError> {
         let expr = self.build_picker_expr(tail_js)?;
         self.page.evaluate(expr).await
     }
 
-    fn build_picker_expr(&self, tail_js: &str) -> Result<String, SeleniumBaseError> {
+    pub(crate) fn build_picker_expr(&self, tail_js: &str) -> Result<String, SeleniumBaseError> {
         let spec = self.query.to_js_spec()?;
         let nth_js = self.nth.map_or_else(|| "null".to_owned(), Nth::to_js);
         let strict_js = if self.strict { "true" } else { "false" };
@@ -765,7 +812,7 @@ impl PlaywrightLocator {
         ))
     }
 
-    fn unwrap_strict(&self, value: &Value) -> Result<(), SeleniumBaseError> {
+    pub(crate) fn unwrap_strict(&self, value: &Value) -> Result<(), SeleniumBaseError> {
         match value["status"].as_str() {
             Some("strict") => {
                 let count = value["count"].as_u64().unwrap_or(2);
@@ -786,7 +833,7 @@ impl PlaywrightLocator {
         }
     }
 
-    async fn poll_until_ok(
+    pub(crate) async fn poll_until_ok(
         &self,
         action: &str,
         expression: &str,
@@ -826,7 +873,7 @@ fn is_plain_css(selector: &str) -> bool {
         && !selector.starts_with('(')
 }
 
-fn encode_json(value: &str) -> Result<String, SeleniumBaseError> {
+pub(crate) fn encode_json(value: &str) -> Result<String, SeleniumBaseError> {
     to_string(value).map_err(|error| {
         SeleniumBaseError::new(
             ErrorKind::Playwright("failed to encode string argument".to_owned()),

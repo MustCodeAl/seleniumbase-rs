@@ -3,7 +3,7 @@ title: "Pure CDP: Chrome without a WebDriver"
 sidebarTitle: "Pure CDP"
 ---
 
-`sb_cdp` drives Chrome directly over the DevTools Protocol. There is no
+`sb_cdp` drives Chrome and other Chromium-family browsers (Edge, Brave, Opera, Vivaldi, Comet, Chrome for Testing, and Chromium headless shell) directly over the DevTools Protocol. There is no
 chromedriver, so there is none of the markers a WebDriver leaves in the page.
 It is the engine behind the `cdp` MCP server.
 
@@ -25,7 +25,7 @@ It is the engine behind the `cdp` MCP server.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.17.7): `sb_cdp` drives Chrome directly over the DevTools Protocol, with no chromedriver. Compile with zero `thirtyfour` or driver downloaders via `seleniumbase-rs` with `default-features = false` or via `seleniumbase-rs-cdp` (`crates/cdp`). Launch with `Browser::launch(LaunchOptions::builder()...)` (or `run_cdp_test`), take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording and `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, security header/cookie assertions, WCAG `axe-core` 4.14.1 audits, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `solve_captcha` (`CaptchaApi`), and a mocked browser for tests.
+Summary for AI exports (v0.18.0): `sb_cdp` drives Chromium-family browsers directly over the DevTools Protocol (`LaunchOptionsBuilder::browser(Browser)` for Chrome, Chromium, Edge, Brave, Opera, Vivaldi, Comet, ChromeForTesting, ChromeHeadlessShell), with no chromedriver. Compile with zero `thirtyfour` or driver downloaders via `seleniumbase-rs` with `default-features = false` or via `seleniumbase-rs-cdp` (`crates/cdp`). Launch with `Browser::launch(LaunchOptions::builder()...)` (or `run_cdp_test`), take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, `HarReplayer`, and multi-format export (`HarExportFormat` / `sbrs har convert`), `ProxyPreset` & `TlsSettings`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, security header/cookie assertions, WCAG `axe-core` 4.14.1 audits, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `solve_captcha` (`CaptchaApi`), and a mocked browser for tests.
 
 </Visibility>
 
@@ -71,8 +71,14 @@ async fn demo() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 
 `LaunchOptions::builder()` validates when you call `build()`: combining
 `incognito` with `guest`, or `use_chromium` with an explicit
-`executable_path`, is an error before anything launches. A `Proxy` with
-credentials never shows its password in `Debug`, `Display` or the command line.
+`executable_path`, is an error before anything launches. To target a specific
+Chromium-family browser (`Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`,
+`Vivaldi`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`), call
+`LaunchOptions::builder().browser(Browser::Edge)` (`Firefox`, `Safari`,
+`InternetExplorer`, and `Remote` are rejected by `build()`). For intercepting
+debug proxies and custom CA pinning, pair `.proxy_preset(ProxyPreset::Burp)` (or
+`Zap`, `Mitmproxy`, `Charles`, `Proxyman`) with `.tls(TlsSettings::new().with_ca_cert(...))`.
+A `Proxy` with credentials never shows its password in `Debug`, `Display` or the command line.
 
 </Note>
 
@@ -426,7 +432,11 @@ want exactly that.
 then on;
 `finish()` stops and returns a `Har` (HTTP Archive 1.2), and `save` writes it
 as a `.har` file that Chrome's and Firefox's developer tools, HAR viewers and
-mitmproxy open.
+mitmproxy open. `Har::export(HarExportFormat)` and `Har::export_to_file` also
+export to `HarExportFormat::BurpXml` (`to_burp_xml`), `HarExportFormat::Postman`
+(`to_postman_collection_v2_1`), `HarExportFormat::Curl` (`to_curl_commands`), and
+Netscape `cookies.txt` (`to_netscape_cookies`) — or convert saved HAR files from
+the CLI with `sbrs har convert --from capture.har --format burp-xml --out burp.xml`.
 
 ```rust,no_run
 use seleniumbase_rs::sb_cdp::{HarOptions, Page};

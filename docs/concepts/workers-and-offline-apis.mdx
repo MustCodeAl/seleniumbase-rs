@@ -1,0 +1,216 @@
+---
+title: "Web Workers, Service Workers & background execution"
+sidebarTitle: "Workers & offline APIs"
+description: "How Dedicated Workers, Shared Workers, Service Workers, and Wasm worker threads execute off the main thread, why document preload scripts miss worker scopes, and how sb_cdp instruments workers before their first line runs via Target.setAutoAttach."
+---
+
+<Info>
+
+**In short:** JavaScript on a modern site does not live only inside `window`.
+Sites push CPU work into **Dedicated Workers**, share state across tabs with
+**Shared Workers**, and intercept network requests offline with **Service
+Workers**. Every worker runs in its own `WorkerGlobalScope`—not a `Document`—so
+normal document init scripts (`Page.addScriptToEvaluateOnNewDocument` or BiDi
+`script.addPreloadScript`) **never execute inside them**. In `sb_cdp`, unified
+`Target.setAutoAttach` pauses every worker before line 1 (`waitForDebuggerOnStart: true`),
+applies `WorkerOverrides` and `add_worker_init_script`, and only then resumes
+execution.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- Pure CDP worker-scope APIs live on `LaunchOptionsBuilder` (`worker_init_script`, `worker_overrides`), `Browser` (`add_worker_init_script`, `set_worker_overrides`), and `Page` (`add_worker_init_script`), configured via `WorkerOverrides` (`user_agent`, `accept_language`, `platform`, `hardware_concurrency`, `locale`, `timezone_id`).
+- `sb_cdp` handles `worker`, `shared_worker`, and `service_worker` targets through unified `Target.setAutoAttach` with `waitForDebuggerOnStart: true` and `flatten: true`, resuming each target via `Runtime.runIfWaitingForDebugger`.
+- Firefox WebDriver BiDi (`FirefoxBidiBrowser::add_preload_script`, `BaseCase::bidi_add_preload_script`) wraps W3C BiDi `script.addPreloadScript`, which targets document realms rather than CDP-style `Target.setAutoAttach` worker debugger pauses.
+
+</Visibility>
+
+## Four worker execution models
+
+Browsers run background JavaScript off the UI main thread so long computations or
+caching logic do not freeze scrolling and clicks. None of the worker scopes have
+access to the `DOM`, `window`, or `document`; instead, their global object is
+`self` (a subclass of `WorkerGlobalScope`).
+
+| Worker type | Constructor / registration | Lifetime & sharing | CDP target type | Typical uses |
+|---|---|---|---|---|
+| **Dedicated Worker** | `new Worker("calc.js")` | Bound to one document; dies when tab closes | `worker` | Heavy parsing, crypto, image/canvas offscreen processing |
+| **Shared Worker** | `new SharedWorker("bus.js")` | Shared across all same-origin tabs/iframes | `shared_worker` | Cross-tab WebSocket multiplexers, shared auth refresh locks |
+| **Service Worker** | `navigator.serviceWorker.register("sw.js")` | Event-driven; wakes up even with zero tabs open | `service_worker` | Offline caching (`CacheStorage`), push notifications, request rewriting |
+| **Wasm / Pthread Worker** | `WebAssembly` + `SharedArrayBuffer` | Dedicated worker pool spawned under COOP/COEP | `worker` | Video/audio codecs, physics engines, client-side ML |
+
+<Note>
+
+Enabling `SharedArrayBuffer` for multi-threaded WebAssembly workers requires
+**cross-origin isolation** headers on the document:
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` (or `credentialless`). Missing
+either header causes `SharedArrayBuffer` to be `undefined` even in secure
+contexts.
+
+</Note>
+
+## Service Worker lifecycle and offline interception
+
+A Service Worker behaves like a programmable client-side reverse proxy sitting
+between the browser tab and the network. Its lifecycle is asynchronous and
+decoupled from any single page load:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Installing: navigator.serviceWorker.register()
+    Installing --> InstalledWaiting: install event succeeds (caches precached assets)
+    Installing --> Redundant: install rejected
+    InstalledWaiting --> Activating: old clients close OR self.skipWaiting()
+    Activating --> Activated: activate event (purges old caches, clients.claim())
+    Activated --> FetchIdle: handles FetchEvent & SyncEvent
+    FetchIdle --> Activated: browser wakes worker on network request
+    Activated --> Redundant: replaced by newer version
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class Activated,FetchIdle accent
+    class Installing,InstalledWaiting,Activating base
+    class Redundant remote
+```
+
+### Why Service Workers surprise automated tests
+
+1. **Waiting state trap:** When a site deploys a new `sw.js`, the new worker
+   sits in `installed/waiting` until every tab of that origin closes, unless
+   the script calls `self.skipWaiting()`. A test opening a second tab in the
+   same persistent profile keeps seeing the *old* cached bundle.
+2. **Fetch interception order:** A `FetchEvent` listener (`event.respondWith(...)`)
+   runs *inside* the Service Worker before the request hits Chromium's HTTP
+   cache or the wire. If your automation intercepts at CDP's `Fetch` domain or
+   an upstream proxy, requests served directly from `caches.match()` never leave
+   the browser unless the Service Worker fetches from the network.
+3. **Background wake-ups:** Even after `page.goto` finishes, a Service Worker can
+   be terminated after ~30 seconds of idle time and respawned later when a
+   background sync or `fetch()` fires.
+
+## Why document init scripts miss worker scopes
+
+A common mistake when injecting mocks (custom `fetch` stubs, deterministic
+`Math.random`, clock shims, or environment overrides) is calling only
+`Page::add_init_script` (CDP `Page.addScriptToEvaluateOnNewDocument`) or
+`bidi_add_preload_script` (WebDriver BiDi `script.addPreloadScript`).
+
+Those hooks attach to **Window** realms created during document navigation. When
+page code runs `new Worker("/worker.js")` or registers a Service Worker:
+
+- The browser spawns a fresh V8 isolate with a `WorkerGlobalScope`.
+- Document init scripts **do not run** in that isolate.
+- Inside the worker, `self.navigator.userAgent`, `self.navigator.hardwareConcurrency`,
+  `self.navigator.language`, and `Intl.DateTimeFormat().resolvedOptions().timeZone`
+  report the *unmodified host browser defaults*—creating an immediate mismatch
+  with the main window or bypassing test mocks entirely.
+
+## How `sb_cdp` attaches before a worker's first line
+
+In Pure CDP (`src/sb_cdp/tabs/ops.rs`), `sb_cdp` closes this gap at the protocol
+layer using Chromium's flattened auto-attach mechanism:
+
+```mermaid
+sequenceDiagram
+    box rgba(206, 66, 43, 0.08)
+        participant Rust as sb_cdp BrowserCore
+    end
+    box rgba(100, 116, 139, 0.09)
+        participant Browser as Chromium Target Manager
+        participant Worker as Worker / ServiceWorker Target
+    end
+
+    Rust->>Browser: Target.setAutoAttach(autoAttach=true, waitForDebuggerOnStart=true, flatten=true)
+    Note over Worker: Page calls new Worker(...) or registers sw.js
+    Browser->>Worker: Spawn WorkerGlobalScope (PAUSED before line 1)
+    Browser-->>Rust: Target.attachedToTarget(sessionId, targetInfo.type="worker|shared_worker|service_worker")
+    Rust->>Worker: Emulation.setUserAgentOverride / setHardwareConcurrencyOverride / setLocaleOverride / setTimezoneOverride
+    Rust->>Worker: Runtime.evaluate(worker_init_script)
+    Rust->>Worker: Runtime.runIfWaitingForDebugger
+    Note over Worker: Worker script executes from line 1 with overrides + init script active
+```
+
+Because `Target.setAutoAttach` is configured with `waitForDebuggerOnStart: true`
+and `flatten: true`, Chromium suspends every newly created `worker`,
+`shared_worker`, and `service_worker` target *before* evaluating its script body.
+`sb_cdp` applies `WorkerOverrides` and runs every registered worker init script,
+then sends `Runtime.runIfWaitingForDebugger` (with bounded per-step timeouts so
+a dying worker never deadlocks the browser).
+
+### Configuring worker overrides and init scripts
+
+You can register worker instrumentation either upfront at launch time via
+`LaunchOptionsBuilder` or dynamically at runtime on `Browser` and `Page`:
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, WorkerOverrides};
+
+async fn run_with_worker_scope() -> seleniumbase_rs::Result<()> {
+    let launch = LaunchOptions::builder()
+        .headless(true)
+        .worker_overrides(
+            WorkerOverrides::new()
+                .user_agent("Mozilla/5.0 Worker/1.0")
+                .accept_language("en-US,en;q=0.9")
+                .platform("Linux x86_64")
+                .hardware_concurrency(8)
+                .locale("en-US")
+                .timezone_id("UTC"),
+        )
+        .worker_init_script("self.__testSeed = 42;")
+        .build()?;
+
+    let browser = Browser::launch(launch).await?;
+
+    // You can also append worker scripts or update overrides on a live Browser:
+    browser
+        .add_worker_init_script("self.__lateHook = true;")
+        .await?;
+
+    let page = browser.default_page().await?;
+    page.goto("https://example.com").await?;
+    Ok(())
+}
+```
+
+<Tip>
+
+`Page::add_worker_init_script` delegates to the underlying `Browser`, so scripts
+registered there apply to any worker targets (`worker`, `shared_worker`,
+`service_worker`) spawned afterward on that browser instance. Register them
+before navigating to the page that spawns the worker so the target is paused on
+creation.
+
+</Tip>
+
+## How Firefox WebDriver BiDi differs
+
+W3C WebDriver BiDi standardizes cross-browser preload injection via
+`script.addPreloadScript`, exposed in `seleniumbase-rs` as:
+
+- `FirefoxBidiBrowser::add_preload_script` / `add_preload_script_for_contexts`
+  (driverless Firefox BiDi in `src/firefox_bidi/mod.rs`), and
+- `BaseCase::bidi_add_preload_script` (WebDriver BiDi sessions in
+  `src/browser/session/bidi.rs`).
+
+BiDi `script.addPreloadScript` injects functions into newly created **document**
+browsing contexts (including iframes) before page scripts execute, which solves
+document-level instrumentation cleanly across Chromium and Firefox. However,
+W3C BiDi does not yet provide a cross-browser equivalent to CDP's
+`Target.setAutoAttach(waitForDebuggerOnStart: true)` + `Emulation.*` worker
+session overrides. When tests require deterministic worker-scope script
+injection or Service Worker bootstrap overrides, prefer `sb_cdp` on Chromium, or
+intercept the worker script response at the network layer (`add_intercept` /
+`provide_response` in BiDi or `Page::intercept` in `sb_cdp`) to prepend test
+shims to the served `.js` body.
+
+## Related reading
+
+- [Modern web technologies, eras and peer-to-peer](/concepts/modern-web)
+- [The DevTools Protocol and developer tools](/concepts/cdp)
+- [W3C WebDriver BiDi](/concepts/bidi)
+- [Detection and spoofing](/concepts/detection)

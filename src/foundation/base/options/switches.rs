@@ -268,6 +268,18 @@ pub fn firefox_preferences(
                 // Python's `security.csp.enable` for Firefox.
                 preferences.insert("security.csp.enable".into(), json!(false));
             }
+            LaunchSwitch::DarkMode => {
+                // 0 forces dark content preference; 1 tells UI chrome to use dark theme.
+                preferences.insert(
+                    "layout.css.prefers-color-scheme.content-override".into(),
+                    json!(0),
+                );
+                preferences.insert("ui.systemUsesDarkTheme".into(), json!(1));
+            }
+            LaunchSwitch::DisableGpu => {
+                preferences.insert("layers.acceleration.disabled".into(), json!(true));
+                preferences.insert("gfx.webrender.software".into(), json!(true));
+            }
             _ => {}
         }
     }
@@ -382,6 +394,17 @@ mod tests {
             assert_eq!(preferences.len(), 1, "{switch:?}");
             assert_eq!(preferences[name], value, "{switch:?}");
         }
+        let dark = firefox_preferences(one(LaunchSwitch::DarkMode));
+        assert_eq!(
+            dark["layout.css.prefers-color-scheme.content-override"],
+            json!(0)
+        );
+        assert_eq!(dark["ui.systemUsesDarkTheme"], json!(1));
+        assert_eq!(dark.len(), 2, "{dark:?}");
+        let gpu = firefox_preferences(one(LaunchSwitch::DisableGpu));
+        assert_eq!(gpu["layers.acceleration.disabled"], json!(true));
+        assert_eq!(gpu["gfx.webrender.software"], json!(true));
+        assert_eq!(gpu.len(), 2, "{gpu:?}");
     }
 
     #[test]
@@ -389,7 +412,6 @@ mod tests {
         let others: BTreeSet<_> = [
             LaunchSwitch::EnableSync,
             LaunchSwitch::EnablePopupBlocking,
-            LaunchSwitch::DarkMode,
             LaunchSwitch::Incognito,
             LaunchSwitch::Guest,
             LaunchSwitch::Devtools,
@@ -398,7 +420,6 @@ mod tests {
             LaunchSwitch::Enable3dApis,
             LaunchSwitch::Maximize,
             LaunchSwitch::NoSandbox,
-            LaunchSwitch::DisableGpu,
             LaunchSwitch::Headless1,
             LaunchSwitch::AutomationExtension,
             LaunchSwitch::RecorderExtension,
@@ -420,7 +441,7 @@ mod tests {
     fn several_switches_set_several_preferences() {
         let set: BTreeSet<_> = LaunchSwitch::ALL.into();
         assert_eq!(chrome_preferences(&set).len(), 5);
-        assert_eq!(firefox_preferences(&set).len(), 6);
+        assert_eq!(firefox_preferences(&set).len(), 10);
     }
 
     #[test]

@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "seleniumbase": {
+      "type": "stdio",
+      "command": "sbrs-mcp",
+      "args": ["--server", "cdp"]
+    },
+    "seleniumbase-dev": {
+      "type": "stdio",
+      "command": "sbrs-mcp",
+      "args": ["--server", "dev"]
+    }
+  }
+}

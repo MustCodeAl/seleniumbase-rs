@@ -8,13 +8,48 @@ work, `docs/why-rust/parity.mdx` the per-API status).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- **Multi-browser engine, BiDi, driver, and `BaseCase` parity (`src/sb_cdp/launch/`, `src/browser/`, `src/firefox_bidi/`, `src/api/base_case_impls/`, `src/mcp/`)**:
+  - Extended Pure CDP `LaunchOptionsBuilder` (`browser(Browser)`), `BrowserSource`, and `Layer::of_browser` so `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `Chromium`, `ChromeForTesting`, and `ChromeHeadlessShell` launch their actual binaries instead of falling back to Chrome; wired multi-browser selection into `sbrs-mcp` (`start_browser` and WebDriver session tools).
+  - Resolved embedded Chromium major versions for Vivaldi and Opera so auto-matched `chromedriver` downloads and mobile UAs match the underlying engine rather than marketing version numbers; routed modern Opera through `chromedriver`.
+  - Added W3C WebDriver `/print` fallback in `BaseCase::print_to_pdf` (supporting Safari 16.4+ and classic Firefox), JS `error`/`unhandledrejection`/`console.error` collector fallback in `BaseCase::assert_no_js_errors`, W3C `ActionChain` Bézier pointer movement in `BaseCase::human_click`, and public `BaseCase::add_init_script` (CDP / Chromium WebDriver / BiDi dispatch).
+  - Added Firefox BiDi proxy authentication (`network.continueWithAuth`), BiDi `resource_type` destination mapping and `BrowserPolicy::ad_block` enforcement, BiDi fallbacks for `BrowserSession::set_geolocation` and `set_timezone`, Firefox launch prefs (`general.platform.override`, `geo.*`, `dom.w3c_touch_events.enabled`, `signon.*`, `browser.helperApps.neverAsk.saveToDisk`, dark mode, software rendering), and typed `FirefoxBidiBrowser` emulation/viewport/print/screenshot/permission/user-context helpers.
+  - Added explicit Safari capability warnings for unsupported launch options and Safari `Version/`/`Safari/` version parsing in `BaseCase::browser_version`.
+- **Proxy presets, scoped CA SPKI pinning, and HAR multi-format export (`src/foundation/base/options/net/tls.rs`, `src/sb_cdp/har/`, `crates/cli/`)**:
+  - Added `ProxyPreset` (`Burp`, `Zap`, `Mitmproxy`, `Charles`, `Proxyman`), `TlsSettings`, pure-Rust PEM/DER X.509 SPKI SHA-256 extraction, `--proxy-preset`/`--ca-cert`/`--accept-insecure-certs`/`SB_TRUSTED_CA_SPKIS` wiring (including Firefox `sbrs devtools` `user.js` proxy forwarding), and `LaunchSettings::trusted_ca_spkis` plugin hook support.
+  - Added `HarExportFormat` (`Har`, `BurpXml`, `Postman`, `Curl`), Netscape cookie export, `sbrs har convert`, and MCP `stop_har` format selection.
+- **MCP installer powered by `mcp-dock-lib-rs v0.4.0` (`crates/cli/src/mcp_install/`)**:
+  - Migrated `sbrs-mcp install`, `uninstall`, `clients`, `repair`, and `upgrade` to `mcp-dock-lib-rs v0.4.0` (46 verified AI clients, cross-platform config paths, atomic backups, post-install verification, and secrets handling) and added `sbrs-mcp audit`.
+- **Actix Web + `rmcp-actix-web` + `rmcp-router` MCP runtime (`src/mcp/runtime/`)**:
+  - Replaced `axum` with `actix-web 4` and `rmcp-actix-web 0.13.7` for Streamable HTTP MCP transport, and added `src/mcp/runtime/router.rs` integrating `rmcp-router 0.13.1`.
+- **`unsloppy` Dev MCP tool & verification pipeline (`src/mcp/dev/unsloppy.rs`, `unsloppy.toml`, `mise.toml`, `.gitlab-ci.yml`)**:
+  - Replaced `deslopfy_check` with the workspace-confined `unsloppy_check` dev MCP tool (`unsloppy check --format json`), replaced `deslop.toml`/`deslopfy.toml` with `unsloppy.toml`, and removed standalone `deslop-please`/`cargo-deslopfy` integrations from `mise.toml` and `.gitlab-ci.yml`.
+- **Playwright, Puppeteer, and Python importer upgrades (`src/utilities/importer/`)**:
+  - Added codegen support for `VirtualClock`, `TagSource`, `Mouse::down`/`up`/`wheel`, `Emulation`, `HarReplayer`, `Key`, and `MessengerTheme`.
+  - Eliminated Tier 1–3 Playwright, Puppeteer, Chrome Recorder, and Python `BaseCase`/`sb_cdp` `TODO`s: full-page screenshots & `PdfOptions`, `setExtraHTTPHeaders`, `waitForLoadState`/`waitForResponse`/`waitForRequest`/`expectResponse`/`expectRequest` + `Promise.all`, `emulateMedia`, `browser.newContext`/`test.use`/`context.*`, static `page.route` (`abort`/`fulfill`), semantic `by_*` & `all_texts`/`all_text_contents`/`is_editable` locators, Chrome Recorder `emulateNetworkConditions` & mobile `setViewport`, Puppeteer `setUserAgent` platform metadata, 30+ `sb_cdp` mappings, and Python `BaseCase` helper method translation.
+- **Idiomatic API ergonomics, `crates/playwright`, `FirefoxBidiBrowser`, and `BaseCase` runtime parity (`src/sb_cdp/`, `src/api/`, `src/firefox_bidi/`, `crates/playwright/`)**:
+  - Added `Page` & `Locator` semantic locators (`by_role`, `by_text`, `by_label`, `by_placeholder`, `by_test_id`, `by_alt_text`, `by_title` with `RoleOptions`/`TextMatch`), `full_page_screenshot`, `screenshot_with(&ScreenshotOptions)`, `pdf_with(&PdfOptions)`, `set_extra_http_headers`, `wait_for_load_state(LoadState)`, `wait_for_response`, `wait_for_request`, `Emulation::media(&MediaOptions)`, `Locator::{all_texts, all_text_contents, is_editable}`, `BrowserConfig::{chrome, chrome_headless, firefox, firefox_headless, uc}`, and `LaunchOptions::{headless, headed, incognito, connect_to}`.
+  - Added `BaseCase` parity wrappers (`full_page_screenshot_as_png`, `evaluate_as`, `emulate_color_scheme`, `set_network_state(NetworkState)`, `grant_permissions`, `reset_permissions`, `start_video`/`start_video_with`, `start_js_coverage`/`start_js_coverage_with`, `add_virtual_authenticator`, `clock`, `replay_har`/`replay_har_with`/`replay_har_file`, unified `apply_policy` with `PolicyHandle`), `click_link_text` explicit waiting + 6 `*_with_timeout` companions, WebDriver `Sb` `Capability::TestHooks` lifecycle support, buffered `PerformanceObserver` Web Vitals probing, Pure CDP `ad_block_list` + `EscEnd` bridging, and `FirefoxBidiBrowser` cookies/color-scheme/DOM/`BrowserConfig`/`virtual_display` parity.
+  - Expanded `crates/playwright` `PlaywrightPage` and `PlaywrightLocator` with `full_page_screenshot`, `pdf`, `by_alt_text`, `by_title`, `go_back`/`go_forward`, `wait_for_url`/`wait_for_load_state`, `set_extra_http_headers`, `emulate_media`/`emulate_color_scheme`, `check`/`uncheck`/`select_option`/`press`/`type_text`, state queries, `all_inner_texts`/`all_text_contents`, and `bounding_box`.
+- **Cross-server MCP parity, `sbrs-desktop`, `Dockerfile`, and benchmark hot-path optimizations (`src/mcp/`, `src/sb_cdp/`, `apps/sbrs-desktop/`, `Dockerfile`)**:
+  - Wired `get_failed_requests` on `sb` across Pure CDP, Chromium DevTools, and WebDriver BiDi (returning an explicit error on plain Safari WebDriver); enabled nested shadow-root `pagetools::verify` on Pure CDP; added `list_plugins`/`plugin_info` to `cdp`/`sb`/`driver`, `get_devtools_endpoint`/`save_page_source`/`print_to_pdf` to `driver`, `full_page` screenshots & PDF options across servers, and v0.18.0 tools (`web_vitals`, `security_headers`, `emulate_media`, `set_network_state`, `grant_permissions`, `reset_permissions`, `start_har`/`stop_har`, `set_extra_http_headers`, `wait_for_load_state`, `locate_element`).
+  - Added single-round-trip `__sbcdp.fillValue`, typed zero-map-allocation CDP command dispatch, cached MCP `described_tools`, streaming `BoundedOutcomeWriter`, `BumpArena` Python parser allocation, and faster `::shadow`/port startup paths.
+  - Updated `apps/sbrs-desktop` with `case_summary.md` regeneration, `UnitSuite` recursive test discovery & `include_ignored`, safe `page_source` preview, and full browser/flag controls; updated `Dockerfile` to install `sbrs`, `sbrs-mcp`, and `sbrs-dev`.
+- **IDE, terminal, and Raycast integration templates + docs overhaul (`contrib/`, `docs/`)**:
+  - Added and verified integration templates for Antigravity, JetBrains/Junie, Neovim, VS Code, Zed, and Raycast (with Firefox `ws_endpoint` and Charles/Proxyman presets), split `desktop-gui` and `web-studio` docs, added 11 new `docs/concepts/` "How it works" pages, and refreshed all `docs/stealth/**` and guide pages for `v0.18.0`.
+
 ### Changed
 
+- **Upgraded workspace dependencies & plugin crate train**:
+  - Bumped `seleniumbase-rs-plugin*` dependencies to `v0.15.0` (ZAP/Burp proxy plugins and scoped CA SPKI trust) and updated workspace dependencies (`tokio 1.55`, `rmcp 3.17`, `usage-rs 7.7`, `thiserror 2.0.24`, `uuid 1.30`, `zip 9.10`); removed `axum`.
 - **Channel backpressure, clone reduction, explicit imports, and error-cause preservation**:
   - Replaced unbounded channels in `src/foundation/common/debug_prompt/commands.rs` (bounded `mpsc::channel(4)` + `oneshot::channel`) and `src/mcp/cdp/tasks.rs` (`watch::channel(0)` for monotonic progress reporting).
   - Eliminated redundant clones and duplicate `Group` / `Vec<Stmt>` copies in `src/utilities/importer/program.rs`, `src/sb_cdp/dom/resilient.rs`, and `src/foundation/core/test_run/recorder.rs`.
   - Replaced wildcard re-exports and glob imports in `crates/cdp/src/lib.rs`, `src/api/helpers/html.rs`, `src/api/helpers/run_settings.rs`, `src/cli/plugin_cmd/mod.rs`, and `crates/cli/src/sbrs.rs`, and removed stale `#[allow(dead_code)]` attributes in `crates/cli/src/man.rs`.
-  - Preserved underlying error causes in `map_err` conversions across `src/browser/session/{launch,loopback_http}.rs`, `src/foundation/storage/{db,results}.rs`, `src/foundation/base/platform/virtual_display.rs`, `src/api/recording/types.rs`, `src/api/base_case_impls/base_case_impl_dom.rs`, and `crates/cli/src/mcp_install/files/jsonfile.rs`.
+  - Preserved underlying error causes in `map_err` conversions across `src/browser/session/{launch,loopback_http}.rs`, `src/foundation/storage/{db,results}.rs`, `src/foundation/base/platform/virtual_display.rs`, `src/api/recording/types.rs`, and `src/api/base_case_impls/base_case_impl_dom.rs`.
 
 ## [0.17.7] - 2026-12-21
 

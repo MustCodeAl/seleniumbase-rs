@@ -38,64 +38,36 @@ pub(super) fn sbrs_installer() -> Installer {
 
 /// The tools of this file.
 pub(super) fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
-    vec![
-        ToolDef::new(
-            "list_plugins",
-            "List Plugins",
-            "List the built-in browser plugins compiled into this build, with their category, \
-             whether the operator turned them on, and a summary. A build without them says so \
-             and names the cargo feature that adds them (plugins-builtin).",
-            Effect::Inspect,
-            Schema::new(),
-            |ctx, _| std::future::ready(Ok(list_plugins(&ctx))),
-        ),
-        ToolDef::new(
-            "plugin_info",
-            "Plugin Info",
-            "Show what one built-in plugin declares about itself: version, category, the \
-             capabilities it asks for and how risky they are, what it needs from the browser, \
-             what it conflicts with, and its options. Does not turn the plugin on.",
-            Effect::Inspect,
-            Schema::new().required("name", Prop::string("The plugin's name, from list_plugins")),
-            plugin_info,
-        ),
-        ToolDef::new(
-            "install_driver",
-            "Install Driver",
-            "Download a browser driver, as `sbrs install` does, into the downloaded_drivers \
-             folder of the folder the server runs in (the folder the library looks in first). \
-             Without a version the driver matches the installed browser, or is the latest stable \
-             one. Replaces a driver of another version already there. Needs network access. \
-             Returns the path and the version that was installed.",
-            Effect::Fetch,
-            Schema::new()
-                .optional(
-                    "browser",
-                    Prop::choice(
-                        &["chrome", "edge", "firefox"],
-                        "Which browser the driver is for: chromedriver, msedgedriver or geckodriver",
-                    )
-                    .default("chrome"),
+    let mut tools = crate::mcp::devtools::plugin_tools();
+    tools.push(ToolDef::new(
+        "install_driver",
+        "Install Driver",
+        "Download a browser driver, as `sbrs install` does, into the downloaded_drivers \
+         folder of the folder the server runs in (the folder the library looks in first). \
+         Without a version the driver matches the installed browser, or is the latest stable \
+         one. Replaces a driver of another version already there. Needs network access. \
+         Returns the path and the version that was installed.",
+        Effect::Fetch,
+        Schema::new()
+            .optional(
+                "browser",
+                Prop::choice(
+                    &["chrome", "edge", "firefox"],
+                    "Which browser the driver is for: chromedriver, msedgedriver or geckodriver",
                 )
-                .optional(
-                    "version",
-                    Prop::string(
-                        "`latest`, a major version such as `155`, or a full version such as \
-                         `155.0.7100.4` (geckodriver: `latest` or `0.36.0`); default: match the \
-                         installed browser",
-                    ),
+                .default("chrome"),
+            )
+            .optional(
+                "version",
+                Prop::string(
+                    "`latest`, a major version such as `155`, or a full version such as \
+                     `155.0.7100.4` (geckodriver: `latest` or `0.36.0`); default: match the \
+                     installed browser",
                 ),
-            move |ctx, args| install_driver(Arc::clone(&installer), ctx, args),
-        ),
-    ]
-}
-
-fn list_plugins(ctx: &Ctx<NoBrowser>) -> Output {
-    ctx.list_plugins().into()
-}
-
-async fn plugin_info(ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
-    ctx.plugin_info(args.str("name")?).map(Output::from)
+            ),
+        move |ctx, args| install_driver(Arc::clone(&installer), ctx, args),
+    ));
+    tools
 }
 
 /// The installs one process runs at a time: two would write the same file.

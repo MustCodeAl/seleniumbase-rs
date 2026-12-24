@@ -527,6 +527,65 @@ pub(crate) struct TraceShowArgs {
     pub(crate) print: bool,
 }
 
+// The `har` command: offline HAR 1.2 export and conversion utilities.
+#[derive(Debug, usage::Args)]
+pub(crate) struct HarArgs {
+    #[usage(subcommand)]
+    pub(crate) command: HarCommand,
+}
+
+#[derive(Debug, usage::Subcommands)]
+pub(crate) enum HarCommand {
+    /// Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies.
+    #[usage(example = "sbrs har convert --from capture.har --format burp-xml --out capture.xml")]
+    #[usage(example = "sbrs har convert --from capture.har --format postman --out collection.json")]
+    #[usage(example = "sbrs har convert --from capture.har --format curl")]
+    Convert(HarConvertArgs),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, usage::ValueEnum)]
+pub(crate) enum HarFormatArg {
+    /// Standard HAR 1.2 JSON.
+    Har,
+    /// Burp Suite XML items export.
+    BurpXml,
+    /// Postman Collection v2.1 JSON.
+    Postman,
+    /// POSIX-escaped cURL commands.
+    Curl,
+    /// Netscape HTTP Cookie File.
+    Cookies,
+}
+
+impl From<HarFormatArg> for crate::har::HarConvertFormat {
+    fn from(value: HarFormatArg) -> Self {
+        match value {
+            HarFormatArg::Har => Self::Har,
+            HarFormatArg::BurpXml => Self::BurpXml,
+            HarFormatArg::Postman => Self::Postman,
+            HarFormatArg::Curl => Self::Curl,
+            HarFormatArg::Cookies => Self::Cookies,
+        }
+    }
+}
+
+#[derive(Debug, usage::Args)]
+#[usage(args_override_self = false)]
+pub(crate) struct HarConvertArgs {
+    /// Input HAR 1.2 JSON file to convert.
+    #[usage(long, value_name = "HAR", value_hint = usage::ValueHint::FilePath, extensions("har", "json"))]
+    pub(crate) from: PathBuf,
+    /// Target export format (har, burp-xml, postman, curl, cookies).
+    #[usage(long, value_enum)]
+    pub(crate) format: HarFormatArg,
+    /// Destination file path; omit to print to stdout.
+    #[usage(long, short = 'o', value_name = "PATH", value_hint = usage::ValueHint::FilePath)]
+    pub(crate) out: Option<PathBuf>,
+    /// Collection name used when exporting Postman Collection v2.1 JSON.
+    #[usage(long, value_name = "NAME", value_hint = usage::ValueHint::Other)]
+    pub(crate) name: Option<String>,
+}
+
 // The options `grid-hub` and `grid-node` share. (Plain comments, not docs: a doc
 // comment on this struct would be help text.)
 #[derive(Debug, usage::Args)]

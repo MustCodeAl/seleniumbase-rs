@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod index_gen;
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -144,30 +145,66 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
     ]
 }
 
+/// Lowercases `text` without heap allocation when it is already ASCII lowercase/digits.
+fn lowercase_cow(text: &str) -> Cow<'_, str> {
+    if text
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(text.to_lowercase())
+    }
+}
+
+/// Joins `words` with `_`, borrowing directly when there is only a single word.
+fn join_words<'a>(words: &[Cow<'a, str>]) -> Cow<'a, str> {
+    if let [single] = words {
+        match single {
+            Cow::Borrowed(text) => Cow::Borrowed(*text),
+            Cow::Owned(text) => Cow::Owned(text.clone()),
+        }
+    } else {
+        let total = words.iter().map(|w| w.len()).sum::<usize>() + words.len().saturating_sub(1);
+        let mut out = String::with_capacity(total);
+        for (i, word) in words.iter().enumerate() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push_str(word);
+        }
+        Cow::Owned(out)
+    }
+}
+
 /// The lowercase words of `text`, split at anything that is not a letter or
 /// a digit.
-fn words(text: &str) -> Vec<String> {
+fn words(text: &str) -> Vec<Cow<'_, str>> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
+        .map(lowercase_cow)
         .collect()
 }
 
 /// Pre-lowercased scoring counterpart to [`score`] that avoids per-call
 /// lowercasing and byte-window scans across the embedded index.
-fn score_indexed(item: &IndexedEntry, words: &[String], joined: &str) -> Option<u32> {
+fn score_indexed(item: &IndexedEntry, words: &[Cow<'_, str>], joined: &str) -> Option<u32> {
     if item.name_lower == joined {
         return Some(100);
     }
     if item.name_lower.contains(joined) {
         return Some(80);
     }
-    if words.iter().all(|word| item.name_lower.contains(word)) {
+    if words
+        .iter()
+        .all(|word| item.name_lower.contains(word.as_ref()))
+    {
         return Some(60);
     }
     words
         .iter()
         .all(|word| {
+            let word = word.as_ref();
             item.name_lower.contains(word)
                 || item.owner_lower.contains(word)
                 || item.doc_lower.contains(word)
@@ -182,19 +219,23 @@ fn score_indexed(item: &IndexedEntry, words: &[String], joined: &str) -> Option<
 /// 80, a name that contains every word 60, and a method whose name, type and
 /// documentation together mention every word 40.
 #[cfg(test)]
-fn score(entry: &ApiEntry, words: &[String], joined: &str) -> Option<u32> {
+fn score(entry: &ApiEntry, words: &[Cow<'_, str>], joined: &str) -> Option<u32> {
     if folded_eq(&entry.name, joined) {
         return Some(100);
     }
     if folded_contains(&entry.name, joined) {
         return Some(80);
     }
-    if words.iter().all(|word| folded_contains(&entry.name, word)) {
+    if words
+        .iter()
+        .all(|word| folded_contains(&entry.name, word.as_ref()))
+    {
         return Some(60);
     }
     words
         .iter()
         .all(|word| {
+            let word = word.as_ref();
             folded_contains(&entry.name, word)
                 || folded_contains(&entry.owner, word)
                 || folded_contains(&entry.doc, word)
@@ -236,37 +277,60 @@ pub(super) struct Found<'a> {
     pub matches: Vec<(u32, &'a ApiEntry)>,
 }
 
+fn cmp_matches(
+    (a_score, a): &(u32, &ApiEntry),
+    (b_score, b): &(u32, &ApiEntry),
+) -> std::cmp::Ordering {
+    b_score
+        .cmp(a_score)
+        .then_with(|| a.engine.cmp(&b.engine))
+        .then_with(|| a.owner.cmp(&b.owner))
+        .then_with(|| a.name.cmp(&b.name))
+}
+
 /// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
-/// or `any`). `Type::name` restricts the search to one type.
-fn search_indexed<'a>(index: &'a [IndexedEntry], query: &str, engine: &str) -> Option<Found<'a>> {
+/// or `any`), partially sorting only the top `limit` entries when requested.
+fn search_indexed_with_limit<'a>(
+    index: &'a [IndexedEntry],
+    query: &str,
+    engine: &str,
+    limit: Option<usize>,
+) -> Option<Found<'a>> {
     let (owner, name_query) = match query.rsplit_once("::") {
-        Some((owner, name)) => (Some(owner.trim().to_lowercase()), name),
+        Some((owner, name)) => (Some(lowercase_cow(owner.trim())), name),
         None => (None, query),
     };
     let words = words(name_query);
     if words.is_empty() {
         return None;
     }
-    let joined = words.join("_");
+    let joined = join_words(&words);
 
     let mut matches: Vec<(u32, &ApiEntry)> = index
         .iter()
         .filter(|item| engine == "any" || item.entry.engine == engine)
         .filter(|item| {
             owner
-                .as_ref()
-                .is_none_or(|owner| item.owner_lower == *owner)
+                .as_deref()
+                .is_none_or(|owner| item.owner_lower == owner)
         })
         .filter_map(|item| score_indexed(item, &words, &joined).map(|score| (score, &item.entry)))
         .collect();
-    matches.sort_by(|(a_score, a), (b_score, b)| {
-        b_score
-            .cmp(a_score)
-            .then_with(|| a.engine.cmp(&b.engine))
-            .then_with(|| a.owner.cmp(&b.owner))
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    match limit {
+        Some(limit) if matches.len() > limit && limit > 0 => {
+            matches.select_nth_unstable_by(limit - 1, cmp_matches);
+            matches[..limit].sort_unstable_by(cmp_matches);
+        }
+        _ => matches.sort_unstable_by(cmp_matches),
+    }
     Some(Found { matches })
+}
+
+/// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
+/// or `any`). `Type::name` restricts the search to one type.
+#[cfg(test)]
+fn search_indexed<'a>(index: &'a [IndexedEntry], query: &str, engine: &str) -> Option<Found<'a>> {
+    search_indexed_with_limit(index, query, engine, None)
 }
 
 /// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
@@ -274,32 +338,26 @@ fn search_indexed<'a>(index: &'a [IndexedEntry], query: &str, engine: &str) -> O
 #[cfg(test)]
 pub(super) fn search<'a>(index: &'a [ApiEntry], query: &str, engine: &str) -> Option<Found<'a>> {
     let (owner, name_query) = match query.rsplit_once("::") {
-        Some((owner, name)) => (Some(owner.trim().to_lowercase()), name),
+        Some((owner, name)) => (Some(lowercase_cow(owner.trim())), name),
         None => (None, query),
     };
     let words = words(name_query);
     if words.is_empty() {
         return None;
     }
-    let joined = words.join("_");
+    let joined = join_words(&words);
 
     let mut matches: Vec<(u32, &ApiEntry)> = index
         .iter()
         .filter(|entry| engine == "any" || entry.engine == engine)
         .filter(|entry| {
             owner
-                .as_ref()
+                .as_deref()
                 .is_none_or(|owner| folded_eq(&entry.owner, owner))
         })
         .filter_map(|entry| score(entry, &words, &joined).map(|score| (score, entry)))
         .collect();
-    matches.sort_by(|(a_score, a), (b_score, b)| {
-        b_score
-            .cmp(a_score)
-            .then_with(|| a.engine.cmp(&b.engine))
-            .then_with(|| a.owner.cmp(&b.owner))
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    matches.sort_unstable_by(cmp_matches);
     Some(Found { matches })
 }
 
@@ -317,7 +375,7 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
         }
     };
     let index = indexed();
-    let Some(found) = search_indexed(index, query, engine) else {
+    let Some(found) = search_indexed_with_limit(index, query, engine, Some(limit)) else {
         return Err(ToolError::invalid(
             "query",
             "give a method name or some words, such as `screenshot` or `wait for text`",
@@ -652,6 +710,21 @@ mod tests {
             let a_scores: Vec<u32> = a.matches.iter().map(|(s, _)| *s).collect();
             let b_scores: Vec<u32> = b.matches.iter().map(|(s, _)| *s).collect();
             assert_eq!(a_scores, b_scores, "scores for query={query:?}");
+
+            let top = search_indexed_with_limit(embedded, query, engine, Some(5))
+                .expect("limited indexed search");
+            assert_eq!(top.matches.len(), a.matches.len());
+            let top_names: Vec<String> = top
+                .matches
+                .iter()
+                .take(5)
+                .map(|(_, e)| format!("{}::{}", e.owner, e.name))
+                .collect();
+            assert_eq!(
+                top_names,
+                names(&a).into_iter().take(5).collect::<Vec<_>>(),
+                "top-5 limited search for query={query:?}"
+            );
         }
     }
 

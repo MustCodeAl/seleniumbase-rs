@@ -6,7 +6,7 @@ description: "HttpSession: plain HTTP that continues a browser session with the 
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`HttpSession` sends plain HTTP that looks like the measured Chrome on the wire and carries a browser's cookies. `from_page` is async and copies a `Page`. `from_identity` is synchronous. `get` and `request` send; `fetch` also judges the reply. The types of the module are exported under one name, in the module and at the crate root: `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `HttpResponse`, `ResponseHeaders` and `HttpRequest`.
+`HttpSession` sends plain HTTP that matches a measured browser on the wire (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari` across 14 measured profiles) and carries a browser's cookies. `from_page` (CDP) and `from_browser_session` (WebDriver, behind `webdriver`) are async; `from_identity` is synchronous. `get` and `request` send; `fetch` also judges the reply. The types of the module are exported under one name, in the module and at the crate root: `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `HttpResponse`, `ResponseHeaders` and `HttpRequest`.
 
 The guide is [HttpSession](/stealth/advanced/session/http-session). `HttpSessionOptions::new` uses a 30 second timeout, a 64 MiB body, and 10 redirects. `validate` refuses a timeout above one hour, a body limit above 1 GiB, or more than 30 redirects.
 
@@ -111,6 +111,12 @@ pub async fn from_page(
         egress: Option<ProxyRoute>,
         mut options: HttpSessionOptions,
     ) -> Result<Self, HttpError>
+#[cfg(feature = "webdriver")]
+pub async fn from_browser_session(
+        session: &BrowserSession,
+        egress: Option<ProxyRoute>,
+        options: HttpSessionOptions,
+    ) -> Result<Self, HttpError>
 pub async fn sync_cookies_back(&self, page: &Page) -> Result<usize, HttpError>
 ```
 
@@ -125,7 +131,8 @@ pub async fn sync_cookies_back(&self, page: &Page) -> Result<usize, HttpError>
 - `fetch`: Fetches `url` with a `GET` and judges the reply; see `assess`.
 - `preflight`: Asks, before a request to `url`, whether the session should go to the browser first because the identity's clearance for the site is about to end, is missing and required, or the site's history says plain requests do not work.
 - `export_identity`: The identity `base` with the cookies of this session in it, and the clearances found in them. Emits `IdentityExported`.
-- `from_page`: Continues the session of `page` as plain HTTP.
+- `from_page`: Continues the session of a CDP `page` as plain HTTP (classifying Brave via `navigator.brave` and refusing `HeadlessChrome`/`HeadlessEdg` announcements).
+- `from_browser_session`: Continues a WebDriver `BrowserSession` (including Firefox and Safari) as plain HTTP (`webdriver` feature).
 - `sync_cookies_back`: Writes into `page`'s browser the cookies that responses set or removed since the last sync, so the session carries on there. Returns how many cookies were written or removed.
 
 ## `http_session::error`
@@ -169,6 +176,13 @@ pub enum HttpError {
             url: RedactedUrl,
             /// What kind of failure, in a word or two.
             kind: &'static str,
+        },
+    #[cfg(feature = "http3")]
+    Http3 {
+            /// The URL requested, redacted.
+            url: RedactedUrl,
+            /// The underlying HTTP/3 helper error.
+            source: Http3Error,
         },
     Client {
             /// Which part was refused.
@@ -215,6 +229,9 @@ pub fn event_sink(mut self, sink: Arc<dyn EventSink>) -> Self
 pub fn trust(mut self, store: CertStore) -> Self
 pub fn root_cert_der(mut self, path: impl Into<PathBuf>) -> Self
 pub fn http3_alt_svc(mut self, enabled: bool) -> Self
+pub fn http3_mode(mut self, mode: Http3Mode) -> Self
+pub fn http3_cooldown(mut self, cooldown: Duration) -> Self
+pub fn http3_helper(mut self, path: impl Into<PathBuf>) -> Self
 pub fn resolve(mut self, host: impl Into<String>, addr: SocketAddr) -> Self
 pub fn bypass(mut self, host: impl Into<String>) -> Self
 pub fn browser_proxy_exits_directly(mut self, direct: bool) -> Self
@@ -235,7 +252,10 @@ pub fn validate(&self) -> Result<(), HttpError>
 - `event_sink`: Where the events of the session go.
 - `trust`: The certificate roots the server must chain to, in place of the system roots, as a `wreq::tls::trust::CertStore`. Verification stays on: this is how a private root is trusted.
 - `root_cert_der`: Path to an extra DER-encoded root certificate forwarded to pooled `sbrs-h3d` HTTP/3 workers (useful for local QUIC test servers).
-- `http3_alt_svc`: Enables `Alt-Svc` (`h3`, `ma=`, `clear`) HTTP/3 discovery on responses, upgrading future requests for matching origins through pooled `Http3Pool` workers with transparent fallback to HTTP/2 on opportunistic failures.
+- `http3_alt_svc`: Convenience setter (`true` -> `Http3Mode::AltSvc`, `false` -> `Http3Mode::Disabled`).
+- `http3_mode`: Sets the `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, or `StrictHttp3`) for `https://` requests via `sbrs-h3d`.
+- `http3_cooldown`: Sets how long an origin remains in negative HTTP/3 cooldown after a UDP/QUIC/H3 failure in `AltSvc` or `PreferHttp3` mode (default: `300s`).
+- `http3_helper`: Overrides the `sbrs-h3d` helper executable path.
 - `resolve`: Resolves `host` to `addr` without asking DNS, as `curl --resolve` does. The TLS server name stays `host`.
 - `bypass`: A host that skips the proxy, in the notation of a `no_proxy` list (`example.com`, `.example.com`). Only the egress of a session uses it.
 - `browser_proxy_exits_directly`: Says that the browser-wide proxy of the page's browser (a MITM proxy without an egress, say) leaves directly, so that `HttpSession::from_page` may build a session without an egress for it. Off by default: a page does not show a browser-wide proxy, and a session that silently went direct would send the page's cookies from this machine's own address, so `from_page` refuses with [`HttpError::BrowserProxy`] unless it is given the egress the proxy really leaves through.

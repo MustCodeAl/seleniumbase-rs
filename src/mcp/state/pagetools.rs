@@ -202,19 +202,6 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
             .iter()
             .map(|fragment| tagged(fragment))
             .collect();
-        if parts.len() > 1 && session.inner().engine() == "cdp" {
-            return Ok(RefProbe {
-                count: 0,
-                role: String::new(),
-                name: String::new(),
-                url: String::new(),
-                unsupported: Some(
-                    "it is inside a shadow root, which the Pure CDP engine cannot select; the \
-                     driver and sb servers can"
-                        .to_owned(),
-                ),
-            });
-        }
         let answer = page_op(
             session.inner_mut(),
             "verify_ref",
@@ -232,6 +219,21 @@ pub(super) fn verify<S: DevSession>(ctx: Ctx<S>, entry: RefEntry) -> RefFuture {
             unsupported: None,
         })
     })
+}
+
+fn scope_payload(scope: Option<&str>) -> (Option<Value>, Option<Vec<Value>>) {
+    let Some(selector) = scope else {
+        return (None, None);
+    };
+    let parts: Vec<Value> = split_shadow_selector(selector)
+        .iter()
+        .map(|fragment| tagged(fragment))
+        .collect();
+    if parts.len() > 1 {
+        (parts.first().cloned(), Some(parts))
+    } else {
+        (parts.into_iter().next(), None)
+    }
 }
 
 /// Runs one page operation. A scope the page rejects is the caller's mistake.
@@ -255,19 +257,18 @@ async fn page_snapshot<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output,
         MAX_SNAPSHOT_NODES,
     )?;
     let include_hidden = args.bool_or("include_hidden", /* default = */ false)?;
-    let scope = nonempty(&args, "scope")?.map(tagged);
+    let (scope, scope_parts) = scope_payload(nonempty(&args, "scope")?);
     let outline = mode == "outline";
-    let page = run(
-        &ctx,
-        if outline { "outline" } else { "snapshot" },
-        &json!({
-            "scope": scope,
-            "depth": depth,
-            "max_nodes": max_nodes,
-            "include_hidden": include_hidden,
-        }),
-    )
-    .await?;
+    let mut payload = json!({
+        "scope": scope,
+        "depth": depth,
+        "max_nodes": max_nodes,
+        "include_hidden": include_hidden,
+    });
+    if let Some(parts) = scope_parts {
+        payload["scope_parts"] = Value::Array(parts);
+    }
+    let page = run(&ctx, if outline { "outline" } else { "snapshot" }, &payload).await?;
     Ok(snapshot_output(&ctx, &page, outline))
 }
 

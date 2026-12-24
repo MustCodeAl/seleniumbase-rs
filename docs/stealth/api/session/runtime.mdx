@@ -26,39 +26,39 @@ fn open(path: &str) -> Result<JsonLedger, LedgerError> {
 ## Constants and type aliases
 
 ```rust
-// runtime/capture/args.rs
-pub const DEFAULT_OUT_DIR: &str = "../codec/src/measured";
-pub const DEFAULT_FIXTURES_DIR: &str = "../codec/tests/fixtures/measured";
+// network/capture/args.rs
+pub const DEFAULT_OUT_DIR: &str = "src/network/spec/measured";
+pub const DEFAULT_FIXTURES_DIR: &str = "tests/fixtures/measured";
 pub const MAX_PROBES: u64 = 64;
 pub const MAX_TIMEOUT_SECS: u64 = 600;
 pub const USAGE: &str = "\
-// runtime/capture/chrome.rs
+// network/capture/chrome.rs
 pub const CAPTURE_DOMAIN: &str = "capture.test";
 pub const WEBSOCKET_HOST: &str = "ws.capture.test";
 pub const DEFAULT_PAGE_PROBES: usize = 4;
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_LANG: &str = "en-US";
-// runtime/capture/hints.rs
+// network/capture/hints.rs
 pub const ACCEPT_CH: &str = "Sec-CH-UA-Arch, Sec-CH-UA-Bitness, Sec-CH-UA-Form-Factors, \
 pub const HIGH_ENTROPY_KEYS: [&str; 8] = [
-// runtime/capture/stream.rs
+// network/capture/stream.rs
 pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MAX_HTTP_HEAD: usize = 16 * 1024;
 pub const MAX_HTTP_BODY: usize = 64 * 1024;
 pub const MAX_HTTP_HEADERS: usize = 100;
-// runtime/cdp.rs
+// session/cdp.rs
 pub const CLEARANCE_POLL_INTERVAL: Duration = Duration::from_millis(250);
-// runtime/identity_file.rs
+// session/io/identity_file.rs
 pub const MAX_IDENTITY_FILE_BYTES: u64 = 16 * 1024 * 1024;
-// runtime/json_store.rs
+// session/io/json_store.rs
 pub const MAX_STATE_FILE_BYTES: u64 = 16 * 1024 * 1024;
-// runtime/tracing_sink.rs
+// session/io/tracing_sink.rs
 pub const TARGET: &str = "seleniumbase_rs_stealth::session";
 ```
 
 
-- `DEFAULT_OUT_DIR`: Where the measured files go, relative to the folder of the crate that runs the tool. The tools run from the scrape and wire crates, which sit beside the codec crate that embeds the files.
-- `DEFAULT_FIXTURES_DIR`: Where the raw byte fixtures go, relative to the folder of the crate that runs the tool: the tests of the codec crate, next to the measured files.
+- `DEFAULT_OUT_DIR`: Where the measured files go, relative to the `seleniumbase-rs-stealth` crate root (`src/network/spec/measured`).
+- `DEFAULT_FIXTURES_DIR`: Where the raw byte fixtures go, relative to the `seleniumbase-rs-stealth` crate root (`tests/fixtures/measured`).
 - `MAX_PROBES`: The most TLS probe connections `--probes` accepts.
 - `MAX_TIMEOUT_SECS`: The longest `--timeout` accepted, in seconds.
 - `USAGE`: What every capture tool prints for `--help`.
@@ -78,7 +78,7 @@ pub const TARGET: &str = "seleniumbase_rs_stealth::session";
 - `MAX_STATE_FILE_BYTES`: The largest state file that is read. A state file this big holds far more sites than [`MAX_STATE_SITES`] allows, so something else wrote it.
 - `TARGET`: The `tracing` target of every event this sink writes.
 
-## `runtime::capture`
+## `network::capture`
 
 ### `CaptureError`
 
@@ -141,7 +141,7 @@ pub enum CaptureError {
 
 Why a capture failed.
 
-## `runtime::capture::args`
+## `network::capture::args`
 
 ### `ToolArgs`
 
@@ -172,7 +172,7 @@ pub fn parse<I>(args: I, root: &Path) -> Result<Self, CaptureError>
 
 - `parse`: Parses `args` (without the program name). Relative defaults are resolved against `root`.
 
-## `runtime::capture::chrome`
+## `network::capture::chrome`
 
 ### `ChromeOptions`
 
@@ -191,7 +191,7 @@ pub struct ChromeOptions {
 
 How to start the browser that is measured.
 
-## `runtime::capture::hints`
+## `network::capture::hints`
 
 ### `Brand`
 
@@ -303,7 +303,7 @@ pub async fn next_report(&self, within: Duration) -> Result<HintsReport, Capture
 - `requests`: Every request the server has answered, in arrival order.
 - `next_report`: Waits for the next report the page posts.
 
-## `runtime::capture::record`
+## `network::capture::record`
 
 ### `BrowserVersion`
 
@@ -463,7 +463,7 @@ pub fn save(&self) -> Result<(), CaptureError>
 - `to_pretty_json`: The document as pretty-printed JSON with a final newline.
 - `save`: Writes the file, creating its directory if needed.
 
-## `runtime::capture::stream`
+## `network::capture::stream`
 
 ### `CapturedHello`
 
@@ -580,7 +580,7 @@ pub async fn accept_http1(&self, response: &[u8]) -> Result<CapturedHttp1, Captu
 - `accept_h2c`: Accepts one connection, reads an HTTP/2 connection start, answers it with [`h2c_reply`] and closes.
 - `accept_http1`: Accepts one connection, reads an HTTP/1 request, sends `response` and closes.
 
-## `runtime::cdp`
+## `session::cdp`
 
 ### `NavResponse`
 
@@ -638,7 +638,7 @@ pub fn localize(&self, fingerprint: &Fingerprint) -> Result<Fingerprint, Session
 - `resolve`: Asks `resolver` where `egress` is and finds the locale of that country.
 - `localize`: The fingerprint `fingerprint` becomes in this locale: its language, `Accept-Language`, time zone and position are this locale's, with the time zone this egress reported, and every other setting is kept. `fingerprint` is left as it was. See [`LocaleExt::localize`].
 
-## `runtime::proxy_switch`
+## `network::proxy` (`ProxySwitch`)
 
 ### `ProxySwitch`
 
@@ -667,7 +667,7 @@ async fn switch(
 
 Without a `ProxySwitch` the scraper takes core's path: a new browser context with the proxy (`Browser::new_context_with` with `ContextOptions::proxy`), the context before dropped. A `ProxySwitch` is for another way, such as swapping the upstream of a [`MitmProxy`](/stealth/api/network/mitm-proxy). The switch that opens a context is no longer public.
 
-## `runtime::identity_file`
+## `session::io::identity_file`
 
 ### `IdentityFileError`
 
@@ -731,7 +731,7 @@ pub fn is_not_found(&self) -> bool
 
 - `is_not_found`: Whether the file does not exist.
 
-## `runtime::json_store`
+## `session::io::json_store`
 
 ### `JsonLedger`
 
@@ -756,7 +756,7 @@ pub fn path(&self) -> &Path
 - `open`: Opens the store at `path`, reading the file if there is one. This reads the file at once on the calling thread; do it at start-up.
 - `path`: The file this store writes.
 
-## `runtime::tracing_sink`
+## `session::io::tracing_sink`
 
 ### `TracingEventSink`
 

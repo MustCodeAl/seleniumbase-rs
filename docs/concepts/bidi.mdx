@@ -1,8 +1,26 @@
 ---
 title: "W3C WebDriver BiDi"
 sidebarTitle: "WebDriver BiDi"
-description: "How W3C WebDriver BiDi works: bidirectional WebSocket protocols, real-time event streaming, log capture, and contrasting BiDi with WebDriver Classic and CDP."
+description: "How W3C WebDriver BiDi works: bidirectional WebSocket protocols, preload scripts, runtime emulation, permissions, proxy authentication (network.continueWithAuth), BrowserPolicy ad_block enforcement, and driverless FirefoxBidiBrowser."
 ---
+
+<Info>
+
+**In short:** W3C WebDriver BiDi gives Chromium and Firefox a persistent,
+full-duplex WebSocket protocol standardized across vendors. Beyond real-time
+console and network event streaming, `seleniumbase-rs` uses BiDi for preload
+scripts (`script.addPreloadScript`), geolocation/timezone/locale emulation,
+permissions, PDF printing and full-document screenshots, proxy authentication
+(`network.continueWithAuth`), `BrowserPolicy` ad-blocking and interception, and
+driverless Firefox sessions via `FirefoxBidiBrowser`.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents (v0.18.0): W3C BiDi works both alongside WebDriver (`config.session.bidi = true`, `BrowserSession` / `BaseCase`) and directly without `geckodriver` via `FirefoxBidiBrowser` (`src/firefox_bidi/mod.rs`, `ws://127.0.0.1:<port>/session`). `BaseCase` / `BrowserSession` and `FirefoxBidiBrowser` expose `script.addPreloadScript`, `emulation.setTimezoneOverride`, `emulation.setGeolocationOverride`, `emulation.setLocaleOverride`, `emulation.setForcedColorsModeThemeOverride`, `permissions.setPermission`, `browsingContext.setViewport`, `browsingContext.print`, `browsingContext.captureScreenshot` (`origin: "document"`), `browser.createUserContext`, and `network.continueWithAuth` (`ContinueWithAuthWire` fixing `camelCase` `"provideCredentials"`). `BrowserPolicy::ad_block` and `Rule` intercepts run on `network.addIntercept` (`beforeRequestSent`) with `resource_type_from_bidi` mapping BiDi `request.destination` / `initiatorType` (and `ws://`/`wss://`) to `ResourceType`.
+
+</Visibility>
 
 # W3C WebDriver BiDi
 
@@ -53,8 +71,71 @@ WebDriver BiDi resolves these architectural limitations:
 | **Communication** | Unidirectional Request/Response | Full-Duplex Bidirectional | Full-Duplex Bidirectional |
 | **Browser Support** | All Browsers | All Modern Browsers (W3C standard) | Chromium-only |
 | **Log Observation** | None / Driver Logs after run | Real-time push (`log.entryAdded`) | Real-time push (`Runtime.consoleAPICalled`) |
-| **Network Interception** | None (requires external proxy) | Native (`network.beforeRequestSent`) | Native (`Network.setRequestInterception`) |
+| **Network Interception** | None (requires external proxy) | Native (`network.beforeRequestSent`, `network.addIntercept`) | Native (`Fetch.enable`, `Network.setRequestInterception`) |
+| **Proxy Auth (HTTP 407)** | Browser prompt / unavailable | `network.continueWithAuth` | `Fetch.authRequired` |
+| **Emulation & Permissions** | Window/cookie basics only | `emulation.*`, `permissions.setPermission` | `Emulation.*`, `Browser.grantPermissions` |
+| **Preload Scripts** | Post-load `execute_script` only | `script.addPreloadScript` | `Page.addScriptToEvaluateOnNewDocument` |
 | **Connection Multiplexing** | One session per port | Multiple subscriptions per socket | Target-based multiple sessions |
+
+---
+
+## Core Capabilities in `v0.18.0`
+
+### Proxy authentication (`network.continueWithAuth`)
+
+Classic WebDriver cannot answer an HTTP `407` proxy challenge on Firefox without
+extensions. Over BiDi, `seleniumbase-rs` intercepts `network.authRequired` and
+answers with `network.continueWithAuth` (`bidi_continue_with_auth` on
+`BaseCase`/`BrowserSession`, `FirefoxBidiBrowser::continue_with_auth`, and
+`ContinueWithAuthWire` sending `"provideCredentials"` / `"cancel"` /
+`"default"`), enabling authenticated proxies cleanly on Firefox.
+
+### Emulation overrides and permissions
+
+Both `BrowserSession`/`BaseCase` and `FirefoxBidiBrowser` expose standard BiDi
+runtime overrides without Chromium-only CDP flags:
+
+- **Timezone, geolocation, locale, and color scheme:**
+  `emulation.setTimezoneOverride` (`bidi_set_timezone_override` /
+  `set_timezone_override`), `emulation.setGeolocationOverride` (also used as a
+  fallback by `BrowserSession::set_geolocation` and `set_timezone`),
+  `emulation.setLocaleOverride`, and `emulation.setForcedColorsModeThemeOverride`.
+- **Viewport and DPI:** `browsingContext.setViewport` (width, height, optional
+  `devicePixelRatio`).
+- **Permissions and user contexts:** `permissions.setPermission` grants or
+  denies origin-scoped browser permissions, and `browser.createUserContext`
+  creates isolated cookie/storage partitions.
+
+### Printing and full-document screenshots
+
+BiDi adds vendor-neutral rendering commands used by both `FirefoxBidiBrowser`
+and `BaseCase` fallbacks:
+
+- `browsingContext.print` (`FirefoxBidiBrowser::print` and `BaseCase::print_to_pdf`
+  BiDi fallback) renders a PDF with background graphics and `shrinkToFit`.
+- `browsingContext.captureScreenshot` with `origin: "document"`
+  (`FirefoxBidiBrowser::capture_full_screenshot`) captures full-page PNGs.
+
+### `BrowserPolicy::ad_block` and `request.destination` mapping
+
+When `BrowserPolicy` is applied (`BaseCase::bidi_apply_policy` or
+`FirefoxBidiBrowser::apply_policy`), BiDi installs `script.addPreloadScript`
+hooks (init scripts, WebRTC relay shim, `ColorScheme::preload_script`) and a
+`network.addIntercept` (`beforeRequestSent`) responder task. Each paused request's
+BiDi `request.destination` and `initiatorType` (plus `ws://`/`wss://` URL
+schemes) are mapped by `resource_type_from_bidi` to `ResourceType`, enforcing
+`BrowserPolicy::ad_block` (`AdBlockList::builtin()`) and `Rule` intercepts via
+`network.continueRequest`, `network.failRequest`, and `network.provideResponse`.
+
+## Driverless `FirefoxBidiBrowser`
+
+Just as Pure CDP (`sb_cdp`) drives Chromium without `chromedriver`,
+`FirefoxBidiBrowser` (`src/firefox_bidi/mod.rs`) launches Firefox directly with
+`--remote-debugging-port` and connects to `ws://127.0.0.1:<port>/session` over
+WebSocket—requiring **zero `geckodriver` binary**. It provides typed methods for
+navigation, browsing-context trees, preload scripts, network interception,
+`network.continueWithAuth`, `emulation.*`, `permissions.setPermission`,
+`browsingContext.print`, `capture_full_screenshot`, and `apply_policy`.
 
 ---
 
@@ -62,7 +143,38 @@ WebDriver BiDi resolves these architectural limitations:
 
 In `seleniumbase-rs`, WebDriver BiDi is accessed seamlessly via:
 
-- `config.session.bidi = true` or `BrowserConfigBuilder::bidi(true)`.
-- `sb.bidi_listen_logs().await?`: Receives a tokio `EventStream<LogEntryAdded>` for real-time console streaming.
-- `sb.bidi_forward_logs(channel_tx).await?`: Pumps live browser diagnostics directly into an asynchronous worker task without blocking test execution.
-- `sb.bidi_listen_network().await?`: Observes network request lifecycle events across Chromium and Firefox without requiring vendor-specific flags.
+- `config.session.bidi = true` or `BrowserConfigBuilder::bidi(true)` (auto-enabled
+  on Firefox when stealth fingerprints or BiDi policies are attached).
+- `FirefoxBidiBrowser::launch(FirefoxBidiOptions::builder()...)`: driverless
+  Firefox automation directly over the BiDi WebSocket.
+- `sb.bidi_listen_logs().await?`: receives an event stream for real-time console
+  and error observation (`log.entryAdded`, also drained by
+  `BaseCase::assert_no_js_errors`).
+- `sb.bidi_forward_logs(channel_tx).await?`: pumps live browser diagnostics
+  directly into an asynchronous worker task without blocking test execution.
+- `sb.bidi_listen_network().await?`: observes network request lifecycle events
+  across Chromium and Firefox without vendor-specific flags.
+- `sb.bidi_apply_policy(&policy).await?`: applies reusable `BrowserPolicy`
+  preload scripts, `ad_block`, and interception rules across engines.
+
+## Where to go next
+
+<Columns cols={2}>
+
+<Card title="Multi-browser engines" icon="globe" color="#CE422B" href="/concepts/multi-browser-engines">
+  How Chromium, Firefox, and Safari differ in binary discovery, drivers, and fallback chains.
+</Card>
+
+<Card title="BiDi and streaming guide" icon="bolt" color="#1a85d4" href="/guides/browser-engines/bidi-and-streaming">
+  Step-by-step Rust examples for BiDi logs, network events, and interception.
+</Card>
+
+<Card title="DevTools and CDP" icon="terminal" color="#199f43" href="/concepts/cdp">
+  Chromium's DevTools Protocol and Pure CDP engine compared with BiDi.
+</Card>
+
+<Card title="TLS and intercepting proxies" icon="shield-halved" color="#d47628" href="/concepts/tls-and-intercepting-proxies">
+  How Firefox handles proxy forwarding, policies.json, and BiDi continueWithAuth.
+</Card>
+
+</Columns>

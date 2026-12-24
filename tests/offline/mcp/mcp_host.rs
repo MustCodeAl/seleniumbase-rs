@@ -964,6 +964,7 @@ fn the_tools_that_return_page_text_are_marked_untrusted() {
             "get_content",
             "get_attributes",
             "run_javascript",
+            "locate_element",
             "get_console_messages",
             "page_snapshot",
             "read_page_text",

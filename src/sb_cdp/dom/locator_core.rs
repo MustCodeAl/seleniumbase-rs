@@ -1006,8 +1006,13 @@ impl LocatorCore {
 
     pub(crate) async fn fill(&self, text: &str) -> Result<(), SeleniumBaseError> {
         self.traced("fill", trace_masked, async {
-            self.clear_step().await?;
-            self.keyboard().insert_text(text).await
+            if self.tab.append_dialog_text(text) {
+                return Ok(());
+            }
+            let text = serde_json::to_string(text)?;
+            self.with_actionable_element(&format!("__sbcdp.fillValue(el, {text}); return null;"))
+                .await?;
+            Ok(())
         })
         .await
     }
@@ -1856,7 +1861,11 @@ mod actionable_center_tests {
         assert_eq!(
             eval_count() - before,
             1,
-            "fill combines wait_actionable + focus + clear into 1 Runtime.evaluate"
+            "fill combines wait_actionable + focus + fillValue into 1 Runtime.evaluate"
+        );
+        assert!(
+            mock.calls_to("Input.insertText").is_empty(),
+            "fill must not issue a separate Input.insertText round trip"
         );
 
         let before = eval_count();
@@ -1883,6 +1892,29 @@ mod actionable_center_tests {
             eval_count() - before,
             1,
             "send_keys combines wait_actionable + focus + caretToEnd into 1 Runtime.evaluate"
+        );
+    }
+
+    #[tokio::test]
+    async fn fill_uses_single_runtime_evaluate_and_no_insert_text() {
+        let (page, mock) = quick_page();
+        mock.on("Runtime.evaluate", |_| Ok(value(&Value::Null)));
+        page.locator("#email").fill("a@b.c").await.expect("fill");
+        let evals = mock.calls_to("Runtime.evaluate");
+        assert_eq!(evals.len(), 1);
+        let expr = evals[0].params["expression"].as_str().unwrap_or_default();
+        assert!(expr.contains("__sbcdp.fillValue(el, \"a@b.c\")"), "{expr}");
+        assert_eq!(mock.calls_to("Input.insertText"), Vec::new());
+
+        let prompt = json!({ "type": "prompt", "message": "Name?" });
+        page.core()
+            .record_open_dialog(crate::sb_cdp::types::PendingDialog::from_event(&prompt));
+        page.locator("#email").fill("Ada").await.expect("dialog");
+        assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
+        assert_eq!(mock.calls_to("Input.insertText"), Vec::new());
+        assert_eq!(
+            page.core().take_open_dialog().unwrap().typed.as_deref(),
+            Some("Ada")
         );
     }
 

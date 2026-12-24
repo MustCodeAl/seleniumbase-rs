@@ -15,14 +15,14 @@ Single layered crate for authorized testing, QA against bot defenses, and finger
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-## 2. `seleniumbase-rs-plugins` (`v0.14.1`)
+## 2. `seleniumbase-rs-plugins` (`v0.15.0`)
 
 Repository: `https://github.com/MustCodeAl/seleniumbase-rs-plugins`
 
 Enable built-in plugins in `seleniumbase-rs` via `features = ["plugins"]` + per-plugin features (`plugin-shield`, `plugin-crx`, `plugin-browser`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, or `plugins-builtin` for all).
 
 - **Built-in plugins:** `shield` (privacy hardening + opt-in Tor routing via `shield.tor`), `block-resources`, `crx` (`.crx`, `.zip`, and unpacked MV3 Chromium extensions), `browser` (persistent containerized browser profiles with cookies, storage, TTL, AES-256-GCM encryption, IP rotation), `fetcher`, `extractor`, `batcher`, `crawler` (cross-run `LinkGraphStore`, robots.txt), `json-capture`, `proxy-health`, `response-cache`, `imap`.
-- **Standalone community plugins:** `checkout`, `antibot-detector`, `behavior-dataset`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`.
+- **Standalone community plugins:** `checkout`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, `zap` (with `LaunchSettings::trusted_ca_spkis` / `Capability::LaunchCertTrust` for explicit proxy CA SPKI trust).
 - **CLI usage:** `sbrs --plugin shield open https://example.com` or `sbrs plugin run crawler --input crawl.json --out pages.jsonl`.
 
 ## 3. `seleniumbase-rs-playwright` (`crates/playwright`)

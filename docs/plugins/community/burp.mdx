@@ -1,0 +1,82 @@
+---
+title: "burp Plugin"
+sidebarTitle: "burp"
+description: "Burp Suite local proxy, scoped CA SPKI trust, Burp XML / HAR 1.2 / Netscape cookie exporters, and optional loopback REST / Montoya API bridge for seleniumbase-rs."
+keywords: ["burp", "burp-suite", "proxy", "security", "spki", "har", "xml", "plugin"]
+---
+
+<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
+
+`seleniumbase-rs-plugin-burp` (`plugins/community/burp` in
+[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins))
+integrates **PortSwigger Burp Suite** with `seleniumbase-rs` browsers for
+authorized security testing. It routes browser traffic through Burp's local
+proxy, pins Burp's CA certificate via
+`LaunchSettings::trusted_ca_spkis`, exports captured HTTP traffic to Burp XML,
+HAR 1.2, and Netscape cookie files, and provides an optional loopback-only
+REST / Montoya API client (`BurpClient`).
+
+## Security & trust model
+
+- **Scoped CA SPKI trust**: declares `Capability::LaunchProxy` and `Capability::LaunchCertTrust` (`Risk::High`) and registers Burp's CA DER/PEM SPKI pin in `LaunchSettings::trusted_ca_spkis` instead of disabling certificate verification globally or weakening CORS/SOP.
+- **Loopback-only API enforcement**: `BurpClient` rejects non-loopback API URLs (`BurpError::NonLoopbackApi`) and enforces explicit per-request timeouts (`DEFAULT_HTTP_TIMEOUT_SECS = 30`).
+- **Redacted credentials**: API keys resolve from `BURP_API_KEY` (configurable via `api_key_env`) or explicit config and are redacted in `Debug` output.
+
+## Install
+
+```sh Terminal
+# Add the Rust crate
+cargo add seleniumbase-rs-plugin-burp --git https://github.com/MustCodeAl/seleniumbase-rs-plugins
+
+# Or inspect / install via the sbrs plugin catalog
+sbrs plugin search burp
+```
+
+## Capabilities & components
+
+| Component | Role |
+| --- | --- |
+| `BurpPlugin` / `BurpConfig` | `before_launch` hook setting `LaunchSettings::proxy` (`http://127.0.0.1:8080` by default), `--proxy-bypass-list=<-loopback>` (`LoopbackBypass::RouteThroughProxy`), and `LaunchSettings::trusted_ca_spkis`. |
+| `BurpCaSource` | Resolves Burp's CA SPKI pin from `LiveCertUrl` (defaults to `http://burp/cert` DER fetched through the proxy), `LocalFile { path }` (DER or PEM), or a pre-computed 44-character Base64 SHA-256 `PinnedSpki { pin }`. |
+| `export` (`BurpXmlExport`, `export_har_1_2`, `export_netscape_cookies`) | Exports traffic to Burp Suite `<items>` XML (with Base64 request/response payloads and `from_xml` round-trip parsing), HAR 1.2 JSON (`export_har_1_2` / `export_har_1_2_pretty`), and Netscape HTTP Cookie files. |
+| `BurpClient` | Optional loopback-only REST / Montoya API bridge supporting scope checks (`/v0.1/scope`), issue retrieval (`/v0.1/issues`), and request forwarding to Repeater (`/v0.1/repeater`) or Target Sitemap (`/v0.1/sitemap`). |
+
+## Usage
+
+```rust,no_run
+use seleniumbase_rs::plugin_api::PluginSet;
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_burp::{BurpConfig, BurpPlugin};
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let config = BurpConfig::new()
+    .with_proxy_url("http://127.0.0.1:8080")
+    .with_pinned_spki("SaOTYkSzMlby6IlJYj2mEdpQSuhfZ1X5hapfmUXxhbo=");
+
+let burp = BurpPlugin::new(config)?;
+let plugins = PluginSet::strict().with_trusted(burp)?;
+let options = LaunchOptions::builder().plugins(plugins).build()?;
+
+let browser = Browser::launch(options).await?;
+let page = browser.default_page().await?;
+page.goto("http://127.0.0.1:3000").await?;
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## CLI proxy presets and HAR-to-Burp XML export
+
+`seleniumbase-rs` also includes built-in proxy presets and HAR conversion without
+requiring the plugin crate:
+
+```bash Terminal
+# Launch a browser routed through Burp (127.0.0.1:8080 + <-loopback>)
+sbrs devtools --proxy-preset burp https://staging.example.com
+
+# Convert a recorded HAR 1.2 archive into Burp Suite XML
+sbrs har convert --from capture.har --format burp-xml --out capture.burp.xml
+```
+
+See [Proxies and network](/stealth/network/proxies#intercepting-proxy-presets-and-spki-pinning)
+for `ProxyPreset`, `TlsSettings`, and `Har::to_burp_xml()`.

@@ -54,10 +54,7 @@ State these plainly to yourself before you build on any of this.
   apply to them. Behind the `MitmProxy` the origin sees our handshake, gaps
   included, and not Chrome's own, which `CdpSession` leaves with unchanged.
   That is the price of one wire identity in both modes of a `HybridSession`.
-- **No HTTP/3 in `HttpSession`, `HybridSession` or the proxy.** wreq has none,
-  and Chrome behind the proxy has QUIC switched off. HTTP/3 is sent only by the
-  experimental `sbrs-h3d` helper, with no fallback and no proxy: see
-  [HTTP/3](/stealth/advanced/network/http3).
+- **Optional HTTP/3 via `sbrs-h3d` (`Http3Mode`).** `wreq` speaks HTTP/1.1 and HTTP/2 only, and Chromium launches behind `MitmProxy` disable QUIC (`--disable-quic`) so browser traffic does not bypass the proxy. Enable `features = ["http3"]` and install `sbrs-h3d` (`h3d/`) to use `Http3Client`/`Http3Pool` directly (with `socks5://` or `connect-udp://` proxies) or configure `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, `StrictHttp3`) with `http3_cooldown` on `HttpSessionOptions` and `MitmOptions` (upstream leg): see [HTTP/3](/stealth/advanced/network/http3).
 - **WebSocket passes the `MitmProxy` as `wss://` and `ws://`** (the latter in
   plain text, so with no hello to impersonate); every other upgrade is refused.
   It needs the proxy's credentials in Chrome first: `configure_launch` loads the
@@ -168,9 +165,9 @@ State these plainly to yourself before you build on any of this.
 
 <Accordion title="`HttpError::WireFormat` for a page" icon="user-secret">
 
-**Likely cause.** The page announces itself as `HeadlessChrome`, is not Chrome, or runs on a system that was not measured.
+**Likely cause.** The page announces itself as `HeadlessChrome` or `HeadlessEdg`, or runs a `(Browser, OsType)` pair that was not measured.
 
-**Fix.** Give the browser a fingerprint or run it headed; use the measured system.
+**Fix.** Give the browser a `StealthLayer` / `Fingerprint` or run it headed, and use one of the 14 measured `(Browser, OsType)` pairs.
 
 </Accordion>
 

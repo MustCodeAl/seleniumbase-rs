@@ -286,11 +286,11 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b" }
+seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9" }
 serde_json = "1"
 
 [dev-dependencies]
-seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b" }
+seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9" }
 ```
 
 The crate depends on the plugin API, and on `serde_json` because options and
@@ -300,7 +300,7 @@ DevTools parameters are JSON values. It never depends on seleniumbase-rs.
 
 Name the `rev` that your seleniumbase-rs pins: the `rev` of
 `seleniumbase-rs-plugin` in its `Cargo.toml`, currently
-`88fba5f991790a1757c4e0b74b1704e1fcee7c2b`. Cargo counts a git repository under
+`5fe5328d10f76bf7ba64266ad121af25efd8e0d9`. Cargo counts a git repository under
 two references as two crates, and then your `Plugin` is not the trait
 seleniumbase-rs calls. See [Cargo features](/plugins/selecting#cargo-features).
 
@@ -509,7 +509,7 @@ sent.
 
 ```toml Cargo.toml
 [dev-dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", features = ["plugins", "test-util"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0", features = ["plugins", "test-util"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -681,7 +681,7 @@ A program adds the plugin crate next to seleniumbase-rs:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.17.7", features = ["plugins"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0", features = ["plugins"] }
 seleniumbase-rs-plugin-hello = { path = "../seleniumbase-rs-plugin-hello" }
 serde_json = "1"
 ```

@@ -170,6 +170,7 @@ pub struct LaunchSettings {
     pub disable_features: Vec<String>,
     pub enable_features: Vec<String>,
     pub disable_quic: bool,
+    pub trusted_ca_spkis: Vec<String>,
     // private: profile: ProfileView
 }
 ```
@@ -257,6 +258,12 @@ as `disable_features`.
 <ParamField body="disable_quic" type="bool">
 
 Whether to turn QUIC off (`--disable-quic`). Changing needs `launch.network`.
+
+</ParamField>
+
+<ParamField body="trusted_ca_spkis" type="Vec<String>">
+
+Scoped SHA-256 SubjectPublicKeyInfo (SPKI) pins (`--ignore-certificate-errors-spki-list` on Chromium; normalized and deduplicated via `trust_ca_spki` / `trust_ca_cert_bytes` / `normalize_trusted_ca_spkis`) for local security proxies such as ZAP or Burp Suite. Changing needs `launch.cert-trust` (`Capability::LaunchCertTrust`); entries may not be removed. Raw `--ignore-certificate-errors*` switches remain blocked by `REFUSED_SWITCHES`.
 
 </ParamField>
 

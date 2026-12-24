@@ -218,10 +218,18 @@ impl RetryPolicy {
     ///
     /// Returns the error from the final attempt of `op` once retries are exhausted
     /// or `is_transient(&err)` returns `false`.
-    pub fn retry_blocking<F, T, E>(
+    pub fn retry_blocking<F, T, E>(&self, op: F, is_transient: impl Fn(&E) -> bool) -> Result<T, E>
+    where
+        F: FnMut() -> Result<T, E>,
+    {
+        self.retry_blocking_with(op, is_transient, std::thread::sleep)
+    }
+
+    fn retry_blocking_with<F, T, E>(
         &self,
         mut op: F,
         is_transient: impl Fn(&E) -> bool,
+        mut sleep_fn: impl FnMut(Duration),
     ) -> Result<T, E>
     where
         F: FnMut() -> Result<T, E>,
@@ -231,7 +239,7 @@ impl RetryPolicy {
         loop {
             let delay = self.delay_for_attempt(attempt);
             if delay > Duration::ZERO {
-                std::thread::sleep(delay);
+                sleep_fn(delay);
             }
             debug!(attempt, max_attempts = attempts, "retry operation");
             match op() {
@@ -276,17 +284,18 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Option<T>>,
 {
-    let deadline = Instant::now() + timeout;
+    let deadline = tokio::time::Instant::now() + timeout;
     let mut attempt = 0usize;
     loop {
         attempt = attempt.saturating_add(1);
         if let Some(value) = op().await {
             return Some(value);
         }
-        if Instant::now() >= deadline {
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
             return None;
         }
-        let remaining = deadline.saturating_duration_since(Instant::now());
+        let remaining = deadline.saturating_duration_since(now);
         let delay = policy
             .delay_for_attempt(attempt.saturating_add(1))
             .min(Duration::from_millis(500))
@@ -383,9 +392,13 @@ impl RateLimiter {
     /// Blocks the calling thread until a call is allowed. Do not call it from
     /// async code; use [`acquire`](Self::acquire) there.
     pub fn acquire_blocking(&self) {
-        let wait = self.reserve();
+        self.acquire_blocking_at(Instant::now(), std::thread::sleep);
+    }
+
+    fn acquire_blocking_at(&self, now: Instant, mut sleep_fn: impl FnMut(Duration)) {
+        let wait = self.reserve_at(now);
         if wait > Duration::ZERO {
-            std::thread::sleep(wait);
+            sleep_fn(wait);
         }
     }
 }
@@ -540,11 +553,12 @@ mod tests {
             backoff_factor: 1.0,
             max_delay: Duration::from_millis(20),
         };
-        let started = Instant::now();
-        let result: Result<(), ()> = policy.retry_blocking(|| Err(()), |_| true);
+        let mut sleeps = Vec::new();
+        let result: Result<(), ()> =
+            policy.retry_blocking_with(|| Err(()), |_| true, |delay| sleeps.push(delay));
         assert_eq!(result, Err(()));
         // Two retries, 20 ms each.
-        assert!(started.elapsed() >= Duration::from_millis(40));
+        assert_eq!(sleeps, vec![Duration::from_millis(20); 2]);
     }
 
     #[tokio::test]
@@ -629,9 +643,9 @@ mod tests {
         assert_eq!(polls, 1);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn poll_until_gives_up_at_the_deadline() {
-        let started = Instant::now();
+        let started = tokio::time::Instant::now();
         let found: Option<()> = poll_until(
             Duration::from_millis(60),
             RetryPolicy::every(Duration::from_millis(10)),
@@ -643,10 +657,10 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
-    #[test]
-    fn the_rate_limiter_lets_a_burst_through_then_waits() {
+    #[tokio::test(start_paused = true)]
+    async fn the_rate_limiter_lets_a_burst_through_then_waits() {
         let limiter = RateLimiter::new(2, Duration::from_secs(1));
-        let t0 = Instant::now();
+        let t0 = tokio::time::Instant::now().into_std();
         assert_eq!(limiter.reserve_at(t0), Duration::ZERO);
         assert_eq!(limiter.reserve_at(t0), Duration::ZERO);
         // The third call must wait until the first is a window old.
@@ -658,10 +672,10 @@ mod tests {
         assert_eq!(limiter.reserve_at(t0), Duration::from_secs(2));
     }
 
-    #[test]
-    fn the_rate_limiter_forgets_calls_older_than_the_window() {
+    #[tokio::test(start_paused = true)]
+    async fn the_rate_limiter_forgets_calls_older_than_the_window() {
         let limiter = RateLimiter::new(1, Duration::from_secs(1));
-        let t0 = Instant::now();
+        let t0 = tokio::time::Instant::now().into_std();
         assert_eq!(limiter.reserve_at(t0), Duration::ZERO);
         assert_eq!(
             limiter.reserve_at(t0 + Duration::from_millis(400)),
@@ -674,10 +688,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_rate_limiter_never_allows_more_than_the_limit_in_a_window() {
+    #[tokio::test(start_paused = true)]
+    async fn the_rate_limiter_never_allows_more_than_the_limit_in_a_window() {
         let limiter = RateLimiter::new(3, Duration::from_secs(1));
-        let t0 = Instant::now();
+        let t0 = tokio::time::Instant::now().into_std();
         let starts: Vec<Instant> = (0..30)
             .map(|call| {
                 let now = t0 + Duration::from_millis(call * 7);
@@ -696,22 +710,23 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_zero_limit_is_treated_as_one() {
+    #[tokio::test(start_paused = true)]
+    async fn a_zero_limit_is_treated_as_one() {
         let limiter = RateLimiter::new(0, Duration::from_secs(1));
-        let t0 = Instant::now();
+        let t0 = tokio::time::Instant::now().into_std();
         assert_eq!(limiter.reserve_at(t0), Duration::ZERO);
         assert_eq!(limiter.reserve_at(t0), Duration::from_secs(1));
     }
 
-    #[test]
-    fn blocking_acquire_waits_out_the_window() {
+    #[tokio::test(start_paused = true)]
+    async fn blocking_acquire_waits_out_the_window() {
         let limiter = RateLimiter::new(2, Duration::from_millis(100));
-        let started = Instant::now();
-        limiter.acquire_blocking();
-        limiter.acquire_blocking();
-        limiter.acquire_blocking();
-        assert!(started.elapsed() >= Duration::from_millis(95));
+        let now = tokio::time::Instant::now().into_std();
+        let mut sleeps = Vec::new();
+        limiter.acquire_blocking_at(now, |d| sleeps.push(d));
+        limiter.acquire_blocking_at(now, |d| sleeps.push(d));
+        limiter.acquire_blocking_at(now, |d| sleeps.push(d));
+        assert_eq!(sleeps, vec![Duration::from_millis(100)]);
     }
 
     #[tokio::test(start_paused = true)]

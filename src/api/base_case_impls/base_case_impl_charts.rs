@@ -491,7 +491,7 @@ impl<'a> std::future::IntoFuture for DisplayChart<'a> {
             })?;
             sb.open_html_file(file).await?;
             if interval.is_zero() {
-                println!("\n*** Close the browser window to continue ***");
+                tracing::info!("chart displayed; close the browser window to continue");
                 // Also ends when the page is navigated away from the chart.
                 sb.wait_while_shown(chart_lib::SAVED_FOLDER, None).await;
             } else {

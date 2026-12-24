@@ -1,11 +1,12 @@
-//! The commands of `sbrs-mcp` besides serving: `install`, `uninstall`, `clients`, `repair` and `upgrade` (see
-//! [`mcp_install`]) and, with the `mcp-client` feature, the client commands `tools`, `call`,
-//! `resources`, `read`, `prompts`, `prompt` and `batch` (see [`mcp_client`]).
+//! The commands of `sbrs-mcp` besides serving: `install`, `uninstall`, `clients`, `repair`,
+//! `upgrade` and `audit` (see [`mcp_install`]) and, with the `mcp-client` feature, the client
+//! commands `tools`, `call`, `resources`, `read`, `prompts`, `prompt` and `batch` (see
+//! [`mcp_client`]).
 
 #[cfg(feature = "mcp-client")]
 use crate::mcp_client::{self, BatchArgs, CallArgs, ListArgs, PromptArgs, ReadArgs, ToolsArgs};
 use crate::mcp_install::{
-    self, Action, ClientsArgs, InstallArgs, RepairArgs, UninstallArgs, UpgradeArgs,
+    self, Action, AuditArgs, ClientsArgs, InstallArgs, RepairArgs, UninstallArgs, UpgradeArgs,
 };
 
 // The commands of `sbrs-mcp` besides serving. (Plain comments, not docs, as on the other
@@ -19,12 +20,14 @@ pub enum Command {
     /// just one. Both start this program by its absolute path, because desktop apps do not
     /// have your shell PATH, and write their files to --output-dir (SB_MCP_OUTPUT_DIR).
     ///
-    /// Clients: claude-code, claude-desktop, codex, cursor, gemini-cli, grok, opencode, vscode,
-    /// zed. `sbrs-mcp clients` shows where each keeps its config. Claude Code and Codex are
-    /// changed through their own `mcp` commands, the others by editing their config file:
-    /// only the key that holds the servers changes, a backup FILE.bak-sbrs-mcp is written
-    /// first, and a file with comments (JSONC) is never rewritten; the snippet to add by
-    /// hand is printed instead.
+    /// Supports 46 MCP clients via mcp-dock-lib-rs (including Antigravity, Cursor, VS Code,
+    /// Claude Code, Claude Desktop, Codex, JetBrains, Windsurf, Trae, Zed, Neovim, Raycast,
+    /// Warp, Gemini CLI, OpenCode, Goose, Hermes, and more). `sbrs-mcp clients` shows where
+    /// each keeps its config. Claude Code and Codex are changed through their own `mcp` commands,
+    /// the others by editing their config file: only the key that holds the servers changes, a
+    /// backup FILE.bak-mcp-install is written first, and a file with comments (JSONC) is never
+    /// rewritten; the snippet to add by hand is printed instead. After writing, each client is
+    /// verified and any warning is printed to standard error.
     ///
     /// An entry of the same name that starts the same process is left as it is (exit 0). A
     /// different one is left alone and reported (exit 2) unless --force replaces it.
@@ -54,7 +57,7 @@ pub enum Command {
     ///
     /// A config that cannot be read (JSON or TOML that does not parse, or JSON with comments) is
     /// reported and never rewritten. The rest of a config keeps its bytes, and the old file is
-    /// kept as FILE.bak-sbrs-mcp, as `install` does. --dry-run writes and runs nothing.
+    /// kept as FILE.bak-mcp-install, as `install` does. --dry-run writes and runs nothing.
     ///
     /// Exit status: 0 when nothing is left broken, 1 when a fix failed or --dry-run found
     /// something to fix, 2 when something cannot be fixed by this command (an unreadable config,
@@ -76,6 +79,17 @@ pub enum Command {
     /// something was refused or there is nothing to run.
     #[usage(alias = "update")]
     Upgrade(UpgradeArgs),
+    /// Audit MCP client configs for broken binaries, malformed files, wrong keys, secrets, and skew.
+    ///
+    /// Scans every supported client's user and project configs via mcp-dock-lib-rs (or only the
+    /// clients named with --client) without requiring a prior server list. Reports missing
+    /// binaries, dangling symlinks, syntax errors, wrong JSON root keys, plaintext secrets
+    /// (redacted), insecure remote URLs, and cross-client drift. Pass --json for structured JSON
+    /// output.
+    ///
+    /// Exit status: 0 when no critical or high-severity issues are found, 1 when errors are found,
+    /// 2 when an unknown client is requested.
+    Audit(AuditArgs),
     /// List the tools of an MCP server, or show one with the schema of its arguments.
     ///
     /// The server is --url (streamable HTTP, token in SB_MCP_TOKEN or --token-file),
@@ -130,6 +144,7 @@ pub fn run(command: Command) -> i32 {
         Command::Clients(args) => mcp_install::run(Action::Clients(args)),
         Command::Repair(args) => mcp_install::run(Action::Repair(args)),
         Command::Upgrade(args) => mcp_install::run(Action::Upgrade(args)),
+        Command::Audit(args) => mcp_install::run(Action::Audit(args)),
         #[cfg(feature = "mcp-client")]
         Command::Tools(args) => mcp_client::tools(args),
         #[cfg(feature = "mcp-client")]

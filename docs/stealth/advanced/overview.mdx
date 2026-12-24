@@ -50,9 +50,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | [Browser & graphics spoofing](/stealth/advanced/identity/signal-spoofing) | `identity` + `client` (zero BoringSSL) | Coherent WebGL 1/2, WebGPU, Canvas/`OffscreenCanvas`, `DOMRect`, Web Audio, fonts, Client Hints, `Spoof::Mimic`, `BayesianSampler` |
 | [Evasion providers](/stealth/advanced/client/providers) | `client` (zero BoringSSL) | Priority-ordered 32 built-in JS `EvasionProvider` passes and registering custom providers |
 | [Stealth with Playwright mode](/stealth/advanced/client/playwright) | `seleniumbase-rs-playwright` | Combine `StealthLayer`, isolated proxy contexts, `Humanizer`, and `PlaywrightSidecar` |
-| [Wire formats](/stealth/advanced/network/wire-formats) | `network-spec` / `network` | Measured Chrome TLS/HTTP2/HTTP3 specs, JA3/JA4/peetprint/Akamai parsers, and `WireFormat` client builder |
-| [MitmProxy](/stealth/advanced/network/mitm-proxy) | `network` (BoringSSL) | Carry a real Chrome's traffic through a loopback proxy presenting the measured TLS/H2 handshake |
-| [HTTP/3](/stealth/advanced/network/http3) | `http3` + `h3d/` (BoringSSL) | Send HTTP/3 requests and `Alt-Svc` upgrades through the standalone `sbrs-h3d` helper |
+| [Wire formats](/stealth/advanced/network/wire-formats) | `network-spec` / `network` | 14 measured multi-browser TLS/HTTP2 specs (Chrome, Edge, Brave, Opera, Firefox 157, Safari 26), JA3/JA4/peetprint/Akamai parsers, and `WireFormat` client builder |
+| [MitmProxy](/stealth/advanced/network/mitm-proxy) | `network` (BoringSSL) | Carry a Chromium-family browser or Firefox (`FirefoxMitmPolicy` + BiDi auth) through a loopback proxy presenting the measured TLS/H2 handshake (and optional upstream HTTP/3) |
+| [HTTP/3](/stealth/advanced/network/http3) | `http3` + `h3d/` (BoringSSL) | Send HTTP/3 requests and `Http3Mode` (`AltSvc`, `PreferHttp3`, `StrictHttp3`) upgrades through the standalone `sbrs-h3d` helper |
 | [Stealthy scraping](/stealth/session/overview) | `session` (default) / `network` | `CdpSession` (zero BoringSSL) and `HttpSession` (with `network`) for sites that block automated clients |
 | [Advanced stealthy scraping](/stealth/advanced/session/overview) | `session` + `network` | `HybridSession`, identity passports, challenge detection and mitigation, runnable examples, limits |
 

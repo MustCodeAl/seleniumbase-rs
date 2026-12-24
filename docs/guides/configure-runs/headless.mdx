@@ -476,11 +476,14 @@ command lines put the global `--headless` before the subcommand.
 
 <Note>
 
-Some `BaseCase` helpers speak the DevTools Protocol: `print_to_pdf`,
-`save_as_pdf_to_logs`, `set_timezone`, `set_geolocation`, `cdp_click`,
-`cdp_type` and `solve_captcha`. They need a Chromium session started with
-`mode(DriverMode::Cdp)` (or `DriverMode::Uc`). In plain WebDriver mode they
-fail with "CDP is unavailable for this session".
+Some `BaseCase` helpers use CDP on Chromium sessions (`mode(DriverMode::Cdp)` or
+`DriverMode::Uc`): `cdp_click`, `cdp_type`, and `solve_captcha` require CDP and
+fail with "CDP is unavailable for this session" in plain WebDriver mode.
+`print_to_pdf` and `save_as_pdf_to_logs` fall back automatically to BiDi
+`browsingContext.print` or W3C WebDriver `/print` on Firefox and Safari;
+`set_timezone` and `set_geolocation` fall back to Firefox BiDi when BiDi is
+enabled; and `assert_no_js_errors` falls back to an injected JS error collector
+(`install_js_error_collector`) on Safari and classic Firefox.
 
 </Note>
 
@@ -599,9 +602,11 @@ Printing needs no window. Both engines ask for the page's backgrounds, and
 
 <Tab title="BaseCase (WebDriver)" icon="code">
 
-Printing goes over the DevTools Protocol, so start the session in
-`DriverMode::Cdp`. `print_to_pdf` writes to a path, and `save_as_pdf_to_logs`
-writes into `latest_logs/` and returns the path.
+On Chromium sessions, printing goes over the DevTools Protocol (`DriverMode::Cdp`).
+On Firefox and Safari, `print_to_pdf` and `save_as_pdf_to_logs` fall back
+automatically to BiDi `browsingContext.print` or the W3C WebDriver `/print`
+endpoint. `print_to_pdf` writes to a path, and `save_as_pdf_to_logs` writes
+into `latest_logs/` and returns the path.
 
 ```rust PDF
 use seleniumbase_rs::{BrowserConfig, DriverMode};
@@ -902,8 +907,10 @@ har.save("example.har")?;
 `page_source` returns the HTML, and `save_page_source_to_logs` saves it in
 `latest_logs/`. `start_recording_console_logs` wraps `console.log` in the current
 document, so start it after the page loads and read the lines before it
-navigates. `assert_no_js_errors` reads the browser's own log, which only
-Chromium browsers keep, and fails on its `SEVERE` entries.
+navigates. `assert_no_js_errors` reads the browser's own log on Chromium, and
+falls back to an injected JS error collector (`install_js_error_collector`) on
+Safari and classic Firefox, failing on any recorded uncaught error or
+unhandled rejection.
 
 ```rust Source and console
 let html = sb.page_source().await?;
@@ -944,8 +951,9 @@ page.assert_no_js_errors().await?;
 viewport, a touch screen and that pixel ratio, with an Android user agent unless
 `user_agent` gives one. `mobile(true)` alone only gives a 390 by 844
 window and the Android user agent. `locale` sets the language.
-`set_timezone` and `set_geolocation` change a running browser and need CDP mode.
-`BaseCase` has no method that grants the location permission.
+`set_timezone` and `set_geolocation` change a running browser via CDP on
+Chromium or via WebDriver BiDi on Firefox (`bidi = true`). `BaseCase` also
+provides `bidi_set_geolocation_override` for explicit BiDi coordinates.
 
 ```rust Emulation
 use seleniumbase_rs::browser::options::DeviceMetrics;

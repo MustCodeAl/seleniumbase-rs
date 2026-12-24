@@ -67,6 +67,8 @@ mod plugins;
 mod proxy;
 #[path = "net/proxy_settings.rs"]
 mod proxy_settings;
+#[path = "net/tls.rs"]
+mod tls;
 
 #[path = "net/remote.rs"]
 mod remote;
@@ -107,6 +109,10 @@ pub use page_load::PageLoadStrategy;
 pub use plugins::BrowserPlugins;
 pub use proxy::{PacUrl, ProxyAddress, ProxyBypassList, ProxyScheme};
 pub use proxy_settings::ProxySettings;
+pub use tls::{
+    LOOPBACK_BYPASS_OVERRIDE, ProxyPreset, TlsSettings, spki_pin_from_der, spki_pins_from_bytes,
+    spki_pins_from_file, spki_pins_from_pem, validate_spki_pin,
+};
 
 pub use remote::{GridProtocol, grid_url};
 pub use session::{DEFAULT_WEBDRIVER_URL, GridSettings, ReuseClass, SessionSettings};

@@ -207,10 +207,10 @@ pub use expect::{LocatorExpect, PageExpect};
 #[doc(inline)]
 pub use har::{
     DEFAULT_MAX_CONTENT_BYTES, Har, HarCache, HarCapture, HarContent, HarCookie, HarCreator,
-    HarEntry, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings, HarPostData, HarRecorder,
-    HarReplayOptions, HarReplayer, HarRequest, HarResponse, HarStreamFormat, HarStreamStats,
-    HarStreamWriter, HarTimings, HarUnmatchedPolicy, MAX_CONTENT_BYTES, SharedBuffer,
-    stream_to_jsonl,
+    HarEntry, HarExportFormat, HarLog, HarNameValue, HarOptions, HarPage, HarPageTimings,
+    HarPostData, HarRecorder, HarReplayOptions, HarReplayer, HarRequest, HarResponse,
+    HarStreamFormat, HarStreamStats, HarStreamWriter, HarTimings, HarUnmatchedPolicy,
+    MAX_CONTENT_BYTES, SharedBuffer, export_netscape_cookies, shell_single_quote, stream_to_jsonl,
 };
 #[cfg(feature = "webdriver")]
 pub(crate) use human::PointerSink;
@@ -260,7 +260,9 @@ pub use state::{
 pub use trace::{Trace, TraceOptions, TraceRecorder};
 #[doc(inline)]
 pub use types::{
-    ElementInfo, OffsetFrom, PageInfo, Permission, Point, Rect, ScreenRect, Scroll, SelectBy, State,
+    ElementInfo, ImageFormat, LoadState, MediaOptions, MediaType, NetworkResponseEvent, OffsetFrom,
+    PageInfo, PdfOptions, Permission, Point, Rect, ReducedMotion, RoleOptions, ScreenRect,
+    ScreenshotOptions, Scroll, SelectBy, State, TextMatch,
 };
 #[doc(inline)]
 pub use video::{

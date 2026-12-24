@@ -1,0 +1,22 @@
+[
+  {
+    "label": "sbrs: test",
+    "command": "sbrs",
+    "args": ["test"]
+  },
+  {
+    "label": "sbrs: devtools (Chrome)",
+    "command": "sbrs",
+    "args": ["devtools", "--browser", "chrome"]
+  },
+  {
+    "label": "sbrs: install MCP (Zed)",
+    "command": "sbrs-mcp",
+    "args": ["install", "zed"]
+  },
+  {
+    "label": "sbrs: doctor",
+    "command": "sbrs",
+    "args": ["doctor"]
+  }
+]

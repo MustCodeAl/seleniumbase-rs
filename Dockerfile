@@ -11,10 +11,10 @@ WORKDIR /usr/src/seleniumbase-rs
 # pass `--build-arg CARGO_BUILD_JOBS=2` on a machine with little memory.
 ARG CARGO_BUILD_JOBS
 
-# The image builds `sbrs` without the CLI crate's default features (`pdf` and
-# `mcp-server`), as it always has, and without `gui` or `tui`; none of its crates
-# link a system library (the TLS stack is rustls), so the toolchain image is
-# enough: no GTK, X11 or OpenSSL packages are installed.
+# The image builds `sbrs`, `sbrs-mcp` (`--features mcp-server`), and `sbrs-dev`
+# without `pdf`, `gui`, or `tui`; none of those crates link a system library
+# (the TLS stack is rustls), so the toolchain image is enough: no GTK, X11 or
+# OpenSSL packages are installed.
 #
 # Cache dependencies by copying the manifests first and creating a skeleton that
 # matches every target the manifests declare. Cargo refuses to read a manifest
@@ -54,18 +54,19 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
     echo 'fn main() {}' > crates/cli/src/mcp_server.rs && \
     echo 'fn main() {}' > crates/cli/src/sbrs_dev.rs
 
-# Build the sbrs binary to download and compile all dependencies.
-RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-features --bin sbrs && rm -rf src crates/cli/src
+# Build the CLI binaries to download and compile all dependencies.
+RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-features --features mcp-server --bin sbrs --bin sbrs-mcp --bin sbrs-dev && rm -rf src crates/cli/src
 
-# Copy the source and build the real binary. `tests/golden` is compiled into the
+# Copy the source and build the real binaries. `tests/golden` is compiled into the
 # library (the `sbrs mkdir` and `sbrs mkfile` templates), so it comes along.
 COPY src ./src
 COPY crates/cli/src ./crates/cli/src
 COPY tests/golden ./tests/golden
-# The usage spec is embedded in the binary (`sbrs completions usage`).
+# The usage spec and man page are embedded in the binary (`sbrs completions usage|man`).
 COPY completions ./completions
-RUN touch src/lib.rs crates/cli/src/sbrs.rs
-RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-features --bin sbrs
+COPY man ./man
+RUN touch src/lib.rs crates/cli/src/sbrs.rs crates/cli/src/mcp_server.rs crates/cli/src/sbrs_dev.rs
+RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-features --features mcp-server --bin sbrs --bin sbrs-mcp --bin sbrs-dev
 
 # -----------------------------------------------------------------------------
 # Runtime stage
@@ -93,8 +94,10 @@ RUN mkdir -p downloaded_drivers && \
     ln -s /usr/bin/chromedriver downloaded_drivers/chromedriver && \
     chown -R sbrs:sbrs downloaded_drivers
 
-# Copy the compiled binary.
+# Copy the compiled binaries.
 COPY --from=builder /usr/src/seleniumbase-rs/target/release/sbrs /usr/local/bin/sbrs
+COPY --from=builder /usr/src/seleniumbase-rs/target/release/sbrs-mcp /usr/local/bin/sbrs-mcp
+COPY --from=builder /usr/src/seleniumbase-rs/target/release/sbrs-dev /usr/local/bin/sbrs-dev
 
 # Nothing in this image listens on a port: `sbrs` is a command-line tool and
 # drives the browser over a local pipe or socket, so there is no EXPOSE.

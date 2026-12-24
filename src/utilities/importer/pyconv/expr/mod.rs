@@ -829,10 +829,15 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     if let Some(value) = given {
                         if param.kind == K::By {
                             Self::check_by(value)?;
+                        } else if param.name == "timeout" {
+                            self.notes.push(
+                                "the 'timeout' argument is dropped: the Rust call waits for the \
+                                     default timeout"
+                                    .to_owned(),
+                            );
                         } else {
                             self.notes.push(format!(
-                                "the '{}' argument is dropped: the Rust call waits for the \
-                                     default timeout",
+                                "the '{}' argument is dropped: not needed in Rust",
                                 param.name
                             ));
                         }
@@ -893,14 +898,14 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         Ok(out)
     }
 
-    /// `self.method` or `self.cdp.method`: the method name.
+    /// `self.method`, `self.cdp.method`, or `self.driver.quit`: the method name.
     pub(super) fn receiver_method(&self, func: &Expr<'src, A>) -> Option<&'src str> {
         let Expr::Attr(base, method) = func else {
             return None;
         };
         match &**base {
             Expr::Name(name) if self.receivers.contains(*name) => Some(*method),
-            Expr::Attr(inner, cdp) if *cdp == "cdp" => {
+            Expr::Attr(inner, sub) if *sub == "cdp" || (*sub == "driver" && *method == "quit") => {
                 matches!(&**inner, Expr::Name(name) if self.receivers.contains(*name))
                     .then_some(*method)
             }
@@ -926,6 +931,7 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
 }
 
 mod special_calls;
+pub(super) use special_calls::map_color_scheme_variant;
 use special_calls::{collect_add, expr_is_literal, is_colorama};
 
 #[cfg(test)]

@@ -172,6 +172,38 @@ pub(super) fn environment_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
     )]
 }
 
+/// Plugin inspection tools (`list_plugins`, `plugin_info`) that need no browser.
+pub(super) fn plugin_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
+    vec![
+        ToolDef::new(
+            "list_plugins",
+            "List Plugins",
+            "List the built-in browser plugins compiled into this build, with their category, \
+             whether the operator turned them on, and a summary. A build without them says so \
+             and names the cargo feature that adds them (plugins-builtin).",
+            Effect::Inspect,
+            Schema::new(),
+            |ctx, _| std::future::ready(Ok(ctx.list_plugins().into())),
+        ),
+        ToolDef::new(
+            "plugin_info",
+            "Plugin Info",
+            "Show what one built-in plugin declares about itself: version, category, the \
+             capabilities it asks for and how risky they are, what it needs from the browser, \
+             what it conflicts with, and its options. Does not turn the plugin on.",
+            Effect::Inspect,
+            Schema::new().required("name", Prop::string("The plugin's name, from list_plugins")),
+            |ctx, args| {
+                std::future::ready(
+                    args.str("name")
+                        .and_then(|name| ctx.plugin_info(name))
+                        .map(Into::into),
+                )
+            },
+        ),
+    ]
+}
+
 /// Reads the page after a failed call: URL, title, ready state, recent script
 /// errors, and how many elements `selector` matches. `None` when no browser
 /// is running.

@@ -28,11 +28,7 @@ const FIXTURES: &[(&str, ScriptLanguage, &[&str])] = &[
         &["setRequestInterception"],
     ),
     ("mocha.test.js", ScriptLanguage::JavaScript, &[]),
-    (
-        "recording.json",
-        ScriptLanguage::RecorderJson,
-        &["emulateNetworkConditions"],
-    ),
+    ("recording.json", ScriptLanguage::RecorderJson, &[]),
     ("failing.test.js", ScriptLanguage::JavaScript, &[]),
 ];
 
@@ -124,8 +120,8 @@ fn the_fixtures_use_every_mapping() {
         ".text().await?",
         ".attribute(\"href\")",
         ".is_checked().await?",
-        "Selector::role(\"link\", Some(\"About us\"), TextMatching::Exact)",
-        "Selector::text(",
+        ".by_role(\"link\", RoleOptions::new().name(\"About us\").match_mode(TextMatch::Exact))",
+        ".by_text(",
         "Selector::has_text(",
         "page.locator(\"//h1\")",
         ".expect().to_exist()",
@@ -136,6 +132,7 @@ fn the_fixtures_use_every_mapping() {
         "println!(",
         "support::change(",
         "page.scroll(Scroll::To(",
+        "page.emulation().network_throttle(",
         "// TODO(puppeteer): ",
     ] {
         assert!(all.contains(call), "no fixture writes {call}");

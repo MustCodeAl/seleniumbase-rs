@@ -19,7 +19,7 @@ use seleniumbase_rs::mcp::{
 };
 use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 use serde_json::{Value, json};
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 
 /// How long a test waits for the server before it calls the server stuck.
@@ -252,13 +252,19 @@ impl Mcp {
     }
 }
 
-/// Polls until `condition` holds.
-async fn eventually(what: &str, mut condition: impl FnMut() -> bool) {
-    let started = tokio::time::Instant::now();
-    while !condition() {
-        assert!(started.elapsed() < PATIENCE, "never happened: {what}");
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+/// Waits until `condition` holds, woken whenever `notify` signals a change.
+async fn until_notified(what: &str, notify: &Notify, mut condition: impl FnMut() -> bool) {
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            let notified = notify.notified();
+            if condition() {
+                break;
+            }
+            notified.await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("never happened: {what}"));
 }
 
 // ----------------------------------------------------------------------
@@ -494,24 +500,26 @@ async fn an_initialize_over_the_session_cap_is_503_until_a_session_ends() {
 
     assert!(first.delete().await.is_success());
     let mut waiting = Mcp::new(&server.url);
-    let started = tokio::time::Instant::now();
-    loop {
-        let response = waiting
-            .post(&json!({
-                "jsonrpc": "2.0", "id": 1, "method": "initialize",
-                "params": {
-                    "protocolVersion": "2025-06-18", "capabilities": {},
-                    "clientInfo": { "name": "waiting", "version": "0" },
-                },
-            }))
-            .await;
-        if response.status() == StatusCode::OK {
-            break;
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            let response = waiting
+                .post(&json!({
+                    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-06-18", "capabilities": {},
+                        "clientInfo": { "name": "waiting", "version": "0" },
+                    },
+                }))
+                .await;
+            if response.status() == StatusCode::OK {
+                break;
+            }
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            tokio::task::yield_now().await;
         }
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert!(started.elapsed() < PATIENCE, "the slot was never freed");
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
+    })
+    .await
+    .expect("the slot was never freed");
     waiting.session = None;
 }
 
@@ -520,19 +528,29 @@ async fn an_initialize_over_the_session_cap_is_503_until_a_session_ends() {
 struct Browser {
     number: usize,
     closed: Arc<Mutex<Vec<usize>>>,
+    closed_notify: Arc<Notify>,
 }
 
 impl Closeable for Browser {
     async fn close(self) {
         self.closed.lock().unwrap().push(self.number);
+        self.closed_notify.notify_waiters();
     }
 }
 
 /// A host whose `start_browser` starts a stand-in numbered 1, 2, ... across all
 /// the hosts this function made, and whose `which_browser` says which the
 /// session holds.
-fn stand_in_host(started: &Arc<AtomicUsize>, closed: &Arc<Mutex<Vec<usize>>>) -> Host<Browser> {
-    let (started, closed) = (Arc::clone(started), Arc::clone(closed));
+fn stand_in_host(
+    started: &Arc<AtomicUsize>,
+    closed: &Arc<Mutex<Vec<usize>>>,
+    closed_notify: &Arc<Notify>,
+) -> Host<Browser> {
+    let (started, closed, closed_notify) = (
+        Arc::clone(started),
+        Arc::clone(closed),
+        Arc::clone(closed_notify),
+    );
     let start = ToolDef::new(
         "start_browser",
         "Start",
@@ -540,11 +558,21 @@ fn stand_in_host(started: &Arc<AtomicUsize>, closed: &Arc<Mutex<Vec<usize>>>) ->
         Effect::Act,
         Schema::new(),
         move |ctx: Ctx<Browser>, _args: Args| {
-            let (started, closed) = (Arc::clone(&started), Arc::clone(&closed));
+            let (started, closed, closed_notify) = (
+                Arc::clone(&started),
+                Arc::clone(&closed),
+                Arc::clone(&closed_notify),
+            );
             async move {
                 let number = started.fetch_add(1, Ordering::SeqCst) + 1;
                 let outcome = ctx
-                    .start(async move { Ok(Browser { number, closed }) })
+                    .start(async move {
+                        Ok(Browser {
+                            number,
+                            closed,
+                            closed_notify,
+                        })
+                    })
                     .await?;
                 let browser = ctx.session().await?.inner().number;
                 Ok(Output::Json(json!({
@@ -574,20 +602,29 @@ fn stand_in_host(started: &Arc<AtomicUsize>, closed: &Arc<Mutex<Vec<usize>>>) ->
     )
 }
 
-async fn stand_in_server() -> (Running, Arc<Mutex<Vec<usize>>>) {
+async fn stand_in_server() -> (Running, Arc<Mutex<Vec<usize>>>, Arc<Notify>) {
     stand_in_server_with(loopback_any_port()).await
 }
 
-async fn stand_in_server_with(options: HttpOptionsBuilder) -> (Running, Arc<Mutex<Vec<usize>>>) {
+async fn stand_in_server_with(
+    options: HttpOptionsBuilder,
+) -> (Running, Arc<Mutex<Vec<usize>>>, Arc<Notify>) {
     let options = options.build().expect("valid options");
     let started = Arc::new(AtomicUsize::new(0));
     let closed = Arc::new(Mutex::new(Vec::new()));
-    let (for_hosts, for_closed) = (Arc::clone(&started), Arc::clone(&closed));
-    let server = HttpServer::bind_with(options, move || stand_in_host(&for_hosts, &for_closed))
-        .await
-        .expect("the stand-in server binds");
+    let closed_notify = Arc::new(Notify::new());
+    let (for_hosts, for_closed, for_notify) = (
+        Arc::clone(&started),
+        Arc::clone(&closed),
+        Arc::clone(&closed_notify),
+    );
+    let server = HttpServer::bind_with(options, move || {
+        stand_in_host(&for_hosts, &for_closed, &for_notify)
+    })
+    .await
+    .expect("the stand-in server binds");
     assert_eq!(server.name(), "stand-in");
-    (Running::serve(server), closed)
+    (Running::serve(server), closed, closed_notify)
 }
 
 fn browser_of(result: &Value) -> u64 {
@@ -598,7 +635,7 @@ fn browser_of(result: &Value) -> u64 {
 
 #[test_log::test(tokio::test)]
 async fn every_session_has_its_own_browser_and_closes_it_when_it_ends() {
-    let (mut server, closed) = stand_in_server().await;
+    let (mut server, closed, closed_notify) = stand_in_server().await;
     let mut a = Mcp::new(&server.url);
     let mut b = Mcp::new(&server.url);
     a.initialize().await;
@@ -620,12 +657,16 @@ async fn every_session_has_its_own_browser_and_closes_it_when_it_ends() {
     assert_ne!(browser_a, browser_b);
 
     assert!(a.delete().await.is_success());
-    eventually("the ended session's browser is closed", || {
-        closed
-            .lock()
-            .unwrap()
-            .contains(&usize::try_from(browser_a).unwrap())
-    })
+    until_notified(
+        "the ended session's browser is closed",
+        &closed_notify,
+        || {
+            closed
+                .lock()
+                .unwrap()
+                .contains(&usize::try_from(browser_a).unwrap())
+        },
+    )
     .await;
     assert!(
         !closed
@@ -646,7 +687,7 @@ async fn every_session_has_its_own_browser_and_closes_it_when_it_ends() {
 
 #[test_log::test(tokio::test)]
 async fn shutdown_closes_the_browser_of_every_live_session() {
-    let (mut server, closed) = stand_in_server().await;
+    let (mut server, closed, _closed_notify) = stand_in_server().await;
     let mut clients = Vec::new();
     for _ in 0..3 {
         let mut client = Mcp::new(&server.url);
@@ -675,15 +716,17 @@ async fn shutdown_closes_the_browser_of_every_live_session() {
 #[test_log::test(tokio::test)]
 async fn a_session_that_stays_silent_is_ended_and_its_browser_closed() {
     let options = loopback_any_port().idle(Duration::from_millis(400));
-    let (server, closed) = stand_in_server_with(options).await;
+    let (server, closed, closed_notify) = stand_in_server_with(options).await;
     let mut client = Mcp::new(&server.url);
     client.initialize().await;
     client.call("start_browser", json!({})).await;
     assert!(closed.lock().unwrap().is_empty());
 
-    eventually("the silent session's browser is closed", || {
-        closed.lock().unwrap().as_slice() == [1]
-    })
+    until_notified(
+        "the silent session's browser is closed",
+        &closed_notify,
+        || closed.lock().unwrap().as_slice() == [1],
+    )
     .await;
 }
 

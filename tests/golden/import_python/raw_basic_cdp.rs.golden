@@ -23,11 +23,9 @@ async fn raw_basic_cdp(sb_cdp: SbCdp) -> Result<()> {
                 let text = nav_item.text().await?;
                 println!("{}", text);
             }
-            // TODO(source line 15): SeleniumBase CDP method 'save_as_pdf_to_logs' needs manual migration
-            //     sb.save_as_pdf_to_logs()
+            page.pdf().await?;
             page.screenshot().await?;
-            // TODO(source line 17): SeleniumBase CDP method 'save_page_source_to_logs' needs manual migration
-            //     sb.save_page_source_to_logs()
+            page.content().await?;
             // TODO(source line 18): SeleniumBase CDP method 'save_data_to_logs' needs manual migration
             //     sb.save_data_to_logs("Extra data for logs")
             // TODO(source line 19): SeleniumBase CDP method 'append_data_to_logs' needs manual migration

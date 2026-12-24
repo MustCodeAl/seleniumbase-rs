@@ -47,22 +47,38 @@ pub(crate) fn preferences() -> Map<String, Value> {
     preferences
 }
 
+/// Firefox preferences that disable password saving, autofill, generation, and
+/// breach-alert popups so browser UI never steals focus from page inputs.
+#[cfg(feature = "webdriver")]
+fn firefox_preferences() -> Map<String, Value> {
+    let mut preferences = Map::new();
+    preferences.insert("signon.rememberSignons".into(), json!(false));
+    preferences.insert("signon.autofillForms".into(), json!(false));
+    preferences.insert("signon.generation.enabled".into(), json!(false));
+    preferences.insert(
+        "signon.management.page.breach-alerts.enabled".into(),
+        json!(false),
+    );
+    preferences
+}
+
 /// Asks, in the capabilities `caps` of a WebDriver session for `browser`, for
 /// the password prompts to stay off. A preference that `caps` already holds
-/// stays as it is; Firefox, Safari and Internet Explorer have no such prompts
-/// to turn off, and a remote browser is left to its server.
+/// stays as it is; Safari and Internet Explorer have no such prompts to turn
+/// off, and a remote browser is left to its server.
 #[cfg(feature = "webdriver")]
 pub(crate) fn ask_for_quiet_passwords_in(caps: &mut Capabilities, browser: Browser) {
-    let key = match browser {
-        Browser::Firefox | Browser::Safari | Browser::InternetExplorer | Browser::Remote => return,
-        Browser::Edge => "ms:edgeOptions",
-        _ => "goog:chromeOptions",
+    let (key, prefs) = match browser {
+        Browser::Safari | Browser::InternetExplorer | Browser::Remote => return,
+        Browser::Firefox => ("moz:firefoxOptions", firefox_preferences()),
+        Browser::Edge => ("ms:edgeOptions", preferences()),
+        _ => ("goog:chromeOptions", preferences()),
     };
     match caps.get_mut(key) {
-        Some(options) => add_missing_preferences(options, preferences()),
+        Some(options) => add_missing_preferences(options, prefs),
         None => {
             let mut options = json!({});
-            add_missing_preferences(&mut options, preferences());
+            add_missing_preferences(&mut options, prefs);
             // `Capabilities::set` only fails when serialising, which a JSON
             // value cannot.
             let _ = caps.set(key, &options);
@@ -141,13 +157,20 @@ mod tests {
 
     #[cfg(feature = "webdriver")]
     #[test]
+    fn firefox_disables_signon_prompts_and_breach_alerts() {
+        let mut caps = Capabilities::new();
+        ask_for_quiet_passwords_in(&mut caps, Browser::Firefox);
+        let prefs = prefs(&caps, "moz:firefoxOptions");
+        assert_eq!(prefs["signon.rememberSignons"], false);
+        assert_eq!(prefs["signon.autofillForms"], false);
+        assert_eq!(prefs["signon.generation.enabled"], false);
+        assert_eq!(prefs["signon.management.page.breach-alerts.enabled"], false);
+    }
+
+    #[cfg(feature = "webdriver")]
+    #[test]
     fn browsers_without_these_prompts_have_nothing_to_set() {
-        for browser in [
-            Browser::Firefox,
-            Browser::Safari,
-            Browser::InternetExplorer,
-            Browser::Remote,
-        ] {
+        for browser in [Browser::Safari, Browser::InternetExplorer, Browser::Remote] {
             let mut caps = Capabilities::new();
             ask_for_quiet_passwords_in(&mut caps, browser);
             assert_eq!(

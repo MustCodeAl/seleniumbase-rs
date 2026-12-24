@@ -8,7 +8,7 @@ use seleniumbase_rs::config::test_options::{OptionKind, TEST_OPTIONS, find_optio
 /// rerun, runner, thread, timeout, window, and report options (`--sbdb`, `--reruns`,
 /// `--html`, `--junit-xml`, `--alluredir`, `--runner`) plus settings with a variable and no
 /// upstream flag (`SB_TIMEOUT`).
-const NOT_IN_THE_MANIFEST: [&str; 18] = [
+const NOT_IN_THE_MANIFEST: [&str; 21] = [
     "sbdb",
     "debug-on-start",
     "debug-on-exit",
@@ -27,6 +27,9 @@ const NOT_IN_THE_MANIFEST: [&str; 18] = [
     "html",
     "junit-xml",
     "alluredir",
+    "proxy-preset",
+    "ca-cert",
+    "accept-insecure-certs",
 ];
 
 /// Upstream `[options_pytest]` flags whose Rust `TEST_OPTIONS` row uses a

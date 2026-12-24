@@ -1326,9 +1326,9 @@ class TestMethods(BaseCase):
         result.rust
     );
     assert!(
-        result
-            .rust
-            .contains("sb.set_messenger_theme(\"dark\").await?;"),
+        result.rust.contains(
+            "sb.set_messenger_theme(seleniumbase_rs::sb_cdp::MessengerTheme::Ice).await?;"
+        ),
         "{}",
         result.rust
     );
@@ -1394,7 +1394,7 @@ with SB(uc=True) as sb:
     assert!(
         result
             .rust
-            .contains("page.keyboard().press(\"abc\").await?;"),
+            .contains("page.keyboard().type_text(\"abc\").await?;"),
         "{}",
         result.rust
     );
@@ -1432,8 +1432,164 @@ with SB(uc=True) as sb:
     assert!(
         result
             .rust
-            .contains("page.set_messenger_theme(\"dark\").await?;"),
+            .contains("page.set_messenger_theme(MessengerTheme::Ice).await?;"),
         "{}",
         result.rust
     );
+}
+
+#[test]
+fn cdp_press_keys_maps_named_keys_and_falls_back_to_type_text() {
+    let source = r##"
+from seleniumbase import SB
+
+with SB(uc=True) as sb:
+    sb.activate_cdp_mode("https://example.com")
+    sb.uc_gui_press_keys("Enter")
+    sb.uc_gui_press_key("Return")
+    sb.uc_gui_press_key("\n")
+    sb.uc_gui_press_key("\t")
+    sb.uc_gui_press_key("esc")
+    sb.uc_gui_press_key("arrow_down")
+    sb.uc_gui_press_key(" ")
+    sb.uc_gui_press_key(" space ")
+    sb.uc_gui_press_key("F5")
+    sb.uc_gui_press_key("ctrl")
+    sb.uc_gui_press_key("cmd")
+    sb.uc_gui_press_keys("hello world")
+    sb.uc_gui_press_keys("")
+    sb.uc_gui_press_keys("   ")
+"##;
+    let result = import_python(
+        source,
+        &ImportOptions {
+            source: PythonSource::Auto,
+            test_name: "test_cdp_keys".to_owned(),
+        },
+    );
+    assert!(
+        result.diagnostics.is_empty(),
+        "{:?}\n{}",
+        result.diagnostics,
+        result.rust
+    );
+    assert!(
+        result.rust.contains("use seleniumbase_rs::sb_cdp::Key;"),
+        "{}",
+        result.rust
+    );
+    for expected in [
+        "page.keyboard().press(Key::Enter).await?;",
+        "page.keyboard().press(Key::Tab).await?;",
+        "page.keyboard().press(Key::Escape).await?;",
+        "page.keyboard().press(Key::ArrowDown).await?;",
+        "page.keyboard().press(Key::Space).await?;",
+        "page.keyboard().press(Key::F5).await?;",
+        "page.keyboard().press(Key::Control).await?;",
+        "page.keyboard().press(Key::Meta).await?;",
+        "page.keyboard().type_text(\"hello world\").await?;",
+        "page.keyboard().type_text(\"\").await?;",
+        "page.keyboard().type_text(\"   \").await?;",
+    ] {
+        assert!(
+            result.rust.lines().any(|line| line.trim() == expected),
+            "missing `{expected}` in:\n{}",
+            result.rust
+        );
+    }
+    syn::parse_file(&result.rust).unwrap_or_else(|err| panic!("{err}\n{}", result.rust));
+
+    // Free text alone must not emit an unused `Key` import.
+    let plain_source = r##"
+from seleniumbase import SB
+
+with SB(uc=True) as sb:
+    sb.activate_cdp_mode("https://example.com")
+    sb.uc_gui_press_keys("plain text")
+"##;
+    let plain = import_python(
+        plain_source,
+        &ImportOptions {
+            source: PythonSource::Auto,
+            test_name: "test_cdp_plain_text".to_owned(),
+        },
+    );
+    assert!(
+        plain.diagnostics.is_empty(),
+        "{:?}\n{}",
+        plain.diagnostics,
+        plain.rust
+    );
+    assert!(
+        plain
+            .rust
+            .contains("page.keyboard().type_text(\"plain text\").await?;"),
+        "{}",
+        plain.rust
+    );
+    assert!(
+        !plain.rust.contains("use seleniumbase_rs::sb_cdp::"),
+        "unexpected sb_cdp import in:\n{}",
+        plain.rust
+    );
+    syn::parse_file(&plain.rust).unwrap_or_else(|err| panic!("{err}\n{}", plain.rust));
+}
+
+#[test]
+fn cdp_messenger_theme_maps_known_literals_and_falls_back_to_parse() {
+    let source = r##"
+from seleniumbase import SB
+
+with SB(uc=True) as sb:
+    sb.activate_cdp_mode("https://example.com")
+    sb.set_messenger_theme("flat")
+    sb.set_messenger_theme("future")
+    sb.set_messenger_theme("default")
+    sb.set_messenger_theme()
+    sb.set_messenger_theme("block")
+    sb.set_messenger_theme("air")
+    sb.set_messenger_theme("ice")
+    sb.set_messenger_theme("dark")
+    sb.set_messenger_theme("custom")
+    theme_name = "air"
+    sb.set_messenger_theme(theme_name)
+    sb.internalize_links()
+"##;
+    let result = import_python(
+        source,
+        &ImportOptions {
+            source: PythonSource::Auto,
+            test_name: "test_cdp_themes".to_owned(),
+        },
+    );
+    assert!(
+        result.diagnostics.is_empty(),
+        "{:?}\n{}",
+        result.diagnostics,
+        result.rust
+    );
+    assert!(
+        result
+            .rust
+            .contains("use seleniumbase_rs::sb_cdp::MessengerTheme;"),
+        "{}",
+        result.rust
+    );
+    for expected in [
+        "page.set_messenger_theme(MessengerTheme::Flat).await?;",
+        "page.set_messenger_theme(MessengerTheme::Future).await?;",
+        "page.set_messenger_theme(MessengerTheme::Block).await?;",
+        "page.set_messenger_theme(MessengerTheme::Air).await?;",
+        "page.set_messenger_theme(MessengerTheme::Ice).await?;",
+        "page.set_messenger_theme(\"custom\".parse::<MessengerTheme>()?).await?;",
+        "page.set_messenger_theme(theme_name.parse::<MessengerTheme>()?).await?;",
+        "page.evaluate(\"document.querySelectorAll('a[target=\\\"_blank\\\"]').forEach(a => a.removeAttribute('target'))\").await?;",
+    ] {
+        assert!(
+            result.rust.lines().any(|line| line.trim() == expected),
+            "missing `{expected}` in:\n{}",
+            result.rust
+        );
+    }
+    syn::parse_file(&result.rust).unwrap_or_else(|err| panic!("{err}\n{}", result.rust));
 }

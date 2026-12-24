@@ -193,21 +193,32 @@ struct Entry {
     driver_process: Option<DriverProcess>,
     /// The virtual screen of a headed Linux browser, stopped when it closes.
     virtual_display: Option<XvfbProcess>,
-    /// When the browser was last given back; `None` while a test holds it.
-    idle_since: Option<Instant>,
+    /// Elapsed monotonic duration since clock creation when the browser was
+    /// last given back; `None` while a test holds it.
+    idle_since: Option<Duration>,
 }
 
-/// A source of the current time, so the reaper can be tested without waiting.
+/// A source of monotonic elapsed time, so the reaper can be tested without waiting.
 pub(crate) trait Clock: Send + Sync {
-    fn now(&self) -> Instant;
+    fn now(&self) -> Duration;
 }
 
 /// The monotonic clock of the operating system.
-struct SystemClock;
+struct SystemClock {
+    origin: Instant,
+}
+
+impl SystemClock {
+    fn new() -> Self {
+        Self {
+            origin: Instant::now(),
+        }
+    }
+}
 
 impl Clock for SystemClock {
-    fn now(&self) -> Instant {
-        Instant::now()
+    fn now(&self) -> Duration {
+        self.origin.elapsed()
     }
 }
 
@@ -290,7 +301,7 @@ impl Registry {
         self.take_where(|entry| {
             entry
                 .idle_since
-                .is_some_and(|since| now.saturating_duration_since(since) >= timeout)
+                .is_some_and(|since| now.saturating_sub(since) >= timeout)
         })
     }
 
@@ -347,7 +358,7 @@ impl Registry {
 /// The registry of this process.
 fn global() -> &'static Mutex<Registry> {
     static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(Registry::new(Arc::new(SystemClock))))
+    REGISTRY.get_or_init(|| Mutex::new(Registry::new(Arc::new(SystemClock::new()))))
 }
 
 /// The registry of this process, locked.
@@ -791,11 +802,11 @@ mod tests {
     use crate::base::config::{Browser, DriverMode};
 
     /// A clock that moves only when told to.
-    struct FakeClock(Mutex<Instant>);
+    struct FakeClock(Mutex<Duration>);
 
     impl FakeClock {
         fn new() -> Arc<Self> {
-            Arc::new(Self(Mutex::new(Instant::now())))
+            Arc::new(Self(Mutex::new(Duration::ZERO)))
         }
 
         fn advance(&self, by: Duration) {
@@ -804,7 +815,7 @@ mod tests {
     }
 
     impl Clock for FakeClock {
-        fn now(&self) -> Instant {
+        fn now(&self) -> Duration {
             *self.0.lock().unwrap()
         }
     }
@@ -1275,7 +1286,7 @@ mod shutdown_driver_tests {
     #[tokio::test]
     async fn shutdown_ends_the_idle_sessions_and_forgets_them() {
         let driver = mock_with_windows(&["w1"]);
-        let registry = Mutex::new(Registry::new(Arc::new(SystemClock)));
+        let registry = Mutex::new(Registry::new(Arc::new(SystemClock::new())));
         let config = BrowserConfig::builder()
             .webdriver_url(driver.url())
             .build()

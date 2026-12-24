@@ -22,7 +22,7 @@ Most targets are satisfied by Steps 1 through 6 with zero BoringSSL compilation;
 
 Plain WebDriver launches Chrome through `chromedriver`, setting `navigator.webdriver = true`, adding `--enable-automation`, and injecting `$cdc_` markers into the document.
 
-Prefer either the **Pure CDP engine** (`sb_cdp`, which talks directly to Chrome over a single WebSocket with no `chromedriver` binary) or **UC mode** (`DriverMode::Uc`, which strips automation switches and detaches cleanly on reconnect):
+Prefer either the **Pure CDP engine** (`sb_cdp`, which talks directly to Chromium-family browsers over a single WebSocket with no driver binary; set `.browser(Browser::Edge | Brave | Opera | Vivaldi | Chromium | ...)` on `LaunchOptions` or `BrowserConfig`) or **UC mode** (`DriverMode::Uc`, which strips automation switches and detaches cleanly on reconnect). For **Firefox** and **Safari**, WebDriver (`BrowserConfig`) pairs with `StealthLaunchHook` (Firefox `general.*.override` prefs, `moz:firefoxOptions.env.TZ`, and WebDriver `BiDi` `emulation.*` overrides; Safari Tier B script injection):
 
 <CodeGroup>
 
@@ -76,7 +76,7 @@ Classic headless Chrome leaks `HeadlessChrome` in the User-Agent and reports zer
 
 ### 3. Generate coherent fingerprints and Client Hints
 
-Rotating `User-Agent` strings alone creates contradictions against `navigator.platform`, `Sec-CH-UA`, WebGL vendor/renderer strings, memory/CPU counts, and timezone. Generate a complete coherent persona from one seed:
+Rotating `User-Agent` strings alone creates contradictions against `navigator.platform`, `Sec-CH-UA`, WebGL vendor/renderer strings, memory/CPU counts, and timezone. Generate a complete coherent persona from one seed — for Chromium, or for any `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`) via `Fingerprint::randomized_for_brand`, `randomized_for_brand_with_major`, or `randomized_opera`:
 
 ```rust
 use seleniumbase_rs_stealth::identity::{
@@ -184,7 +184,7 @@ async fn human_search(page: &Page) -> Result<(), seleniumbase_rs_stealth::Seleni
 ### 7. Containerize persistent sessions and align wire TLS when required
 
 - Reuse authenticated state cleanly across isolated runs with the [`browser` plugin](/plugins/builtin/browser), `BrowserPool::acquire()`, or `browser.new_context_with(...)`.
-- When a target enforces JA3/JA4/peetprint or HTTP/2 fingerprinting, enable `features = ["network"]` (or `features = ["http3"]`) and combine Chrome behind `MitmProxy` with `HybridSession` ([Stealthy scraping](/stealth/session/overview)).
+- When a target enforces JA3/JA4/peetprint, HTTP/2, or HTTP/3 fingerprinting, enable `features = ["network"]` (or `features = ["http3"]`) and combine a Chromium-family browser (or Firefox over WebDriver/`BiDi`) behind `MitmProxy` with `HybridSession` (`CdpSessionBuilder::browser` / `HybridSessionBuilder::browser`, backed by 14 measured profiles across Chrome, Edge, Brave, Opera, Firefox 157, and Safari 26 — see [Stealthy scraping](/stealth/session/overview)).
 
 ---
 

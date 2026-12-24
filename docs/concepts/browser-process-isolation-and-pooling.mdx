@@ -1,0 +1,207 @@
+---
+title: "Browser processes, profiles, contexts & pooling"
+sidebarTitle: "Processes, contexts & pooling"
+description: "Multi-process browser anatomy and memory trade-offs, persistent profiles vs isolated BrowserContexts, bounded concurrency with BrowserPool, Linux Xvfb virtual displays, and process-group orphan cleanup via OrphanGuard and Shutdown."
+---
+
+<Info>
+
+**In short:** launching a whole new Chromium process for every test costs
+hundreds of megabytes of RAM and 300–800 ms of cold startup. Yet sharing one
+tab leaks cookies and `localStorage` across tests. Modern browsers solve this
+with **incognito `BrowserContext`s** (isolated storage inside one shared browser
+process). `seleniumbase-rs` wraps this hierarchy in **`BrowserPool`**, pairs
+headed Linux CI runs with **`virtual_display` (Xvfb)**, and prevents orphaned
+browser zombies using **`OrphanGuard` + `Shutdown`**.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents:
+- Pure CDP context isolation uses `Browser::new_context()` and `Browser::new_context_with(ContextOptions)` (`ContextOptions::builder().proxy(...).bypass(...)`), producing `BrowserContext` (`new_page`, `new_page_at`, `grant_permissions`, `grant_permissions_for`, `reset_permissions`, `set_download_dir`, `dispose`).
+- Bounded worker pooling uses `sb_cdp::BrowserPool` (`new`, `with_launcher`, `acquire`, `acquire_with`, `stats`, `sessions`, `close`), `PoolOptions` (`max_browsers`, `contexts_per_browser`, `retire_after`, `acquire_timeout`), `Lease`, and `PoolStats`.
+- On Linux, `virtual_display` on `LaunchOptionsBuilder` / `BrowserConfig` starts `Xvfb` for headed runs (minimum 1024×768).
+- Orphan process cleanup in `seleniumbase-rs` is implemented by `OrphanGuard` (`src/foundation/common/orphan_guard.rs`, Unix `/bin/sh` watcher in `process_group(0)` sending `SIGTERM` then `SIGKILL`) alongside `common::shutdown::Shutdown`—never claim `process-wrap` is used.
+
+</Visibility>
+
+## Multi-process browser anatomy and RAM trade-offs
+
+A running Chromium instance is not one process; it is a small distributed system
+coordinated over IPC:
+
+```mermaid
+flowchart TB
+    COORD["Browser Coordinator Process<br/>(profiles, windows, CDP WebSocket, permissions)"]
+    NET["Network Service Process<br/>(sockets, TLS, DNS, cookie jar)"]
+    GPU["GPU Process<br/>(WebGL, compositing, hardware decode)"]
+    STOR["Storage Service<br/>(IndexedDB, CacheStorage, cookies DB)"]
+    R1["Renderer Process A (Site A)"]
+    R2["Renderer Process B (Site B / OOPIF)"]
+    EXT["Extension Service Worker Process"]
+
+    COORD --> NET
+    COORD --> GPU
+    COORD --> STOR
+    COORD --> R1
+    COORD --> R2
+    COORD --> EXT
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class COORD accent
+    class NET,GPU,STOR base
+    class R1,R2,EXT remote
+```
+
+Every **new `Browser` launch** duplicates the coordinator, GPU, network, and
+storage processes. By contrast, adding a **new `BrowserContext`** inside an
+already running browser reuses the coordinator, GPU, and binary memory mappings
+while isolating cookies, storage, cache, and permissions—cutting per-test
+memory overhead by roughly an order of magnitude.
+
+## Persistent profiles vs ephemeral `BrowserContext`s
+
+Choosing the right isolation boundary depends on whether you want state to
+survive process restarts or vanish cleanly after each task:
+
+| Mechanism | Disk persistence | Cookie & storage isolation | Proxy isolation | Typical use case |
+|---|---|---|---|---|
+| **Persistent `--user-data-dir`** | Full profile directory on disk | Shared across tabs in that profile; locks profile to one browser process | Launch-level proxy | Long-lived interactive accounts, cached extensions |
+| **Encrypted `ProfileVault` (`turso` feature)** | AES-256-GCM sealed in embedded Turso DB | Loaded on demand and re-sealed | Per-session config | Storing credentials/profiles safely at rest |
+| **Ephemeral `BrowserContext` (`sb_cdp`)** | In-memory only; wiped on `dispose()` | Completely isolated per context | Per-context proxy & bypass via `ContextOptions` | Parallel tests, multi-tenant scraping, clean auth runs |
+| **BiDi User Context (`browser.createUserContext`)** | Ephemeral user context | Isolated cookies and storage across tabs | Context capabilities | Cross-browser W3C BiDi isolation (`FirefoxBidiBrowser`, `BaseCase` BiDi) |
+
+```rust,ignore src/main.rs
+use seleniumbase_rs::sb_cdp::{Browser, ContextOptions, LaunchOptions, Proxy};
+
+async fn isolated_contexts(browser: &Browser) -> seleniumbase_rs::Result<()> {
+    let ctx_a = browser
+        .new_context_with(
+            ContextOptions::builder()
+                .proxy(Proxy::http("127.0.0.1", 8081))
+                .bypass("localhost")
+                .build()?,
+        )
+        .await?;
+
+    let ctx_b = browser.new_context().await?;
+
+    // Cookies and localStorage in page_a are completely invisible to page_b
+    let page_a = ctx_a.new_page_at("https://example.com").await?;
+    let page_b = ctx_b.new_page_at("https://example.com").await?;
+
+    let _ = (page_a.title().await?, page_b.title().await?);
+    ctx_a.dispose().await?;
+    ctx_b.dispose().await?;
+    Ok(())
+}
+```
+
+<Note>
+
+On `BrowserContext`, you can also scope browser permissions
+(`grant_permissions_for(origin, &[Permission::...])`, `reset_permissions()`) and
+per-context download folders (`set_download_dir(path)`) so parallel tests never
+clobber each other's downloaded files.
+
+</Note>
+
+## Bounded concurrency with `BrowserPool`
+
+In high-throughput test runners or crawlers, unconstrained parallelism quickly
+exhausts CPU and RAM (`OOMKilled` in Docker). `sb_cdp::BrowserPool` bounds both
+the number of OS browser processes and the number of concurrent contexts per
+browser, recycling browsers automatically before memory leaks accumulate:
+
+```rust,ignore src/main.rs
+use std::time::Duration;
+use seleniumbase_rs::sb_cdp::{BrowserPool, LaunchOptions, PoolOptions};
+
+async fn run_pooled_jobs() -> seleniumbase_rs::Result<()> {
+    let launch = LaunchOptions::builder().headless(true).build()?;
+    let pool_opts = PoolOptions::builder()
+        .max_browsers(2)
+        .contexts_per_browser(4) // total capacity = 8 concurrent leases
+        .retire_after(50)        // recycle each browser after 50 leases
+        .acquire_timeout(Duration::from_secs(15))
+        .build()?;
+
+    let pool = BrowserPool::new(launch, pool_opts);
+
+    let lease = pool.acquire().await?;
+    lease.page().goto("https://example.com").await?;
+    // Optionally save auth state into pool.sessions() for later leases
+    lease.save_session("user-1").await?;
+    lease.release().await;
+
+    let stats = pool.stats().await;
+    println!(
+        "browsers={}, leased={}, launched={}, retired={}, sessions={}",
+        stats.browsers, stats.leased, stats.launched, stats.retired, stats.sessions
+    );
+    pool.close().await;
+    Ok(())
+}
+```
+
+### How `BrowserPool` prevents resource exhaustion
+
+- **Capacity semaphore (`max_browsers × contexts_per_browser`):** Callers wait
+  up to `acquire_timeout` instead of spawning unbounded Chromium processes.
+- **Periodic browser retirement (`retire_after`):** After a browser serves *N*
+  leases, `BrowserPool` marks it for retirement and closes it once its active
+  leases drain—preventing long-running V8 heap fragmentation from crashing
+  workers.
+- **Built-in `SessionStore`:** `pool.sessions()` and `Lease::{save_session, load_session}`
+  share authenticated `Session` snapshots across leases safely in memory.
+
+## Headless mode vs Linux `Xvfb` (`virtual_display`)
+
+Some workflows—headful-only extensions, WebGL rendering quirks, or visual checks
+that behave differently under `--headless=new`—require a headed browser window
+inside a headless Linux CI container with no physical monitor.
+
+Setting `.virtual_display(true)` on `LaunchOptionsBuilder` (or `BrowserConfig`)
+starts an isolated **`Xvfb`** virtual X11 framebuffer automatically on Linux
+when launching a headed browser (enforcing a minimum screen geometry of
+`1024 × 768`, and remaining a no-op on macOS, Windows, or headless runs).
+
+## Process-group cleanup and orphan prevention
+
+When an async test times out, panics, or receives `Ctrl+C` (`SIGINT` /
+`SIGTERM`), a normal `Drop` destructor might never run—leaving behind headless
+`chrome` renderers and `chromedriver` processes holding open ports and locked
+`--user-data-dir` directories.
+
+`seleniumbase-rs` prevents zombie browsers at the OS process-group boundary:
+
+- **`OrphanGuard` (`src/foundation/common/orphan_guard.rs`):** On Unix, before
+  launching drivers or browsers, `OrphanGuard::start()` spawns a tiny `/bin/sh`
+  watcher as the leader of a new process group (`process_group(0)`), holding an
+  open stdin pipe to it. Every driver and browser child is enrolled in that
+  process group (`ProcessGroup::enroll`). If the Rust test runner exits, drops
+  the guard, or gets `SIGKILL`ed, the kernel closes the pipe—waking the watcher,
+  which immediately sends `SIGTERM` to the entire process group (`kill -s TERM 0`),
+  waits 2 seconds, and sends `SIGKILL` to any stragglers.
+- **`common::shutdown::Shutdown`:** Coordinates graceful signal handling
+  (`SIGINT` / `SIGTERM`, bounded by `SB_SHUTDOWN_TIMEOUT_SECS`) across CLI
+  commands and long-running browser tasks (`run_until_shutdown`,
+  `cleanup_within`, `drain_cleanups`).
+
+<Tip>
+
+In CI containers (`PID 1`), if you run `sbrs` or `cargo nextest` under Docker
+without `--init`, combine `OrphanGuard` with `--init` (or `tini`) so the kernel
+reaps exited grandchildren cleanly.
+
+</Tip>
+
+## Related reading
+
+- [How a modern browser is built](/concepts/browser-architecture)
+- [Containers, CI/CD and deployment](/concepts/containers-and-deployment)
+- [Storage partitioning, cookies, passkeys & WebAuthn](/concepts/storage-cookies-and-auth)
+- [Pure CDP Browser API](/api/pure-cdp/browser)

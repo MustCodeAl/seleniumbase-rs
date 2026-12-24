@@ -112,7 +112,9 @@ test.describe('shop', () => {
   });
 
   test('keeps what it cannot convert as a TODO', async ({ page }) => {
-    await page.route('**/api/**', route => route.abort());
+    await page.route('**/api/**', route => {
+      if (route.request().method() === 'POST') route.continue();
+    });
     await expect(page.locator('h1')).toBeVisible();
   });
 });

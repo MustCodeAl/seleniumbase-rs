@@ -14,7 +14,7 @@ It models **what** a browser claims to be (`Fingerprint`, `ProfileFingerprint`, 
 
 Depend on `identity` alone (`default-features = false`) when you want deterministic fingerprint generation, Bayesian persona sampling, JSON schema validation, coherence checks, or profile conversion without pulling in browser drivers, scraping sessions, or BoringSSL.
 
-Add `features = ["client"]` ([Stealth API: client](/stealth/api/client/overview)) when you want to apply that identity to a Chrome launch or live tab.
+Add `features = ["client"]` ([Stealth API: client](/stealth/api/client/overview)) when you want to apply that identity to a Chromium-family, Firefox, or Safari launch or live tab.
 
 <Accordion title="Example: Seeded identity with Bayesian sampling and coherence check" icon="code">
 

@@ -80,8 +80,8 @@ impl Deadline {
 
     /// How long the attempt has run without the time it was suspended.
     #[cfg(test)]
-    pub(crate) fn elapsed(&self) -> Duration {
-        self.lock().elapsed(Instant::now())
+    pub(crate) fn elapsed_at(&self, now: Instant) -> Duration {
+        self.lock().elapsed(now)
     }
 
     /// Stops the clock until the returned guard is dropped. Suspensions nest:
@@ -203,7 +203,7 @@ mod tests {
         let guard = deadline.suspend();
         let held = tokio::time::timeout(Duration::from_secs(60), deadline.expired()).await;
         assert!(held.is_err(), "a suspended deadline never expires");
-        assert_eq!(deadline.elapsed(), Duration::ZERO);
+        assert_eq!(deadline.elapsed_at(Instant::now()), Duration::ZERO);
         drop(guard);
         deadline.expired().await;
         assert_eq!(started.elapsed(), Duration::from_secs(61));
@@ -218,13 +218,16 @@ mod tests {
         drop(inner);
         tokio::time::sleep(Duration::from_secs(5)).await;
         assert_eq!(
-            deadline.elapsed(),
+            deadline.elapsed_at(Instant::now()),
             Duration::ZERO,
             "still held by the outer one"
         );
         drop(outer);
         tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(deadline.elapsed(), Duration::from_millis(400));
+        assert_eq!(
+            deadline.elapsed_at(Instant::now()),
+            Duration::from_millis(400)
+        );
     }
 
     #[tokio::test(start_paused = true)]

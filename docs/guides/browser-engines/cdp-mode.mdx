@@ -35,7 +35,7 @@ SeleniumBase's CDP Mode (`sb.cdp`), which drives Chrome with no driver, is the
 
 <Visibility for="agents">
 
-Summary for AI exports: `DriverMode::Cdp` still uses WebDriver for the session and activates CDP domains. Call `sb.activate_cdp_mode().await?` before raw commands, then `execute_cdp(method)` or `execute_cdp_with_params(method, params)`. Helpers on `BaseCase` include `cdp_click`, `cdp_insert_text`, `cdp_fast_type`, `set_network_throttle`, `set_timezone`, `set_geolocation`, `clear_browser_cache` and `clear_browser_cookies`. `CdpReactor::start(host, port, headers)` continues every paused request with custom headers and needs a browser launched with `--remote-debugging-port=9222`.
+Summary for AI exports (v0.18.0): `DriverMode::Cdp` still uses WebDriver for the session and activates CDP domains. Call `sb.activate_cdp_mode().await?` before raw commands, then `execute_cdp(method)` or `execute_cdp_with_params(method, params)`. Helpers on `BaseCase` include `cdp_click`, `cdp_insert_text`, `cdp_fast_type`, `set_network_throttle`, `set_timezone`, `set_geolocation`, `add_init_script`, `human_click` (CDP on Chromium, W3C `ActionChain` fallback), `print_to_pdf` (CDP/BiDi/W3C `/print` fallback), `assert_no_js_errors` (CDP/BiDi/JS collector fallback), `clear_browser_cache`, and `clear_browser_cookies` (`set_timezone` and `set_geolocation` also fall back to BiDi on Firefox). `CdpReactor::start(host, port, headers)` continues every paused request with custom headers and needs a browser launched with `--remote-debugging-port=9222`.
 
 </Visibility>
 
@@ -92,8 +92,11 @@ useful when you send raw commands directly.
 | `execute_cdp_with_params(method, params)` | Send a raw CDP command with JSON parameters. |
 | `execute_cdp_cmd(command, params)` | Alias for `execute_cdp_with_params`. |
 | `set_network_throttle(&throttle)` | Slow the network of the current window down, cut it off, or put it back, with a `NetworkThrottle`. It works in every driver mode on a Chromium browser. |
-| `set_timezone(id)` | Override the browser timezone via CDP. |
-| `set_geolocation(lat, lon, acc)` | Override geolocation via CDP. |
+| `set_timezone(id)` | Override the browser timezone via CDP (or Firefox WebDriver BiDi fallback). |
+| `set_geolocation(lat, lon, acc)` | Override geolocation via CDP (or Firefox WebDriver BiDi fallback). |
+| `add_init_script(script)` | Register a JavaScript snippet to execute on new documents across engines. |
+| `human_click(selector)` | Move along a humanized Bézier path and click (CDP on Chromium; W3C `ActionChain` fallback elsewhere). |
+| `print_to_pdf(path)` | Render the page to PDF via CDP, BiDi `browsingContext.print`, or W3C WebDriver `/print`. |
 | `clear_browser_cache()` | Clear the HTTP cache via CDP. |
 | `clear_browser_cookies()` | Clear cookies via CDP. |
 | `cookies()` | Return the cookies of the current page as `Vec<Cookie>` via CDP; plain WebDriver mode answers the same type. |

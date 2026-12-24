@@ -119,12 +119,12 @@ finding out what is wrong:
 {/* auto-sync:START mcp-servers */}
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
-| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 40 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 39 | — |
-| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 103 | — |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
+| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
 | `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
 
-Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `deslopfy_check`.
+Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 {/* auto-sync:END mcp-servers */}
 
 <Info>
@@ -158,7 +158,7 @@ Bundles the `seleniumbase-rs` skill, model-triggered API guardrail rule, and bot
 agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs
 ```
 
-Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.17.7`, or `cargo install`).
+Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.18.0`, or `cargo install`).
 
 </Tab>
 
@@ -239,10 +239,13 @@ sbrs-mcp install --all
 </CodeGroup>
 
 One command gives the assistant both the browser (`seleniumbase`) and the
-development tools (`seleniumbase-dev`). Name several clients to register with all of
-them. [Install into a client](#install-into-a-client) lists all 27 supported clients,
+development tools (`seleniumbase-dev`), backed by
+[`mcp-dock-lib-rs`](https://github.com/MustCodeAl/mcp-dock-lib-rs) with
+post-install verification. Name several clients to register with all of
+them. [Install into a client](#install-into-a-client) lists all 46 supported clients,
 the flags, and what changes on disk; [Antigravity (App, IDE, and CLI)](#antigravity-app-ide-and-cli)
-covers Antigravity-specific surfaces; [Register by hand](#register-by-hand) shows the
+covers Antigravity-specific surfaces; [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations)
+covers editor templates in `contrib/`; [Register by hand](#register-by-hand) shows the
 entry to write yourself.
 
 </Step>
@@ -258,9 +261,10 @@ Logs go to stderr; stdout carries only the protocol.
 ## Install into a client
 
 ```bash Terminal
-sbrs-mcp install antigravity claude cursor  # register with these clients
+sbrs-mcp install antigravity claude cursor  # register with these clients (+ post-install verification)
 sbrs-mcp install --print vscode             # show what would be written, change nothing
-sbrs-mcp clients                            # where each client keeps its config, what is registered
+sbrs-mcp clients                            # where all 46 clients keep configs, what is registered
+sbrs-mcp audit                              # audit client configs for broken, drifted, or problematic entries
 sbrs-mcp uninstall cursor                   # remove the registrations
 sbrs-mcp repair                             # fix entries whose program moved or is gone
 sbrs-mcp upgrade                            # point the entries at this program, say how to upgrade it
@@ -375,78 +379,94 @@ bearer token).
 
 ### Clients
 
-`sbrs-mcp install` supports **27 MCP clients**. Primary targets:
+`sbrs-mcp install` is powered by
+[`mcp-dock-lib-rs`](https://github.com/MustCodeAl/mcp-dock-lib-rs) and supports
+**46 AI clients** with atomic backups and post-install verification (checking
+that each written entry parses cleanly and resolves to an executable `sbrs-mcp`
+binary). Primary targets:
 
 | Client | User config | `--scope project` | How it is changed |
 | --- | --- | --- | --- |
 | `antigravity` | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` | JSON, key `mcpServers` (shared by Antigravity App, Antigravity IDE, `agy` CLI, and IDE extensions). |
-| `claude` (`claude-code`) | `~/.claude.json` | `.mcp.json` | `claude mcp add-json` and `claude mcp remove`, never by writing the file, which Claude Code writes itself. Without `claude` on `PATH` the commands are printed and the exit status is 2. |
+| `claude` (`claude-code`) | `~/.claude.json` | `.mcp.json` | `claude mcp add-json` and `claude mcp remove`, never by writing the file directly. |
 | `claude-desktop` | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json`, not Linux | none | JSON, key `mcpServers`. |
-| `codex` | `~/.codex/config.toml` (in `$CODEX_HOME` when that is set) | none | `codex mcp add` and `codex mcp remove` when the installed `codex` has them, else the tables `[mcp_servers.NAME]` and `[mcp_servers.NAME.env]` of `config.toml`, edited so that its comments and other tables stay. |
+| `codex` | `~/.codex/config.toml` (in `$CODEX_HOME` when set) | none | `codex mcp add` / `remove`, or TOML tables `[mcp_servers.NAME]` preserving comments and other tables. |
 | `cursor` | `~/.cursor/mcp.json` | `.cursor/mcp.json` | JSON, key `mcpServers`, with `"type": "stdio"`. |
 | `gemini` (`gemini-cli`) | `~/.gemini/settings.json` | `.gemini/settings.json` | JSON, key `mcpServers`. |
-| `grok` | `~/.grok/config.toml`, or `$GROK_HOME/config.toml` when `GROK_HOME` is set (on Windows, `%USERPROFILE%\.grok\config.toml`) | `.grok/config.toml` | TOML tables `[mcp_servers.NAME]` and `[mcp_servers.NAME.env]`, edited so that comments and other tables stay. The `grok` program on `PATH` marks Grok Build as installed; the file is written directly. |
-| `opencode` | `~/.config/opencode/opencode.json`, or the `opencode.jsonc` that is there instead | `opencode.json` | JSON, key `mcp`, with `"type": "local"`, the command and its arguments as one array, and `environment`. |
-| `vscode` | macOS `~/Library/Application Support/Code/User/mcp.json`, Windows `%APPDATA%\Code\User\mcp.json`, Linux `~/.config/Code/User/mcp.json` | `.vscode/mcp.json` | JSON, key `servers`, with `"type": "stdio"`. Only the default profile's file. |
-| `zed` | macOS and Linux `~/.config/zed/settings.json` (`$XDG_CONFIG_HOME/zed` on Linux), Windows `%APPDATA%\Zed\settings.json` | none | JSON, key `context_servers`. |
+| `grok` | `$GROK_HOME/config.toml` (`~/.grok/config.toml`) | `.grok/config.toml` | TOML tables `[mcp_servers.NAME]` preserving comments and other tables. |
+| `jetbrains` | `~/.junie/mcp/mcp.json` | `.junie/mcp/mcp.json` | JSON, key `mcpServers` (RustRover, IntelliJ IDEA, WebStorm, PyCharm, GoLand, CLion via Junie / AI Assistant). |
+| `mcphub-nvim` | `~/.config/mcphub/servers.json` | `.mcphub/servers.json` | JSON, key `mcpServers` (Neovim `mcphub.nvim`; see `contrib/neovim/`). |
+| `opencode` | `~/.config/opencode/opencode.json[c]` | `opencode.json[c]` | JSON/JSONC, key `mcp`, with `"type": "local"`, command + args array, and `environment`. |
+| `vscode` | `<Config>/Code/User/mcp.json` | `.vscode/mcp.json` | JSON, key `servers`, with `"type": "stdio"`. |
+| `zed` | `~/.config/zed/settings.json` (`$XDG_CONFIG_HOME/zed` on Linux, `%APPDATA%\Zed` on Windows) | none | JSON, key `context_servers`. |
 
-<Accordion title="Additional supported clients (17 more)" icon="list">
+<Accordion title="Additional supported clients (34 more — 46 total)" icon="list">
 
-| Client | Alias | User config | `--scope project` | Format |
+Multi-platform base folders resolved by `mcp-dock-lib-rs`: `<AppSupport>` / `<Config>` (macOS `~/Library/Application Support`, Windows `%APPDATA%`, Linux `~/.config`) and `<Data>` (macOS `~/Library/Application Support`, Windows `%APPDATA%`, Linux `~/.local/share`).
+
+| Client | Category | User config | `--scope project` | Format |
 | --- | --- | --- | --- | --- |
-| `auggie` | `augment` | `~/.augment/settings.json` | `.augment/settings.json` | JSON (`mcpServers`) |
-| `cline` | none | VS Code `globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json` | none | JSON (`mcpServers`) |
-| `copilot` | `github-copilot` | `~/.copilot/mcp-config.json` | `.mcp.json` | JSON (`mcpServers`, `type: "local"`, `tools: ["*"]`) |
-| `droid` | `factory-droid` | `~/.factory/mcp.json` | `.factory/mcp.json` | JSON (`mcpServers`) |
-| `hermes` | none | `~/.hermes/config.yaml` | none | YAML (`mcp_servers:`) |
-| `kilo` | none | `~/.config/kilo/kilo.json` | `.kilo/kilo.json` | JSON (Opencode `"mcp"` layout) |
-| `kimi` | none | `~/.kimi-code/mcp.json` | `.kimi-code/mcp.json` | JSON (`mcpServers`) |
-| `kiro` | none | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` | JSON (`mcpServers`) |
-| `omp` | none | `~/.omp/agent/mcp.json` | `.omp/mcp.json` | JSON (`mcpServers`) |
-| `openclaw` | none | `~/.openclaw/openclaw.json` | none | JSON (`mcp.servers`) |
-| `pi` | none | `~/.pi/agent/mcp.json` | `.pi/mcp.json` | JSON (`mcpServers`) |
-| `plank` | none | `~/.plank/.mcp.json` | `.mcp.json` | JSON (`mcpServers`) |
-| `qwen` | none | `~/.qwen/settings.json` | `.qwen/settings.json` | JSON (`mcpServers`) |
-| `roo-code` | `roo` | VS Code `globalStorage/rooveterinaryinc.roo-cline/settings/cline_mcp_settings.json` | none | JSON (`mcpServers`) |
-| `trae` | none | `<App Support>/Trae/User/mcp.json` | `.trae/mcp.json` | JSON (`mcpServers`) |
-| `vibe` | `mistral-vibe` | `~/.vibe/config.toml` | `.vibe/config.toml` | TOML (`[[mcp_servers]]`) |
-| `warp` | none | `~/.warp/.mcp.json` | `.warp/.mcp.json` | JSON (`mcpServers`) |
+| `android-studio` | IDE | Latest `Google/AndroidStudio*/mcp.json` | none | JSON (`mcpServers`) |
+| `trae` | IDE | `<AppSupport>/Trae/User/mcp.json` | `.trae/mcp.json` | JSON (`mcpServers`) |
+| `trae-cn` | IDE | `<AppSupport>/Trae CN/User/mcp.json` | `.trae/mcp.json` | JSON (`mcpServers`) |
+| `visual-studio` | IDE | `~/.mcp.json` (`%USERPROFILE%\.mcp.json`) | `.mcp.json` | JSON (`servers`) |
+| `vscode-insiders` | IDE | `<Config>/Code - Insiders/User/mcp.json` | `.vscode/mcp.json` | JSON (`servers`) |
+| `windsurf` | IDE | `~/.config/devin/mcp_config.json` (fallback `~/.codeium/windsurf/mcp_config.json`) | none | JSON (`mcpServers`) |
+| `auggie` (`augment`) | IDE extension | `~/.augment/settings.json` | `.augment/settings.json` | JSON (`mcpServers`) |
+| `cline` | IDE extension | `<AppSupport>/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json` | none | JSON (`mcpServers`) |
+| `kilo` | IDE extension | `~/.config/kilo/kilo.json[c]` | `.kilo/kilo.json[c]` | JSON/JSONC (`mcp`) |
+| `roo-code` (`roo`) | IDE extension | `<AppSupport>/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json` (fallback `cline_mcp_settings.json`) | `.roo/mcp.json` | JSON (`mcpServers`) |
+| `amazon-q` | CLI | `~/.aws/amazonq/mcp.json` | `.amazonq/mcp.json` | JSON (`mcpServers`) |
+| `amp` | CLI | `~/.config/amp/settings.json` | `.amp/settings.json` | JSON (`amp.mcpServers`) |
+| `copilot` (`github-copilot`) | CLI | `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json`) | `.mcp.json` | JSON (`mcpServers`, `type: "local"`) |
+| `droid` (`factory-droid`) | CLI | `~/.factory/mcp.json` | `.factory/mcp.json` | JSON (`mcpServers`) |
+| `goose` | CLI | `~/.config/goose/config.yaml` (`%APPDATA%\Block\goose\config\config.yaml` on Windows) | none | YAML (`extensions:`) |
+| `hermes` | CLI | `~/.hermes/config.yaml` | none | YAML (`mcp_servers:`) |
+| `kimi` | CLI | `$KIMI_CODE_HOME/mcp.json` (fallback `~/.kimi/mcp.json`) | `.kimi-code/mcp.json` | JSON (`mcpServers`) |
+| `kiro` | CLI | `~/.kiro/settings/mcp.json` | `.kiro/settings/mcp.json` | JSON (`mcpServers`) |
+| `omp` | CLI | `~/.omp/agent/mcp.json` (fallback `~/.omp/mcp.json`) | `.omp/mcp.json` | JSON (`mcpServers`, `type: "stdio"`) |
+| `openclaw` | CLI | `~/.openclaw/openclaw.json` | none | JSON (`mcp.servers`) |
+| `pi` | CLI | `~/.pi/agent/mcp.json` | `.pi/mcp.json` | JSON (`mcpServers`) |
+| `plank` | CLI | `~/.plank/.mcp.json` | `.mcp.json` | JSON (`mcpServers`) |
+| `qwen` | CLI | `~/.qwen/settings.json` | `.qwen/settings.json` | JSON (`mcpServers`) |
+| `rovodev` | CLI | `~/.rovodev/mcp.json` | none | JSON (`mcpServers`) |
+| `vibe` (`mistral-vibe`) | CLI | `$VIBE_HOME/config.toml` (`~/.vibe/config.toml`) | `.vibe/config.toml` | TOML (`[[mcp_servers]]`) |
+| `crush` | Terminal | `$CRUSH_GLOBAL_CONFIG/crush.json` or `<XDG>/crush/crush.json` | `crush.json` / `.crush.json` | JSON (`mcp`, `type: "stdio"`) |
+| `oterm` | Terminal | `$OTERM_DATA_DIR/config.json` or `<Data>/oterm/config.json` | none | JSON (`mcpServers`) |
+| `warp` | Terminal | `~/.warp/.mcp.json` | `.warp/.mcp.json` | JSON (`mcpServers`) |
+| `anythingllm` | Desktop app | `<AppSupport>/anythingllm-desktop/storage/plugins/anythingllm_mcp_servers.json` | none | JSON (`mcpServers`) |
+| `chatbox` | Desktop app | `<AppSupport>/chatbox/config.json` | none | JSON (`mcpServers`) |
+| `5ire` | Desktop app | `<AppSupport>/5ire/mcp.json` | none | JSON (`mcpServers`) |
+| `jan` | Desktop app | `<Data>/Jan/data/mcp_config.json` | none | JSON (`mcpServers`) |
+| `lm-studio` | Desktop app | `~/.lmstudio/mcp.json` | none | JSON (`mcpServers`) |
+| `raycast` | Launcher | `~/.config/raycast/mcp-config.json` (Windows `%APPDATA%\raycast\mcp-config.json`; import via **Manage MCP Servers**) | none | JSON (`mcpServers`) |
 
 </Accordion>
 
 With no client named, a terminal lists the installed clients and asks which ones
 (numbers, names, or `all`). Without a terminal the command exits with status 2 and
-prints the known clients, as before.
+prints the known clients.
 
-`sbrs-mcp clients` prints the same for your machine: the paths, whether each config
-and each client's program (`agy`, `claude`, `codex`, `grok`, `code`, and others) was found, and which of the two
-entries are registered. The paths and formats were checked against the clients' own
-documentation:
-[Antigravity](https://antigravity.google/docs/mcp),
-[Claude Code](https://code.claude.com/docs/en/mcp),
-[Claude Desktop](https://modelcontextprotocol.io/quickstart/user),
-[Codex](https://developers.openai.com/codex/mcp),
-[Cursor](https://cursor.com/docs/context/mcp),
-[Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md),
-[Grok Build](https://docs.x.ai/build/features/mcp-servers),
-[opencode](https://opencode.ai/docs/mcp-servers/),
-[VS Code](https://code.visualstudio.com/docs/copilot/customization/mcp-servers),
-[Zed](https://zed.dev/docs/ai/mcp),
-[Kiro](https://kiro.dev/docs/mcp/),
-[Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp/),
-[Kilo](https://kilo.ai/docs/automate/mcp/using-in-kilo-code),
-[Kimi](https://www.kimi.com/coding/docs/en/kimi-cli.html),
-[OpenClaw](https://docs.openclaw.ai/),
-[Mistral Vibe](https://docs.mistral.ai/),
-[AugmentCode](https://docs.augmentcode.com/),
-[Copilot CLI](https://docs.github.com/en/copilot/),
-[Qwen Code](https://qwenlm.github.io/qwen-code-docs/),
-[Pi](https://pi.dev),
-[Plank](https://plank-agent.dev/),
-[Oh My Pi](https://github.com/can1357/oh-my-pi),
-and [Warp](https://docs.warp.dev/features/mcp).
-Windsurf and LM Studio are not in the list: their documentation does not give the
-path (LM Studio) or no longer gives the one that was used (Windsurf).
+`sbrs-mcp clients` prints the resolved paths, whether each client config and
+binary was detected on your machine, and which entries are currently registered.
+Every path and schema is maintained in
+[`mcp-dock-lib-rs`](https://github.com/MustCodeAl/mcp-dock-lib-rs) and verified
+against each client's own documentation.
+
+### Audit registrations (`sbrs-mcp audit`)
+
+Run `sbrs-mcp audit` to inspect installed client configs across your machine
+without modifying files:
+
+```bash Terminal
+sbrs-mcp audit
+```
+
+Powered by `mcp-dock-lib-rs`, `audit` reports missing or non-executable binary
+paths, bare `PATH`-dependent commands in GUI apps, duplicate registrations,
+malformed config files, and stale or retired entries before you run
+`sbrs-mcp repair`. After `sbrs-mcp install`, post-install verification runs the
+same checks on the newly written config so broken entries are caught immediately.
 
 <Warning>
 
@@ -462,7 +482,7 @@ reminder every time.
 - **Only the entries change.** For a JSON file, every other key, entry, blank line
   and inline array keeps its exact text; the new entries are written in the layout
   of the ones around them. In `config.toml` the comments and the other tables stay.
-- **A backup comes first.** A file that exists is copied to `FILE.bak-sbrs-mcp`
+- **A backup comes first.** A file that exists is copied to `FILE.bak-mcp-install`
   before it changes. The new content goes to a temporary file in the same folder, is
   flushed, takes the old permissions and is renamed over the original, and missing
   folders are created. A file that needs no change is not touched.
@@ -521,7 +541,7 @@ checked 1 config: fixed 2
 
 The fix is written the way `install` writes: only the entries concerned change, a
 file that needs no change is not touched, the old file is copied to
-`FILE.bak-sbrs-mcp` first, and the new content replaces it atomically. Claude Code and
+`FILE.bak-mcp-install` first, and the new content replaces it atomically. Claude Code and
 Codex are changed through their own `mcp` commands, as `install` does it. A fix is
 one write for each file, so the backup is always the file as it was before `repair`.
 `--dry-run` shows the text it would write and the commands it would run, and changes
@@ -1680,6 +1700,28 @@ The calls run in order and stop at the first failure unless `--keep-going` is gi
 
 For `batch` the status is that of the first failure.
 
+## Streamable HTTP server (`rmcp-actix-web` + `rmcp-router`)
+
+When you need a long-lived remote or multi-session MCP endpoint instead of
+per-client stdio, run `sbrs-mcp` over Streamable HTTP (served with
+`rmcp-actix-web` and routed via `rmcp-router`):
+
+```bash Terminal
+# Default loopback endpoint http://127.0.0.1:8931/mcp with a generated bearer token
+sbrs-mcp --server cdp --listen 127.0.0.1:8931
+
+# Supply a bearer token from a file (never pass tokens as CLI flags)
+sbrs-mcp --server cdp --listen 127.0.0.1:8931 --token-file /path/to/token.txt
+
+# Allow browser clients from an explicit Origin and cap concurrent sessions
+sbrs-mcp --server cdp --listen 127.0.0.1:8931 --allow-origin http://localhost:3000 --max-sessions 4
+```
+
+Key transport and security defaults (see the [`mcp::http` API reference](/api/mcp#streamable-http-server-mcphttp)):
+
+- **Bearer-token auth by default**: every HTTP listener requires `Authorization: Bearer <token>` (checked in constant time against a SHA-256 digest and stored as `SecretString`). If neither `--token-file` nor `SB_MCP_TOKEN` is supplied, `sbrs-mcp` generates a random token at startup. `--no-token` disables auth on loopback listeners only.
+- **Origin & Host validation**: rejects cross-origin browser requests and unexpected `Host` headers unless explicitly allow-listed via `--allow-origin` / `SB_MCP_ALLOW_ORIGIN` and `--allow-host` / `SB_MCP_ALLOW_HOST`.
+- **Bounded concurrency**: `--max-sessions` (`SB_MCP_MAX_SESSIONS`, default `4`) caps simultaneous HTTP browser sessions, with a 15-minute idle timeout (`DEFAULT_IDLE`).
 
 ## Using the servers from Rust
 

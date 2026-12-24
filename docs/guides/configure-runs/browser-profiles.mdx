@@ -729,6 +729,16 @@ let mut sb = BaseCase::new(config).await.unwrap();
 params.apply_runtime_overrides(&mut sb).await.unwrap();
 ```
 
+## Intercepting proxies and CA trust (`ProxyPreset`, `TlsSettings`)
+
+When pairing profiles or local test sessions with an intercepting security proxy,
+`seleniumbase-rs` supports built-in presets and scoped CA certificate pinning
+without disabling origin checks:
+
+- **Presets (`ProxyPreset`)**: `Burp`, `Zap`, `Mitmproxy`, `Charles`, and `Proxyman` (matching `--proxy-preset burp|zap|mitmproxy|charles|proxyman` on `sbrs` and `SB_PROXY_PRESET`).
+- **Scoped CA SPKI pinning (`TlsSettings`)**: `TlsSettings::new().with_ca_cert(path)` (extracts the SHA-256 SPKI pin in pure Rust from PEM or DER), `with_trusted_ca_spki` / `with_trusted_ca_spkis`, or `SB_TRUSTED_CA_SPKIS` / `--ca-cert` (`--accept-insecure-certs` for opt-in insecure fallback).
+- **Firefox DevTools proxy forwarding**: `sbrs devtools --browser firefox --proxy-preset ...` writes temporary `user.js` preferences for the debug session so Firefox forwards loopback/local traffic cleanly through the preset proxy.
+
 ## Tauri profile-manager app
 
 The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager)

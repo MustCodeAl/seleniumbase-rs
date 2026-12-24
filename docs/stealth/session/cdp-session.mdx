@@ -13,12 +13,12 @@ sidebarTitle: "CdpSession"
 
 </Note>
 
-`session::cdp_session::CdpSession` drives one real Chrome through
-the pure CDP engine.
+`session::cdp_session::CdpSession` drives a Chromium-family browser (`Chrome` by default, or `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell` via `CdpSessionBuilder::browser(Browser)`, inspected via `CdpSession::browser_kind()`) through
+the pure CDP engine, preserving brand alignment across `rotate_fingerprint` (`persona_for_brand_and_version`).
 
 <Note>
 
-It does no TLS spoofing: Chrome's own handshake leaves the machine, so the page
+It does no TLS spoofing: the browser's own handshake leaves the machine, so the page
 sees a genuine browser. What it adds is the loop a bot-protected site needs
 around it.
 
@@ -202,6 +202,7 @@ major and closes it before starting the browser it keeps.
 
 | Method | Default | What it sets |
 |---|---|---|
+| `browser(Browser)` | `Browser::Chrome` | Selects the Chromium-family browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`). Inspect via `CdpSession::browser_kind()`. |
 | `launch_options` | the platform's | A built `LaunchOptions`. A user agent set here wins over the fingerprint's. |
 | `user_data_dir` | none | Persistent Chrome user data directory on the underlying `LaunchOptions`. |
 | `geo_proxies` | none | `(spec, country)` pairs. A bad spec is `SessionError::Proxy` and never echoes the password. |
@@ -235,7 +236,7 @@ are on [the API page](/stealth/api/session/overview#re-exports-at-the-root).
 </Card>
 
 <Card title="HttpSession" icon="network-wired" color="#a631be" href="/stealth/advanced/session/http-session">
-  Carry the cookies this scraper earned as plain HTTP. Needs `wire`.
+  Carry the cookies this scraper earned as plain HTTP. Needs `network`.
 </Card>
 
 <Card title="HybridSession" icon="shuffle" color="#d32a61" href="/stealth/advanced/session/hybrid-session">

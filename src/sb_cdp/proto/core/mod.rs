@@ -1198,6 +1198,12 @@ impl BrowserCore {
         if self.inner.options.disables_csp() {
             commands.push(("Page.setBypassCSP", json!({ "enabled": true })));
         }
+        if self.inner.options.accept_insecure_certs {
+            commands.push((
+                "Security.setIgnoreCertificateErrors",
+                json!({ "ignore": true }),
+            ));
+        }
         if self.inner.options.ad_block {
             commands.push(("Network.enable", json!({})));
             add_blocked(&mut blocked, &json!({ "urls": AD_BLOCK_PATTERNS }));

@@ -1,0 +1,79 @@
+---
+title: "zap Plugin"
+sidebarTitle: "zap"
+description: "OWASP ZAP local proxy, scoped CA SPKI trust, REST API client, and SARIF/JSON/Markdown alert reporting plugin for seleniumbase-rs."
+keywords: ["zap", "owasp", "proxy", "security", "spki", "sarif", "plugin"]
+---
+
+<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
+
+`seleniumbase-rs-plugin-zap` (`plugins/community/zap` in
+[seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins))
+integrates **OWASP ZAP** with `seleniumbase-rs` browsers for authorized
+security testing. It configures proxy routing, pins ZAP's root CA via
+Chromium's `--ignore-certificate-errors-spki-list`, and provides a typed async
+REST API client (`ZapClient`) with SARIF 2.1.0, JSON, and Markdown alert
+reports (`ZapReport`).
+
+## Security & trust model
+
+- **Scoped CA SPKI trust**: declares `Capability::LaunchProxy` and `Capability::LaunchCertTrust` (`Risk::High`) and populates `LaunchSettings::trusted_ca_spkis` rather than disabling TLS validation globally or disabling CORS/Same-Origin Policy.
+- **Passive by default**: `ZapScanMode::PassiveOnly` is the default. Active scanning requires explicit opt-in via `ZapScanMode::ActiveOptIn`.
+- **Redacted credentials**: API keys resolve from `ZAP_API_KEY` (configurable via `api_key_env`) or explicit config, are transmitted via the `X-ZAP-API-Key` header, and are redacted in `Debug` output.
+
+## Install
+
+```sh Terminal
+# Add the Rust crate
+cargo add seleniumbase-rs-plugin-zap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins
+
+# Or inspect / install via the sbrs plugin catalog
+sbrs plugin search zap
+```
+
+## Capabilities & components
+
+| Component | Role |
+| --- | --- |
+| `ZapPlugin` / `ZapConfig` | `before_launch` hook setting `LaunchSettings::proxy` (`http://127.0.0.1:8080` by default), `--proxy-bypass-list=<-loopback>` (`LoopbackBypass::RouteThroughProxy`), and `LaunchSettings::trusted_ca_spkis`. |
+| `CaCertSource` | Resolves ZAP's CA SPKI pin from `LiveEndpoint` (`/OTHER/core/other/rootcert/`), `LocalFile { path }` (PEM or DER), or a pre-computed 44-character Base64 SHA-256 `PinnedSpki { pin }`. |
+| `ZapClient` | Typed REST client with explicit per-request timeouts (`DEFAULT_HTTP_TIMEOUT_SECS = 30`) and `.no_proxy()`: fetches root CA PEM, imports HAR archives (`/JSON/exim/action/importHar/`), polls passive scans (`/JSON/pscan/view/recordsToScan/`), runs opt-in active scans (`/JSON/ascan/action/scan/`, `/JSON/ascan/view/status/`), and fetches alerts (`/JSON/alert/view/alerts/`). |
+| `ZapReport` | Deterministically sorted alert report (`ZapAlert`, `ZapRisk`, `ZapConfidence`, `ZapSeveritySummary`) exportable to JSON, SARIF 2.1.0, and Markdown. |
+
+## Usage
+
+```rust,no_run
+use seleniumbase_rs::plugin_api::PluginSet;
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_zap::{ZapConfig, ZapPlugin, ZapScanMode};
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let config = ZapConfig::new()
+    .with_proxy_url("http://127.0.0.1:8080")
+    .with_pinned_spki("SaOTYkSzMlby6IlJYj2mEdpQSuhfZ1X5hapfmUXxhbo=")
+    .with_scan_mode(ZapScanMode::PassiveOnly);
+
+let zap = ZapPlugin::new(config)?;
+let plugins = PluginSet::strict().with_trusted(zap)?;
+let options = LaunchOptions::builder().plugins(plugins).build()?;
+
+let browser = Browser::launch(options).await?;
+let page = browser.default_page().await?;
+page.goto("http://127.0.0.1:3000").await?;
+browser.close().await?;
+# Ok(())
+# }
+```
+
+## CLI quickstart without the plugin crate
+
+For ad-hoc proxy routing through a running ZAP instance without attaching
+`ZapPlugin`, use the built-in `--proxy-preset zap` CLI flag (or
+`ProxyPreset::Zap` + `TlsSettings` in Rust):
+
+```bash Terminal
+sbrs devtools --proxy-preset zap https://staging.example.com
+```
+
+See [Proxies and network](/stealth/network/proxies#intercepting-proxy-presets-and-spki-pinning)
+for `ProxyPreset`, `TlsSettings`, and `sbrs har convert`.

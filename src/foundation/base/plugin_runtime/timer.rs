@@ -64,7 +64,7 @@ mod tests {
         assert!(timed(timed_set).clock().is_some());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_timer_sleeps_on_tokio() {
         let started = tokio::time::Instant::now();
         TokioTimer.sleep(Duration::from_millis(20)).await;

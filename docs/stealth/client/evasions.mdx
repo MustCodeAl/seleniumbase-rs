@@ -3,9 +3,9 @@ title: "Evasions and launch flags"
 sidebarTitle: "Evasions and launch flags"
 ---
 
-A fingerprint reaches Chrome in three forms: launch flags, given when the
+A fingerprint reaches the browser in three forms: launch flags or preferences, given when the
 browser starts; evasions, page scripts that run in every document before the
-page's own scripts; and native-level overrides sent over the DevTools Protocol.
+page's own scripts; and native-level overrides sent over CDP or WebDriver `BiDi`.
 
 ## Launch flags
 
@@ -85,7 +85,7 @@ Pure CDP engine), a fingerprint is applied in two layers:
 
 | Command | Sent when |
 |---|---|
-| `Network.setUserAgentOverride` (user agent, platform, `userAgentMetadata`, and `acceptLanguage`) | `user_agent` is a value. `acceptLanguage` is sent only when `accept_languages` or `locale` is a value. The metadata comes from `client_hints` when set and is derived from the OS and user agent otherwise: Chrome's brand list, or Edge's when the user agent has an `Edg/` token. `client_hints` `Off` sends none. |
+| `Network.setUserAgentOverride` (user agent, platform, `userAgentMetadata`, and `acceptLanguage`) | `user_agent` is a value. `acceptLanguage` is sent only when `accept_languages` or `locale` is a value. The metadata comes from `client_hints` when set and is derived from the OS, brand (`Chrome`, `Edge` / `HeadlessEdg` / `EdgA` / `EdgiOS`, `Brave`, `Opera` / `OPR` / `OPT`, `Vivaldi`), and user agent otherwise. `client_hints` `Off` strips `sec-ch-*` via fallback Fetch rules and sends no `userAgentMetadata`. |
 | `Emulation.setDeviceMetricsOverride` | `screen` is a value. `pixel_ratio` is the scale factor (1.0 if unset) and `mobile` follows `os_type`. `safe_cdp_overrides` sets the viewport (`width`, `height`) to the screen, and the WebDriver path sends it as it is. The Pure CDP engine changes it for a desktop persona: it sends a `0` by `0` viewport, which the protocol reads as "no override", plus `screenWidth` and `screenHeight`, so the browser itself reports `screen.width` and `screen.height` and the page keeps the viewport its window really has. A mobile persona is a phone-sized page, so its viewport stays the screen. |
 | `Emulation.setLocaleOverride` | `locale` is a value. |
 | `Emulation.setTimezoneOverride` | `timezone` is a value. |
@@ -139,6 +139,12 @@ When `native_spoofing` is true:
   `InvalidConfig` error naming `SB_CHROME_BIN` if no Chrome is found. A
   `browser_binary_path` that is already set is used as it is and is not patched;
   that includes the one `BrowserConfig::from_env()` takes from `SB_CHROME_BIN`.
+
+### Firefox & Safari WebDriver hooks
+
+When targeting **Firefox** over WebDriver (`BrowserConfig` with `StealthLaunchHook`), `before_launch` sets `dom.webdriver.enabled = false`, `general.useragent.override`, `general.platform.override`, `general.oscpu.override`, `general.buildID.override`, `intl.accept_languages`, `geo.enabled` / `geo.prompt.testing*`, `layout.css.prefers-color-scheme.content-override`, WebRTC ICE prefs, and `moz:firefoxOptions.env.TZ` (without overwriting explicit caller preferences). At runtime, `on_browser` aligns unpinned versions via `session.status` / `Browser.getVersion`, and `on_page_created` sends WebDriver `BiDi` `emulation.setGeolocationOverride`, `emulation.setLocaleOverride`, and `emulation.setTimezoneOverride` alongside the Gecko-aware init script.
+
+For **Safari**, WebDriver runs Tier B post-navigation script injection (`window.safari`, `"Apple Computer, Inc."` vendor, `"20030107"` `productSub`) and pairs with Tier A wire profiles (`WireFormat::for_brand(BrowserBrand::Safari, OsType::Macos | OsType::Ios)`).
 
 ### Caveats
 

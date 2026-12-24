@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.100`, MI
 
 ## What this is
 
-Rust port of Python SeleniumBase 4.60.4 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp`; Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`) in workspace crate `seleniumbase-rs-cli` (`crates/cli`, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
+Rust port of Python SeleniumBase 4.60.4 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp` (`rmcp`, `rmcp-actix-web`, `rmcp-router`); Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`) in workspace crate `seleniumbase-rs-cli` (`crates/cli` with `mcp-dock-lib-rs` client installation and auditing, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
 
 ## Read first
 
@@ -27,13 +27,12 @@ cargo audit
 cargo shear
 cargo machete
 cargo outdated --workspace   # report-only; run `cargo update` before tagging
-mise run deslop              # deslop static checks (fast, non-compiling)
-mise run deslop-changed      # deslop check --changed --strict
-mise run deslop-gate         # full deslop gate verification + .deslop/receipt.json
-mise run deslopfy            # cargo-deslopfy + deslop-please
+mise run unsloppy            # static checks across the workspace via unsloppy
+mise run unsloppy-changed    # strict static checks on uncommitted git changes
+mise run unsloppy-gate       # full gate verification + .unsloppy/receipt.json
 ```
 
-Every gate command (including `mise run deslop-gate` and `mise run gate-release`) must exit `0` on the exact commit before pushing. In `seleniumbase-rs-stealth`, `cargo doc` runs with `--all-features` and intra-doc links may target only exported core items. Situational tools (not blocking every release gate): `cargo hack` (feature powersets), `cargo semver-checks` (API compatibility vs baseline tag), `cargo msrv`, `cargo geiger` (unsafe audit), `cargo careful`, `kani`, `cargo mutants`, `cargo fuzz`, `cargo llvm-cov`, `cargo bloat` / `twiggy`, and `cargo rdme`.
+Every gate command (including `mise run unsloppy-gate` and `mise run gate-release`) must exit `0` on the exact commit before pushing. In `seleniumbase-rs-stealth`, `cargo doc` runs with `--all-features` and intra-doc links may target only exported core items. Situational tools (not blocking every release gate): `cargo hack` (feature powersets), `cargo semver-checks` (API compatibility vs baseline tag), `cargo msrv`, `cargo geiger` (unsafe audit), `cargo careful`, `kani`, `cargo mutants`, `cargo fuzz`, `cargo llvm-cov`, `cargo bloat` / `twiggy`, and `cargo rdme`.
 
 - Run narrow tests while iterating (`--lib <filter>`, `--test offline <mod>::`, `crates/cli/tests` `-p seleniumbase-rs-cli --test offline|--test chrome`); run full gate once at the end.
 - Real-Chrome tests in `tests/chrome` are `#[ignore]`d (`-- --ignored`); `browser_smoke`, `edge_msedgedriver`, `firefox_geckodriver` stay separate binaries. Count failures from exit code and `test result:` lines, not filtered output.

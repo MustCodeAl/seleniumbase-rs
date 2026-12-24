@@ -51,7 +51,6 @@ pub(super) static GENERATED: &[Call] = &[
     call(&["delayed_assert_non_empty_text"], "delayed_assert_non_empty_text", &[s("selector"), BY, TIMEOUT, omit("fs")], Flow::Await, Ret::Unit),
     call(&["delayed_check_window"], "delayed_check_window", &[s("name"), n("level"), omit("baseline"), omit("check_domain"), omit("full_diff"), omit("fs")], Flow::Await, Ret::Unit),
     call(&["delete_downloaded_file"], "delete_downloaded_file", &[s("file"), omit("browser")], Flow::Try, Ret::Unit),
-    call(&["delete_downloaded_file_if_present"], "delete_downloaded_file_if_present", &[s("file"), omit("browser")], Flow::Try, Ret::Unit),
     call(&["delete_local_storage"], "delete_local_storage", &[], Flow::Await, Ret::Unit),
     call(&["delete_saved_cookies"], "delete_saved_cookies", &[s("name")], Flow::Await, Ret::Unit),
     call(&["delete_session_storage"], "delete_session_storage", &[], Flow::Await, Ret::Unit),

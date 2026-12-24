@@ -301,7 +301,7 @@ impl Client {
     ) -> Result<Value, SeleniumBaseError> {
         self.ensure_open()?;
         match &self.link {
-            Link::Ws(ws) => ws.send(method, params, session_id).await,
+            Link::Ws(ws) => ws.send_typed(method, &params, session_id).await,
             Link::Channel(channel) => channel.send(method, params, session_id).await,
             #[cfg(any(test, feature = "test-util"))]
             Link::Mock(ctrl) => match ctrl.handle(method, params, session_id) {
@@ -310,6 +310,34 @@ impl Client {
                     "{method}: {message}"
                 ))),
             },
+        }
+    }
+
+    /// Sends a typed command and waits for its response without building an
+    /// intermediate `serde_json::Map` on the live WebSocket path.
+    pub(crate) async fn send_typed<P: serde::Serialize + Sync>(
+        &self,
+        method: &str,
+        params: &P,
+        session_id: Option<&str>,
+    ) -> Result<Value, SeleniumBaseError> {
+        self.ensure_open()?;
+        match &self.link {
+            Link::Ws(ws) => ws.send_typed(method, params, session_id).await,
+            Link::Channel(channel) => {
+                let value = serde_json::to_value(params)?;
+                channel.send(method, value, session_id).await
+            }
+            #[cfg(any(test, feature = "test-util"))]
+            Link::Mock(ctrl) => {
+                let value = serde_json::to_value(params)?;
+                match ctrl.handle(method, value, session_id) {
+                    Ok(value) => Ok(value),
+                    Err(message) => Err(SeleniumBaseError::cdp_driver(format!(
+                        "{method}: {message}"
+                    ))),
+                }
+            }
         }
     }
 
@@ -357,7 +385,7 @@ impl Client {
     ) -> Result<Vec<Value>, SeleniumBaseError> {
         self.ensure_open()?;
         match &self.link {
-            Link::Ws(ws) => ws.send_ordered(commands, session_id).await,
+            Link::Ws(ws) => ws.send_ordered_typed(&commands, session_id).await,
             Link::Channel(channel) => channel.send_ordered(commands, session_id).await,
             #[cfg(any(test, feature = "test-util"))]
             Link::Mock(ctrl) => {
@@ -365,6 +393,43 @@ impl Client {
                 let mut first_error = None;
                 for (method, params) in commands {
                     match ctrl.handle(method, params, session_id) {
+                        Ok(result) => results.push(result),
+                        Err(message) => {
+                            first_error.get_or_insert_with(|| {
+                                SeleniumBaseError::cdp_driver(format!("{method}: {message}"))
+                            });
+                        }
+                    }
+                }
+                first_error.map_or(Ok(results), Err)
+            }
+        }
+    }
+
+    /// Sends typed commands one after another without intermediate
+    /// `serde_json::Map` allocation on the live WebSocket path.
+    pub(crate) async fn send_ordered_typed<P: serde::Serialize + Sync>(
+        &self,
+        commands: &[(&str, P)],
+        session_id: Option<&str>,
+    ) -> Result<Vec<Value>, SeleniumBaseError> {
+        self.ensure_open()?;
+        match &self.link {
+            Link::Ws(ws) => ws.send_ordered_typed(commands, session_id).await,
+            Link::Channel(channel) => {
+                let mut owned = Vec::with_capacity(commands.len());
+                for (method, params) in commands {
+                    owned.push((*method, serde_json::to_value(params)?));
+                }
+                channel.send_ordered(owned, session_id).await
+            }
+            #[cfg(any(test, feature = "test-util"))]
+            Link::Mock(ctrl) => {
+                let mut results = Vec::with_capacity(commands.len());
+                let mut first_error = None;
+                for (method, params) in commands {
+                    let value = serde_json::to_value(params)?;
+                    match ctrl.handle(method, value, session_id) {
                         Ok(result) => results.push(result),
                         Err(message) => {
                             first_error.get_or_insert_with(|| {
@@ -431,10 +496,10 @@ impl Client {
 }
 
 #[derive(serde::Serialize)]
-struct OutboundCdpCommand<'a> {
+struct OutboundCdpCommand<'a, P: serde::Serialize + ?Sized> {
     id: u64,
     method: &'a str,
-    params: &'a Value,
+    params: &'a P,
     #[serde(skip_serializing_if = "Option::is_none", rename = "sessionId")]
     session_id: Option<&'a str>,
 }
@@ -444,10 +509,10 @@ impl WsLink {
     /// receiver its response will arrive on.
     ///
     /// Registering comes first: the response can beat the insert otherwise.
-    fn register(
+    fn register<P: serde::Serialize + ?Sized>(
         &self,
         method: &str,
-        params: &Value,
+        params: &P,
         session_id: Option<&str>,
     ) -> (u64, Message, Reply) {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
@@ -477,13 +542,13 @@ impl WsLink {
         (id, frame, rx)
     }
 
-    async fn send(
+    async fn send_typed<P: serde::Serialize + Sync>(
         &self,
         method: &str,
-        params: Value,
+        params: &P,
         session_id: Option<&str>,
     ) -> Result<Value, SeleniumBaseError> {
-        let (id, frame, rx) = self.register(method, &params, session_id);
+        let (id, frame, rx) = self.register(method, params, session_id);
         let sent = self.sink.lock().await.send(frame).await;
         if let Err(error) = sent {
             self.forget(id);
@@ -556,9 +621,9 @@ impl WsLink {
 
     /// Writes every command under one hold of the socket, so nothing can come
     /// between them, then waits for the responses in order.
-    async fn send_ordered(
+    async fn send_ordered_typed<P: serde::Serialize + Sync>(
         &self,
-        commands: Vec<(&str, Value)>,
+        commands: &[(&str, P)],
         session_id: Option<&str>,
     ) -> Result<Vec<Value>, SeleniumBaseError> {
         let mut waiting: Vec<(u64, &str, Reply)> = Vec::with_capacity(commands.len());
@@ -567,11 +632,11 @@ impl WsLink {
             let mut written = Ok(());
             let mut failed = "";
             for (method, params) in commands {
-                let (id, frame, rx) = self.register(method, &params, session_id);
-                waiting.push((id, method, rx));
+                let (id, frame, rx) = self.register(method, params, session_id);
+                waiting.push((id, *method, rx));
                 written = sink.feed(frame).await;
                 if written.is_err() {
-                    failed = method;
+                    failed = *method;
                     break;
                 }
             }

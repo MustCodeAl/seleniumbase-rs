@@ -364,6 +364,22 @@ impl Args {
         Ok(self.opt_i64(name)?.unwrap_or(default))
     }
 
+    /// An optional finite floating-point number.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ToolError::InvalidArgument`] if it is present but not a finite number.
+    pub fn opt_f64(&self, name: &str) -> Result<Option<f64>, ToolError> {
+        match self.get(name) {
+            None => Ok(None),
+            Some(value) => value
+                .as_f64()
+                .filter(|number| number.is_finite())
+                .map(Some)
+                .ok_or_else(|| ToolError::invalid(name, "expected a finite number")),
+        }
+    }
+
     /// An optional boolean, so that "unset" stays distinct from `false`.
     ///
     /// # Errors

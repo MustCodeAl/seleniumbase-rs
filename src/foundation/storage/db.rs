@@ -60,9 +60,8 @@ pub(super) async fn prepare(
                 )));
             }
             let stored: i64 = stored.parse().map_err(|error| {
-                SeleniumBaseError::database(format!(
-                    "unreadable schema version {stored:?}: {error}"
-                ))
+                SeleniumBaseError::database(format!("unreadable schema version {stored:?}"))
+                    .with_source(error)
             })?;
             if stored > version {
                 return Err(SeleniumBaseError::database(format!(

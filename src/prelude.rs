@@ -32,7 +32,9 @@ pub use crate::api::runner::run_browser_test;
 #[doc(inline)]
 pub use crate::api::runner::run_cdp_test;
 #[doc(inline)]
-pub use crate::api::traits::{AssertionApi, BrowserApi, CaptchaApi, ElementApi, ScreenshotApi};
+pub use crate::api::traits::{
+    AssertionApi, BrowserApi, CaptchaApi, ElementApi, NetworkState, ScreenshotApi,
+};
 #[doc(inline)]
 pub use crate::browser::config::{
     Browser, Browser as BrowserKind, BrowserConfig, BrowserConfigBuilder, DriverMode,
@@ -40,6 +42,8 @@ pub use crate::browser::config::{
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::element::Element;
+#[doc(inline)]
+pub use crate::browser::options::{NetworkThrottle, ProxyPreset, TlsSettings};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::session::BrowserSession;
@@ -52,11 +56,15 @@ pub use crate::error::{
     DriverError, DriverErrorKind, ErrorKind, ErrorRemediation, Result, ResultExt, SeleniumBaseError,
 };
 #[doc(inline)]
+pub use crate::firefox_bidi::{FirefoxBidiBrowser, FirefoxBidiOptions, FirefoxBidiOptionsBuilder};
+#[doc(inline)]
 pub use crate::sb_cdp::{
     AccessibilityImpact, AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
-    AccessibilitySource, AccessibilityViolation, Browser as CdpBrowser, Captcha, Key,
-    LaunchOptions, LaunchOptionsBuilder, Locator, Page, Proxy, ResilientLocator, SelectBy,
-    SolveOptions, Solved, WcagLevel,
+    AccessibilitySource, AccessibilityViolation, Browser as CdpBrowser, Captcha, ColorScheme,
+    Cookies, Emulation, HarExportFormat, ImageFormat, Key, LaunchOptions, LaunchOptionsBuilder,
+    LoadState, Locator, MediaOptions, MediaType, NetworkResponseEvent, Page, PdfOptions, Proxy,
+    ReducedMotion, ResilientLocator, RoleOptions, ScreenshotOptions, SelectBy, SolveOptions,
+    Solved, Storage, TextMatch, WcagLevel, Window,
 };
 #[cfg(all(feature = "testing", feature = "webdriver"))]
 #[doc(inline)]

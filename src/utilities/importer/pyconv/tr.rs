@@ -228,6 +228,14 @@ pub(super) struct Var {
     pub(super) line_index: usize,
 }
 
+/// A translated Python helper method's Rust signature.
+#[derive(Clone, Debug)]
+pub(super) struct HelperSig {
+    pub(super) rust_name: String,
+    pub(super) params: Vec<Ty>,
+    pub(super) ret: Ty,
+}
+
 /// Handler signature for translating CDP-mode browser calls cleanly without cyclic imports.
 pub(super) type CdpCallHandler<'a, 'src, A> =
     fn(&mut Tr<'a, 'src, A>, &str, &[Arg<'src, A>]) -> TResult<Rendered>;
@@ -246,6 +254,12 @@ pub(super) struct Tr<'a, 'src, A: Allocator> {
     pub(super) cdp: bool,
     /// The Python names that mean the browser (`self`, `sb`).
     pub(super) receivers: HashSet<String>,
+    /// Translated `BaseCase` helper methods in the current class.
+    helpers: HashMap<&'src str, HelperSig>,
+    /// Whether statements are currently translated inside a helper method.
+    pub(super) in_helper: bool,
+    /// Inferred return type from `return` statements inside a helper method.
+    helper_ret: Option<Ty>,
     /// The names `sb_cdp` is imported under in `seleniumbase_rs::sb_cdp`.
     pub(super) imports: BTreeSet<&'static str>,
     /// The comments of the file.
@@ -288,6 +302,9 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
             scopes: vec![HashMap::new()],
             cdp: false,
             receivers,
+            helpers: HashMap::new(),
+            in_helper: false,
+            helper_ret: None,
             imports: BTreeSet::new(),
             comments,
             code_lines,
@@ -312,6 +329,45 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
         for &receiver in receivers {
             self.receivers.insert(receiver.to_owned());
         }
+    }
+
+    /// Registers translated helper method signatures for `self.helper(...)` calls.
+    pub(super) fn register_helpers<'h>(
+        &mut self,
+        entries: impl IntoIterator<Item = (&'src str, &'h HelperSig)>,
+    ) {
+        self.helpers.clear();
+        for (name, sig) in entries {
+            self.helpers.insert(name, sig.clone());
+        }
+    }
+
+    /// Looks up a registered class helper method by Python name.
+    pub(super) fn lookup_helper(&self, name: &str) -> Option<HelperSig> {
+        self.helpers.get(name).cloned()
+    }
+
+    /// Records the return type inferred for the helper currently being translated.
+    pub(super) fn record_helper_return_ty(&mut self, ty: Ty) -> Result<(), ()> {
+        match &self.helper_ret {
+            None => {
+                self.helper_ret = Some(ty);
+                Ok(())
+            }
+            Some(prev) if *prev == ty => Ok(()),
+            Some(_) => Err(()),
+        }
+    }
+
+    /// Consumes the translator state after translating a helper body, returning its inferred return type.
+    pub(super) fn finish_helper(self) -> (Vec<(usize, String)>, BTreeSet<&'static str>, Ty) {
+        let ret = self.helper_ret.unwrap_or(Ty::Unit);
+        (self.out, self.imports, ret)
+    }
+
+    /// Enables helper-function translation mode for `return` statements.
+    pub(super) fn enter_helper(&mut self) {
+        self.in_helper = true;
     }
 
     /// Stops emitting source comments for the following section.

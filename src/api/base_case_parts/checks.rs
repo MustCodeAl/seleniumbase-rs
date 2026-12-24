@@ -915,8 +915,9 @@ impl BaseCase {
     /// payload cannot be parsed.
     pub async fn web_vitals(&self) -> Result<crate::sb_cdp::WebVitals, SeleniumBaseError> {
         let raw = self
-            .execute_script(&format!(
-                "return {};",
+            .execute_async_script(&format!(
+                "const done = arguments[arguments.length - 1];\n\
+                 Promise.resolve({}).then(done, () => done(null));",
                 crate::sb_cdp::web_vitals::WEB_VITALS_PROBE_JS
             ))
             .await?;
@@ -980,5 +981,4 @@ impl BaseCase {
         let cookies = self.cookies().await?;
         policy.check(&cookies)
     }
-
 }

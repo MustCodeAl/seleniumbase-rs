@@ -15,7 +15,7 @@ use std::fmt;
 
 /// A value of a node: text, a flag (`#true`, `#false`) or nothing (`#null`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Value {
+pub(super) enum SpecValue {
     /// A string, however it was written.
     Text(String),
     /// `#true` or `#false`.
@@ -24,7 +24,7 @@ pub(super) enum Value {
     Null,
 }
 
-impl Value {
+impl SpecValue {
     fn text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),
@@ -39,19 +39,19 @@ pub(super) struct Node {
     /// The name of the node: the first word of its line.
     pub name: String,
     /// The values after the name, in order.
-    pub args: Vec<Value>,
+    pub args: Vec<SpecValue>,
     /// The key=value pairs, in order.
-    pub props: Vec<(String, Value)>,
+    pub props: Vec<(String, SpecValue)>,
     /// The nodes of the block in braces, if the node has one.
     pub children: Vec<Node>,
 }
 
 impl Node {
     fn arg_text(&self, index: usize) -> Option<&str> {
-        self.args.get(index).and_then(Value::text)
+        self.args.get(index).and_then(SpecValue::text)
     }
 
-    fn prop(&self, key: &str) -> Option<&Value> {
+    fn prop(&self, key: &str) -> Option<&SpecValue> {
         self.props
             .iter()
             .find(|(name, _)| name == key)
@@ -59,11 +59,11 @@ impl Node {
     }
 
     fn prop_text(&self, key: &str) -> Option<&str> {
-        self.prop(key).and_then(Value::text)
+        self.prop(key).and_then(SpecValue::text)
     }
 
     fn prop_true(&self, key: &str) -> bool {
-        matches!(self.prop(key), Some(Value::Flag(true)))
+        matches!(self.prop(key), Some(SpecValue::Flag(true)))
     }
 
     fn child(&self, name: &str) -> Option<&Self> {
@@ -355,10 +355,10 @@ impl<'a> Reader<'a> {
         }
         let word = self.bare()?;
         match (hashes, word.as_str()) {
-            (1, "true") => Ok(Token::Keyword(Value::Flag(true))),
-            (1, "false") => Ok(Token::Keyword(Value::Flag(false))),
-            (1, "null") => Ok(Token::Keyword(Value::Null)),
-            (1, "inf" | "-inf" | "nan") => Ok(Token::Keyword(Value::Text(format!("#{word}")))),
+            (1, "true") => Ok(Token::Keyword(SpecValue::Flag(true))),
+            (1, "false") => Ok(Token::Keyword(SpecValue::Flag(false))),
+            (1, "null") => Ok(Token::Keyword(SpecValue::Null)),
+            (1, "inf" | "-inf" | "nan") => Ok(Token::Keyword(SpecValue::Text(format!("#{word}")))),
             _ => self.error(format!("`{}{word}` is not a keyword", "#".repeat(hashes))),
         }
     }
@@ -490,13 +490,13 @@ enum Token {
     /// A string of any of the four kinds.
     Text(String),
     /// `#true`, `#false`, `#null` and the like.
-    Keyword(Value),
+    Keyword(SpecValue),
 }
 
 impl Token {
-    fn into_value(self) -> Value {
+    fn into_value(self) -> SpecValue {
         match self {
-            Self::Text(text) => Value::Text(text),
+            Self::Text(text) => SpecValue::Text(text),
             Self::Keyword(value) => value,
         }
     }
@@ -619,9 +619,12 @@ impl Command {
                     }
                 }
                 "arg" => self.args.push(arg_of(node)),
-                "alias" => self
-                    .aliases
-                    .extend(node.args.iter().filter_map(Value::text).map(str::to_owned)),
+                "alias" => self.aliases.extend(
+                    node.args
+                        .iter()
+                        .filter_map(SpecValue::text)
+                        .map(str::to_owned),
+                ),
                 "long_help" => self.long_help = node.arg_text(0).map(str::to_owned),
                 "cmd" => {
                     let name = node.arg_text(0).unwrap_or_default();
@@ -649,10 +652,15 @@ impl Command {
 fn choices_of(parent: &Node) -> Vec<Choice> {
     let mut choices = Vec::new();
     for list in parent.children_named("choices") {
-        choices.extend(list.args.iter().filter_map(Value::text).map(|name| Choice {
-            name: name.to_owned(),
-            help: None,
-        }));
+        choices.extend(
+            list.args
+                .iter()
+                .filter_map(SpecValue::text)
+                .map(|name| Choice {
+                    name: name.to_owned(),
+                    help: None,
+                }),
+        );
         choices.extend(list.children_named("choice").map(|choice| Choice {
             name: choice.arg_text(0).unwrap_or_default().to_owned(),
             help: choice.prop_text("help").map(str::to_owned),
@@ -667,7 +675,13 @@ fn flag_of(node: &Node) -> Flag {
         .prop_text("conflicts")
         .map_or_default(|list| list.split_whitespace().map(str::to_owned).collect());
     for child in node.children_named("conflicts") {
-        conflicts.extend(child.args.iter().filter_map(Value::text).map(str::to_owned));
+        conflicts.extend(
+            child
+                .args
+                .iter()
+                .filter_map(SpecValue::text)
+                .map(str::to_owned),
+        );
     }
     let mut choices = choices_of(node);
     if let Some(value) = value_node {
@@ -775,8 +789,8 @@ mod tests {
         nodes.remove(0)
     }
 
-    fn text(value: &str) -> Value {
-        Value::Text(value.to_owned())
+    fn text(value: &str) -> SpecValue {
+        SpecValue::Text(value.to_owned())
     }
 
     #[test]
@@ -801,10 +815,10 @@ mod tests {
     fn keywords_are_flags_and_nothing() {
         let node = one("x a=#true b=#false c=#null #true");
 
-        assert_eq!(node.prop("a"), Some(&Value::Flag(true)));
-        assert_eq!(node.prop("b"), Some(&Value::Flag(false)));
-        assert_eq!(node.prop("c"), Some(&Value::Null));
-        assert_eq!(node.args, [Value::Flag(true)]);
+        assert_eq!(node.prop("a"), Some(&SpecValue::Flag(true)));
+        assert_eq!(node.prop("b"), Some(&SpecValue::Flag(false)));
+        assert_eq!(node.prop("c"), Some(&SpecValue::Null));
+        assert_eq!(node.args, [SpecValue::Flag(true)]);
         assert!(node.prop_true("a") && !node.prop_true("b") && !node.prop_true("c"));
     }
 

@@ -37,11 +37,9 @@ async fn fast_forward_and_step_by_wait_for_budget_expired() {
     let clock = page.clock();
 
     let emit_mock = mock.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(15)).await;
+    mock.on("Emulation.setVirtualTimePolicy", move |_| {
         emit_mock.emit("Emulation.virtualTimeBudgetExpired", json!({}), Some("S1"));
-        tokio::time::sleep(Duration::from_millis(15)).await;
-        emit_mock.emit("Emulation.virtualTimeBudgetExpired", json!({}), Some("S1"));
+        Ok(json!({}))
     });
 
     clock.step_by(Duration::from_millis(250), 2).await.unwrap();

@@ -161,8 +161,8 @@ A script that drives CDP Mode (`sb = sb_cdp.Chrome()`, `with SB(uc=True) as sb:`
 with `sb.activate_cdp_mode()`, or `sb.cdp.*` calls) becomes a pure CDP test:
 `sb_cdp: SbCdp` and `Page` and `Locator` calls (`page.locator("#a").click()`,
 `page.locator("h1").expect().to_contain_text(..)`,
-`page.locator(a).drag_to(&page.locator(b))`), with the `SelectBy`, `State` and
-`Scroll` imports it needs. `sb.quit()` is dropped, `open_new_tab` and
+`page.locator(a).drag_to(&page.locator(b))`), with the `SelectBy`, `State`,
+`Scroll`, `Key`, and `MessengerTheme` imports it needs. `sb.quit()` is dropped, `open_new_tab` and
 `switch_to_tab(n)` rebind `page`, and `find_element(..).query_selector_all(..)`
 becomes `locator(..).all_waiting()`. The options of `SB(uc=True, ...)` are kept in
 a comment: set the matching settings (`sbase_config.toml` or `SB_*`).

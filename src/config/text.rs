@@ -27,7 +27,7 @@ use crate::base::config::{Browser, DriverMode, split_extension_dirs};
 use crate::base::options::{
     BrowserSettings, CapabilityOverrides, CdpEventCapture, DeviceMetrics, DriverVersion,
     ExtensionArchive, FirefoxOptions, GridProtocol, LocaleCode, PageLoadStrategy, ProxyBypassList,
-    ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
+    ProxyPreset, ReuseClass, SessionSettings, VirtualDisplay, WindowPosition, WindowSize,
 };
 use crate::error::SeleniumBaseError;
 
@@ -304,6 +304,7 @@ from_text!(
     GridProtocol,
     PageLoadStrategy,
     ProxyBypassList,
+    ProxyPreset,
     WindowPosition,
     WindowSize,
 );

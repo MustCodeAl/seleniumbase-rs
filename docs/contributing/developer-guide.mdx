@@ -209,7 +209,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
 <LayoutFile name="style.rs" note="anstyle, anstream, and owo-colors CLI styling helpers" />
-<LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair and upgrade" />
+<LayoutDir name="mcp_install" note="sbrs-mcp install, uninstall, clients, repair, upgrade and audit" />
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
 </LayoutDir>
@@ -258,10 +258,16 @@ presentations, and optional stealth/CDP integrations.
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="contrib" note="files that are not part of the crate">
+<LayoutDir name="antigravity" note="Antigravity IDE rules, workflows, and MCP configuration templates" />
+<LayoutDir name="jetbrains" note="JetBrains IDE (RustRover, IntelliJ, WebStorm, PyCharm) MCP and run configurations" />
 <LayoutDir name="mise" note="mise plugins">
 <LayoutDir name="sbrs" note="vfox plugin that installs sbrs and sbrs-mcp release binaries" />
 </LayoutDir>
+<LayoutDir name="neovim" note="Neovim Lua plugin (sbrs.nvim) with Ex commands and mcphub integration" />
+<LayoutDir name="raycast" note="Raycast extension with quick browser, recorder, and MCP commands" />
 <LayoutDir name="tldr" note="draft tldr-pages entries for sbrs, kept to propose upstream" />
+<LayoutDir name="vscode" note="VS Code tasks, launch configs, and MCP settings templates" />
+<LayoutDir name="zed" note="Zed editor context_servers and tasks configuration templates" />
 </LayoutDir>
 <LayoutDir name="apps" note="desktop GUI applications">
 <LayoutDir name="sbrs-desktop" note="SeleniumBase Commander Desktop GUI built with Tauri 3" />
@@ -272,7 +278,6 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="test_sync_docs_metadata.py" note="unit tests for scripts/sync_docs_metadata.py" />
 </LayoutDir>
 <LayoutDir name="tools" note="scripts for the docs, the parity manifests, Mermaid diagrams, the Linux check and the release archives">
-<LayoutDir name="deslopfy" note="standalone deslopfy and zero-suppression invariant checker" />
 <LayoutDir name="diagrams" note="native Rust Mermaid diagram validator and SVG renderer built on sebastian" />
 <LayoutDir name="mdx-check" note="mise run mdx: builds every docs page as Docs7 does" />
 <LayoutDir name="parity" note="extracts, seeds and renders the parity manifest (docs/why-rust/parity.mdx)" />
@@ -530,7 +535,7 @@ contained:
 | `tui` | off | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. Pulls `ratatui`/`crossterm` and enables `cli`. |
 | `gui` | off | Native OS dialogs and GUI automation. Pulls `rfd`/`enigo`; on Linux it needs GTK and X11 development packages. |
 | `s3` | off | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). |
-| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp` and `axum`. Enables `webdriver` and `cli`. |
+| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `rmcp-actix-web`, and `rmcp-router`. Enables `webdriver` and `cli`. |
 | `mcp-client` | off | Enables `mcp::client` (`McpClient`). Enables `mcp-server`. |
 | `plugins` / `plugins-builtin` | off | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
 | `visual` | off | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
@@ -639,6 +644,7 @@ capability trait.
 <LayoutFile name="base_case_impl_rec_cdp.rs" note="recorder helpers for CDP" />
 <LayoutFile name="base_case_impl_recorder.rs" note="recorder helpers" />
 <LayoutFile name="base_case_impl_replay.rs" note="replay helpers" />
+<LayoutFile name="base_case_impl_runtime.rs" note="runtime, HAR, and screencast helpers" />
 <LayoutFile name="base_case_impl_shadow.rs" note="shadow DOM helpers" />
 <LayoutFile name="base_case_impl_storage.rs" note="cookies and storage" />
 <LayoutFile name="base_case_impl_switch_tests.rs" note="tests of window and frame switching" />
@@ -915,26 +921,13 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
 <LayoutFile name="sbrs_dev.rs" highlight note="the sbrs-dev plugin development CLI (`sbrs-dev plugin new|preview|check`)" />
 <LayoutFile name="style.rs" note="anstyle, anstream, and owo-colors CLI styling helpers" />
-<LayoutDir name="mcp_install" open note="sbrs-mcp install, uninstall, clients, repair and upgrade">
-<LayoutFile name="apply.rs" note="writes one client's config" />
-<LayoutFile name="args.rs" note="the install, uninstall, clients, repair and upgrade command line" />
-<LayoutFile name="client.rs" note="the clients and where each keeps its config" />
-<LayoutFile name="entry.rs" note="the two server entries" />
-<LayoutFile name="env.rs" note="the machine and the Homebrew path to register, faked by tests" />
-<LayoutFile name="error.rs" note="install, environment, and external command errors" />
-<LayoutFile name="external.rs" note="the claude and codex programs" />
-<LayoutDir name="files" open note="file-format editors for client configs">
-<LayoutFile name="fsx.rs" note="atomic writes and the backup" />
-<LayoutFile name="jsonedit.rs" note="edits JSON as text" />
-<LayoutFile name="jsonfile.rs" note="the JSON layouts" />
-<LayoutFile name="tomlfile.rs" note="edits Codex and Mistral Vibe TOML configs" />
-<LayoutFile name="yamlfile.rs" note="edits Hermes YAML configs" />
-</LayoutDir>
-<LayoutFile name="mod.rs" note="install, uninstall and clients; dispatches repair and upgrade" />
+<LayoutDir name="mcp_install" open note="sbrs-mcp install, uninstall, clients, repair, upgrade and audit">
+<LayoutFile name="args.rs" note="the install, uninstall, clients, repair, upgrade and audit command line" />
+<LayoutFile name="entry.rs" note="the two server entries backed by mcp-dock-lib-rs" />
+<LayoutFile name="mod.rs" note="install, uninstall, clients and audit; dispatches repair and upgrade" />
 <LayoutFile name="repair.rs" note="sbrs-mcp repair: what is broken in an entry, and the fix" />
-<LayoutFile name="report.rs" note="what one client prints" />
-<LayoutFile name="runner.rs" note="the programs upgrade runs and asks, faked by tests" />
-<LayoutDir name="tests" open note="tests of repair and upgrade">
+<LayoutDir name="tests" open note="tests of audit, repair, and upgrade">
+<LayoutFile name="audit.rs" note="tests of sbrs-mcp audit" />
 <LayoutFile name="repair.rs" note="tests of sbrs-mcp repair" />
 <LayoutFile name="upgrade.rs" note="tests of sbrs-mcp upgrade" />
 </LayoutDir>
@@ -964,6 +957,7 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="ops.rs" note="install, update, uninstall, doctor, patch, and launch" />
 </LayoutDir>
 <LayoutFile name="failure.rs" note="a command line that does not parse prints the command page, then the error" />
+<LayoutFile name="har.rs" note="sbrs har convert: exports HAR captures to Burp XML, Netscape cookies, or JSONL" />
 <LayoutFile name="history.rs" note="sbrs report history" />
 <LayoutFile name="info.rs" note="sbrs version and the info commands" />
 <LayoutFile name="proxy.rs" note="sbrs proxy" />
@@ -1044,6 +1038,7 @@ helpers.
 <LayoutFile name="tests.rs" note="tests of expression translation" />
 </LayoutDir>
 <LayoutFile name="generated.rs" note="generated pieces of the converter" />
+<LayoutFile name="helpers.rs" note="shared Python converter helpers" />
 <LayoutFile name="mod.rs" note="the pyconv module" />
 <LayoutFile name="parse.rs" note="the parser" />
 <LayoutFile name="stmt.rs" note="statements" />
@@ -1058,8 +1053,12 @@ helpers.
 <LayoutFile name="selector.rs" note="selectors in the imported test" />
 <LayoutFile name="tests.rs" note="tests of the importer" />
 <LayoutDir name="translate" open note="translates one call">
+<LayoutFile name="context_ops.rs" note="translates browser context operations" />
 <LayoutFile name="locator_assert.rs" note="translates locator assertions" />
 <LayoutFile name="mod.rs" note="the translate module" />
+<LayoutFile name="page_emulation.rs" note="translates page emulation calls" />
+<LayoutFile name="page_media_pdf.rs" note="translates media, PDF, and screenshot calls" />
+<LayoutFile name="page_network.rs" note="translates page network interception and routing calls" />
 <LayoutFile name="tables.rs" note="translation lookup tables" />
 <LayoutFile name="tests.rs" note="tests of call translation" />
 </LayoutDir>

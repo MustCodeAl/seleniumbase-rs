@@ -39,9 +39,10 @@ Without a subcommand, `sbrs-mcp` serves one of four MCP toolsets (`cdp`, `driver
 
 | Subcommand | Description |
 |---|---|
-| `install <CLIENT>...` | Register `sbrs-mcp` (`NAME` and `NAME-dev`) in MCP clients (`claude-code`, `claude-desktop`, `codex`, `cursor`, `gemini-cli`, `grok`, `opencode`, `vscode`, `zed`). |
+| `install <CLIENT>...` | Register `sbrs-mcp` (`NAME` and `NAME-dev`) across 46 supported AI clients via `mcp-dock-lib-rs` (`antigravity`, `claude`, `claude-desktop`, `codex`, `cursor`, `gemini`, `jetbrains`, `mcphub-nvim`, `opencode`, `raycast`, `vscode`, `zed`, and 34 more), with post-install verification. |
 | `uninstall <CLIENT>...` | Remove `sbrs-mcp` entries from MCP clients. |
-| `clients` | List supported MCP clients, config paths, and registration status. |
+| `clients` | List all 46 supported MCP clients, resolved config paths, and registration status. |
+| `audit` | Audit installed MCP client configs via `mcp-dock-lib-rs` for broken paths, drifted or duplicate entries, and problematic configurations. |
 | `repair` | Diagnose and fix broken `sbrs-mcp` client registrations (supports `--dry-run`). |
 | `upgrade` *(alias `update`)* | Rewrite client registrations to the current binary and print/run (`--run`) the upgrade command. |
 | `tools` *(feature `mcp-client`)* | List tools of an MCP server or inspect a tool schema (`--server`, `--url`, or `--connect`). |

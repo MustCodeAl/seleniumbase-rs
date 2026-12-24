@@ -50,3 +50,6 @@ mcp-token
 *.snap.new
 *.pending-snap
 
+# Local unsloppy verification receipts
+.unsloppy/
+

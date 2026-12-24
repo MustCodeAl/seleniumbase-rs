@@ -244,9 +244,16 @@ a notification. They are carried by a **transport**.
 - **stdio.** The host starts the server as a child process and writes messages to
   its standard input, one per line, and reads replies from its standard output.
   The server's diagnostic output goes to standard error, so it never mixes with
-  the messages. `sbrs-mcp` uses stdio.
-- **Streamable HTTP.** For a server on another machine: the same messages over
-  HTTP, with optional streaming.
+  the messages. `sbrs-mcp` defaults to stdio.
+- **Streamable HTTP.** For remote hosts or shared local endpoints (`sbrs-mcp --listen ADDR`):
+  `actix-web 4` + `rmcp-actix-web` serves MCP's Streamable HTTP transport on
+  `/mcp` (`POST` for JSON-RPC requests, `GET` for server-sent streams, `DELETE`
+  to end a session). Each `initialize` call gets its own isolated browser session
+  (capped by `HttpOptions::max_sessions`, default `4`), every request validates
+  `Host` and `Origin` headers against DNS rebinding, and non-loopback listeners
+  require a bearer token (`SB_MCP_TOKEN`) checked in constant time. Embedded
+  servers can also compose hierarchical tool namespaces via `rmcp-router`
+  (`router_for_host`, `compose_routers`, `ComposedHost`).
 
 ```mermaid
 sequenceDiagram
@@ -396,7 +403,7 @@ toolset** for each run, chosen with `--server`:
 | `cdp` | Chrome over the [DevTools Protocol](/concepts/cdp), with no WebDriver | Pure CDP engine |
 | `driver` | The `Driver()` toolset over [WebDriver](/concepts/webdriver) | A WebDriver session |
 | `sb` (the default) | The broader `SB()` toolset over WebDriver, plus the library's stealth tools | A WebDriver session |
-| `dev` | Development, library, command-line and diagnostics tools | None: it starts no browser, so it runs **next to** one of the others |
+| `dev` | Development, library, command-line, and static-hygiene tools (including `unsloppy_check`) | None: it starts no browser, so it runs **next to** one of the others |
 
 The `cdp` toolset drives a page with tools such as `start_browser`, `open_url`,
 `click_element`, `type_text`, `inspect_page`, `get_console_messages`,
@@ -408,24 +415,32 @@ seleniumbase-rs Rust test, and `inspect_page`, `diagnose_selector` and
 
 <Steps>
 
-<Step title="Register it with your assistant" icon="plug">
+<Step title="Register and audit across 46 AI clients" icon="plug">
 
 ```sh Terminal
 sbrs-mcp install cursor        # registers sbrs-mcp with that MCP client
-sbrs-mcp clients               # lists the clients it knows
+sbrs-mcp clients               # lists all 46 supported AI clients and config paths
+sbrs-mcp audit                 # scans configs for broken paths, syntax errors, secrets, and skew
+sbrs-mcp repair cursor         # fixes stale or malformed registrations
+sbrs-mcp upgrade               # updates recorded binary paths across clients
 sbrs-mcp uninstall cursor      # removes the registration
 ```
 
-`install` takes one or more client names. The registration tells the client how
-to start the server, which for most clients is a config entry like
-`command: sbrs-mcp` with `args: --server cdp`.
+Powered by `mcp-dock-lib-rs`, `sbrs-mcp` discovers and manages 46 AI clients
+(including Antigravity, Claude Code, Codex, Cursor, Gemini CLI, VS Code, and
+Zed) using client-native mechanisms (`claude mcp add-json`, comment-preserving
+TOML edits for Codex, or JSON edits), creates `FILE.bak-mcp-install` atomic
+backups, preserves Homebrew symlinks, and runs post-install verification.
+Registering an install adds both the browser server (`cdp`, `driver`, or `sb`)
+and the companion `dev` server unless `--only` restricts it.
 
 </Step>
 
-<Step title="The host starts it" icon="terminal">
+<Step title="The host starts it (stdio or Streamable HTTP)" icon="terminal">
 
-With no subcommand, the program serves: it reads MCP messages on standard input
-and writes replies to standard output. You do not run it by hand.
+With no subcommand, the program serves over stdio (or over Streamable HTTP on
+`actix-web 4` + `rmcp-actix-web` when `--listen ADDR` is passed). You do not
+manage the stdio loop by hand.
 
 </Step>
 
@@ -532,10 +547,13 @@ that a wrong password shows an error"), watch it work, then ask it to run
 
 <Note>
 
-The `dev` server helps with the writing side. It knows the library's public
-methods and the `sbrs` command line, so an assistant can look up a real method
-name or flag instead of inventing one, and it can explain an error without opening
-a browser.
+The `dev` server helps with the writing and verification side. It knows the
+library's public methods (`find_api`, `parity_lookup`), the `sbrs` command line
+(`cli_help`), and plugins (`list_plugins`, `plugin_info`), converts Python tests,
+explains errors without opening a browser, and exposes `unsloppy_check`—a
+workspace-confined wrapper around `unsloppy check --format json` supporting
+`changed`, `strict`, and per-analyzer filtering (`unsloppy`, `tokensave`,
+`deslopfy`, `deslop-please`, `antislop`, `custom-rule`).
 
 </Note>
 

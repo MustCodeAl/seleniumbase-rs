@@ -225,3 +225,10 @@ counts or the dashboard rather than the exit status.
   [Recorder Mode](/guides/record-and-replay/recorder-mode)).
 - Keep scenario and action files under version control so CI replays the same
   steps.
+
+## Exporting HAR captures & proxy debugging (`v0.18.0`)
+
+When inspecting network traffic captured during a session:
+
+- **Multi-format HAR conversion**: Use `sbrs har convert --from capture.har --format <format> --out <path>` (or `Har::export(HarExportFormat)` / `Har::export_to_file` in Rust) to convert HAR 1.2 recordings into `HarExportFormat::BurpXml` (`burp-xml`), `HarExportFormat::Postman` (`postman`), `HarExportFormat::Curl` (`curl`), `HarExportFormat::Har` (`har`), or Netscape `cookies.txt` (`cookies`).
+- **Debug proxy presets & CA trust**: Pass `--proxy-preset burp|zap|mitmproxy|charles|proxyman`, `--ca-cert <pem-or-der>`, `--accept-insecure-certs`, or `SB_TRUSTED_CA_SPKIS` to `sbrs` commands (including Firefox `sbrs devtools`, which writes `user.js` proxy forwarding preferences for the debug session).

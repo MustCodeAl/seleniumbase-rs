@@ -43,9 +43,9 @@ fn demo() -> Result<(), WireMeasurementError> {
     // for it, in the file's `capture` evidence.
     println!("{}", chrome.tls.ja4());
 
-    // A system nobody measured is an error, never a nearby guess.
-    let windows = measurement::get(Browser::Chrome, OsType::Windows);
-    assert!(matches!(windows, Err(WireMeasurementError::NotMeasured { .. })));
+    // An unmeasured (Browser, OsType) pair is an error, never a nearby guess.
+    let unmeasured = measurement::get(Browser::Safari, OsType::Windows);
+    assert!(matches!(unmeasured, Err(WireMeasurementError::NotMeasured { .. })));
     Ok(())
 }
 ```
@@ -56,35 +56,35 @@ fn demo() -> Result<(), WireMeasurementError> {
 
 <Note>
 
-Why an unmeasured system is refused rather than approximated: a made-up persona
-is worse than no persona. A TLS stack that claims to be Chrome on Windows with
-values copied from Chrome on macOS is a contradiction a detector can see, and
-the crate has no way to know which of the two differ. Windows, Linux, Android,
-iOS and Safari stay refused until someone runs the capture tools on that system
-and commits the result.
+Why an unmeasured pair is refused rather than approximated: a made-up persona
+is worse than no persona. A TLS stack that claims to be Safari on Windows or Chrome on iOS with
+values copied from another OS is a contradiction a detector can see, and
+the crate has no way to know which of the two differ. Firefox (`157` Windows / `156` Android, including RFC 8879 `ZSTD` certificate compression, `record_size_limit`, and HTTP/2 `initial_stream_id = 3`) and Safari (`26` macOS/iOS WebKit TLS+H2) are included in the 14 measured profiles, while unmeasured `(Browser, OsType)` pairs stay refused until captured on that target.
 
 </Note>
 
 The same rule shows up higher up:
 
-- `WireFormat::for_system(Browser::Chrome, OsType::Windows)` and
-  `WireFormat::from_fingerprint` of a Windows `Fingerprint` return
+- `WireFormat::for_system(Browser::Safari, OsType::Windows)` and
+  `WireFormat::from_fingerprint` of an unmeasured `(BrowserBrand, OsType)` `Fingerprint` return
   `WireFormatError::WireMeasurement(WireMeasurementError::NotMeasured { .. })`.
+- `WireFormat::for_brand(brand, os)` looks up a measured wire profile by `BrowserBrand`
+  (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`).
 - `WireFormat::from_fingerprint` of a fingerprint whose user agent
-  claims another Chrome major than the measured one returns
+  claims another major than the measured one returns
   `WireFormatError::VersionMismatch`: Chrome 155's handshake under a Chrome 153
   user agent is a contradiction too.
 - `WireFormat::random(seed)` only draws from measured entries, and
   the identity it builds claims the measured major
-  (`Fingerprint::randomized_with_major`).
+  (`Fingerprint::randomized_with_major` / `randomized_for_brand_with_major` / `randomized_opera`).
 
-## Re-measuring when Chrome updates
+## Re-measuring when a browser updates
 
 <Warning>
 
-The measured file describes the Chrome that was installed when it was captured.
-When Chrome moves to a new major version, nothing updates the file for you: the
-profile still describes Chrome 155, and a site sees the difference.
+Each measured file describes the exact browser build that was installed when it was captured.
+When a browser moves to a new major version, nothing updates the file for you: the
+profile still describes the captured major, and a site sees the difference.
 
 </Warning>
 
@@ -107,9 +107,9 @@ Run the three tools in this order, from the repository root. Each extends the
 same file, named `<browser>-<major>-<os>.json`, and `capture_h2` refuses a
 Chrome of another version than the file it extends.
 
-```text
-cargo run -p seleniumbase-rs-stealth (`session`)      --example capture_tls
-cargo run -p seleniumbase-rs-stealth (`session`)      --example capture_hints
+```bash
+cargo run --example capture_tls
+cargo run --example capture_hints
 cargo run --features network --example capture_h2
 ```
 

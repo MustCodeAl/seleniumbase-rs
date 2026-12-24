@@ -1,7 +1,7 @@
-//! `sbrs-mcp install`, `uninstall`, `clients`, `repair` and `upgrade`: register this server with
-//! the MCP clients on the machine, remove the registration again, fix what is broken in it
-//! (`repair`, in `repair.rs`) and bring it up to date with the program (`upgrade`, in
-//! `upgrade.rs`).
+//! `sbrs-mcp install`, `uninstall`, `clients`, `repair`, `upgrade` and `audit`: register this
+//! server with 46 MCP clients via `mcp-dock-lib-rs`, remove the registration again, fix what is
+//! broken in it (`repair`, in `repair.rs`), bring it up to date with the program (`upgrade`, in
+//! `upgrade.rs`), and audit all client configurations (`audit`).
 //!
 //! One install registers two servers, which is what an assistant wants: the browser server as
 //! `NAME` (default `seleniumbase`, `--server cdp|driver|sb`) and the development server as
@@ -23,31 +23,14 @@
 //! folder that the resolved path points into.
 //!
 
-//! Before a file is changed it is copied to `FILE.bak-sbrs-mcp`, and the new content replaces
+//! Before a file is changed it is copied to `FILE.bak-mcp-install`, and the new content replaces
 //! it atomically with the old permissions. Every location derives from an [`Env`], which a
 //! test sets to a temporary folder.
 
-mod apply;
 mod args;
-mod client;
 mod entry;
-mod env;
-mod error;
-mod external;
-#[path = "files/fsx.rs"]
-mod fsx;
-#[path = "files/jsonedit.rs"]
-mod jsonedit;
-#[path = "files/jsonfile.rs"]
-mod jsonfile;
 mod repair;
-mod report;
-mod runner;
-#[path = "files/tomlfile.rs"]
-mod tomlfile;
 mod upgrade;
-#[path = "files/yamlfile.rs"]
-mod yamlfile;
 
 #[cfg(test)]
 mod tests;
@@ -55,13 +38,18 @@ mod tests;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 
+use mcp_dock_lib_rs::{
+    Client, ClientReport, Env, Job, Scope, Task, absolute, audit_all_clients, check_name,
+    exit_code, parse_clients, perform, print_reports, registered, registration_binary,
+    verify_install,
+};
 use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::cli::plugin_cmd::check_selection;
 use seleniumbase_rs::config::plugins::PluginSelection;
 
 pub use args::{
-    ClientsArgs, ClientsRequest, InstallArgs, InstallRequest, RepairArgs, UninstallArgs,
-    UninstallRequest, UpgradeArgs,
+    AuditArgs, AuditRequest, ClientsArgs, ClientsRequest, InstallArgs, InstallRequest, RepairArgs,
+    UninstallArgs, UninstallRequest, UpgradeArgs,
 };
 
 /// One of the commands of this module, as `mcp_cmd::Command` hands it over.
@@ -77,14 +65,12 @@ pub enum Action {
     Repair(RepairArgs),
     /// Update recorded binary paths across existing MCP client configurations.
     Upgrade(UpgradeArgs),
+    /// Audit MCP client configurations for broken binaries, syntax errors, secrets, and skew.
+    Audit(AuditArgs),
 }
 
-use apply::{Job, Scope, Task, perform, registered};
-use client::{Client, parse_clients};
 use entry::{Only, PlanInput, names, plan};
-use env::{Env, absolute, registration_binary};
 use repair::repair;
-use report::{ClientReport, check_name, exit_code, print_reports};
 use upgrade::upgrade;
 
 /// Runs the subcommand and returns the exit status of the program.
@@ -148,6 +134,7 @@ pub fn run(action: Action) -> i32 {
                 1
             }
         },
+        Action::Audit(args) => audit(&env, &args.into_request(), &mut out, &mut err),
     }
 }
 
@@ -395,7 +382,36 @@ pub fn install(
         .map(|client| perform(&job, *client, &task))
         .collect();
     print_reports(&reports, request.dry_run, out, err);
+    if !request.dry_run {
+        verify_installed_clients(env, &reports, request.scope, &entries, err);
+    }
     exit_code(&reports)
+}
+
+/// Runs post-install verification for each client that succeeded, writing any failed check to `err`.
+fn verify_installed_clients(
+    env: &Env,
+    reports: &[ClientReport],
+    scope: Scope,
+    entries: &[entry::Entry],
+    err: &mut dyn Write,
+) {
+    for report in reports {
+        if report.problem.is_none() && report.exit_code() == 0 {
+            let verification = verify_install(env, report.client, scope, entries);
+            if !verification.verified {
+                for check in verification.checks.iter().filter(|check| !check.passed) {
+                    let _ = writeln!(
+                        err,
+                        "warning: {}: verification check `{}`: {}",
+                        report.client.id(),
+                        check.check,
+                        check.detail
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// Removes the entries `install` made; returns the exit status as [`install`] does.
@@ -562,4 +578,38 @@ fn write_client(
     }
     writeln!(out, "  registered  {}", places.join("; "))?;
     writeln!(out, "  docs        {}", client.docs())
+}
+
+/// Audits MCP client configurations for broken binaries, malformed files, wrong root keys,
+/// plaintext secrets, insecure URLs, and cross-client skew.
+///
+/// Returns `0` when no critical or high-severity errors are found, `1` when errors are found
+/// (or JSON serialization fails), and `2` when an unknown client is requested.
+pub fn audit(env: &Env, request: &AuditRequest, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let clients = if request.clients.is_empty() {
+        Client::ALL.to_vec()
+    } else {
+        match parse_clients(&request.clients, err) {
+            Ok(clients) => clients,
+            Err(status) => return status,
+        }
+    };
+    let report = audit_all_clients(env, &clients);
+    let write_res = if request.json {
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => writeln!(out, "{text}"),
+            Err(error) => {
+                let _ = writeln!(err, "sbrs-mcp: failed to serialize audit report: {error}");
+                return 1;
+            }
+        }
+    } else {
+        write!(out, "{}", report.format_human())
+    };
+    if let Err(error) = write_res
+        && error.kind() != io::ErrorKind::BrokenPipe
+    {
+        tracing::warn!(%error, "failed to write audit report");
+    }
+    if report.is_healthy() { 0 } else { 1 }
 }

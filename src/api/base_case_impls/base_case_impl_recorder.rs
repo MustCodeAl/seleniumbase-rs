@@ -113,7 +113,7 @@ impl BaseCase {
             return Ok(());
         }
         self.session
-            .devtools()?
+            .chromium_devtools("Page.addScriptToEvaluateOnNewDocument")?
             .execute(
                 "Page.addScriptToEvaluateOnNewDocument",
                 serde_json::json!({ "source": crate::api::recording::recorder_injection() }),

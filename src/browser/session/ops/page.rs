@@ -16,6 +16,25 @@ use crate::sb_cdp::sync::Base64Payload;
 
 use super::browser_session::BrowserSession;
 
+const VIEWPORT_CDP_SCREENSHOT_PARAMS: &str = r#"{"format":"png","optimizeForSpeed":true}"#;
+const FULL_PAGE_CDP_SCREENSHOT_PARAMS: &str =
+    r#"{"format":"png","optimizeForSpeed":true,"captureBeyondViewport":true}"#;
+
+/// geckodriver's full-page screenshot endpoint (`GET /session/{id}/moz/screenshot/full`),
+/// which captures the entire scrollable document outside core W3C WebDriver.
+#[derive(Debug)]
+struct GeckoFullScreenshotCommand;
+
+impl thirtyfour::common::command::FormatRequestData for GeckoFullScreenshotCommand {
+    fn format_request(&self, session_id: &thirtyfour::SessionId) -> thirtyfour::RequestData {
+        thirtyfour::RequestData {
+            method: http::Method::GET,
+            uri: format!("/session/{session_id}/moz/screenshot/full").into(),
+            body: None,
+        }
+    }
+}
+
 impl BrowserSession {
     /// WebDriver interaction: `execute_async_script`.
     ///
@@ -72,7 +91,7 @@ impl BrowserSession {
         Ok(())
     }
 
-    /// Captures a screenshot and returns the raw PNG bytes.
+    /// Captures a viewport screenshot and returns the raw PNG bytes.
     ///
     /// On Chromium WebDriver sessions, uses ChromeDriver's native CDP passthrough
     /// with `optimizeForSpeed: true` (lossless fast PNG encoding) and falls back
@@ -89,12 +108,16 @@ impl BrowserSession {
         }
         let driver = self.webdriver()?;
         if self.direct_ws_supported.load(Ordering::Relaxed)
-            && let Some(png) = self.try_direct_ws_screenshot(driver).await
+            && let Some(png) = self
+                .try_direct_ws_screenshot(driver, VIEWPORT_CDP_SCREENSHOT_PARAMS)
+                .await
         {
             return Ok(png);
         }
         if self.fast_cdp_screenshot.load(Ordering::Relaxed) {
-            match try_cdp_fast_screenshot(driver).await {
+            match try_cdp_screenshot(driver, json!({ "format": "png", "optimizeForSpeed": true }))
+                .await
+            {
                 Some(png) => return Ok(png),
                 None => self.fast_cdp_screenshot.store(false, Ordering::Relaxed),
             }
@@ -102,7 +125,103 @@ impl BrowserSession {
         Ok(driver.screenshot_as_png().await?)
     }
 
-    async fn try_direct_ws_screenshot(&self, driver: &WebDriver) -> Option<Vec<u8>> {
+    /// Captures a full-page screenshot (the entire scrollable document) and writes
+    /// it to `path`.
+    ///
+    /// Uses CDP `Page.captureScreenshot` (`captureBeyondViewport: true`) on Chromium
+    /// sessions, BiDi `browsingContext.captureScreenshot` (`origin: "document"`) or
+    /// geckodriver's `GET /session/{id}/moz/screenshot/full` on Firefox, and falls
+    /// back cleanly to the visible viewport (`GET /session/{id}/screenshot`) on
+    /// Safari (whose `safaridriver` exposes no full-page capture endpoint).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if capturing fails, or
+    /// [`ErrorKind::Io`](crate::ErrorKind::Io) if writing the file fails.
+    pub async fn full_page_screenshot(&self, path: &Path) -> Result<(), SeleniumBaseError> {
+        let png = self.full_page_screenshot_as_png().await?;
+        tokio::fs::write(path, png).await?;
+        Ok(())
+    }
+
+    /// Captures a full-page screenshot (the entire scrollable document) and returns
+    /// the raw PNG bytes.
+    ///
+    /// - **Chromium** (direct CDP, CDP/UC mode, and plain WebDriver): sends CDP
+    ///   `Page.captureScreenshot` with `captureBeyondViewport: true`.
+    /// - **Firefox**: uses BiDi `browsingContext.captureScreenshot` with
+    ///   `origin: "document"` when BiDi is active, else geckodriver's
+    ///   `GET /session/{id}/moz/screenshot/full`, falling back to W3C viewport
+    ///   capture if neither endpoint is available.
+    /// - **Safari**: `safaridriver` has no full-page capture endpoint, so this
+    ///   falls back cleanly to W3C viewport `GET /session/{id}/screenshot`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if capturing fails.
+    pub async fn full_page_screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        if let Some(page) = self.external_page.get() {
+            let answer = page
+                .execute(
+                    "Page.captureScreenshot",
+                    json!({ "format": "png", "captureBeyondViewport": true }),
+                )
+                .await?;
+            return decode_base64_screenshot(&answer, "Page.captureScreenshot");
+        }
+        let driver = self.webdriver()?;
+        if self.has_devtools_channel() {
+            if self.direct_ws_supported.load(Ordering::Relaxed)
+                && let Some(png) = self
+                    .try_direct_ws_screenshot(driver, FULL_PAGE_CDP_SCREENSHOT_PARAMS)
+                    .await
+            {
+                return Ok(png);
+            }
+            if let Some(png) = try_cdp_screenshot(
+                driver,
+                json!({
+                    "format": "png",
+                    "optimizeForSpeed": true,
+                    "captureBeyondViewport": true,
+                }),
+            )
+            .await
+            {
+                return Ok(png);
+            }
+        } else if self.is_firefox_driver() {
+            if self.has_bidi_endpoint() {
+                match self.bidi_capture_full_screenshot().await {
+                    Ok(png) => return Ok(png),
+                    Err(error) => {
+                        tracing::debug!(%error, "Firefox BiDi full-page screenshot failed; trying geckodriver /moz/screenshot/full");
+                    }
+                }
+            }
+            if let Some(png) = try_gecko_full_screenshot(driver).await {
+                return Ok(png);
+            }
+        } else if self.has_bidi_endpoint() {
+            match self.bidi_capture_full_screenshot().await {
+                Ok(png) => return Ok(png),
+                Err(error) => {
+                    tracing::debug!(%error, "BiDi full-page screenshot failed; falling back to W3C /screenshot");
+                }
+            }
+        }
+        Ok(driver.screenshot_as_png().await?)
+    }
+
+    async fn try_direct_ws_screenshot(
+        &self,
+        driver: &WebDriver,
+        params: &'static str,
+    ) -> Option<Vec<u8>> {
         let existing = self.direct_page_ws.lock().ok().and_then(|g| g.clone());
         let client = if let Some(client) = existing {
             client
@@ -151,11 +270,7 @@ impl BrowserSession {
         };
 
         match client
-            .send_base64_data(
-                "Page.captureScreenshot",
-                r#"{"format":"png","optimizeForSpeed":true}"#,
-                None,
-            )
+            .send_base64_data("Page.captureScreenshot", params, None)
             .await
         {
             Ok(Base64Payload::Bytes(png)) => Some(png),
@@ -356,38 +471,110 @@ impl BrowserSession {
         }
         Ok(())
     }
+
+    /// Prints the current page to PDF via the W3C WebDriver `POST /session/{id}/print`
+    /// endpoint (supported by Safari 16.4+, classic Firefox/geckodriver, and modern
+    /// ChromeDriver) and returns the decoded PDF bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no
+    /// session is active, [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) if the
+    /// driver rejects `/print`, or [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported)
+    /// if the response has empty or invalid base64 PDF data.
+    pub async fn webdriver_print_pdf(&self) -> Result<Vec<u8>, SeleniumBaseError> {
+        let driver = self.webdriver()?;
+        let params = thirtyfour::common::print::PrintParameters {
+            background: true,
+            shrink_to_fit: true,
+            ..Default::default()
+        };
+        let encoded = driver.print_page_base64(params).await?;
+        decode_base64_pdf(&encoded)
+    }
 }
 
-/// Attempts a lossless fast PNG screenshot via ChromeDriver's native CDP
-/// passthrough (`Page.captureScreenshot` with `optimizeForSpeed: true`).
-/// Returns `None` when the WebDriver server does not expose `/goog/cdp/execute`
-/// or does not return valid base64 PNG data (for example Firefox, Safari, or
-/// scripted mock drivers).
-async fn try_cdp_fast_screenshot(driver: &WebDriver) -> Option<Vec<u8>> {
+/// Decodes the base64 PDF payload returned by W3C WebDriver `POST /session/{id}/print`.
+fn decode_base64_pdf(encoded: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+    if encoded.is_empty() {
+        return Err(SeleniumBaseError::unsupported(
+            "W3C /print returned empty PDF data".to_owned(),
+        ));
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|error| {
+            SeleniumBaseError::unsupported(format!(
+                "W3C /print returned invalid base64 PDF data: {error:#}"
+            ))
+            .with_source(error)
+        })
+}
+
+/// Decodes the base64 `"data"` field of a screenshot protocol answer.
+fn decode_base64_screenshot(answer: &Value, command: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+    let data = answer.get("data").and_then(Value::as_str).ok_or_else(|| {
+        SeleniumBaseError::cdp_driver(format!("{command} returned no base64 image data"))
+    })?;
+    base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|error| {
+            SeleniumBaseError::cdp_driver(format!("{command} returned invalid base64: {error:#}"))
+                .with_source(error)
+        })
+}
+
+/// Attempts a PNG screenshot via ChromeDriver's native CDP passthrough
+/// (`Page.captureScreenshot`). Returns `None` when the WebDriver server does
+/// not expose `/goog/cdp/execute` or does not return valid base64 PNG data
+/// (for example Firefox, Safari, or scripted mock drivers).
+async fn try_cdp_screenshot(driver: &WebDriver, params: Value) -> Option<Vec<u8>> {
     let answer: Value = match driver
         .cdp()
-        .send_raw(
-            "Page.captureScreenshot",
-            json!({ "format": "png", "optimizeForSpeed": true }),
-        )
+        .send_raw("Page.captureScreenshot", params)
         .await
     {
         Ok(value) => value,
         Err(error) => {
-            tracing::trace!(%error, "fast CDP screenshot unavailable; falling back to W3C /screenshot");
+            tracing::trace!(%error, "CDP screenshot unavailable; falling back to W3C /screenshot");
             return None;
         }
     };
     let Some(data) = answer.get("data").and_then(Value::as_str) else {
-        tracing::trace!(
-            "fast CDP screenshot returned no base64 data; falling back to W3C /screenshot"
-        );
+        tracing::trace!("CDP screenshot returned no base64 data; falling back to W3C /screenshot");
         return None;
     };
     match base64::engine::general_purpose::STANDARD.decode(data) {
         Ok(bytes) => Some(bytes),
         Err(error) => {
-            tracing::trace!(%error, "fast CDP screenshot base64 decode failed; falling back to W3C /screenshot");
+            tracing::trace!(%error, "CDP screenshot base64 decode failed; falling back to W3C /screenshot");
+            None
+        }
+    }
+}
+
+/// Attempts a full-page PNG screenshot via geckodriver's
+/// `GET /session/{id}/moz/screenshot/full` endpoint.
+async fn try_gecko_full_screenshot(driver: &WebDriver) -> Option<Vec<u8>> {
+    let reply = match driver.cmd(GeckoFullScreenshotCommand).await {
+        Ok(reply) => reply,
+        Err(error) => {
+            tracing::debug!(%error, "geckodriver /moz/screenshot/full unavailable; falling back to W3C /screenshot");
+            return None;
+        }
+    };
+    let data = match reply.value::<String>() {
+        Ok(data) if !data.is_empty() => data,
+        Ok(_) => return None,
+        Err(error) => {
+            tracing::debug!(%error, "geckodriver /moz/screenshot/full returned unexpected value");
+            return None;
+        }
+    };
+    match base64::engine::general_purpose::STANDARD.decode(&data) {
+        Ok(bytes) => Some(bytes),
+        Err(error) => {
+            tracing::debug!(%error, "geckodriver /moz/screenshot/full returned invalid base64");
             None
         }
     }
@@ -457,5 +644,166 @@ mod direct_ws_screenshot_tests {
         assert_eq!(mock.requests("/window").len(), 1);
         assert_eq!(mock.requests("/screenshot").len(), 0);
         srv.await.expect("ws server done");
+    }
+
+    #[tokio::test]
+    async fn full_page_screenshot_uses_capture_beyond_viewport_on_chromium() {
+        let mock = MockWebDriver::start(
+            json!({ "browserName": "chrome", "browserVersion": "140.0.0.0" }),
+            |req| match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/goog/cdp/execute")
+                    if req.body["cmd"] == "Page.captureScreenshot"
+                        && req.body["params"]["captureBeyondViewport"] == true =>
+                {
+                    Reply::Value(json!({ "data": "iVBORw==" }))
+                }
+                _ => Reply::Value(Value::Null),
+            },
+        );
+        let mut config = BrowserConfig::builder()
+            .webdriver_url(mock.url())
+            .build()
+            .expect("valid config");
+        config.session.auto_start_driver = false;
+        let session = BrowserSession::connect(config).await.expect("connect");
+
+        let png = session
+            .full_page_screenshot_as_png()
+            .await
+            .expect("chromium full-page capture");
+        assert_eq!(png, b"\x89PNG");
+        assert_eq!(mock.requests("/goog/cdp/execute").len(), 1);
+        assert_eq!(mock.requests("/screenshot").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn full_page_screenshot_uses_bidi_then_gecko_endpoint_on_firefox() {
+        use crate::base::config::Browser;
+        use crate::common::webdriver_mock::MockBidiServer;
+
+        // BiDi-enabled Firefox uses browsingContext.captureScreenshot { origin: "document" }.
+        let bidi = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "browsingContext.getTree" => Ok(json!({
+                "contexts": [{ "context": "ff-ctx", "url": "https://example.com", "children": [] }]
+            })),
+            "browsingContext.captureScreenshot" => Ok(json!({ "data": "iVBORw==" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+        let mock_bidi = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut cfg_bidi = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(mock_bidi.url())
+            .bidi(true)
+            .build()
+            .expect("valid config");
+        cfg_bidi.session.auto_start_driver = false;
+        let session_bidi = BrowserSession::connect(cfg_bidi).await.expect("connect");
+        let png = session_bidi
+            .full_page_screenshot_as_png()
+            .await
+            .expect("firefox bidi full-page");
+        assert_eq!(png, b"\x89PNG");
+        assert!(bidi.commands().iter().any(|c| {
+            c.method == "browsingContext.captureScreenshot" && c.params["origin"] == "document"
+        }));
+
+        // Classic geckodriver Firefox uses GET /moz/screenshot/full.
+        let mock_gecko = MockWebDriver::start(json!({ "browserName": "firefox" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/moz/screenshot/full") => Reply::Value(json!("iVBORw==")),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut cfg_gecko = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(mock_gecko.url())
+            .build()
+            .expect("valid config");
+        cfg_gecko.session.auto_start_driver = false;
+        let session_gecko = BrowserSession::connect(cfg_gecko).await.expect("connect");
+        let png = session_gecko
+            .full_page_screenshot_as_png()
+            .await
+            .expect("firefox gecko full-page");
+        assert_eq!(png, b"\x89PNG");
+        assert_eq!(mock_gecko.requests("/moz/screenshot/full").len(), 1);
+        assert_eq!(mock_gecko.requests("/goog/cdp/execute").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn full_page_screenshot_falls_back_cleanly_to_viewport_on_safari() {
+        let mock = MockWebDriver::start(json!({ "browserName": "Safari" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/screenshot") => Reply::Value(json!("iVBORw==")),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut config = BrowserConfig::builder()
+            .browser(crate::base::config::Browser::Safari)
+            .webdriver_url(mock.url())
+            .build()
+            .expect("valid config");
+        config.session.auto_start_driver = false;
+        let session = BrowserSession::connect(config).await.expect("connect");
+
+        let png = session
+            .full_page_screenshot_as_png()
+            .await
+            .expect("safari viewport fallback");
+        assert_eq!(png, b"\x89PNG");
+        assert_eq!(mock.requests("/screenshot").len(), 1);
+        assert_eq!(mock.requests("/goog/cdp/execute").len(), 0);
+        assert_eq!(mock.requests("/moz/screenshot/full").len(), 0);
+    }
+
+    #[test]
+    fn decode_base64_pdf_accepts_valid_payload_and_rejects_empty_or_malformed() {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.4\n");
+        let decoded = decode_base64_pdf(&encoded).expect("valid base64 PDF");
+        assert_eq!(decoded, b"%PDF-1.4\n");
+
+        let empty_err = decode_base64_pdf("").expect_err("empty payload rejected");
+        assert!(matches!(
+            empty_err.kind(),
+            crate::error::ErrorKind::Unsupported(_)
+        ));
+
+        let bad_err = decode_base64_pdf("%%%not-base64%%%").expect_err("invalid base64 rejected");
+        assert!(matches!(
+            bad_err.kind(),
+            crate::error::ErrorKind::Unsupported(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn webdriver_print_pdf_calls_w3c_print_and_decodes_base64() {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7\n");
+        let mock = MockWebDriver::start(json!({ "browserName": "Safari" }), move |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/print") => Reply::Value(json!(encoded)),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut config = BrowserConfig::builder()
+            .browser(crate::base::config::Browser::Safari)
+            .webdriver_url(mock.url())
+            .build()
+            .expect("valid config");
+        config.session.auto_start_driver = false;
+        let session = BrowserSession::connect(config).await.expect("connect");
+
+        let pdf = session
+            .webdriver_print_pdf()
+            .await
+            .expect("safari print fallback");
+        assert_eq!(pdf, b"%PDF-1.7\n");
+        let print_reqs = mock.requests("/print");
+        assert_eq!(print_reqs.len(), 1);
+        assert_eq!(print_reqs[0].body["background"], true);
+        assert_eq!(print_reqs[0].body["shrinkToFit"], true);
     }
 }

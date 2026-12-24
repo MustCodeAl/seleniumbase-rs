@@ -1,12 +1,12 @@
 ---
 title: "session::hybrid"
 sidebarTitle: "HybridSession"
-description: "HybridSession: one identity in plain HTTP or in a real Chrome."
+description: "HybridSession: one identity in plain HTTP or in Chromium CDP / Firefox WebDriver BiDi."
 ---
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`HybridSession` keeps one `Identity` and moves it between `HttpSession` and a real Chrome behind `MitmProxy`. A challenge escalates to the browser. A clearance demotes back to plain HTTP.
+`HybridSession` keeps one `Identity` and moves it between `HttpSession` and a real browser behind `MitmProxy` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`). A challenge escalates to the browser. A clearance demotes back to plain HTTP.
 
 The guide is [HybridSession](/stealth/advanced/session/hybrid-session).
 
@@ -25,7 +25,7 @@ fn main() {
 ## Constants and type aliases
 
 ```rust
-// stealth_session/builder.rs
+// session/hybrid/builder.rs
 pub const DEFAULT_ATTEMPTS: u32 = DEFAULT_MAX_CHALLENGE_ATTEMPTS + 1;
 pub const MITM_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 ```
@@ -34,7 +34,7 @@ pub const MITM_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 - `DEFAULT_ATTEMPTS`: How many loads of one URL a session fetch makes before it gives up, unless told otherwise.
 - `MITM_SHUTDOWN_GRACE`: How long the MITM proxy is given to finish its requests when the session is closed.
 
-## `stealth_session`
+## `session::hybrid`
 
 ### `HybridSession`
 
@@ -53,11 +53,14 @@ A scraping session that moves between HTTP and a real browser. See the [Stealth 
 ```rust
 pub fn builder() -> HybridSessionBuilder
 pub fn fetch_kind(&self) -> FetchKind
+pub fn browser_kind(&self) -> Browser
 pub fn identity(&self) -> &Identity
 pub fn proxy_route(&self) -> Option<&ProxyKey>
 pub fn seed(&self) -> u64
 pub fn http_session(&self) -> Option<&HttpSession>
 pub fn page(&self) -> Option<&Page>
+#[cfg(feature = "webdriver")]
+pub fn browser_session(&self) -> Option<&BrowserSession>
 pub async fn close(self) -> Result<(), HybridError>
 pub async fn fetch(&mut self, url: &str) -> Result<HybridFetch, HybridError>
 pub async fn rotate_fingerprint(&mut self) -> Result<(), HybridError>
@@ -74,11 +77,13 @@ pub async fn demote(&mut self) -> Result<(), HybridError>
 
 - `builder`: Starts configuring a session.
 - `fetch_kind`: How the requests are sent now: over HTTP or through the browser.
+- `browser_kind`: The configured `Browser` family (`Chrome` by default, any Chromium-family browser, or `Firefox`).
 - `identity`: The identity as of the last change of mode, rotation, import or restore.
 - `proxy_route`: The proxy both legs leave through; `None` for the direct connection. It carries no credentials.
 - `seed`: The noise seed of the profile in use.
 - `http_session`: The HTTP session, in HTTP mode: for requests of your own, such as an API call, that carry the cookies the session has earned. `None` in browser mode.
-- `page`: The tab of the browser, in browser mode. `None` in HTTP mode.
+- `page`: The CDP tab in Chromium-family browser mode. `None` in HTTP mode or when running Firefox over WebDriver/`BiDi`.
+- `browser_session`: The active WebDriver/`BiDi` `BrowserSession` when running Firefox in browser mode (`webdriver` feature). `None` in HTTP mode or Chromium CDP mode.
 - `close`: Closes the browser if one is running, and stops the MITM proxy.
 - `fetch`: Fetches `url` in whichever mode the session is in, moving between HTTP and the browser as the policies decide. See the [Stealth API: network](/stealth/api/network/overview) documentation for the loop.
 - `rotate_fingerprint`: Presents a new browser profile through the same egress.
@@ -88,7 +93,7 @@ pub async fn demote(&mut self) -> Result<(), HybridError>
 - `escalate`: Goes to the browser now, with the identity as it stands, whatever the policies would say.
 - `demote`: Goes back to plain HTTP now, with the cookies the browser holds, and closes the browser.
 
-## `stealth_session::builder`
+## `session::hybrid::builder`
 
 ### `HybridSessionBuilder`
 
@@ -105,6 +110,14 @@ Configures a [`HybridSession`]; see [`HybridSession::builder`].
 <Badge color="yellow" shape="pill">method</Badge>
 
 ```rust
+pub fn browser(mut self, browser: Browser) -> Self
+#[cfg(feature = "webdriver")]
+pub fn browser_config(mut self, config: BrowserConfig) -> Self
+#[cfg(feature = "webdriver")]
+pub fn webdriver_launcher<F, Fut>(mut self, launch: F) -> Self
+    where
+        F: Fn(BrowserConfig) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<BrowserSession, SeleniumBaseError>> + Send + 'static,
 pub fn launch_options(mut self, launch: LaunchOptions) -> Self
 pub fn launcher<F, Fut>(mut self, launch: F) -> Self
     where
@@ -129,10 +142,14 @@ pub fn http_session_options(mut self, options: HttpSessionOptions) -> Self
 pub fn mitm_options(mut self, options: MitmOptions) -> Self
 pub fn clock(mut self, clock: Clock) -> Self
 pub async fn build(self) -> Result<HybridSession, HybridError>
+pub async fn launch(self) -> Result<HybridSession, HybridError>
 ```
 
 
-- `launch_options`: The launch options of the browser, a built `LaunchOptions`. The session adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's. The proxy is the MITM proxy's, whatever is set here.
+- `browser`: Selects the browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`, or `Firefox` behind `webdriver`).
+- `browser_config`: Base WebDriver `BrowserConfig` for Firefox sessions (`webdriver` feature).
+- `webdriver_launcher`: Custom WebDriver launcher closure for Firefox sessions (`webdriver` feature).
+- `launch_options`: The launch options of a Chromium-family browser, a built `LaunchOptions`. The session adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's. The proxy is the MITM proxy's, whatever is set here.
 - `launcher`: How a browser is started: a closure from the `LaunchOptions` to a `Browser`, as core's `BrowserPool::with_launcher` takes (see [`Launcher`](/stealth/api/session/cdp-session)). The default is core's `Browser::launch`.
 - `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the session presents while it leaves through that proxy.
 - `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
@@ -149,9 +166,9 @@ pub async fn build(self) -> Result<HybridSession, HybridError>
 - `http_session_options`: The limits and plumbing of the HTTP leg: timeouts, body size, redirects, the trust store and the resolver entries. The clock and the event sink of the session replace the ones in these options.
 - `mitm_options`: The limits and custom inputs of the MITM proxy that carries the browser leg.
 - `clock`: The clock the session reads, in seconds since the Unix epoch. The default is the system clock.
-- `build`: Builds the session and starts its first leg: an HTTP session, or a browser behind the MITM proxy when the policy prefers the browser.
+- `build` / `launch`: Builds the session and starts its first leg: an HTTP session, or a browser behind the MITM proxy when the policy prefers the browser (`launch` is an alias for `build`).
 
-## `stealth_session::error`
+## `session::hybrid::error`
 
 ### `HybridError`
 
@@ -168,7 +185,7 @@ pub enum HybridError {
 
 Why a `HybridSession` could not be made, moved or fetch a page.
 
-## `stealth_session::fetch`
+## `session::hybrid::fetch`
 
 ### `HybridFetch`
 

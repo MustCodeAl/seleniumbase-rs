@@ -5,7 +5,7 @@ sidebarTitle: "Examples"
 
 <Badge color="orange">Experimental</Badge>
 
-Eight programs under `examples/` in the
+Nine programs under `examples/` in the
 [stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth) run
 the layers on your own machine. None of them reaches the outside network or
 targets a third-party site, and none tries to pass a real detection service:
@@ -23,7 +23,7 @@ real service.
 
 <Visibility for="agents">
 
-Summary for AI exports: `cookie_jar` and `cdp_session` use the default `session` feature (`cookie_jar` needs nothing, `cdp_session` needs a Chrome); `custom_profile`, `http_session` and `hybrid_session` require `--features network` and need `cmake` and Chrome 155 on macOS (`hybrid_session` also needs that Chrome installed). Run one with `cargo run --example <name>` (or `cargo run --features network --example <name>`) from the stealth repository root. None reaches the outside network, and on any system but macOS the three measured ones stop with `NotMeasured`.
+Summary for AI exports: `cookie_jar` and `cdp_session` use the default `session` feature (`cookie_jar` needs nothing, `cdp_session` needs a Chromium-family browser); `custom_profile`, `http_session`, `hybrid_session`, and `multi_browser_stealth` require `--features network` and need `cmake` and a measured `(Browser, OsType)` profile (`hybrid_session` also needs a matching browser installed). Run one with `cargo run --example <name>` (or `cargo run --features network --example <name>`) from the stealth repository root. None reaches the outside network, and for any unmeasured `(Browser, OsType)` pair the measured examples stop with `NotMeasured`.
 
 </Visibility>
 
@@ -32,26 +32,28 @@ Summary for AI exports: `cookie_jar` and `cdp_session` use the default `session`
 | `cookie_jar` | `session` (default) | Nothing | Made-up `Set-Cookie` headers into the [cookie jar](/stealth/advanced/session/identity#the-cookie-jar): which are stored, which are refused and why, and the `Cookie` header for five requests. |
 | `cdp_session` | `session` (default) | A Chrome | A [`CdpSession`](/stealth/session/cdp-session) detecting and solving the same kind of challenge in a headless Chrome. |
 | `capture_tls`, `capture_hints` | `session` (default) | A headed Chrome | Re-measure the local Chrome into `src/network/spec/measured`. They write the repository. |
-| `custom_profile` | `network` | `cmake`; Chrome 155 on macOS | The measured profile, with an Akamai string and a JA3 laid over it with `WireFormatBuilder`, and four inputs the stack [refuses](/stealth/advanced/network/wire-formats#what-is-refused). |
-| `http_session` | `network` | `cmake`; Chrome 155 on macOS | An [`HttpSession`](/stealth/advanced/session/http-session) fetching from a loopback TLS shop, its jar carrying the cookie the shop sets, and the <Tooltip tip="A fingerprint of the TLS ClientHello, as FoxIO defines it." cta="Wire formats" href="/stealth/advanced/network/wire-formats#reading-the-wire-formats">JA4</Tooltip> the shop saw next to the measured one. |
-| `hybrid_session` | `network` | `cmake`; Chrome 155 on macOS, installed | A [`HybridSession`](/stealth/advanced/session/hybrid-session) that meets a challenge over HTTP, goes to a headless Chrome behind the proxy, comes back, and prints its changes of mode. |
-| `capture_h2` | `network` | `cmake`; a headed Chrome | The HTTP/2 capture. Run `capture_tls` and `capture_hints` first. |
+| `custom_profile` | `network` | `cmake`; a measured `(Browser, OsType)` profile | A measured profile, with an Akamai string and a JA3 laid over it with `WireFormatBuilder`, and four inputs the stack [refuses](/stealth/advanced/network/wire-formats#what-is-refused). |
+| `http_session` | `network` | `cmake`; a measured `(Browser, OsType)` profile | An [`HttpSession`](/stealth/advanced/session/http-session) fetching from a loopback TLS shop, its jar carrying the cookie the shop sets, and the <Tooltip tip="A fingerprint of the TLS ClientHello, as FoxIO defines it." cta="Wire formats" href="/stealth/advanced/network/wire-formats#reading-the-wire-formats">JA4</Tooltip> the shop saw next to the measured one. |
+| `hybrid_session` | `network` | `cmake`; a measured profile & matching browser | A [`HybridSession`](/stealth/advanced/session/hybrid-session) that meets a challenge over HTTP, goes to a headless browser behind the proxy, comes back, and prints its changes of mode. |
+| `multi_browser_stealth` | `network` | `cmake` | Multi-browser personas, `StealthScriptBundle`/`StealthPlan`, `WireFormat::for_brand`, and `FirefoxMitmPolicy` across Firefox, Edge, Brave, Opera, Vivaldi, and Safari. |
+| `capture_h2` | `network` | `cmake`; a headed browser | The HTTP/2 capture. Run `capture_tls` and `capture_hints` first. |
 
-```text
-cargo run -p seleniumbase-rs-stealth (`session`)      --example cookie_jar
+```bash
+cargo run --example cookie_jar
+cargo run --example cdp_session
 cargo run --features network --example custom_profile
 cargo run --features network --example http_session
 cargo run --features network --example hybrid_session
-cargo run -p seleniumbase-rs-stealth (`session`)      --example browser_scraper
+cargo run --features network --example multi_browser_stealth
 ```
 
 <Warning>
 
-The three that use the measured emulation stop at once with the `NotMeasured`
-message on any system but macOS: they do not borrow the values of another system.
-`stealth_session` also needs the installed Chrome to be the measured major, or it is
-refused before it loads a page. The two that drive Chrome should run one at a time,
-and not beside another Chrome-driving program. The `wire` ones start from the
+The examples that use a measured emulation stop at once with the `NotMeasured`
+message for any unmeasured `(Browser, OsType)` pair: they do not borrow values from another system.
+`hybrid_session` also needs the installed browser to match the measured major, or it is
+refused before it loads a page. The browser-driving examples should run one at a time,
+and not beside another browser-driving program. The `network` ones start from the
 [unified setup](/stealth/session/overview#which-crate-to-depend-on); the first build compiles BoringSSL.
 
 </Warning>
@@ -59,8 +61,8 @@ and not beside another Chrome-driving program. The `wire` ones start from the
 <Check>
 
 What was run: each example was run once on macOS with Chrome 155.0.8059.40, the two
-that drive Chrome headless, and each exited with status 0. `browser_scraper` solved
-the challenge in about half a second and loaded the page twice; `stealth_session`
+that drive Chrome headless, and each exited with status 0. `cdp_session` solved
+the challenge in about half a second and loaded the page twice; `hybrid_session`
 escalated to Chrome, came back to HTTP, and in two runs the shop saw one JA4 and one
 user agent on every request of both legs (six and seven requests, as Chrome's favicon
 requests come and go);
@@ -87,7 +89,7 @@ they talk to are started on `127.0.0.1` by the example itself.
 | Example | What it shows | Needs |
 |---|---|---|
 | `cookie_jar` | The RFC 6265 cookie jar: storing `Set-Cookie` headers, the ones it refuses and why, and the `Cookie` header it would send. | Nothing: no browser, no network, any system. |
-| `browser_scraper` | A `CdpSession` against a loopback page behind a script challenge: detection, solving and the reload. | A Chrome on this machine (run headless). Any system. |
+| `cdp_session` | A `CdpSession` against a loopback page behind a script challenge: detection, solving and the reload. | A Chromium-family browser on this machine (run headless). Any system. |
 | `capture_tls` | Measures the TLS `ClientHello` of the local Chrome and writes it to `src/network/spec/measured`, with the raw bytes in `tests/fixtures/measured`. | The local Chrome. Writes into the repository; `--help` lists the options (`--out`, `--fixtures`, ...). |
 | `capture_hints` | Measures the client hints, `User-Agent` and `Accept-Language` of the local Chrome into the same file. `--snippet` prints a console script for a browser the tool cannot drive. | The local Chrome. Writes into the repository. |
 
@@ -109,15 +111,17 @@ of target directory on the first build.
 
 | Example | What it shows | Needs |
 |---|---|---|
-| `custom_profile` | A client from the measured Chrome 155 emulation, one part overridden with `WireFormatBuilder`, and what the stack accepts and refuses. Opens no socket. | A measured system. |
-| `http_session` | An `HttpSession` against a loopback TLS shop: plain HTTP with the measured Chrome handshake and headers, and the cookie jar following the shop. | A measured system. No browser. |
-| `stealth_session` | A `HybridSession` moving between plain HTTP and a real Chrome to pass a script challenge on a loopback shop. | A measured system and that Chrome installed, with the same major version as the measurement (155). |
-| `capture_h2` | Measures the HTTP/2 connection start and the request headers of the local Chrome and adds them to its measured file. Run `capture_tls` and `capture_hints` first. | The local Chrome (headed). Writes into the repository. |
+| `custom_profile` | A client from a measured emulation, one part overridden with `WireFormatBuilder`, and what the stack accepts and refuses. Opens no socket. | A measured `(Browser, OsType)` profile. |
+| `http_session` | An `HttpSession` against a loopback TLS shop: plain HTTP with the measured handshake and headers, and the cookie jar following the shop. | A measured `(Browser, OsType)` profile. No browser. |
+| `hybrid_session` | A `HybridSession` moving between plain HTTP and a real browser to pass a script challenge on a loopback shop. | A measured `(Browser, OsType)` profile and a matching installed browser major. |
+| `multi_browser_stealth` | Multi-browser personas, `StealthScriptBundle`/`StealthPlan`, `WireFormat::for_brand`, and `FirefoxMitmPolicy` across Firefox, Edge, Brave, Opera, Vivaldi, and Safari. | `--features network`. |
+| `capture_h2` | Measures the HTTP/2 connection start and the request headers of the local browser and adds them to its measured file. Run `capture_tls` and `capture_hints` first. | A local Chromium browser (headed). Writes into the repository. |
 
 ```sh
 cargo run --features network --example custom_profile
 cargo run --features network --example http_session
 cargo run --features network --example hybrid_session
+cargo run --features network --example multi_browser_stealth
 cargo run --features network --example capture_h2 -- --help
 ```
 
@@ -160,8 +164,8 @@ cargo run --features network --example capture_h2
 These two tests check the files against each other:
 
 ```sh
-cargo test -p seleniumbase-rs-stealth (`network::spec`) --test wire_measurement
-cargo test -p seleniumbase-rs-stealth (`network` / `session`) --test impersonate_capture_h2
+cargo test --test wire_measurement --features "network-spec test-fixtures"
+cargo test --test impersonate_capture_h2 --features "network test-fixtures"
 ```
 
 </Step>

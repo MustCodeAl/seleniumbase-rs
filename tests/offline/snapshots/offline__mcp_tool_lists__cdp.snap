@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-cdp",
-  "tool_count": 40,
+  "tool_count": 53,
   "tools": [
     {
       "annotations": {
@@ -22,6 +22,10 @@ expression: text
             "default": false,
             "description": "Block common ad requests",
             "type": "boolean"
+          },
+          "browser": {
+            "description": "Chromium browser to launch: chrome, chromium, edge, brave, opera, vivaldi, comet, cft, or chs",
+            "type": "string"
           },
           "guest": {
             "default": false,
@@ -829,7 +833,7 @@ expression: text
         "readOnlyHint": false,
         "title": "Save Page"
       },
-      "description": "Save the active tab as a PNG screenshot, an HTML file or a PDF in the server's output directory. Replaces a file of the same name.",
+      "description": "Save the active tab as a PNG screenshot (viewport or full_page), an HTML file, or a PDF (with optional layout/margin/scale settings) in the server's output directory. Replaces a file of the same name.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -850,11 +854,125 @@ expression: text
               "pdf"
             ],
             "type": "string"
+          },
+          "full_page": {
+            "default": false,
+            "description": "Capture the full scrollable page instead of only the viewport (screenshot format)",
+            "type": "boolean"
+          },
+          "landscape": {
+            "default": false,
+            "description": "Print in landscape orientation",
+            "type": "boolean"
+          },
+          "margin_bottom": {
+            "description": "Bottom margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_left": {
+            "description": "Left margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_right": {
+            "description": "Right margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_top": {
+            "description": "Top margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "page_ranges": {
+            "description": "Paper ranges to print, such as \"1-5, 8\"",
+            "type": "string"
+          },
+          "paper_height": {
+            "description": "Paper height in inches (default 11.0)",
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "paper_width": {
+            "description": "Paper width in inches (default 8.5)",
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "print_background": {
+            "default": true,
+            "description": "Render CSS background colors and images",
+            "type": "boolean"
+          },
+          "scale": {
+            "description": "Webpage rendering scale factor (0.1 to 2.0)",
+            "minimum": 0.1,
+            "type": "number"
           }
         },
         "type": "object"
       },
       "name": "save_page",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Start HAR Capture"
+      },
+      "description": "Start recording the active tab's HTTP network traffic (HAR 1.2) until stop_har is called. Calling start_har while a recording is already active fails.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_content": {
+            "default": false,
+            "description": "Capture response bodies in the HAR recording",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "start_har",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Stop HAR Capture"
+      },
+      "description": "Stop the active HAR recording and export the captured traffic as HAR 1.2 JSON, Burp Suite XML, Postman Collection v2.1 JSON, or POSIX cURL commands in the server's output directory.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "description": "Output file name; defaults to capture.har, capture.burp.xml, capture.postman_collection.json, or capture.curl.sh",
+            "type": "string"
+          },
+          "folder": {
+            "description": "Sub-folder of the output directory",
+            "type": "string"
+          },
+          "format": {
+            "default": "har",
+            "description": "Export format for the captured traffic",
+            "enum": [
+              "har",
+              "burp-xml",
+              "postman",
+              "curl"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "stop_har",
       "untrusted": false
     },
     {
@@ -876,6 +994,303 @@ expression: text
         "type": "object"
       },
       "name": "run_javascript",
+      "untrusted": true
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+        "title": "Web Vitals"
+      },
+      "description": "Capture Core Web Vitals (LCP, CLS, INP, FCP, TTFB) from the active tab's PerformanceObserver and PerformanceNavigationTiming entries.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "web_vitals",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+        "title": "Security Headers"
+      },
+      "description": "Fetch HTTP response headers for the active tab URL and evaluate them against the baseline or strict security header policy.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "policy": {
+            "default": "baseline",
+            "description": "Header policy to evaluate",
+            "enum": [
+              "baseline",
+              "strict"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "security_headers",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Emulate Media"
+      },
+      "description": "Override CSS media type (screen/print), prefers-color-scheme, or prefers-reduced-motion on the active tab (omit all fields to clear overrides).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "color_scheme": {
+            "description": "Emulated prefers-color-scheme value",
+            "enum": [
+              "light",
+              "dark",
+              "no_preference"
+            ],
+            "type": "string"
+          },
+          "media": {
+            "description": "CSS media type (omit to leave/clear)",
+            "enum": [
+              "screen",
+              "print"
+            ],
+            "type": "string"
+          },
+          "reduced_motion": {
+            "description": "Emulated prefers-reduced-motion value",
+            "enum": [
+              "reduce",
+              "no_preference"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "emulate_media",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Set Network State"
+      },
+      "description": "Switch the active tab between online and offline network emulation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "description": "Target network connectivity state",
+            "enum": [
+              "online",
+              "offline"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "name": "set_network_state",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Set Extra HTTP Headers"
+      },
+      "description": "Set extra HTTP headers sent with every request on the active tab.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "headers": {
+            "description": "Map of HTTP header names to string values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "headers"
+        ],
+        "type": "object"
+      },
+      "name": "set_extra_http_headers",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Grant Permissions"
+      },
+      "description": "Grant browser permissions (such as geolocation, notifications, microphone, camera, or \"all\") without prompting, optionally scoped to one origin.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "description": "Origin to scope the permission grant to (omit for browser-wide)",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Permissions to grant (e.g. geolocation, notifications, microphone, camera, clipboard, background_sync, idle_detection, or \"all\")",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "name": "grant_permissions",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Reset Permissions"
+      },
+      "description": "Reset granted browser permissions back to their defaults.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "reset_permissions",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Wait For Load State"
+      },
+      "description": "Wait until the active tab reaches domcontentloaded, load, or networkidle.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "default": "load",
+            "description": "Page lifecycle state to wait for",
+            "enum": [
+              "domcontentloaded",
+              "load",
+              "networkidle"
+            ],
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Most seconds to wait (defaults to the page timeout)",
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "wait_for_load_state",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "title": "Locate Element"
+      },
+      "description": "Find or act on elements by semantic locator (role, text, label, placeholder, test_id) or css/xpath, with optional inspect, exists, click, fill, or text action.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "default": "inspect",
+            "description": "What to do with the located element(s)",
+            "enum": [
+              "inspect",
+              "exists",
+              "click",
+              "fill",
+              "text"
+            ],
+            "type": "string"
+          },
+          "by": {
+            "default": "role",
+            "description": "Locator strategy",
+            "enum": [
+              "css",
+              "xpath",
+              "role",
+              "text",
+              "label",
+              "placeholder",
+              "test_id"
+            ],
+            "type": "string"
+          },
+          "checked": {
+            "description": "Filter checked state when by=\"role\"",
+            "type": "boolean"
+          },
+          "disabled": {
+            "description": "Filter disabled state when by=\"role\"",
+            "type": "boolean"
+          },
+          "exact": {
+            "default": false,
+            "description": "Require exact text/name match instead of substring",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Accessible name filter when by=\"role\"",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text to type when action=\"fill\"",
+            "type": "string"
+          },
+          "timeout": {
+            "default": 5.0,
+            "description": "Seconds to wait for the element",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "value": {
+            "description": "Role name, text, label, placeholder, data-testid, CSS, or XPath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "locate_element",
       "untrusted": true
     },
     {
@@ -1018,7 +1433,7 @@ expression: text
       "annotations": {
         "title": "Get Failed Requests"
       },
-      "description": "List the page's requests that failed: HTTP status 400 and up from the browser's performance timeline, and, once watch is true on the Pure CDP engine, every failed, blocked or refused request of the active tab with its error.",
+      "description": "List the page's requests that failed: HTTP status 400 and up from the browser's performance timeline, and, once watch is true on Pure CDP, Chromium DevTools, or WebDriver BiDi sessions, every failed, blocked or refused request with its error.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1035,7 +1450,7 @@ expression: text
           },
           "watch": {
             "default": false,
-            "description": "Start recording failed requests (Pure CDP engine)",
+            "description": "Start recording failed requests (Pure CDP, Chromium DevTools, or WebDriver BiDi)",
             "type": "boolean"
           }
         },
@@ -1143,6 +1558,48 @@ expression: text
         "type": "object"
       },
       "name": "diagnose_environment",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List Plugins"
+      },
+      "description": "List the built-in browser plugins compiled into this build, with their category, whether the operator turned them on, and a summary. A build without them says so and names the cargo feature that adds them (plugins-builtin).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_plugins",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Plugin Info"
+      },
+      "description": "Show what one built-in plugin declares about itself: version, category, the capabilities it asks for and how risky they are, what it needs from the browser, what it conflicts with, and its options. Does not turn the plugin on.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The plugin's name, from list_plugins",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "plugin_info",
       "untrusted": false
     },
     {

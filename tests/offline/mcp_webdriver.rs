@@ -432,10 +432,12 @@ async fn an_unknown_browser_lists_the_choices() {
         .unwrap_err();
 
     let message = error.to_string();
-    assert!(
-        message.contains("chrome") && message.contains("firefox"),
-        "{message}"
-    );
+    for expected in [
+        "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "firefox", "safari", "comet",
+        "cft", "chs",
+    ] {
+        assert!(message.contains(expected), "missing {expected} in: {message}");
+    }
 }
 
 #[test_log::test(tokio::test)]

@@ -144,7 +144,7 @@ async fn a_widget_that_needs_two_presses_is_pressed_twice_and_then_reported_clea
     assert_eq!(presses.load(Ordering::SeqCst), 2);
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn a_widget_that_never_clears_fails_with_a_typed_error_after_three_presses() {
     let (page, _mock, presses) = page_with_widget(u32::MAX, 1).await;
     let started = Instant::now();
@@ -173,7 +173,7 @@ async fn a_widget_that_never_clears_fails_with_a_typed_error_after_three_presses
     assert!(error.hint().unwrap().contains("verify_timeout"));
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn a_second_round_presses_again_after_the_cooldown_and_reports_both_rounds() {
     // Two presses to a round; the third press, in the second round, clears it.
     let (page, _mock, presses) = page_with_widget(3, 1).await;
@@ -243,7 +243,7 @@ async fn a_challenge_page_that_replaces_itself_is_waited_out_before_the_widget_i
     assert!(moves > 0, "the pointer travelled to the widget");
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn a_challenge_page_that_leaves_the_real_page_is_no_error_and_nothing_is_pressed() {
     let (page, mock, presses) = page_after_an_interstitial(false).await;
     let started = Instant::now();
@@ -332,7 +332,7 @@ async fn the_pointer_starts_in_the_middle_of_the_viewport_and_travels_to_the_wid
     assert!(biggest < 150.0, "the biggest jump was {biggest:.0}px");
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn the_press_and_the_release_are_a_moment_apart() {
     let (page, mock, _presses) = page_with_widget(1, 1).await;
 

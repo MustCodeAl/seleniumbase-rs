@@ -242,7 +242,11 @@ fn refuse_what_cannot_work(
     config.validate()?;
     validate_mode_support(config)?;
     // A remote grid cannot be given a proxy login: refused before a browser starts.
-    proxy_auth::login_for(config)?;
+    if proxy_auth::login_for(config)?.is_some()
+        && config.browser.kind == crate::base::kind::Browser::Firefox
+    {
+        config.session.bidi = true;
+    }
     let remote_debug = resolve_remote_debug(config)?;
     // Worked out first, so a list the browser cannot be given is refused
     // before a browser starts.

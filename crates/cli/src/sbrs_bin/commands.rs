@@ -1425,4 +1425,10 @@ pub(crate) enum Commands {
         example = "sbrs trace show traces/checkout"
     )]
     Trace(TraceArgs),
+    /// Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies.
+    #[usage(
+        help_heading = "Record and replay",
+        example = "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
+    )]
+    Har(HarArgs),
 }

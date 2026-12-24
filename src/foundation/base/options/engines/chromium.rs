@@ -160,8 +160,17 @@ impl StealthOptions {
             caps.add_arg(&format!("--proxy-server={server}"))?;
         }
 
-        if let Some(hosts) = self.browser.proxy.bypass_list.to_chrome_value() {
+        if let Some(hosts) = self.browser.proxy.effective_bypass_chrome_value() {
             caps.add_arg(&format!("--proxy-bypass-list={hosts}"))?;
+        }
+
+        if let Some(spki_arg) = self.browser.tls.chromium_spki_arg()? {
+            caps.add_arg(&spki_arg)?;
+        }
+        if self.browser.tls.accept_insecure_certs
+            && !self.browser.has(LaunchSwitch::DisableWebSecurity)
+        {
+            caps.add_arg("--ignore-certificate-errors")?;
         }
 
         if let Some(pac_url) = self.proxy_pac_url.as_deref() {

@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-driver",
-  "tool_count": 39,
+  "tool_count": 44,
   "tools": [
     {
       "annotations": {
@@ -28,9 +28,16 @@ expression: text
             "description": "Which browser",
             "enum": [
               "chrome",
+              "chromium",
               "edge",
+              "brave",
+              "opera",
+              "vivaldi",
               "firefox",
-              "chromium"
+              "safari",
+              "comet",
+              "cft",
+              "chs"
             ],
             "type": "string"
           },
@@ -61,7 +68,7 @@ expression: text
           },
           "uc": {
             "default": true,
-            "description": "Undetected mode, for sites with bot detection (Chrome and Chromium only)",
+            "description": "Undetected mode, for sites with bot detection (Chromium-family browsers except chs)",
             "type": "boolean"
           }
         },
@@ -85,6 +92,23 @@ expression: text
         "type": "object"
       },
       "name": "close_browser",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true,
+        "title": "Get DevTools Endpoint"
+      },
+      "description": "Report the DevTools endpoint of the running Chromium browser (HTTP address and browser WebSocket URL) and ready-made MCP client configs for chrome-devtools-mcp or Playwright MCP. Reports running=false when no browser runs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_devtools_endpoint",
       "untrusted": false
     },
     {
@@ -637,7 +661,7 @@ expression: text
         "readOnlyHint": false,
         "title": "Save Screenshot"
       },
-      "description": "Save a PNG screenshot of the page in the server's output directory.",
+      "description": "Save a PNG screenshot of the page (viewport or full_page) in the server's output directory.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -645,11 +669,119 @@ expression: text
             "default": "screenshot.png",
             "description": "File name",
             "type": "string"
+          },
+          "full_page": {
+            "default": false,
+            "description": "Capture the full scrollable page instead of only the viewport",
+            "type": "boolean"
           }
         },
         "type": "object"
       },
       "name": "save_screenshot",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Save Page Source"
+      },
+      "description": "Save the page's HTML in the server's output directory.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Sub-folder of the output directory",
+            "type": "string"
+          },
+          "name": {
+            "default": "page_source.html",
+            "description": "File name",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "save_page_source",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Print To PDF"
+      },
+      "description": "Save the page as a PDF in the server's output directory, with optional layout, margin, scale, and page range settings.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "Sub-folder of the output directory",
+            "type": "string"
+          },
+          "landscape": {
+            "default": false,
+            "description": "Print in landscape orientation",
+            "type": "boolean"
+          },
+          "margin_bottom": {
+            "description": "Bottom margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_left": {
+            "description": "Left margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_right": {
+            "description": "Right margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "margin_top": {
+            "description": "Top margin in inches",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "name": {
+            "default": "page.pdf",
+            "description": "File name",
+            "type": "string"
+          },
+          "page_ranges": {
+            "description": "Paper ranges to print, such as \"1-5, 8\"",
+            "type": "string"
+          },
+          "paper_height": {
+            "description": "Paper height in inches (default 11.0)",
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "paper_width": {
+            "description": "Paper width in inches (default 8.5)",
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "print_background": {
+            "default": true,
+            "description": "Render CSS background colors and images",
+            "type": "boolean"
+          },
+          "scale": {
+            "description": "Webpage rendering scale factor (0.1 to 2.0)",
+            "minimum": 0.1,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "print_to_pdf",
       "untrusted": false
     },
     {
@@ -892,6 +1024,48 @@ expression: text
         "type": "object"
       },
       "name": "diagnose_environment",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List Plugins"
+      },
+      "description": "List the built-in browser plugins compiled into this build, with their category, whether the operator turned them on, and a summary. A build without them says so and names the cargo feature that adds them (plugins-builtin).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_plugins",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Plugin Info"
+      },
+      "description": "Show what one built-in plugin declares about itself: version, category, the capabilities it asks for and how risky they are, what it needs from the browser, what it conflicts with, and its options. Does not turn the plugin on.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The plugin's name, from list_plugins",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "plugin_info",
       "untrusted": false
     },
     {

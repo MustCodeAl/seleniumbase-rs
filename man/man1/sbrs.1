@@ -250,6 +250,15 @@ Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)
 \fB\-\-proxy\-bypass\-list\fR \fI<VALUE>\fR
 Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)
 .TP
+\fB\-\-proxy\-preset\fR \fI<PRESET>\fR
+Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)
+.TP
+\fB\-\-ca\-cert\fR \fI<PATH>\fR
+PEM or DER CA certificate trusted via SPKI SHA\-256 pin without disabling CORS (SB_CA_CERT)
+.TP
+\fB\-\-accept\-insecure\-certs\fR \fI<ACCEPT_INSECURE_CERTS>\fR
+Accept untrusted TLS certificates without disabling CORS or Same\-Origin Policy (SB_ACCEPT_INSECURE_CERTS)
+.TP
 \fB\-\-driver\-version\fR \fI<VALUE>\fR
 The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)
 .TP
@@ -887,6 +896,12 @@ Look at a recorded trace.
 .TP
 \fBtrace show\fR
 Open the viewer of a trace folder in the system's default browser.
+.TP
+\fBhar\fR
+Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies.
+.TP
+\fBhar convert\fR
+Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies.
 .SH "SBRS VERSION"
 Print the sbrs version, as `sbrs \-\-version` does.
 .PP
@@ -3532,6 +3547,15 @@ Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)
 \fB\-\-proxy\-bypass\-list\fR \fI<VALUE>\fR
 Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)
 .TP
+\fB\-\-proxy\-preset\fR \fI<PRESET>\fR
+Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)
+.TP
+\fB\-\-ca\-cert\fR \fI<PATH>\fR
+PEM or DER CA certificate trusted via SPKI SHA\-256 pin without disabling CORS (SB_CA_CERT)
+.TP
+\fB\-\-accept\-insecure\-certs\fR \fI<ACCEPT_INSECURE_CERTS>\fR
+Accept untrusted TLS certificates without disabling CORS or Same\-Origin Policy (SB_ACCEPT_INSECURE_CERTS)
+.TP
 \fB\-\-driver\-version\fR \fI<VALUE>\fR
 The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)
 .TP
@@ -5457,6 +5481,60 @@ The trace folder, or its index.html.
 .PP
 .RS 4
 sbrs trace show traces/checkout
+.RE
+.SH "SBRS HAR"
+Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies.
+.PP
+\fBUsage:\fR sbrs har [OPTIONS] <COMMAND>
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs har convert \-\-from capture.har \-\-format burp\-xml \-\-out capture.xml
+.RE
+.SH "SBRS HAR CONVERT"
+Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies.
+.PP
+\fBUsage:\fR sbrs har convert [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-from\fR \fI<HAR>\fR
+Input HAR 1.2 JSON file to convert.
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR
+Target export format (har, burp\-xml, postman, curl, cookies).
+.TP
+\fB\-o, \-\-out\fR \fI<PATH>\fR
+Destination file path; omit to print to stdout.
+.TP
+\fB\-\-name\fR \fI<NAME>\fR
+Collection name used when exporting Postman Collection v2.1 JSON.
+.TP
+\fB\-h, \-\-help\fR
+Print help
+\fBExamples:\fR
+.PP
+.PP
+.RS 4
+sbrs har convert \-\-from capture.har \-\-format burp\-xml \-\-out capture.xml
+.RE
+.PP
+.PP
+.RS 4
+sbrs har convert \-\-from capture.har \-\-format postman \-\-out collection.json
+.RE
+.PP
+.PP
+.RS 4
+sbrs har convert \-\-from capture.har \-\-format curl
 .RE
 .SH SOURCE
 https://github.com/MustCodeAl/seleniumbase\-rs

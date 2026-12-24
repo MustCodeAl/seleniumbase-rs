@@ -1,0 +1,98 @@
+---
+title: "Desktop GUI & Native Automation"
+description: "Run tests, Behave suites, Case Plans, and failure log inspection in the Tauri 3 Commander Desktop app (apps/sbrs-desktop), launch the terminal Commander TUI, or drive native OS input with the gui feature."
+icon: "desktop"
+---
+
+SeleniumBaseRust provides three desktop-facing surfaces across the workspace:
+
+- **SeleniumBase Commander Desktop** (`apps/sbrs-desktop`) — a Tauri 3 (`tauri-runtime-wry`) desktop workspace for running Cargo tests, examples, and Behave `.feature` files, editing Case Plans, and inspecting `latest_logs/` failure artifacts.
+- **Commander Terminal UI (`tui`)** — the `sbrs commander` interactive terminal runner built into the CLI when compiled with `--features tui`.
+- **Native Desktop Input (`gui`)** — OS-level keyboard, mouse, and file-dialog helpers (`enigo` and `rfd`) behind the `gui` Cargo feature.
+
+<Note>
+Looking to connect an external Tauri 2/3 application to persistent Chrome profiles or drive it from `sbrs`? See the [Tauri integration guide](/ecosystem/integrations/tauri/overview) and [GUI Automation](/guides/browser-engines/gui-automation).
+</Note>
+
+---
+
+## SeleniumBase Commander Desktop (`apps/sbrs-desktop`)
+
+`apps/sbrs-desktop` lives inside the `seleniumbase-rs` repository as a standalone Cargo workspace crate (`sbrs-desktop`) on Tauri 3 (`tauri = "=3.0.0-alpha.6"`, `tauri-runtime-wry`). It wraps local Cargo, `sbrs`, and artifact workflows into a single native window with four dedicated tabs.
+
+### Workspace Tabs
+
+| Tab | Purpose | Underlying Workspace Integration |
+| :--- | :--- | :--- |
+| **Commander** | Discover Rust tests, examples, and individual test functions; queue multi-select runs with `-k` filters, `--features`, `--ignored`, and `SB_*` environment toggles | Streams stdout/stderr live via `runner-log` and `runner-finished` Tauri events |
+| **Behave** | Discover `.feature` files, filter by tag, scaffold new feature specs, and execute BDD suites | `create_feature_file` + `start_run` / `stop_run` |
+| **Case Plans** | Browse, edit, and save Markdown test specifications under `case_plans/<name>.md` | `read_case_plan` and `write_case_plan` |
+| **Recorder & Logs** | Launch recording flows and inspect failure screenshots, DOM snapshots, and text reports in `latest_logs/` | `read_log_artifact` |
+
+### Tauri IPC Commands & Security Boundary
+
+The Tauri backend (`apps/sbrs-desktop/src-tauri/src/lib.rs`) exposes eight IPC commands guarded by `safe_workspace_path` so filesystem reads and writes remain confined to the selected workspace root:
+
+- `default_workspace` — resolves the initial repository workspace path.
+- `inspect_workspace` — discovers Rust tests, examples, `.feature` files, `case_plans/`, and `latest_logs/` entries.
+- `start_run` — spawns a configured test or Behave process and emits `runner-log` chunks followed by `runner-finished`.
+- `stop_run` — terminates the active child runner cleanly.
+- `read_case_plan` / `write_case_plan` — reads and updates Markdown plans inside `case_plans/`.
+- `create_feature_file` — scaffolds a new `.feature` file in the workspace.
+- `read_log_artifact` — loads failure artifact files from `latest_logs/` for inspection.
+
+### Building & Running Locally
+
+`apps/sbrs-desktop` is intentionally excluded from the root Cargo workspace so desktop GUI dependencies never slow down headless CI builds:
+
+```bash
+# Run from the repository root
+cd apps/sbrs-desktop
+
+# Launch the desktop window in development mode
+cargo tauri dev
+
+# Build a native desktop bundle
+cargo tauri build
+```
+
+You can also validate the desktop crate cleanly from the repository root via:
+
+```bash
+mise run desktop-check
+```
+
+---
+
+## Commander Terminal UI (`tui` Feature)
+
+When you are working over SSH, inside a container, or prefer a keyboard-driven terminal interface instead of the Tauri desktop window, use `sbrs commander` (enabled via `--features tui`):
+
+```bash
+# Launch the interactive terminal Commander
+sbrs commander
+```
+
+See the [Commander TUI guide](/ecosystem/cli/commander) for keybindings, filter flags, and live run logs.
+
+---
+
+## Native Desktop Input (`gui` Feature)
+
+When browser automation needs to interact with native OS dialogs, desktop menus, or non-DOM screen coordinates, enable the `gui` feature on `seleniumbase-rs`:
+
+```toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0", features = ["gui"] }
+```
+
+The `gui` feature brings in `enigo` for cross-platform keyboard/mouse synthesis and `rfd` for native file dialogs. See [GUI Automation](/guides/browser-engines/gui-automation) for full usage patterns.
+
+---
+
+## See Also
+
+- [Web Studio (`seleniumbase-rs-web`)](/ecosystem/integrations/web-studio) — browser-based Actix Web 4 studio for Pure CDP exploration, extraction, crawling, and code conversion.
+- [Commander TUI](/ecosystem/cli/commander) — terminal test runner interface.
+- [Tauri integration](/ecosystem/integrations/tauri/overview) — driving external Tauri apps and `tauri-profile-manager`.
+- [Ecosystem overview](/ecosystem/overview) — all workspace crates, apps, and companion repositories.

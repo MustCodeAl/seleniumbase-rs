@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::core::TabCore;
 use super::types::Point;
@@ -73,20 +73,49 @@ pub struct Mouse {
     tab: TabCore,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MouseEventParams<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    x: f64,
+    y: f64,
+    button: &'a str,
+    buttons: u8,
+    click_count: u8,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MouseWheelParams {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    x: f64,
+    y: f64,
+    delta_x: f64,
+    delta_y: f64,
+}
+
 impl Mouse {
     pub(crate) fn new(tab: TabCore) -> Self {
         Self { tab }
     }
 
-    fn event(kind: &str, at: Point, button: Option<Button>, pressed: u8, count: u8) -> Value {
-        json!({
-            "type": kind,
-            "x": at.x,
-            "y": at.y,
-            "button": button.map_or("none", Button::protocol_name),
-            "buttons": pressed,
-            "clickCount": count,
-        })
+    fn event_params(
+        kind: &str,
+        at: Point,
+        button: Option<Button>,
+        pressed: u8,
+        count: u8,
+    ) -> MouseEventParams<'_> {
+        MouseEventParams {
+            kind,
+            x: at.x,
+            y: at.y,
+            button: button.map_or("none", Button::protocol_name),
+            buttons: pressed,
+            click_count: count,
+        }
     }
 
     async fn dispatch(
@@ -97,11 +126,9 @@ impl Mouse {
         pressed: u8,
         count: u8,
     ) -> Result<(), SeleniumBaseError> {
+        let params = Self::event_params(kind, at, button, pressed, count);
         self.tab
-            .execute(
-                DISPATCH_MOUSE_EVENT,
-                Self::event(kind, at, button, pressed, count),
-            )
+            .execute_typed(DISPATCH_MOUSE_EVENT, &params)
             .await?;
         Ok(())
     }
@@ -141,24 +168,24 @@ impl Mouse {
         at: Point,
         button: Button,
     ) -> Result<(), SeleniumBaseError> {
-        self.dispatch_ordered(vec![
+        let commands = [
             (
                 DISPATCH_MOUSE_EVENT,
-                Self::event("mouseMoved", at, None, 0, 0),
+                Self::event_params("mouseMoved", at, None, 0, 0),
             ),
             (
                 DISPATCH_MOUSE_EVENT,
-                Self::event("mousePressed", at, Some(button), button.mask(), 1),
+                Self::event_params("mousePressed", at, Some(button), button.mask(), 1),
             ),
-        ])
-        .await
+        ];
+        self.dispatch_ordered(&commands).await
     }
 
     /// Sends an ordered batch of mouse events, returning early if a JavaScript
     /// dialog opens and blocks the browser from answering the remaining input.
-    async fn dispatch_ordered(
+    async fn dispatch_ordered<P: serde::Serialize + Sync>(
         &self,
-        commands: Vec<(&str, Value)>,
+        commands: &[(&str, P)],
     ) -> Result<(), SeleniumBaseError> {
         let mut events = self.tab.events();
         let dialog_opened = async {
@@ -170,7 +197,7 @@ impl Mouse {
             std::future::pending::<super::types::PendingDialog>().await
         };
         tokio::select! {
-            res = self.tab.execute_ordered(commands) => {
+            res = self.tab.execute_ordered_typed(commands) => {
                 res?;
             }
             dialog = dialog_opened => {
@@ -188,22 +215,39 @@ impl Mouse {
     /// the page sees the same sequence as before, in under a millisecond
     /// instead of waiting a frame for the move.
     async fn click_n(&self, at: Point, button: Button, times: u8) -> Result<(), SeleniumBaseError> {
+        if times == 1 {
+            let commands = [
+                (
+                    DISPATCH_MOUSE_EVENT,
+                    Self::event_params("mouseMoved", at, None, 0, 0),
+                ),
+                (
+                    DISPATCH_MOUSE_EVENT,
+                    Self::event_params("mousePressed", at, Some(button), button.mask(), 1),
+                ),
+                (
+                    DISPATCH_MOUSE_EVENT,
+                    Self::event_params("mouseReleased", at, Some(button), 0, 1),
+                ),
+            ];
+            return self.dispatch_ordered(&commands).await;
+        }
         let mut commands = Vec::with_capacity(1 + usize::from(times) * 2);
         commands.push((
             DISPATCH_MOUSE_EVENT,
-            Self::event("mouseMoved", at, None, 0, 0),
+            Self::event_params("mouseMoved", at, None, 0, 0),
         ));
         for count in 1..=times {
             commands.push((
                 DISPATCH_MOUSE_EVENT,
-                Self::event("mousePressed", at, Some(button), button.mask(), count),
+                Self::event_params("mousePressed", at, Some(button), button.mask(), count),
             ));
             commands.push((
                 DISPATCH_MOUSE_EVENT,
-                Self::event("mouseReleased", at, Some(button), 0, count),
+                Self::event_params("mouseReleased", at, Some(button), 0, count),
             ));
         }
-        self.dispatch_ordered(commands).await
+        self.dispatch_ordered(&commands).await
     }
 
     /// Clicks the primary button at `at`.
@@ -248,11 +292,11 @@ impl Mouse {
         let mut commands = Vec::with_capacity(capacity);
         commands.push((
             DISPATCH_MOUSE_EVENT,
-            Self::event("mouseMoved", from, None, 0, 0),
+            Self::event_params("mouseMoved", from, None, 0, 0),
         ));
         commands.push((
             DISPATCH_MOUSE_EVENT,
-            Self::event(
+            Self::event_params(
                 "mousePressed",
                 from,
                 Some(Button::Left),
@@ -268,14 +312,14 @@ impl Mouse {
             };
             commands.push((
                 DISPATCH_MOUSE_EVENT,
-                Self::event("mouseMoved", at, Some(Button::Left), Button::Left.mask(), 0),
+                Self::event_params("mouseMoved", at, Some(Button::Left), Button::Left.mask(), 0),
             ));
         }
         commands.push((
             DISPATCH_MOUSE_EVENT,
-            Self::event("mouseReleased", to, Some(Button::Left), 0, 1),
+            Self::event_params("mouseReleased", to, Some(Button::Left), 0, 1),
         ));
-        self.dispatch_ordered(commands).await
+        self.dispatch_ordered(&commands).await
     }
 
     /// Scrolls the wheel by `dx` / `dy` pixels with the pointer at `at`.
@@ -284,11 +328,15 @@ impl Mouse {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn wheel(&self, at: Point, dx: f64, dy: f64) -> Result<(), SeleniumBaseError> {
+        let params = MouseWheelParams {
+            kind: "mouseWheel",
+            x: at.x,
+            y: at.y,
+            delta_x: dx,
+            delta_y: dy,
+        };
         self.tab
-            .execute(
-                DISPATCH_MOUSE_EVENT,
-                json!({ "type": "mouseWheel", "x": at.x, "y": at.y, "deltaX": dx, "deltaY": dy }),
-            )
+            .execute_typed(DISPATCH_MOUSE_EVENT, &params)
             .await?;
         Ok(())
     }
@@ -495,6 +543,8 @@ impl Keyboard {
 #[cfg(test)]
 mod dialog_input_tests {
     use std::sync::Arc;
+
+    use serde_json::Value;
 
     use crate::sb_cdp::browser::Browser;
     use crate::sb_cdp::input::*;

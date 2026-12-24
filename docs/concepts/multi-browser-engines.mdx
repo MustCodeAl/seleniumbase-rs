@@ -1,0 +1,198 @@
+---
+title: "Multi-browser engines and binary discovery"
+sidebarTitle: "Multi-browser engines"
+description: "How Chromium forks (Chrome, Chromium, Edge, Brave, Opera, Vivaldi, Comet, Chrome for Testing, chrome-headless-shell), Firefox (Gecko), and Safari (WebKit) differ in binary discovery, embedded Chromium major extraction, WebDriver vs BiDi vs Pure CDP transports, and cross-browser fallback chains."
+---
+
+<Info>
+
+**In short:** a browser name is not a browser engine. `seleniumbase-rs` drives
+eleven `Browser` targets built on three rendering engines—Blink/Chromium, Gecko
+(Firefox), and WebKit (Safari)—over three transports: W3C WebDriver, W3C
+WebDriver BiDi, and the Chrome DevTools Protocol (CDP). Binary discovery locates
+each vendor's executable without relying on shell wrappers, extracts the
+*embedded* Chromium milestone for forks whose outer metadata uses a marketing
+number (such as Vivaldi and Opera), and dispatches high-level `BaseCase` calls
+through ordered fallback chains so tests stay portable across engines.
+
+</Info>
+
+<Visibility for="agents">
+
+Ground truth for AI agents (v0.18.0): Pure CDP (`sb_cdp::LaunchOptionsBuilder::browser(Browser)`), `BrowserSource`, and `Layer::of_browser` launch `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly and reject non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) at `build()`. For Vivaldi (`7.x`) and Opera (`117.x`/`139.x`), `major_without_running_for` reads embedded framework/manifest metadata (`FORK_CHROMIUM_MILESTONE_FLOOR = 100`) so `chromedriver` matching and mobile User-Agents track the underlying Chromium major rather than the marketing version; modern Opera routes through `chromedriver`. `BaseCase` fallback chains: `print_to_pdf` (CDP `Page.printToPDF` -> BiDi `browsingContext.print` -> W3C `/print`), `human_click` (CDP `Input.dispatchMouseEvent` -> W3C `ActionChain` pointer moves), `assert_no_js_errors` (Pure CDP error buffer -> BiDi `log.entryAdded` -> WebDriver `/log` -> `window.__sbrs_js_errors` collector), and `add_init_script` (Pure CDP -> Chromium WebDriver DevTools -> BiDi `script.addPreloadScript` -> `ErrorKind::Unsupported`). `FirefoxBidiBrowser` drives Firefox directly via `--remote-debugging-port` with zero `geckodriver` binary.
+
+</Visibility>
+
+## Three engines, eleven browser targets
+
+Automated testing often speaks of "the browser" as if every browser were built
+the same way. Underneath, the eleven targets supported by `seleniumbase-rs`
+belong to three distinct engine families:
+
+| Family | Browsers in `Browser` | Driver binary (WebDriver mode) | Driverless protocol |
+|---|---|---|---|
+| **Chromium / Blink** | `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting` (`cft`), `ChromeHeadlessShell` (`chs`) | `chromedriver` (`msedgedriver` for Edge) | Pure CDP (`sb_cdp::Browser`) |
+| **Gecko** | `Firefox` | `geckodriver` (classic or BiDi) | `FirefoxBidiBrowser` (WebDriver BiDi) |
+| **WebKit** | `Safari` | `safaridriver` (built into macOS) | *(none; classic WebDriver only)* |
+
+Chromium forks share Blink, V8, command-line switches, and the DevTools
+Protocol, so Pure CDP can drive **Edge, Brave, Opera, Vivaldi, Comet, Chromium,
+Chrome for Testing, and chrome-headless-shell** directly over one WebSocket
+without falling back to Google Chrome (`LaunchOptionsBuilder::browser(Browser)`).
+Non-Chromium browsers (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) have
+no CDP server and are rejected by `LaunchOptionsBuilder::build()` with
+`ErrorKind::InvalidConfig`.
+
+## How binary discovery finds the browser
+
+When you do not pass an explicit `--browser-path` (or
+`LaunchOptionsBuilder::executable_path` / `BrowserConfig`), `binaries::locate`
+searches a strict, predictable order so a system browser wins over a shell shim
+while downloaded builds stay isolated:
+
+<Steps>
+
+<Step title="Explicit path override" icon="crosshairs">
+
+An explicit path from CLI (`--browser-path`), environment, or builder option is
+validated first. Nothing else is probed when a path is pinned.
+
+</Step>
+
+<Step title="Vendor install locations" icon="folder-open">
+
+`binaries::install_locations` checks standard OS install directories before
+consulting `PATH`:
+
+- **macOS:** `/Applications/Google Chrome.app/...`, `Microsoft Edge.app`,
+  `Brave Browser.app`, `Opera.app`, `Vivaldi.app`, `Comet.app`, `Chromium.app`,
+  and Firefox (`Firefox.app`, `Firefox Developer Edition.app`, `Firefox Nightly.app`).
+- **Windows:** relative paths beneath `%LOCALAPPDATA%`, `%PROGRAMFILES%`, and
+  `%PROGRAMFILES(X86)%` (for example `BraveSoftware\Brave-Browser\Application\brave.exe`
+  or `Vivaldi\Application\vivaldi.exe`).
+- **Linux:** vendor binaries under `/usr/bin`, `/opt`, and `/snap/bin`
+  (`vivaldi-stable`, `microsoft-edge-stable`, `brave-browser`, `firefox-esr`, etc.).
+
+</Step>
+
+<Step title="PATH lookup" icon="terminal">
+
+If no vendor bundle exists at the standard install path, `binaries::path_names`
+scans `PATH` for each browser's canonical executable names.
+
+</Step>
+
+<Step title="Managed downloads (CfT, Chs, Chromium)" icon="download">
+
+For `ChromeForTesting`, `ChromeHeadlessShell`, and downloaded Chromium builds,
+`binaries::downloaded_executable` searches `downloaded_drivers/` with a bounded
+directory depth and numeric version sorting so the newest local build is chosen.
+
+</Step>
+
+</Steps>
+
+## Marketing versions vs. embedded Chromium milestones
+
+A `chromedriver` binary only drives the Chromium major version it was built for:
+pairing `chromedriver` 151 with Chromium 155 fails every session with
+`session not created`. For Google Chrome, Chromium, Edge, and Brave, the outer
+application version and the Blink/Chromium major match closely enough to probe
+from static metadata (`Info.plist` on macOS or version directories next to the
+executable) without spawning the binary.
+
+**Vivaldi and Opera break that assumption.** Both ship independent marketing
+version numbers in their outer metadata—for example Vivaldi `7.x` or Opera
+`117.x`/`139.x`—while embedding a Chromium `130+` engine inside their
+framework bundle. Reading the outer `Info.plist` would return `7` or `117`,
+causing driver auto-matching to fetch the wrong `chromedriver` or mislabel a
+mobile `User-Agent`.
+
+`driver_version::major_without_running_for` handles this specifically:
+
+1. `uses_marketing_version` flags `Browser::Vivaldi` and `Browser::Opera` (and
+   `infer_fork_from_path` detects them when only a path is supplied).
+2. Rather than reading the outer bundle version, it inspects the embedded
+   framework (`Vivaldi Framework.framework` or `Opera Framework.framework`) and
+   adjacent Chromium manifest/metadata directories, filtering candidates with
+   `FORK_CHROMIUM_MILESTONE_FLOOR` (`100`) so marketing numbers like `7` are
+   never mistaken for a Chromium milestone.
+3. Both `sbrs drivers sync` and modern Opera WebDriver sessions route through
+   `chromedriver` matched to that embedded Chromium major.
+
+## Choosing a transport: WebDriver, BiDi, or Pure CDP
+
+```mermaid
+flowchart LR
+    Code["Your test or sbrs-mcp"] --> WD["BaseCase (WebDriver + optional BiDi/CDP)"]
+    Code --> BiDi["FirefoxBidiBrowser (driverless BiDi)"]
+    Code --> CDP["sb_cdp::Browser (Pure CDP)"]
+
+    WD -->|"HTTP REST + optional ws"| Drivers["chromedriver / msedgedriver / geckodriver / safaridriver"]
+    Drivers --> All["All 11 browsers"]
+    BiDi -->|"ws://127.0.0.1:PORT/session"| FF["Firefox (--remote-debugging-port)"]
+    CDP -->|"ws://127.0.0.1:PORT/devtools/..."| Forks["All 9 Chromium-family browsers"]
+
+    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
+    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
+    class Code accent
+    class WD,BiDi,CDP,Drivers base
+    class All,FF,Forks remote
+```
+
+- **Pure CDP (`sb_cdp`):** Talks directly to any Chromium-family binary over a
+  single DevTools WebSocket. Lowest latency, rich network/emulation/DOM events,
+  and compiles without `thirtyfour` when `default-features = false`.
+- **Driverless Firefox BiDi (`FirefoxBidiBrowser`):** Starts Firefox directly
+  with `--remote-debugging-port` and opens a W3C WebDriver BiDi WebSocket
+  (`ws://127.0.0.1:<port>/session`) with zero `geckodriver` process required.
+- **WebDriver (`BaseCase`):** Drives all eleven browsers (plus remote Grids),
+  upgrading automatically to a DevTools side-channel on Chromium or a WebSocket
+  BiDi session on Firefox (`webSocketUrl: true`) when available.
+
+## Cross-browser fallback chains in `BaseCase`
+
+Because capabilities differ across Chromium, Firefox, and Safari, high-level
+`BaseCase` methods implement explicit fallback chains instead of failing as soon
+as CDP is absent:
+
+| Method | 1st choice (Chromium / CDP) | 2nd choice (BiDi) | 3rd choice (Classic WebDriver) |
+|---|---|---|---|
+| `print_to_pdf` | `Page.printToPDF` (`printBackground`, `preferCSSPageSize`) | `browsingContext.print` | W3C `/print` (`webdriver_print_pdf`, supporting Safari 16.4+ and classic Firefox) |
+| `human_click` | Randomized Bézier pointer moves via CDP `Input.dispatchMouseEvent` + click | — | Randomized Bézier pointer moves via W3C `ActionChain` (`dispatch_human_move_webdriver`) + click |
+| `assert_no_js_errors` | Pure CDP page error buffer | BiDi `log.entryAdded` buffer (`bidi_drain_js_errors`) | WebDriver `/log`, falling back to `window.__sbrs_js_errors` (`error`, `unhandledrejection`, `console.error`) on Safari & non-BiDi Firefox |
+| `add_init_script` | `Page::add_init_script` / `Page.addScriptToEvaluateOnNewDocument` | `script.addPreloadScript` | Explicit `ErrorKind::Unsupported` (pre-document injection requires CDP or BiDi) |
+| `browser_version` | `Browser.getVersion` product string | — | `User-Agent` parsing (including Safari `Version/`/`Safari/` tokens), then driver `capabilities` |
+
+<Note>
+
+On macOS **Safari**, `safaridriver` provides neither a CDP channel nor W3C
+WebDriver BiDi preload scripts. `BaseCase` surfaces explicit capability warnings
+when Chromium-only launch options are passed to Safari, and routes `print_to_pdf`,
+`human_click`, `assert_no_js_errors`, and `browser_version` through W3C WebDriver
+and Safari-specific parsing instead.
+
+</Note>
+
+## Where to go next
+
+<Columns cols={2}>
+
+<Card title="W3C WebDriver BiDi" icon="arrows-left-right" color="#CE422B" href="/concepts/bidi">
+  How BiDi works across Chromium and Firefox, including FirefoxBidiBrowser and emulation overrides.
+</Card>
+
+<Card title="DevTools and CDP" icon="bolt" color="#1a85d4" href="/concepts/cdp">
+  The DevTools Protocol behind all nine Chromium-family targets in sb_cdp.
+</Card>
+
+<Card title="WebDriver and drivers" icon="plug" color="#199f43" href="/concepts/webdriver">
+  How chromedriver, msedgedriver, geckodriver, and safaridriver translate W3C commands.
+</Card>
+
+<Card title="Architecture map" icon="sitemap" color="#d47628" href="/concepts/architecture">
+  The crate layout, Cargo feature matrix, and sealed capability traits.
+</Card>
+
+</Columns>

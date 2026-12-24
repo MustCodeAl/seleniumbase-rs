@@ -464,12 +464,20 @@ impl<S: Send + 'static> Ctx<S> {
         &self,
         mut options: crate::sb_cdp::LaunchOptionsBuilder,
         use_chromium: bool,
+        browser: Option<crate::base::kind::Browser>,
     ) -> Result<crate::sb_cdp::LaunchOptions, ToolError> {
         if let Some(path) = self.settings.browser_binary() {
             if use_chromium {
                 return Err(ToolError::invalid(
                     "use_chromium",
                     "the operator set the browser executable (SB_CHROME_BIN), so use_chromium \
+                     cannot change it",
+                ));
+            }
+            if browser.is_some() {
+                return Err(ToolError::invalid(
+                    "browser",
+                    "the operator set the browser executable (SB_CHROME_BIN), so browser \
                      cannot change it",
                 ));
             }

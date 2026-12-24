@@ -193,7 +193,8 @@ impl Commands {
             | Self::ImportPuppeteer { .. }
             | Self::Devtools { .. }
             | Self::Plugin(_)
-            | Self::Trace(_) => false,
+            | Self::Trace(_)
+            | Self::Har(_) => false,
             #[cfg(feature = "turso")]
             Self::Report(_) => false,
             _ => true,

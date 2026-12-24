@@ -71,8 +71,11 @@ async fn write_case_plan(
     plan_path: String,
     content: String,
 ) -> Result<(), String> {
-    let root = Path::new(&workspace);
-    let full = safe_workspace_path(root, &plan_path).map_err(|e| e.to_string())?;
+    write_case_plan_in(Path::new(&workspace), &plan_path, &content).await
+}
+
+async fn write_case_plan_in(root: &Path, plan_path: &str, content: &str) -> Result<(), String> {
+    let full = safe_workspace_path(root, plan_path).map_err(|e| e.to_string())?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)
             .await
@@ -81,6 +84,164 @@ async fn write_case_plan(
     fs::write(&full, content)
         .await
         .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+    if let Some(parent) = full.parent() {
+        regenerate_case_summary(parent).await?;
+    }
+    Ok(())
+}
+
+const SUMMARY_FILE: &str = "case_summary.md";
+const BOILERPLATE_ROW: &str = "| 1 | Perform Action 1 | Verify Action 1 |";
+const READY_MARKER: &str = "\u{1F535}";
+const BOILERPLATE_MARKER: &str = "\u{2B55}";
+const UNFINISHED_MARKER: &str = "\u{1F6A7}";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CasePlanKind {
+    Customized,
+    Boilerplate,
+    Unfinished,
+}
+
+fn classify_case_plan(text: &str) -> CasePlanKind {
+    if text.matches('|').count() < 9 || text.matches('-').count() < 3 {
+        CasePlanKind::Unfinished
+    } else if text.contains(BOILERPLATE_ROW) {
+        CasePlanKind::Boilerplate
+    } else {
+        CasePlanKind::Customized
+    }
+}
+
+fn fold_case_plan(id: &str, text: &str) -> (CasePlanKind, String) {
+    let kind = classify_case_plan(text);
+    let normalized = text.replace("\r\n", "\n");
+    let mut lines: Vec<String> = normalized.split('\n').map(str::to_owned).collect();
+    if kind == CasePlanKind::Unfinished || lines.len() < 3 {
+        return (
+            CasePlanKind::Unfinished,
+            format!("{UNFINISHED_MARKER} <code><b>{id}</b></code>"),
+        );
+    }
+    let marker = if kind == CasePlanKind::Boilerplate {
+        BOILERPLATE_MARKER
+    } else {
+        READY_MARKER
+    };
+    let title = lines[0].trim();
+    if title.starts_with("``") && title.ends_with("``") {
+        lines[0] = format!("``{id}``");
+    } else {
+        lines.insert(0, format!("``{id}``"));
+    }
+    lines.insert(0, "<details>".to_owned());
+    lines[1] = format!("<summary> {marker} <code><b>{id}</b></code></summary>");
+    let next = lines[2].trim().to_owned();
+    if next.starts_with('-') && next.ends_with('-') {
+        lines[2] = String::new();
+    } else if !next.is_empty() {
+        lines.insert(2, String::new());
+    }
+    if lines.last().is_some_and(|last| !last.trim().is_empty()) {
+        lines.push(String::new());
+    }
+    lines.push("</details>".to_owned());
+    (kind, lines.join("\n"))
+}
+
+fn build_case_summary_markdown(plans: &[(String, String)]) -> Option<String> {
+    if plans.is_empty() {
+        return None;
+    }
+    let mut customized = 0_usize;
+    let mut boilerplate = 0_usize;
+    let mut unfinished = 0_usize;
+    let mut blocks = Vec::with_capacity(plans.len());
+    for (id, text) in plans {
+        let (kind, block) = fold_case_plan(id, text);
+        match kind {
+            CasePlanKind::Customized => customized += 1,
+            CasePlanKind::Boilerplate => boilerplate += 1,
+            CasePlanKind::Unfinished => unfinished += 1,
+        }
+        blocks.push(block);
+    }
+    let mut lines = vec![
+        "<h2>Summary of existing Case Plans</h2>".to_owned(),
+        String::new(),
+        "|   |    |   |".to_owned(),
+        "| - | -: | - |".to_owned(),
+        format!(
+            "| {READY_MARKER} | {customized} | {} |",
+            if customized == 1 {
+                "Case Plan with a customized table"
+            } else {
+                "Case Plans with customized tables"
+            }
+        ),
+        format!(
+            "| {BOILERPLATE_MARKER} | {boilerplate} | {} |",
+            if boilerplate == 1 {
+                "Case Plan using boilerplate code"
+            } else {
+                "Case Plans using boilerplate code"
+            }
+        ),
+        format!(
+            "| {UNFINISHED_MARKER} | {unfinished} | {} |",
+            if unfinished == 1 {
+                "Case Plan that is missing a table"
+            } else {
+                "Case Plans that are missing tables"
+            }
+        ),
+        String::new(),
+        "--------".to_owned(),
+        String::new(),
+        "<h3>\u{1F50E} (Click rows to expand) \u{1F50D}</h3>".to_owned(),
+        String::new(),
+    ];
+    for block in blocks {
+        lines.push(block);
+        lines.push(String::new());
+    }
+    Some(lines.join("\n"))
+}
+
+async fn regenerate_case_summary(plans_dir: &Path) -> Result<(), String> {
+    let mut entries = fs::read_dir(plans_dir)
+        .await
+        .map_err(|e| format!("failed to read {}: {e}", plans_dir.display()))?;
+    let mut files = Vec::new();
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|e| format!("failed to iterate {}: {e}", plans_dir.display()))?
+    {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name == SUMMARY_FILE || !name.ends_with(".md") || !path.is_file() {
+            continue;
+        }
+        files.push((name.trim_end_matches(".md").to_owned(), path));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut plans = Vec::with_capacity(files.len());
+    for (id, path) in files {
+        let text = fs::read_to_string(&path)
+            .await
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        plans.push((id, text));
+    }
+    if let Some(markdown) = build_case_summary_markdown(&plans) {
+        let summary_path = plans_dir.join(SUMMARY_FILE);
+        fs::write(&summary_path, markdown)
+            .await
+            .map_err(|e| format!("failed to write {}: {e}", summary_path.display()))?;
+    }
     Ok(())
 }
 
@@ -234,5 +395,74 @@ pub fn run() {
     {
         eprintln!("error while running SeleniumBase Commander desktop GUI: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct ScratchDir(PathBuf);
+
+    impl ScratchDir {
+        fn new(label: &str) -> Self {
+            let unique = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let path = std::env::temp_dir().join(format!(
+                "sbrs-desktop-{label}-{}-{unique}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).expect("create temp workspace");
+            Self(path)
+        }
+    }
+
+    impl Drop for ScratchDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn write_case_plan_updates_case_summary_in_plan_folder() {
+        let dir = ScratchDir::new("case-summary");
+        let custom = "\
+``login.valid``
+---
+| # | Step Description | Expected Result |
+| - | ---------------- | --------------- |
+| 1 | Open login page | Title is Login |
+";
+        write_case_plan_in(&dir.0, "tests/case_plans/login.valid.md", custom)
+            .await
+            .expect("write custom plan");
+
+        let boilerplate = default_case_plan_template("tests/case_plans/login.invalid.md");
+        write_case_plan_in(&dir.0, "tests/case_plans/login.invalid.md", &boilerplate)
+            .await
+            .expect("write boilerplate plan");
+
+        write_case_plan_in(&dir.0, "tests/case_plans/draft.md", "TODO: add steps")
+            .await
+            .expect("write unfinished plan");
+
+        let summary_path = dir.0.join("tests/case_plans/case_summary.md");
+        let summary = std::fs::read_to_string(&summary_path).expect("summary exists");
+        assert!(
+            summary.contains("1 | Case Plan with a customized table"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("1 | Case Plan using boilerplate code"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("1 | Case Plan that is missing a table"),
+            "{summary}"
+        );
+        assert!(summary.contains("<summary> \u{1F535} <code><b>login.valid</b></code></summary>"));
+        assert!(summary.contains("<summary> \u{2B55} <code><b>login.invalid</b></code></summary>"));
+        assert!(summary.contains("\u{1F6A7} <code><b>draft</b></code>"));
     }
 }

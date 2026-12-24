@@ -145,7 +145,7 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             StmtKind::AnnAssign { value: None, .. } | StmtKind::Pass | StmtKind::Import(_) => {}
             StmtKind::Break => self.emit("break;"),
             StmtKind::Continue => self.emit("continue;"),
-            StmtKind::Return(_) => self.emit("return Ok(());"),
+            StmtKind::Return(expr) => self.return_stmt(stmt, expr.as_ref()),
             StmtKind::Assert { test, message } => self.assert_stmt(stmt, test, message.as_ref()),
             StmtKind::If { test, body, orelse } => self.if_chain(stmt.line, test, body, orelse),
             StmtKind::While { test, body, orelse } => {
@@ -204,6 +204,58 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             }
             _ => {}
         }
+    }
+
+    fn return_stmt(&mut self, stmt: &Stmt<'src, A>, value: Option<&Expr<'src, A>>) {
+        if !self.in_helper {
+            self.emit("return Ok(());");
+            return;
+        }
+        let Some(expr) = value else {
+            if self.record_helper_ret(stmt, Ty::Unit) {
+                self.emit("return Ok(());");
+            }
+            return;
+        };
+        let val = match self.expr(expr) {
+            Ok(val) => val,
+            Err(skip) => {
+                self.skip_stmt(stmt, &skip);
+                return;
+            }
+        };
+        self.flush_notes(stmt.line);
+        let (code, ret_ty) = match val.ty {
+            Ty::Str => (format!("{}.to_owned()", val.operand()), Ty::String),
+            Ty::Unit => {
+                if self.record_helper_ret(stmt, Ty::Unit) {
+                    self.emit("return Ok(());");
+                }
+                return;
+            }
+            other => (val.code, other),
+        };
+        if self.record_helper_ret(stmt, ret_ty) {
+            self.emit(format!("return Ok({code});"));
+        }
+    }
+
+    fn record_helper_ret(&mut self, stmt: &Stmt<'_, A>, ty: Ty) -> bool {
+        if ty == Ty::Unknown {
+            self.skip_stmt(
+                stmt,
+                &Skip::warn("helper return type could not be inferred"),
+            );
+            return false;
+        }
+        if self.record_helper_return_ty(ty).is_err() {
+            self.skip_stmt(
+                stmt,
+                &Skip::warn("helper returns different types in different branches"),
+            );
+            return false;
+        }
+        true
     }
 
     fn match_stmt(

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["src/*.tsx", "test/*.test.ts"],
+  "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"],
+  "ignoreDependencies": ["react", "prettier"],
+  "ignoreBinaries": ["ray"]
+}

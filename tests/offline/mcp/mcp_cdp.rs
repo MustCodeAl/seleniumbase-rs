@@ -127,7 +127,27 @@ const DEVELOPER_TOOLS: [&str; 14] = [
 
 /// The tools only this server has, because only this engine exposes a
 /// DevTools endpoint (and `run_plugin_task`, which runs the tasks of plugins on a browser of their own).
-const CDP_ONLY_TOOLS: [&str; 2] = ["get_devtools_endpoint", "run_plugin_task"];
+const CDP_ONLY_TOOLS: [&str; 4] = [
+    "get_devtools_endpoint",
+    "run_plugin_task",
+    "start_har",
+    "stop_har",
+];
+
+/// v0.18.0 diagnostic, emulation, permission, header, load-state, semantic locator, and plugin tools.
+const MODERN_CDP_TOOLS: [&str; 11] = [
+    "emulate_media",
+    "grant_permissions",
+    "list_plugins",
+    "locate_element",
+    "plugin_info",
+    "reset_permissions",
+    "security_headers",
+    "set_extra_http_headers",
+    "set_network_state",
+    "wait_for_load_state",
+    "web_vitals",
+];
 
 // ----------------------------------------------------------------------
 // Catalogue
@@ -145,6 +165,7 @@ async fn the_server_offers_every_tool_of_the_python_cdp_server_and_the_developer
         .into_iter()
         .chain(DEVELOPER_TOOLS)
         .chain(CDP_ONLY_TOOLS)
+        .chain(MODERN_CDP_TOOLS)
         .collect();
     expected.sort_unstable();
     assert_eq!(offered, expected);
@@ -604,13 +625,13 @@ async fn an_unknown_output_format_lists_the_choices() {
     );
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn checking_a_missing_element_answers_false_without_waiting() {
     let dir = tempfile::tempdir().unwrap();
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let present = json_of(
         &host,
         "check_if_condition",
@@ -853,12 +874,12 @@ async fn select_option_accepts_an_index_as_a_number_or_a_string() {
 // Waiting and asserting
 // ----------------------------------------------------------------------
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn waiting_for_seconds_passed_sleeps_for_the_timeout() {
     let dir = tempfile::tempdir().unwrap();
     let (host, _mock) = running(dir.path()).await;
 
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     let answer = text_of(
         &host,
         "wait_for_condition",
@@ -906,7 +927,7 @@ async fn a_wait_that_times_out_is_an_error_naming_the_element_and_state() {
     );
 }
 
-#[test_log::test(tokio::test)]
+#[tokio::test(start_paused = true)]
 async fn title_and_url_assertions_are_immediate() {
     let dir = tempfile::tempdir().unwrap();
     let (host, mock) = running(dir.path()).await;
@@ -919,7 +940,7 @@ async fn title_and_url_assertions_are_immediate() {
         }))
     });
 
-    let started = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
     text_of(
         &host,
         "assert_condition",
@@ -1245,4 +1266,207 @@ async fn a_script_error_reaches_the_model_as_a_readable_error() {
         .unwrap_err();
 
     assert!(error.to_string().contains("nope is not defined"), "{error}");
+}
+
+// ----------------------------------------------------------------------
+// v0.18.0 Parity & Modern Tools
+// ----------------------------------------------------------------------
+
+#[test_log::test(tokio::test)]
+async fn save_page_supports_full_page_screenshots_and_pdf_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, mock) = running(dir.path()).await;
+    mock.reply("Page.captureScreenshot", json!({ "data": "UE5HIQ==" }));
+    mock.reply("Page.printToPDF", json!({ "data": "JVBERg==" }));
+
+    text_of(
+        &host,
+        "save_page",
+        json!({ "format": "screenshot", "full_page": true, "filename": "full.png" }),
+    )
+    .await;
+    let shot_calls = mock.calls_to("Page.captureScreenshot");
+    assert_eq!(shot_calls[0].params["captureBeyondViewport"], true);
+    assert_eq!(std::fs::read(dir.path().join("full.png")).unwrap(), b"PNG!");
+
+    text_of(
+        &host,
+        "save_page",
+        json!({
+            "format": "pdf",
+            "filename": "report.pdf",
+            "landscape": true,
+            "print_background": false,
+            "scale": 1.25,
+            "paper_width": 8.5,
+            "paper_height": 11.0,
+            "margin_top": 0.5,
+            "page_ranges": "1-2"
+        }),
+    )
+    .await;
+    let pdf_calls = mock.calls_to("Page.printToPDF");
+    assert_eq!(pdf_calls[0].params["landscape"], true);
+    assert_eq!(pdf_calls[0].params["printBackground"], false);
+    assert_eq!(pdf_calls[0].params["scale"], 1.25);
+    assert_eq!(pdf_calls[0].params["paperWidth"], 8.5);
+    assert_eq!(pdf_calls[0].params["marginTop"], 0.5);
+    assert_eq!(pdf_calls[0].params["pageRanges"], "1-2");
+    assert_eq!(
+        std::fs::read(dir.path().join("report.pdf")).unwrap(),
+        b"%PDF"
+    );
+}
+
+#[test_log::test(tokio::test)]
+async fn list_plugins_and_plugin_info_work_without_a_browser() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = cdp::host(Settings::new(dir.path()));
+
+    let listed = text_of(&host, "list_plugins", json!({})).await;
+    assert!(!listed.is_empty());
+
+    let missing = call(&host, "plugin_info", json!({ "name": "no-such-plugin" }))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(missing, ToolError::InvalidArgument { ref name, .. } if name == "name"),
+        "{missing}"
+    );
+}
+
+#[test_log::test(tokio::test)]
+async fn modern_diagnostics_emulation_headers_and_permissions_dispatch_to_cdp() {
+    use httpmock::prelude::*;
+
+    let server = MockServer::start_async().await;
+    let _mock_ep = server
+        .mock_async(|when, then| {
+            when.method(GET).path("/headers");
+            then.status(200)
+                .header("Content-Security-Policy", "default-src 'self'")
+                .body("ok");
+        })
+        .await;
+    let target_url = format!("{}/headers", server.base_url());
+
+    let dir = tempfile::tempdir().unwrap();
+    let (host, mock) = running(dir.path()).await;
+
+    mock.on("Runtime.evaluate", move |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("location.href") {
+            Ok(value(json!(target_url)))
+        } else if expr.contains("readyState") {
+            Ok(value(json!("complete")))
+        } else {
+            Ok(value(json!({
+                "lcp_ms": 1150.0,
+                "cls": 0.01,
+                "inp_ms": 35.0,
+                "fcp_ms": 620.0,
+                "ttfb_ms": 95.0
+            })))
+        }
+    });
+
+    let vitals = json_of(&host, "web_vitals", json!({})).await;
+    assert_eq!(vitals["lcp_ms"], 1150.0);
+    assert_eq!(vitals["ttfb_ms"], 95.0);
+
+    let sec = json_of(&host, "security_headers", json!({ "policy": "baseline" })).await;
+    assert_eq!(sec["passed"], false);
+    assert!(
+        sec["findings"]
+            .to_string()
+            .contains("x-content-type-options"),
+        "{sec}"
+    );
+
+    json_of(
+        &host,
+        "emulate_media",
+        json!({
+            "media": "print",
+            "color_scheme": "dark",
+            "reduced_motion": "reduce"
+        }),
+    )
+    .await;
+    let media_calls = mock.calls_to("Emulation.setEmulatedMedia");
+    assert_eq!(media_calls[0].params["media"], "print");
+
+    let net = json_of(&host, "set_network_state", json!({ "state": "offline" })).await;
+    assert_eq!(net["state"], "offline");
+    let offline_calls = mock.calls_to("Network.emulateNetworkConditions");
+    assert_eq!(offline_calls[0].params["offline"], true);
+
+    json_of(
+        &host,
+        "set_extra_http_headers",
+        json!({ "headers": { "X-Api-Key": "demo" } }),
+    )
+    .await;
+    assert_eq!(
+        mock.calls_to("Network.setExtraHTTPHeaders")[0].params["headers"]["X-Api-Key"],
+        "demo"
+    );
+
+    json_of(
+        &host,
+        "grant_permissions",
+        json!({ "permissions": ["geolocation", "notifications"] }),
+    )
+    .await;
+    assert_eq!(
+        mock.calls_to("Browser.grantPermissions")[0].params["permissions"],
+        json!(["geolocation", "notifications"])
+    );
+    text_of(&host, "reset_permissions", json!({})).await;
+    assert_eq!(mock.calls_to("Browser.resetPermissions").len(), 1);
+
+    let loaded = json_of(
+        &host,
+        "wait_for_load_state",
+        json!({ "state": "domcontentloaded", "timeout": 1.0 }),
+    )
+    .await;
+    assert_eq!(loaded["state"], "domcontentloaded");
+}
+
+#[test_log::test(tokio::test)]
+async fn locate_element_supports_semantic_locators_and_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, mock) = running(dir.path()).await;
+    mock.on("Runtime.evaluate", move |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        Ok(value(if expr.contains("__sbcdp.center(") {
+            json!({ "x": 40.0, "y": 20.0, "covered": false })
+        } else if expr.contains("__sbcdp.info") {
+            json!([{ "tag": "button", "text": "Save", "html": "<button>Save</button>", "attributes": {}, "rect": { "x": 0.0, "y": 0.0, "width": 50.0, "height": 20.0 }, "visible": true }])
+        } else if expr.contains(".length > 0") {
+            json!(true)
+        } else if expr.contains(".length") {
+            json!(1)
+        } else {
+            Value::Null
+        }))
+    });
+
+    let found = json_of(
+        &host,
+        "locate_element",
+        json!({ "by": "role", "value": "button", "name": "Save", "action": "inspect" }),
+    )
+    .await;
+    assert_eq!(found["count"], 1);
+    assert_eq!(found["matches"][0]["tag_name"], "button");
+
+    let clicked = text_of(
+        &host,
+        "locate_element",
+        json!({ "by": "test_id", "value": "submit-btn", "action": "click" }),
+    )
+    .await;
+    assert_eq!(clicked, "Clicked element located by test_id.");
 }

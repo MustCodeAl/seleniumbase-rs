@@ -7,7 +7,7 @@ sidebarTitle: "Identity and cookies"
 
 ## The cookie jar
 
-`scrape::jar::store::CookieJar` is an RFC 6265 cookie store with the RFC 6265bis
+`session::jar::store::CookieJar` is an RFC 6265 cookie store with the RFC 6265bis
 rules Chrome ships. It does the storage model of section 5.3 and the header
 building of section 5.4, checks domains against the Public Suffix List (`psl`),
 and converts to and from CDP cookies. Every function that needs the time takes
@@ -47,7 +47,7 @@ between runs.
 
 ## Identity, session policy and the identity file
 
-An `Identity` (`scrape::passport::identity`) is what a scrape session
+An `Identity` (`session::passport::identity`) is what a scrape session
 presents to a site: the `Fingerprint`, a reference to the measured browser its
 wire behaviour comes from (`WireMeasurementRef`), the cookies it earned (and the
 local storage of one origin) as a core `Session` (`identity.session`;
@@ -114,7 +114,7 @@ lock between processes. On systems other than Unix there is no mode to check.
 
 </AccordionGroup>
 
-`EscalationPolicy` (`scrape::passport::policy`) decides when a session should move
+`EscalationPolicy` (`session::passport::policy`) decides when a session should move
 between plain HTTP and the browser, as a pure function of the mode, the identity,
 the site's state and the time:
 
@@ -158,7 +158,7 @@ flowchart LR
 
 ## Challenge detection and mitigation
 
-`scrape::challenge::detect::detect` reads a `ResponseView` (URL, status, headers,
+`session::challenge::detect::detect` reads a `ResponseView` (URL, status, headers,
 body) and returns a `Detection`: a `ChallengeKind` and the `ChallengeEvidence` behind it.
 
 - The kinds are `None`, `JsChallenge` (a script must run), `Interactive` (a widget
@@ -205,7 +205,7 @@ service.
 `ChallengeKind` and `CountryCode` are re-exported at
 `seleniumbase_rs_stealth::session`, so `use seleniumbase_rs_stealth::session::CookieJar`
 is the same type as the module paths used above. `identity_file` is not
-re-exported: it stays `scrape::runtime::identity_file`. An identity file written
+re-exported: it stays `session::io::identity_file`. An identity file written
 before fingerprint API v2, in the flat layout (`screen_width`, `flags`), no longer
 loads. `identity_file::load` reports it as a corrupt file and names no value from
 it. Make a new identity.
@@ -219,7 +219,7 @@ it. Make a new identity.
 </Card>
 
 <Card title="HttpSession" icon="network-wired" color="#a631be" href="/stealth/advanced/session/http-session">
-  The same jar, carried on plain HTTP. Needs `wire`.
+  The same jar, carried on plain HTTP. Needs `network`.
 </Card>
 
 </Columns>

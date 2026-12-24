@@ -1,12 +1,12 @@
 ---
 title: "network::mitm"
 sidebarTitle: "MITM proxy"
-description: "MitmProxy: a loopback proxy that replays Chrome's requests with the measured handshake."
+description: "MitmProxy: a loopback proxy that replays Chromium or Firefox requests with the measured handshake."
 ---
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`MitmProxy` binds on loopback, ends Chrome's TLS with a leaf of an in-memory CA, and replays each request through the impersonating client. It requires a random proxy token, refuses destinations it will not intercept, and never tunnels blind.
+`MitmProxy` binds on loopback, ends the browser's TLS with a leaf of an in-memory CA, and replays each request through the impersonating client (supporting Chromium-family launches via `configure_launch`, Firefox WebDriver/`BiDi` via `FirefoxMitmPolicy` + `network.continueWithAuth`, and optional upstream HTTP/3 via `MitmOptions::http3_mode`). It requires a random proxy token, refuses destinations it will not intercept, and never tunnels blind.
 
 The guide is [MITM proxy](/stealth/advanced/network/mitm-proxy). The CA is [TLS server](/stealth/api/network/tls-server).
 
@@ -94,6 +94,14 @@ pub fn trust_upstream_root(mut self, der: impl Into<Vec<u8>>) -> Self
 pub fn resolve(mut self, host: impl Into<String>, addr: SocketAddr) -> Self
 pub fn allow_private_destinations(mut self, allow: bool) -> Self
 pub fn ca(mut self, ca: Arc<EphemeralCa>) -> Self
+#[cfg(feature = "http3")]
+pub fn http3_mode(mut self, mode: Http3Mode) -> Self
+#[cfg(feature = "http3")]
+pub fn http3_alt_svc(mut self, enabled: bool) -> Self
+#[cfg(feature = "http3")]
+pub fn http3_helper(mut self, path: impl Into<PathBuf>) -> Self
+#[cfg(feature = "http3")]
+pub fn http3_cooldown(mut self, cooldown: Duration) -> Self
 ```
 
 
@@ -111,6 +119,7 @@ pub fn ca(mut self, ca: Arc<EphemeralCa>) -> Self
 - `resolve`: Makes the upstream client resolve `host` to `addr`. The port of `addr` is ignored: the request's own port is used, as the browser asked for it.
 - `allow_private_destinations`: Lets requests go to loopback, private, link-local, shared (carrier-grade NAT), multicast and reserved addresses, the cloud metadata addresses, and to `localhost`. Off by default.
 - `ca`: Issues the leaves with `ca` instead of a CA made for this proxy alone. The CA's key stays in memory; sharing it shares the pin Chrome trusts.
+- `http3_mode` / `http3_alt_svc` / `http3_cooldown` / `http3_helper` *(`feature = "http3"`)*: Configures upstream HTTP/3 upgrades (`Http3Mode`, default `Disabled`, negative cooldown default `300s`, `sbrs-h3d` helper path) while keeping the browser-to-MITM leg over TCP (`--disable-quic`).
 
 ## `MitmError`
 
@@ -198,6 +207,17 @@ pub fn proxy_url(&self) -> Secret
 pub fn browser_proxy(&self) -> Proxy
 pub fn launch_args(&self) -> Vec<String>
 pub fn configure_launch(&self, options: LaunchOptions) -> Result<LaunchOptions, SeleniumBaseError>
+pub fn ca(&self) -> &EphemeralCa
+pub fn firefox_mitm_policy(&self) -> Result<FirefoxMitmPolicy, MitmError>
+pub fn configure_firefox_browser_config(&self, config: BrowserConfig) -> BrowserConfig
+#[cfg(feature = "webdriver")]
+pub fn bidi_auth_action(&self) -> AuthAction
+#[cfg(feature = "webdriver")]
+pub async fn answer_bidi_auth(&self, session: &BrowserSession, request_id: RequestId) -> Result<(), SeleniumBaseError>
+#[cfg(feature = "webdriver")]
+pub async fn register_firefox_bidi_auth_intercept(&self, session: &BrowserSession) -> Result<(InterceptGuard, mpsc::Receiver<BidiNetworkEvent>), SeleniumBaseError>
+#[cfg(feature = "webdriver")]
+pub async fn handle_bidi_auth_event(&self, session: &BrowserSession, event: &BidiNetworkEvent) -> Result<bool, SeleniumBaseError>
 pub fn stats(&self) -> MitmStats
 pub fn proxy_route(&self) -> Option<ProxyKey>
 pub fn swap_proxy(&self, egress: Option<ProxyRoute>) -> Result<(), MitmError>
@@ -213,7 +233,8 @@ pub async fn shutdown(self, grace: Duration)
 - `proxy_url`: `http://sb:&lt;token&gt;@127.0.0.1:&lt;port&gt;`, for a launch or a client that sets its own proxy. It holds the token: pass it on, never print it.
 - `browser_proxy`: The proxy for a browser context (`ContextOptions::proxy`). Its `Debug` hides the token.
 - `launch_args`: The Chrome switches the proxy needs besides `--proxy-server`: the leaf pin (never the CA pin), [`PROXY_EVERYTHING_ARG`] and [`DISABLE_QUIC_ARG`].
-- `configure_launch`: Points a Chrome launch (built `LaunchOptions`) at this proxy: the proxy with its token (answered over `Fetch.authRequired`, never put on the command line), [`MitmProxy::launch_args`], and [`MitmProxy::prime_url`] as the start page, so that the browser holds the proxy's credentials before any WebSocket.
+- `configure_launch`: Points a Chromium launch (built `LaunchOptions`) at this proxy: the proxy with its token (answered over `Fetch.authRequired`, never put on the command line), [`MitmProxy::launch_args`], and [`MitmProxy::prime_url`] as the start page, so that the browser holds the proxy's credentials before any WebSocket.
+- `ca` / `firefox_mitm_policy` / `configure_firefox_browser_config` / `register_firefox_bidi_auth_intercept` / `handle_bidi_auth_event` / `answer_bidi_auth` / `bidi_auth_action`: Builds Mozilla Enterprise `FirefoxMitmPolicy` (`policies.json` + PEM cert), configures Firefox `BrowserConfig` (`bidi = true`, `proxy.server`), and answers `BidiNetworkEvent::AuthRequired` via `network.continueWithAuth`.
 - `stats`: The counts so far.
 - `proxy_route`: The proxy requests leave through now, `None` for a direct connection.
 - `swap_proxy`: Sends the next requests through `egress` (or directly with `None`).

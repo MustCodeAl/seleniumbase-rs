@@ -1,0 +1,108 @@
+---
+title: "Web Studio (seleniumbase-rs-web)"
+description: "Run the standalone Actix Web 4 + Pure CDP v0.18.0 Web Studio for interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, web crawling, and multi-account sessions."
+icon: "browser"
+---
+
+<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
+
+**SeleniumBaseRust Web Studio** (`seleniumbase-rs-web`, `v0.18.0`) is a standalone Actix Web 4 API server and TypeScript web UI built on `seleniumbase-rs` (`v0.18.0`, Pure CDP + `test-util`) and `seleniumbase-rs-plugin-extractor` (`html_to_markdown`). It exposes an interactive browser workbench at `http://127.0.0.1:8080` for running actions, extracting Markdown and tables, converting scripts to Rust, crawling sites, inspecting BiDi/HAR traffic, and orchestrating multi-account login flows.
+
+<Note>
+Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) instead of the browser-hosted Actix Web studio? See [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui).
+</Note>
+
+---
+
+## Architecture & Tech Stack
+
+- **Backend**: Rust 2024 (`actix-web 4`, `actix-files 0.7`, `actix-cors 0.7`, `serde`/`serde_json`, `tsync 3.1.0`) wired directly to `seleniumbase-rs` (`v0.18.0`, features `["pure-cdp", "test-util"]`) and `seleniumbase-rs-plugin-extractor`.
+- **Frontend**: TypeScript (`5.6.3`) compiled into `./public/` (`index.html`, `app.js`, `style.css`) with generated request/response types kept in sync via `tsync`.
+- **Default Bind Address & Env Vars**: `http://127.0.0.1:8080`, configured via `SB_WEB_HOST` (default `127.0.0.1`), `SB_WEB_PORT` (default `8080`, `1..=65535`), and `SB_WEB_ALLOW_LOCAL_URLS` (`1`/`true`/`yes`/`on` to allow loopback/private/link-local target URLs; blocked by default for SSRF protection).
+
+---
+
+## UI Workbench Tabs
+
+The Web Studio SPA (`public/index.html` + `src/app.ts`) organizes workflows across six tabs:
+
+| Tab | Purpose |
+| :--- | :--- |
+| **Browser Studio** | Launch or drive a Pure CDP browser flow, execute page actions, capture screenshots, and test interactive selectors/captcha flows |
+| **AI Web Extractor** | Extract clean Markdown (`html_to_markdown`) or structured HTML tables from any URL for RAG and LLM pipelines |
+| **Code Converter** | Translate Playwright, Puppeteer, or Python SeleniumBase scripts into idiomatic Rust (`seleniumbase-rs`) via `POST /api/importer/convert` |
+| **Web Crawler** | Configure and kick off site crawls with depth and URL controls |
+| **BiDi & HAR Stream** | Inspect captured HAR traffic, network responses, and live browser telemetry |
+| **Multi-Account Sessions** | Run isolated multi-account login and session workflows concurrently |
+
+---
+
+## HTTP API Endpoints
+
+`src/main.rs` mounts static assets (`Files::new("/", "./public").index_file("index.html")`) alongside `src/handlers.rs::configure_api_routes`, exposing 14 API paths (15 method/route bindings):
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/health` | Return service health status and version info |
+| `GET /api/sessions` | List active browser sessions |
+| `POST /api/sessions` | Launch a new managed browser session |
+| `DELETE /api/sessions/{id}` | Close and remove a managed browser session |
+| `GET /api/sessions/{id}/network` | Retrieve recorded network events for a specific session |
+| `GET /api/network/events` | Query recorded network events across sessions (optional `?session_id=`) |
+| `POST /api/importer/convert` | Convert Playwright, Puppeteer, or Python code snippets into Rust `seleniumbase-rs` code |
+| `POST /api/extract/markdown` | Fetch a page via Pure CDP and return extracted Markdown via `seleniumbase-rs-plugin-extractor` |
+| `POST /api/extract/tables` | Parse structured HTML tables from a target page |
+| `POST /api/extract/metadata` | Extract page title, meta tags, canonical URL, and structured metadata |
+| `POST /api/actions/run` | Execute an action sequence on a target URL |
+| `POST /api/actions/screenshot` | Capture and return a page screenshot |
+| `POST /api/actions/solve-captcha` | Run captcha-assisted verification workflows |
+| `POST /api/crawler/start` | Start a crawl job over target URLs |
+| `POST /api/multi-login/run` | Execute multi-account login workflows |
+
+---
+
+## Local Setup & Running
+
+Clone `MustCodeAl/seleniumbase-rs-web`, build the TypeScript frontend, and start the Actix Web server:
+
+```bash
+git clone https://github.com/MustCodeAl/seleniumbase-rs-web.git
+cd seleniumbase-rs-web
+
+# Build the TypeScript UI into ./public/
+npm install
+npm run build
+
+# Start the Actix Web studio on http://127.0.0.1:8080
+cargo run --release
+```
+
+### Frontend & Type-Sync Development Scripts
+
+When extending Rust request/response structs in `src/main.rs`, regenerate TypeScript types and typecheck the UI:
+
+```bash
+# Regenerate TypeScript definitions from Rust structs
+npm run tsync
+
+# Type-check frontend code
+npm run typecheck
+```
+
+---
+
+## Pairing Web Studio with `sbrs-mcp`
+
+Web Studio complements [MCP servers](/ecosystem/mcp/server) during interactive debugging and test authoring:
+
+1. Use **Web Studio** (`http://127.0.0.1:8080`) in your browser to prototype selectors, convert legacy Playwright/Python scripts via **Code Converter**, and verify Markdown/table extraction output.
+2. Run `sbrs-mcp --server cdp` (or `sbrs-mcp --server dev`) in your coding agent (`46` supported clients via `mcp-dock-lib-rs`) so the agent can inspect live DOM, run `cargo`/browser verification, and write the finalized Rust tests in your repository.
+
+---
+
+## See Also
+
+- [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui) — the in-repo Tauri 3 desktop runner (`apps/sbrs-desktop`), Commander TUI, and `gui` feature.
+- [MCP servers](/ecosystem/mcp/server) — Streamable HTTP and stdio MCP integration for AI coding clients.
+- [Pure CDP Engine](/guides/browser-engines/pure-cdp) — underlying driverless Chromium/Edge/Brave/Opera/Vivaldi engine powering Web Studio.
+- [Ecosystem overview](/ecosystem/overview) — companion repositories and tools.

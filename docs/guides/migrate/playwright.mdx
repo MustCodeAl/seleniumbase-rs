@@ -166,7 +166,11 @@ let title = page.title().await?;
 | `title()`, `url()` (Python: `page.url`) | `page.title()`, `page.url()` |
 | `evaluate(fn)` | `page.evaluate("(fn)()")`: a function with no parameters that uses nothing from the test is copied as JavaScript text; a string is used as it is (a Python string that is a function is called) |
 | `keyboard.press(key)`, `keyboard.type(text)` | `page.keyboard().press(Key::Enter)` for named keys, `type_text` for one character; `page.keyboard().type_text(text)` |
-| `mouse.click(x, y)` (literal numbers) | `page.mouse().click(Point::new(x, y))`; `{ button: 'right' }` is `right_click`, `{ clickCount: 2 }` `double_click` |
+| `mouse.click(x, y)`, `mouse.down()`, `mouse.up()`, `mouse.wheel(dx, dy)` | `page.mouse().click(Point::new(x, y))` (`{ button: 'right' }` is `right_click`, `{ clickCount: 2 }` `double_click`), `page.mouse().down(pt, Button::Left)`, `up(pt, Button::Left)`, `wheel(pt, dx, dy)` |
+| `clock.install()`, `pauseAt`/`setFixedTime`, `pause`, `fastForward`/`runFor`, `resume` | `page.clock().install(...)`, `.pause_at(ms)`, `.pause()`, `.fast_forward(...)`, `.resume()` (`VirtualClock`) |
+| `addScriptTag({ url \| content \| path })`, `addStyleTag(...)` | `page.add_script_tag(TagSource::url(...) \| TagSource::content(...))`, `page.add_style_tag(...)` |
+| `emulateMedia`, `emulateMediaFeatures`, `emulateTimezone`, `setOfflineMode`, `setGeolocation` | `page.emulation().color_scheme(ColorScheme::...)`, `.timezone(id)`, `.offline(bool)`, `.geolocation(lat, lon, acc)` (`Emulation`) |
+| `routeFromHAR(path, ...)` | `page.replay_har_file(path, ...)` (`HarReplayer`) |
 | `setDefaultTimeout(ms)` | `let page = page.with_timeout(...)` |
 
 ### Locators and selectors
@@ -368,7 +372,7 @@ precedence of `aria-label` over the text, and the `level`, `checked`,
 Each of these is left as a `// TODO(playwright)` comment with the statement and
 the reason, plus a diagnostic with its line:
 
-- request interception and mocking: `route`, `unroute`, `routeFromHAR`;
+- request interception (`route`, `unroute`; `routeFromHAR` converts to `page.replay_har_file`);
 - event handlers and waits for events: `page.on`, `waitForEvent`,
   `waitForRequest`, `waitForResponse`, Python's `with page.expect_popup()` and
   the other `expect_*` context managers (`expect_navigation` is converted);

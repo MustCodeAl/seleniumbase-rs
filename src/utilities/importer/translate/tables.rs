@@ -5,12 +5,57 @@ use super::super::ImportDiagnostic;
 use super::super::emit::{Line, Needs};
 use super::super::parser::{Arg, Expr};
 
-/// How the generated code names the match `exact` (Playwright's own word for it) asks for.
-pub(super) fn text_matching(exact: bool) -> &'static str {
-    if exact {
-        "TextMatching::Exact"
-    } else {
-        "TextMatching::Contains"
+/// Whether semantic text matching compares substrings or exact strings.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum MatchMode {
+    Substring,
+    Exact,
+}
+
+impl MatchMode {
+    /// Converts to the `TextMatch` variant name emitted in generated Rust.
+    pub(super) fn variant(self) -> &'static str {
+        match self {
+            Self::Exact => "TextMatch::Exact",
+            Self::Substring => "TextMatch::Substring",
+        }
+    }
+}
+
+/// Whether emitted setup lines go directly to the test body or wait until a page opens.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum EmitTarget {
+    Direct,
+    ContextSetup,
+}
+
+/// Extracts raw Rust code strings from translated lines for Chrome Recorder steps.
+pub(super) fn lines_as_code(lines: Vec<Line>) -> Vec<String> {
+    lines
+        .into_iter()
+        .filter_map(|line| match line {
+            Line::Code(code) => Some(code),
+            _ => None,
+        })
+        .collect()
+}
+
+impl Translator<'_> {
+    /// Flushes any buffered context-level setup calls onto the newly bound page.
+    pub(super) fn flush_pending_page_setup(&mut self) {
+        if !self.pending_page_setup.is_empty() {
+            self.lines.append(&mut self.pending_page_setup);
+        }
+    }
+
+    /// Emits `lines` immediately or defers them until `page` is opened.
+    pub(super) fn emit_or_defer(&mut self, lines: Vec<Line>, target: EmitTarget) -> Ev {
+        if target == EmitTarget::ContextSetup && !self.page_bound {
+            self.pending_page_setup.extend(lines);
+            Ev::Nothing
+        } else {
+            Ev::Lines(lines)
+        }
     }
 }
 
@@ -60,6 +105,12 @@ pub(in crate::utilities::importer) enum Ty {
     Bool,
     /// `usize` (a count).
     Count,
+    /// `Vec<String>` (text list from `allInnerTexts` / `allTextContents`).
+    ListStr,
+    /// `NetworkResponseEvent` returned by `wait_for_response`.
+    Response,
+    /// `Request` returned by `wait_for_request`.
+    Request,
     /// `serde_json::Value` (what `evaluate` returns).
     Json,
 }
@@ -130,6 +181,7 @@ pub(super) enum Ev {
     List(String),
     Keyboard,
     Mouse,
+    Clock,
     /// A value read from the page: Rust code that yields it, and its type.
     Value(String, Ty),
     Lit(Lit),
@@ -420,6 +472,144 @@ pub(super) fn regex_text(pattern: &str, flags: &str) -> TResult<(String, bool)> 
     Ok((text, start && end))
 }
 
+/// Parses Playwright's `"MM:SS"` or `"HH:MM:SS"` clock duration strings into milliseconds.
+pub(super) fn parse_clock_duration_ms(text: &str) -> Option<u64> {
+    let mut parts = text.trim().split(':');
+    let first: u64 = parts.next()?.parse().ok()?;
+    let second: u64 = parts.next()?.parse().ok()?;
+    let total_secs = match (parts.next(), parts.next()) {
+        (None, _) => {
+            if second >= 60 {
+                return None;
+            }
+            first.checked_mul(60)?.checked_add(second)?
+        }
+        (Some(third_str), None) => {
+            let third: u64 = third_str.parse().ok()?;
+            if second >= 60 || third >= 60 {
+                return None;
+            }
+            first
+                .checked_mul(3600)?
+                .checked_add(second.checked_mul(60)?)?
+                .checked_add(third)?
+        }
+        (Some(_), Some(_)) => return None,
+    };
+    total_secs.checked_mul(1000)
+}
+
+fn parse_iso_date_days(date_part: &str) -> Option<i64> {
+    let mut parts = date_part.split('-');
+    let year_str = parts.next()?;
+    let month_str = parts.next()?;
+    let day_str = parts.next()?;
+    if parts.next().is_some()
+        || year_str.len() != 4
+        || !year_str.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let year: i64 = year_str.parse().ok()?;
+    let month: u32 = month_str.parse().ok()?;
+    let day: u32 = day_str.parse().ok()?;
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if day == 0 || day > max_day {
+        return None;
+    }
+    let adj_year = if month <= 2 { year - 1 } else { year };
+    let era = adj_year.div_euclid(400);
+    let yoe = adj_year.rem_euclid(400);
+    let mp = if month > 2 {
+        i64::from(month - 3)
+    } else {
+        i64::from(month + 9)
+    };
+    let doy = (153 * mp + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era.checked_mul(146_097)?
+        .checked_add(doe)?
+        .checked_sub(719_468)
+}
+
+fn parse_iso_time_offset_ms(time_part: &str) -> Option<i64> {
+    let (clock_part, offset_ms) = if let Some(stripped) = time_part.strip_suffix(['Z', 'z']) {
+        (stripped, 0_i64)
+    } else {
+        let pos = time_part.rfind(['+', '-'])?;
+        let (clock, tz) = time_part.split_at(pos);
+        let sign: i64 = if tz.starts_with('+') { 1 } else { -1 };
+        let (tz_h, tz_m) = tz.get(1..)?.split_once(':')?;
+        let tz_h: u32 = tz_h.parse().ok()?;
+        let tz_m: u32 = tz_m.parse().ok()?;
+        if tz_h > 23 || tz_m > 59 {
+            return None;
+        }
+        (
+            clock,
+            sign * (i64::from(tz_h) * 3_600_000 + i64::from(tz_m) * 60_000),
+        )
+    };
+    let (hms, frac_ms) = match clock_part.split_once('.') {
+        Some((hms, frac)) => {
+            if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let mut ms: i64 = 0;
+            for (idx, byte) in frac.bytes().take(3).enumerate() {
+                let place = match idx {
+                    0 => 100,
+                    1 => 10,
+                    _ => 1,
+                };
+                ms += i64::from(byte - b'0') * place;
+            }
+            (hms, ms)
+        }
+        None => (clock_part, 0),
+    };
+    let mut parts = hms.split(':');
+    let hour: u32 = parts.next()?.parse().ok()?;
+    let minute: u32 = parts.next()?.parse().ok()?;
+    let second: u32 = match parts.next() {
+        Some(sec) => sec.parse().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let time_ms = i64::from(hour) * 3_600_000
+        + i64::from(minute) * 60_000
+        + i64::from(second) * 1_000
+        + frac_ms;
+    time_ms.checked_sub(offset_ms)
+}
+
+/// Parses an ISO-8601 date (`YYYY-MM-DD`) or UTC/offset timestamp
+/// (`YYYY-MM-DDTHH:MM:SS[.sss](Z|±HH:MM)`) into Unix epoch milliseconds.
+pub(super) fn parse_clock_iso_ms(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (date_part, time_part) = match text.split_once(['T', 't', ' ']) {
+        Some((date, time)) => (date, Some(time)),
+        None => (text, None),
+    };
+    let day_ms = parse_iso_date_days(date_part)?.checked_mul(86_400_000)?;
+    match time_part {
+        Some(time) => day_ms.checked_add(parse_iso_time_offset_ms(time)?),
+        None => Some(day_ms),
+    }
+}
+
 /// The translator of one file. It is reset for every test.
 pub(crate) struct Translator<'s> {
     pub(super) flavor: Flavor,
@@ -429,7 +619,11 @@ pub(crate) struct Translator<'s> {
     pub(super) diagnostics: Vec<ImportDiagnostic>,
     pub(super) scope: HashMap<String, Var>,
     pub(super) lines: Vec<Line>,
+    /// Context-level page setup emitted once the page is opened or bound.
+    pub(super) pending_page_setup: Vec<Line>,
     pub(super) page_bound: bool,
+    /// Last pointer position from `mouse.move` / `mouse.click`, for `down` / `up` / `wheel`.
+    pub(super) mouse_pos: (f64, f64),
     /// The statement being translated: line, start and end.
     pub(super) current: (usize, usize, usize),
 }
@@ -551,10 +745,10 @@ pub(super) fn not_modifier(negate: bool) -> &'static str {
 pub(super) fn assert_truthy_line(subject: &str, ty: Ty, negate: bool) -> TResult<String> {
     let condition = match ty {
         Ty::Bool => subject.to_owned(),
-        Ty::Str => format!("!{subject}.is_empty()"),
+        Ty::Str | Ty::ListStr => format!("!{subject}.is_empty()"),
         Ty::OptStr => format!("{subject}.is_some()"),
         Ty::Count => format!("{subject} > 0"),
-        Ty::Json => return Err(not_converted()),
+        Ty::Response | Ty::Request | Ty::Json => return Err(not_converted()),
     };
     Ok(assert_line(&condition, negate))
 }

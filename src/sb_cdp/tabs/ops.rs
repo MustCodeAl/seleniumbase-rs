@@ -803,7 +803,7 @@ async fn launch_once_core(options: &LaunchOptions) -> Result<BrowserCore, Seleni
     *locked(&core.inner().display) = launched.display;
     *locked(&core.inner().binary_path) = Some(launched.binary);
 
-    start_core(&core).await?;
+    start_core(&core, &launched.unpacked_extensions).await?;
     Ok(core)
 }
 
@@ -818,14 +818,32 @@ async fn settle_plugins_core(
     }
 }
 
-async fn start_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
+async fn start_core(
+    core: &BrowserCore,
+    unpacked_extensions: &[std::path::PathBuf],
+) -> Result<(), SeleniumBaseError> {
     if core.inner().auth.has_launch_credentials() {
         core.ensure_proxy_auth();
+    }
+    if core.inner().options.accept_insecure_certs {
+        core.execute(
+            "Security.setIgnoreCertificateErrors",
+            json!({ "ignore": true }),
+        )
+        .await?;
     }
     if core.wants_browser_auto_attach() {
         ensure_target_auto_attach(core).await?;
     }
-    for dir in &core.inner().options.extensions {
+    let extension_dirs: Vec<std::path::PathBuf> = core
+        .inner()
+        .options
+        .extensions
+        .iter()
+        .chain(unpacked_extensions.iter())
+        .cloned()
+        .collect();
+    for dir in &extension_dirs {
         let loaded = core
             .execute(
                 "Extensions.loadUnpacked",
@@ -976,7 +994,7 @@ pub(super) async fn launch_mocked_core(
         MOCK_WS_URL.to_owned(),
         options,
     );
-    let launched = start_core(&core).await.map(|()| core);
+    let launched = start_core(&core, &[]).await.map(|()| core);
     #[cfg(feature = "plugins")]
     settle_plugins_core(&launched, &plugins).await;
     launched

@@ -1,6 +1,6 @@
 name sbrs
 bin sbrs
-version "0.17.7 (seleniumbase-rs)"
+version "0.18.0 (seleniumbase-rs)"
 repository "https://github.com/MustCodeAl/seleniumbase-rs"
 about "SeleniumBaseRust CLI"
 long_about "A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper."
@@ -352,6 +352,19 @@ flagset test-options {
     }
     flag --proxy-bypass-list help="Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)" help_heading="Browser and page options" {
         arg <VALUE>
+    }
+    flag --proxy-preset help="Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)" help_heading="Browser and page options" {
+        arg <PRESET> {
+            choices burp zap mitmproxy charles proxyman
+        }
+    }
+    flag --ca-cert help="PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)" help_heading="Browser and page options" {
+        arg <PATH>
+    }
+    flag --accept-insecure-certs help="Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ACCEPT_INSECURE_CERTS]" required=#false {
+            choices "true" "false"
+        }
     }
     flag --driver-version help="The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)" help_heading="Browser and page options" {
         arg <VALUE>
@@ -960,6 +973,19 @@ flag --device-metrics help="Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB
 }
 flag --proxy-bypass-list help="Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)" global=#true help_heading="Browser options" {
     arg <VALUE>
+}
+flag --proxy-preset help="Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)" global=#true help_heading="Browser options" {
+    arg <PRESET> {
+        choices burp zap mitmproxy charles proxyman
+    }
+}
+flag --ca-cert help="PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)" global=#true help_heading="Browser options" {
+    arg <PATH>
+}
+flag --accept-insecure-certs help="Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[ACCEPT_INSECURE_CERTS]" required=#false {
+        choices "true" "false"
+    }
 }
 flag --driver-version help="The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)" global=#true help_heading="Browser options" {
     arg <VALUE>
@@ -3200,4 +3226,37 @@ FOLDER is the folder the trace was written to, or its index.html. The viewer loa
         example "sbrs trace show traces/checkout"
     }
     example "sbrs trace show traces/checkout"
+}
+cmd har help_heading="Record and replay" help="Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies." subcommand_required=#true {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd convert help="Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies." args_override_self=#false {
+        flag --from help="Input HAR 1.2 JSON file to convert." required=#true {
+            arg <HAR>
+        }
+        flag --format help="Target export format (har, burp-xml, postman, curl, cookies)." required=#true {
+            arg <FORMAT> {
+                choices {
+                    choice har help="Standard HAR 1.2 JSON."
+                    choice burp-xml help="Burp Suite XML items export."
+                    choice postman help="Postman Collection v2.1 JSON."
+                    choice curl help="POSIX-escaped cURL commands."
+                    choice cookies help="Netscape HTTP Cookie File."
+                }
+            }
+        }
+        flag "-o --out" help="Destination file path; omit to print to stdout." {
+            arg <PATH>
+        }
+        flag --name help="Collection name used when exporting Postman Collection v2.1 JSON." {
+            arg <NAME>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete har type=path:har,json
+        complete path type=path
+        complete name type=none
+        example "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
+        example "sbrs har convert --from capture.har --format postman --out collection.json"
+        example "sbrs har convert --from capture.har --format curl"
+    }
+    example "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
 }

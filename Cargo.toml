@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.17.7"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,7 +23,7 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.17.7", path = "." }
+seleniumbase-rs = { version = "0.18.0", path = "." }
 dirs = "7.0"
 jiff = "1.1.1"
 regex = "1.13"
@@ -411,9 +411,11 @@ http = { version = "1.6", optional = true }
 bytes = { version = "1.12", optional = true }
 object_store = { version = "0.14.3", default-features = false, features = ["fs"], optional = true }
 rmcp = { version = "3.14", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
-# `mcp::http`: the router and the listener that serve rmcp's streamable HTTP service. Only the
-# `tokio` and `http1` parts; it was already in the graph through tonic.
-axum = { version = "0.8", default-features = false, features = ["tokio", "http1"], optional = true }
+# `mcp::http`: Actix Web HTTP/1.1 listener and middleware, plus rmcp's Actix Streamable HTTP adapter.
+actix-web = { version = "4", default-features = false, optional = true }
+rmcp-actix-web = { version = "0.13.7", default-features = false, features = ["transport-streamable-http"], optional = true }
+# `mcp::router`: hierarchical namespace routing and composition over `rmcp` tool servers.
+rmcp-router = { version = "0.13.1", optional = true }
 # Embedded database for test-run reporting and the encrypted profile vault. The
 # default features are off because `mimalloc` installs a global allocator,
 # which a library must not impose on its users.
@@ -426,10 +428,10 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-plugin = { version = "0.14.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.14.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.14.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.14.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "88fba5f991790a1757c4e0b74b1704e1fcee7c2b", optional = true }
+seleniumbase-rs-plugin = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -475,7 +477,7 @@ tokio-console = ["dep:console-subscriber", "tokio/tracing"]
 # Capture a backtrace for every SeleniumBaseError (useful for debugging).
 error-backtrace = []
 s3 = ["dep:object_store", "object_store/aws", "dep:bytes"]
-mcp-server = ["webdriver", "dep:rmcp", "dep:axum", "cli", "dep:subtle", "dep:secrecy"]
+mcp-server = ["webdriver", "dep:rmcp", "dep:actix-web", "dep:rmcp-actix-web", "dep:rmcp-router", "cli", "dep:subtle", "dep:secrecy"]
 # `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one,
 # over a child process's stdio or streamable HTTP. `sbrs-mcp tools|call|...` is built on it.
 # The first two of rmcp's features are the client and the child process; the third is the HTTP

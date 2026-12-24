@@ -405,10 +405,16 @@ flowchart LR
   matches each reply `id`, and broadcasts everything else as an event, so
   commands from different tabs never block one another. A command that gets no
   reply is abandoned after 30 seconds.
-- **Launching.** `Browser::launch(LaunchOptions)` starts Chrome with a
-  debugging port and waits for it to publish its endpoint (20 seconds by
-  default; `startup_timeout` changes that). `LaunchOptionsBuilder::debugging_port`
-  fixes the port instead of letting Chrome choose.
+- **Launching across Chromium-family browsers.** `Browser::launch(LaunchOptions)`
+  starts any Chromium-based browser—`Chrome`, `Chromium`, `Edge`, `Brave`,
+  `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, or `ChromeHeadlessShell`—via
+  `LaunchOptionsBuilder::browser(Browser)` (and `BrowserSource` / `Layer::of_browser`),
+  launching the actual fork binary rather than falling back to Chrome and
+  waiting for its debugging endpoint (20 seconds by default; `startup_timeout`
+  changes that). Non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`,
+  `Remote`) are rejected by `LaunchOptionsBuilder::build`. `sbrs-mcp` (`start_browser`)
+  exposes the same multi-browser selection, and `LaunchOptionsBuilder::debugging_port`
+  fixes the port instead of letting the browser choose.
 - **Tabs and contexts.** `Browser::default_page()` returns the first tab as a
   `Page`; `Browser::new_context()` creates an isolated `BrowserContext`.
 - **Raw commands.** `Page::execute(method, params)` sends any command to one
@@ -421,11 +427,16 @@ flowchart LR
 - **Input.** `Page::mouse()` and `Page::keyboard()` send `Input.dispatchMouseEvent`
   and `Input.dispatchKeyEvent`, so clicks and keystrokes are trusted events. A
   `Locator` uses them for you.
-- **Other domains.** Interception uses `Fetch`
+- **Other domains and traffic export.** Interception uses `Fetch`
   ([Network](/concepts/network)), `Page::apply_fingerprint` uses
   `Page.addScriptToEvaluateOnNewDocument` and `Emulation`
   ([Detection and spoofing](/concepts/detection)), and `Page::emulation()`
   exposes time zone, locale, geolocation, user agent and offline mode.
+  Recorded traffic (`Har`) exports via `Har::export`, `Har::export_to_file`,
+  `sbrs har convert`, and MCP `stop_har` across five formats (`HarExportFormat`):
+  HAR 1.2 JSON (`Har`), Burp Suite XML (`BurpXml`, `<items>`), Postman
+  Collection v2.1 (`Postman`), POSIX `curl` commands (`Curl`), and Netscape
+  HTTP Cookie Files (`Har::to_netscape_cookies` / `export_netscape_cookies`).
 
 <Tabs>
 
@@ -604,6 +615,14 @@ sources, breakpoints and the performance recording.
 
 <Card title="JavaScript and events" icon="code" href="/concepts/javascript-and-events">
   What runs in the page and what the Console can reach.
+</Card>
+
+<Card title="Multi-browser engines" icon="globe" color="#CE422B" href="/concepts/multi-browser-engines">
+  How Edge, Brave, Opera, Vivaldi, Comet, CfT, Chs, Firefox, and Safari are discovered and driven.
+</Card>
+
+<Card title="TLS and intercepting proxies" icon="shield-halved" color="#199f43" href="/concepts/tls-and-intercepting-proxies">
+  SPKI pinning, ProxyPreset setups, and exporting CDP traffic to Burp XML or HAR.
 </Card>
 
 </Columns>
