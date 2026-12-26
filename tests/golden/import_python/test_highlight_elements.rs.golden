@@ -10,9 +10,7 @@ use seleniumbase_rs::{tokio, Result};
 async fn test_highlight_elements(sb: Sb) -> Result<()> {
     sb.run(async |sb| {
         sb.goto("https://seleniumbase.io/demo_page").await?;
-        // TODO(source line 8): `self.headed` has no Rust equal
-        //     self.headed
-        if false {
+        if sb.is_headed() {
             sb.highlight_elements("input").loops(2).await?; // Default: 4
         } else {
             sb.highlight_elements("input").loops(1).limit(3).await?;

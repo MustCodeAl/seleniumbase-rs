@@ -1083,3 +1083,96 @@ fn finding_13_the_seven_variables_are_in_the_listing() {
         );
     }
 }
+
+#[test]
+fn runtime_config_parses_port_implicit_wait_and_patch_cache_dir_strict_and_lenient() {
+    let parsed = RuntimeConfig::from_vars(|name| match name {
+        "SB_CHROMEDRIVER_PORT" => Some(" 9515 ".to_owned()),
+        "SB_IMPLICIT_WAIT_SECS" => Some(" 12 ".to_owned()),
+        "SB_PATCH_CACHE_DIR" => Some(" /var/cache/sbrs ".to_owned()),
+        _ => None,
+    })
+    .expect("trimmed runtime variables parse");
+    assert_eq!(parsed.chromedriver_port, 9515);
+    assert_eq!(parsed.implicit_wait, Duration::from_secs(12));
+    assert_eq!(
+        parsed.patch_cache_dir,
+        Some(PathBuf::from("/var/cache/sbrs"))
+    );
+
+    let blank = RuntimeConfig::from_vars(|name| match name {
+        "SB_CHROMEDRIVER_PORT" | "SB_IMPLICIT_WAIT_SECS" | "SB_PATCH_CACHE_DIR" => {
+            Some("   ".to_owned())
+        }
+        _ => None,
+    })
+    .expect("blank runtime variables count as unset");
+    assert_eq!(blank, RuntimeConfig::default());
+
+    let (lenient, problems) = RuntimeConfig::from_vars_lenient(|name| match name {
+        "SB_CHROMEDRIVER_PORT" => Some("70000".to_owned()),
+        "SB_IMPLICIT_WAIT_SECS" => Some("-5".to_owned()),
+        "SB_PATCH_CACHE_DIR" => Some("/opt/sbrs-cache".to_owned()),
+        _ => None,
+    });
+    assert_eq!(lenient.chromedriver_port, 0);
+    assert_eq!(lenient.implicit_wait, Duration::from_secs(30));
+    assert_eq!(
+        lenient.patch_cache_dir,
+        Some(PathBuf::from("/opt/sbrs-cache"))
+    );
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|err| err.to_string().contains("SB_CHROMEDRIVER_PORT")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|err| err.to_string().contains("SB_IMPLICIT_WAIT_SECS")),
+        "{problems:?}"
+    );
+
+    let strict_err = RuntimeConfig::from_vars(|name| {
+        (name == "SB_CHROMEDRIVER_PORT").then(|| "not-a-port".to_owned())
+    })
+    .expect_err("non-numeric port fails strict parsing");
+    assert!(
+        strict_err.to_string().contains("SB_CHROMEDRIVER_PORT"),
+        "{strict_err}"
+    );
+
+    assert_eq!(
+        RuntimeConfig::configured_implicit_wait_from_vars(|_| None).expect("unset"),
+        None
+    );
+    assert_eq!(
+        RuntimeConfig::configured_implicit_wait_from_vars(|name| {
+            (name == "SB_IMPLICIT_WAIT_SECS").then(|| "  ".to_owned())
+        })
+        .expect("blank"),
+        None
+    );
+    assert_eq!(
+        RuntimeConfig::configured_implicit_wait_from_vars(|name| {
+            (name == "SB_IMPLICIT_WAIT_SECS").then(|| "0".to_owned())
+        })
+        .expect("zero"),
+        Some(Duration::ZERO)
+    );
+    assert_eq!(
+        RuntimeConfig::configured_implicit_wait_from_vars(|name| {
+            (name == "SB_IMPLICIT_WAIT_SECS").then(|| "15".to_owned())
+        })
+        .expect("fifteen"),
+        Some(Duration::from_secs(15))
+    );
+    assert!(
+        RuntimeConfig::configured_implicit_wait_from_vars(|name| {
+            (name == "SB_IMPLICIT_WAIT_SECS").then(|| "soon".to_owned())
+        })
+        .is_err()
+    );
+}

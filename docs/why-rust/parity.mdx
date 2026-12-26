@@ -7,7 +7,7 @@ sidebarTitle: "Python parity"
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.18.0): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
+Ground truth for AI agents (v0.18.1): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
 
 </Visibility>
 
@@ -26,7 +26,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [BaseCase methods](#basecase-methods) | 454 | 444 | 3 | 7 | 0 |
 | [Driver methods](#driver-methods) | 81 | 78 | 3 | 0 | 0 |
-| [CDP Mode methods](#cdp-mode-methods) | 217 | 17 | 186 | 14 | 0 |
+| [CDP Mode methods](#cdp-mode-methods) | 217 | 19 | 186 | 12 | 0 |
 | [Command-line commands](#command-line-commands) | 32 | 28 | 4 | 0 | 0 |
 | [pytest options](#pytest-options) | 268 | 244 | 0 | 24 | 0 |
 | [`SB()` arguments](#sb()-arguments) | 110 | 102 | 1 | 7 | 0 |
@@ -593,7 +593,7 @@ Python `sb.cdp.*`; Rust holds the selector in a `Locator`.
 | `activate_cdp_mode` | not-applicable |  | Already in CDP mode: sb_cdp is the CDP engine. |
 | `activate_messenger` | implemented | `Page::activate_messenger` | Loads jQuery and the Messenger library from their CDNs into the page; a page with no network cannot. |
 | `add_handler` | not-applicable |  | Subscribe to protocol events with Page::events / Browser::events. |
-| `append_data_to_logs` | not-applicable |  | Write files with std::fs; artifacts::ensure_latest_logs_dir gives the logs folder. |
+| `append_data_to_logs` | implemented | `Page::append_data_to_logs` |  |
 | `assert_any_of_elements_present` | composed | `Page::wait_for_any` | `page.wait_for_any(..)` waits until one of several locators is ready and says which; it returns a timeout error where Python raises. |
 | `assert_any_of_elements_visible` | composed | `Page::wait_for_any` | `page.wait_for_any(..)` waits until one of several locators is ready and says which; it returns a timeout error where Python raises. |
 | `assert_downloaded_file` | implemented | `Page::assert_downloaded_file` | `page.assert_downloaded_file(name, timeout)` waits for the file in Browser::download_dir (the folder last given to set_download_dir or to a Page download method) and returns its path. A download the browser has not finished does not count. Differs: Looks in the folder the browser was told to save in, where Python always looks in ./downloaded_files (that is the default until a folder is chosen). Fails with ErrorKind::WaitTimeout, where Python raises NoSuchFileException, and takes a Duration. The name must be a plain file name. |
@@ -757,7 +757,7 @@ Python `sb.cdp.*`; Rust holds the selector in a `Locator`.
 | `save_as_pdf` | composed | `Page::pdf` | `page.pdf(..)` returns the PDF; write it with std::fs. |
 | `save_as_pdf_to_logs` | composed | `Page::pdf` | `page.pdf(..)` returns the PDF; write it into artifacts::ensure_latest_logs_dir() with std::fs. |
 | `save_cookies` | composed | `Cookies::save` | `page.cookies().save(..)`. |
-| `save_data_to_logs` | not-applicable |  | Write files with std::fs; artifacts::ensure_latest_logs_dir gives the logs folder. |
+| `save_data_to_logs` | implemented | `Page::save_data_to_logs` |  |
 | `save_file_as` | implemented | `Page::save_file_as` | `page.save_file_as(url, path)` downloads the address like download_file, saves it at exactly `path` (creating the folders, replacing a file there) and returns that path. Differs: Takes a whole path, where Python takes a new file name and saves in ./downloaded_files. |
 | `save_page_source` | composed | `Page::content` | `page.content()` returns the HTML; write it with std::fs. |
 | `save_page_source_to_logs` | composed | `Page::content` | `page.content()` returns the HTML; write it into artifacts::ensure_latest_logs_dir() with std::fs. |

@@ -139,6 +139,52 @@ impl RuntimeConfig {
 
         (cfg, problems)
     }
+
+    /// Reads `SB_IMPLICIT_WAIT_SECS` from `var`, returning `Ok(None)` when the
+    /// variable is unset or whitespace-only.
+    ///
+    /// WebDriver sessions leave the W3C default implicit wait (`0s`) in place
+    /// unless the caller explicitly configures `SB_IMPLICIT_WAIT_SECS`, so fast
+    /// presence checks (`is_element_present`) never block when the variable is
+    /// absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+    /// `SB_IMPLICIT_WAIT_SECS` is set to a non-empty value that does not parse
+    /// as an unsigned 64-bit integer number of seconds.
+    pub fn configured_implicit_wait_from_vars<F>(
+        var: F,
+    ) -> Result<Option<Duration>, SeleniumBaseError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let Some(raw) = var("SB_IMPLICIT_WAIT_SECS") else {
+            return Ok(None);
+        };
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        let secs = parse_u64(trimmed, "SB_IMPLICIT_WAIT_SECS")?;
+        Ok(Some(Duration::from_secs(secs)))
+    }
+
+    /// Reads `SB_IMPLICIT_WAIT_SECS` from the process environment, returning
+    /// `None` when unset, whitespace-only, or invalid (after logging a warning).
+    #[must_use]
+    pub fn configured_implicit_wait_from_env() -> Option<Duration> {
+        match Self::configured_implicit_wait_from_vars(env_var) {
+            Ok(wait) => wait,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    "ignoring invalid SB_IMPLICIT_WAIT_SECS; keeping WebDriver 0s implicit wait"
+                );
+                None
+            }
+        }
+    }
 }
 
 fn env_var(name: &str) -> Option<String> {
@@ -242,5 +288,55 @@ mod tests {
         assert_eq!(parse_log_format("json").unwrap(), LogFormat::Json);
         assert_eq!(parse_log_format("JSON").unwrap(), LogFormat::Json);
         assert!(parse_log_format("xml").is_err());
+    }
+
+    #[test]
+    fn configured_implicit_wait_distinguishes_unset_blank_zero_valid_and_invalid() {
+        assert_eq!(
+            RuntimeConfig::configured_implicit_wait_from_vars(|_| None).unwrap(),
+            None
+        );
+        assert_eq!(
+            RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
+                "SB_IMPLICIT_WAIT_SECS",
+                ""
+            )]))
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
+                "SB_IMPLICIT_WAIT_SECS",
+                "   \t "
+            )]))
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
+                "SB_IMPLICIT_WAIT_SECS",
+                " 5 "
+            )]))
+            .unwrap(),
+            Some(Duration::from_secs(5))
+        );
+        assert_eq!(
+            RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
+                "SB_IMPLICIT_WAIT_SECS",
+                "0"
+            )]))
+            .unwrap(),
+            Some(Duration::ZERO)
+        );
+        let err = RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
+            "SB_IMPLICIT_WAIT_SECS",
+            "abc",
+        )]))
+        .unwrap_err();
+        assert!(
+            matches!(err.kind(), crate::ErrorKind::InvalidConfig(_)),
+            "expected InvalidConfig, got {err:?}"
+        );
+        assert!(err.to_string().contains("SB_IMPLICIT_WAIT_SECS"), "{err}");
     }
 }

@@ -31,7 +31,6 @@ use crate::BaseCase;
 use crate::api::recorder::RecordingTarget;
 use crate::api::runner::CdpCase;
 use crate::base::test_settings::TestData;
-#[cfg(feature = "webdriver")]
 use crate::common::debug_prompt::{PromptPage, SourceSpot};
 use crate::config::settings::Settings;
 use crate::core::log_helper::TestId;

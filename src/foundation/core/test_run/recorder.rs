@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::thread::ThreadId;
 #[cfg(feature = "testing")]
 use std::time::Duration;
-use std::time::Instant;
 
 use super::run::TestRun;
 use super::types::{Event, now_string};
 use crate::artifacts::{self, LATEST_LOGS_DIR};
+use crate::core::deadline::Stopwatch;
 use crate::core::log_helper::{
     FailureInfo, PAGE_SOURCE_FILE, SCREENSHOT_FILE, TestId, log_page_source, log_screenshot,
     log_skipped_test_data, log_test_failure_data,
@@ -28,7 +28,7 @@ use crate::error::SeleniumBaseError;
 pub struct TestRecorder {
     run: TestRun,
     test: TestId,
-    started: Instant,
+    stopwatch: Stopwatch,
     finished: bool,
     log_dir: PathBuf,
     thread: ThreadId,
@@ -83,7 +83,7 @@ impl TestRecorder {
         Self {
             run,
             test,
-            started: Instant::now(),
+            stopwatch: Stopwatch::start(),
             finished: false,
             log_dir,
             thread,
@@ -191,9 +191,7 @@ impl TestRecorder {
 
     #[cfg(feature = "testing")]
     pub(crate) fn set_elapsed(&mut self, duration: Duration) {
-        self.started = Instant::now()
-            .checked_sub(duration)
-            .unwrap_or_else(Instant::now);
+        self.stopwatch = Stopwatch::fixed(duration);
     }
 
     #[cfg(feature = "testing")]
@@ -237,7 +235,7 @@ impl TestRecorder {
         FailureInfo {
             test_id: self.test.display.clone(),
             last_page: details.url.clone(),
-            duration: self.started.elapsed(),
+            duration: self.stopwatch.elapsed(),
             browser: self.browser.clone(),
             driver: self.driver.clone(),
             traceback: details.detail.clone(),
@@ -365,7 +363,7 @@ impl TestRecorder {
     fn skip_info(&self, reason: &str) -> FailureInfo {
         FailureInfo {
             test_id: self.test.display.clone(),
-            duration: self.started.elapsed(),
+            duration: self.stopwatch.elapsed(),
             exception: reason.to_owned(),
             ..FailureInfo::default()
         }
@@ -417,7 +415,7 @@ impl TestRecorder {
         TestResult {
             name: self.test.display.clone(),
             status,
-            duration_secs: self.started.elapsed().as_secs_f64(),
+            duration_secs: self.stopwatch.elapsed().as_secs_f64(),
             message,
             failure,
             log_dir: log_dir_exists.then(|| format!("{LATEST_LOGS_DIR}/{}", self.test.id)),

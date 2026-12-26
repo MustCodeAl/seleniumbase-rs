@@ -4,6 +4,12 @@ sidebarTitle: "Handles"
 description: "Reference for BrowserHandle and PageHandle, the two traits through which a plugin reaches the browser and its tabs, and what the pure CDP engine, the WebDriver engine and the test fakes do behind each method."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Browser and Page Handles): Reference for BrowserHandle and PageHandle, the two traits through which a plugin reaches the browser and its tabs, and what the pure CDP engine, the WebDriver engine and the test fakes do behind each method. Topics covered: Who implements them; BrowserHandle; BrowserHandle::engine; BrowserHandle::family; BrowserHandle::send; BrowserHandle::extension_workers. Key APIs/items on this page: `sb_cdp::Browser`, `Page`, `BaseCase`, `BrowserHandle`, `PageHandle`, `seleniumbase_rs_plugin`, `async_trait`, `BrowserLink`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 A plugin never sees `sb_cdp::Browser`, `Page` or `BaseCase`. The browser and
 each tab reach it as two small traits, `BrowserHandle` and `PageHandle`, which
 both engines of seleniumbase-rs implement, so one plugin works with either.

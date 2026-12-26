@@ -3,6 +3,12 @@ title: "Navigation"
 description: "Navigate the Tauri app's window and read its URL, title and page source through the plugin's WebDriver endpoint."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Navigation): Navigate the Tauri app's window and read its URL, title and page source through the plugin's WebDriver endpoint. Badges/requirements: POST. Topics covered: Navigate to; Get current URL; Get title; Back, forward and refresh; Get page source. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Load pages in the app's window, go back and forward, and read the page. Paths
 follow `http://127.0.0.1:4445/{token}`; see the
 [overview](/ecosystem/tauri-api/overview) for the reply format and the errors.

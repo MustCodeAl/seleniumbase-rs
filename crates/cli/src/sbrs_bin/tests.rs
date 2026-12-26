@@ -988,7 +988,9 @@ mod usage_spec_tests {
     #[test]
     fn the_committed_usage_spec_matches_the_cli() {
         // `sbrs completions usage` prints this file, which the binary embeds.
-        assert_generated("completions/sbrs.usage.kdl", &Cli::to_kdl());
+        let generated = Cli::to_kdl();
+        assert_generated("completions/sbrs.usage.kdl", &generated);
+        assert_generated("crates/cli/assets/sbrs.usage.kdl", &generated);
     }
 
     /// `docs/completions/fig-sbrs.ts` is `sbrs completions fig`, a Fig spec prepared for
@@ -1017,7 +1019,9 @@ mod usage_spec_tests {
     #[test]
     fn the_committed_man_page_matches_the_cli() {
         let spec: usage_lib::Spec = Cli::to_kdl().parse().expect("the usage spec parses");
-        man::assert_current("man/man1/sbrs.1", &man::render(&spec));
+        let rendered = man::render(&spec);
+        man::assert_current("man/man1/sbrs.1", &rendered);
+        man::assert_current("crates/cli/assets/sbrs.1", &rendered);
     }
 }
 
@@ -1053,7 +1057,10 @@ mod page_cli_tests {
             patch_cache_dir(None, variable),
             PathBuf::from("from-the-variable")
         );
-        assert!(patch_cache_dir(None, None).ends_with("sb-chrome-patches"));
+        assert_eq!(
+            patch_cache_dir(None, None),
+            dirs::cache_dir().unwrap_or_default()
+        );
     }
 
     /// `--fix` is a switch. A value written after it is refused, like `--headless=false`.
@@ -1316,6 +1323,34 @@ mod page_cli_tests {
                 .unwrap_or_else(|error| panic!("{argv:?}: {error}"));
             assert!(own.opens_own_url(), "{argv:?}");
         }
+    }
+
+    #[test]
+    fn select_option_requires_exactly_one_of_text_or_value_before_browser_launch() {
+        let page = Some("https://example.test/");
+
+        let neither = command(&["sbrs", "select-option", "--css", "select"]);
+        let err = check_page_arguments(&neither, true, page, None).expect_err("neither flag");
+        assert!(err.to_string().contains("--text or --value"), "{err}");
+
+        let both = command(&[
+            "sbrs",
+            "select-option",
+            "--css",
+            "select",
+            "--text",
+            "One",
+            "--value",
+            "1",
+        ]);
+        let err = check_page_arguments(&both, true, page, None).expect_err("both flags");
+        assert!(err.to_string().contains("not both"), "{err}");
+
+        let by_text = command(&["sbrs", "select-option", "--css", "select", "--text", "One"]);
+        check_page_arguments(&by_text, true, page, None).expect("text only");
+
+        let by_value = command(&["sbrs", "select-option", "--css", "select", "--value", "1"]);
+        check_page_arguments(&by_value, true, page, None).expect("value only");
     }
 
     #[test]

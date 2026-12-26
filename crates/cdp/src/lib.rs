@@ -6,6 +6,23 @@
 //! selectors, cookies, error remediation, capability traits, Layer 0 stealth
 //! helpers, and a curated [`prelude`].
 //!
+//! ## Included capabilities
+//!
+//! - [`Browser`], [`BrowserContext`], [`Page`], [`Locator`], and [`BrowserPool`]
+//!   over a multiplexed DevTools WebSocket transport.
+//! - Retrying assertions via [`PageExpect`] (`page.expect()`) and
+//!   [`LocatorExpect`] (`locator.expect()`).
+//! - Request/response interception ([`Interception`]), HAR 1.2 recording and
+//!   deterministic offline replay ([`HarRecorder`], [`HarReplayer`]), trace
+//!   bundles ([`TraceRecorder`]), and screencast video capture ([`VideoRecorder`]).
+//! - Offline `axe-core` WCAG accessibility audits ([`AccessibilityOptions`]),
+//!   Core Web Vitals budgets ([`WebVitalsBudget`]), WebAuthn virtual
+//!   authenticators ([`VirtualAuthenticator`]), and deterministic virtual time
+//!   ([`VirtualClock`]).
+//! - Human-paced Bezier mouse paths and Gaussian keystroke cadence ([`Humanizer`],
+//!   [`Behavior`]) plus offline scripted transport mocks (`Browser::new_mocked`
+//!   behind feature `test-util`).
+//!
 //! # Examples
 //!
 //! ```no_run
@@ -21,6 +38,24 @@
 //! }
 //! ```
 
+#[cfg(feature = "gui")]
+#[doc(inline)]
+pub use seleniumbase_rs::Gui;
+#[cfg(feature = "gui")]
+#[doc(inline)]
+pub use seleniumbase_rs::api::dialog;
+#[cfg(feature = "pdf")]
+#[doc(inline)]
+pub use seleniumbase_rs::api::pdf;
+#[cfg(feature = "profiling")]
+#[doc(inline)]
+pub use seleniumbase_rs::common::profiling;
+#[doc(inline)]
+pub use seleniumbase_rs::core;
+#[doc(inline)]
+pub use seleniumbase_rs::firefox_bidi;
+#[doc(inline)]
+pub use seleniumbase_rs::plugins;
 #[doc(inline)]
 pub use seleniumbase_rs::prelude;
 #[cfg(feature = "gui")]
@@ -60,6 +95,9 @@ pub use seleniumbase_rs::sb_cdp::{
 #[cfg(feature = "test-util")]
 #[doc(inline)]
 pub use seleniumbase_rs::sb_cdp::{Call, MockCtrl};
+#[cfg(feature = "turso")]
+#[doc(inline)]
+pub use seleniumbase_rs::storage;
 #[cfg(feature = "testing")]
 #[doc(inline)]
 pub use seleniumbase_rs::testing;
@@ -67,12 +105,21 @@ pub use seleniumbase_rs::testing;
 pub use seleniumbase_rs::tokio;
 #[doc(inline)]
 pub use seleniumbase_rs::undetected;
+#[cfg(feature = "visual")]
+#[doc(inline)]
+pub use seleniumbase_rs::visual;
 #[doc(inline)]
 pub use seleniumbase_rs::{
     AssertionApi, Browser as BrowserKind, BrowserApi, BrowserConfig, BrowserConfigBuilder, By,
     CaptchaApi, Color, Cookie, DriverError, DriverErrorKind, DriverMode, ElementApi, ErrorKind,
-    ErrorRemediation, Key, Keys, NetworkState, NetworkThrottle, ProxyPreset, Result, ResultExt,
-    RetryPolicy, RunSettings, RunSettingsBuilder, SameSite, ScreenshotApi, SelectBy, Selector,
-    SelectorRef, SeleniumBaseError, Settings, SettingsOverrides, TlsSettings, WebRtcPolicy,
-    install_tls_provider, json, run_cdp_test, selector,
+    ErrorRemediation, Key, Keys, LogFormat, NetworkState, NetworkThrottle, PauseKind, ProxyPreset,
+    Result, ResultExt, RetryPolicy, RunSettings, RunSettingsBuilder, RuntimeConfig, SameSite,
+    ScreenshotApi, SelectBy, Selector, SelectorRef, SeleniumBaseError, Settings, SettingsOverrides,
+    TlsSettings, UPSTREAM_SELENIUMBASE_VERSION, WebRtcPolicy, init_tracing,
+    init_tracing_from_runtime, init_tracing_json, init_tracing_json_with_filter,
+    init_tracing_with_filter, install_panic_hook, install_tls_provider, json, run_cdp_test,
+    run_cdp_test_with_report, selector,
 };
+#[cfg(feature = "plugins")]
+#[doc(inline)]
+pub use seleniumbase_rs::{plugin_api, plugin_host};

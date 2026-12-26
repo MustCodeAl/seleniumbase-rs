@@ -21,8 +21,8 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 
 use seleniumbase_rs::browser::reuse::{reused_sessions, set_crumbs, set_idle_timeout};
 use seleniumbase_rs::{BaseCase, BrowserConfig};
@@ -39,7 +39,7 @@ struct First {
     driver_url: String,
 }
 
-static FIRST: Mutex<Option<First>> = Mutex::new(None);
+static FIRST: (Mutex<Option<First>>, Condvar) = (Mutex::new(None), Condvar::new());
 
 fn config() -> BrowserConfig {
     // The second test checks that the first one's cookie is cleaned away, which
@@ -113,11 +113,12 @@ async fn a_first_test_leaves_its_browser_open_with_a_cookie() {
         "quitting left chromedriver running"
     );
 
-    *FIRST.lock().unwrap() = Some(First {
+    *FIRST.0.lock().unwrap() = Some(First {
         session_id,
         page,
         driver_url,
     });
+    FIRST.1.notify_all();
 }
 
 #[tokio::test]
@@ -127,18 +128,17 @@ async fn a_second_test_gets_the_same_browser_cleaned_and_the_reaper_closes_it() 
     set_idle_timeout(IDLE);
     // The first test runs at the same time on another thread, or before this
     // one with --test-threads=1. Wait until it has given the browser back.
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let first = loop {
-        let left = FIRST.lock().unwrap().clone();
-        if let Some(first) = left {
-            break first;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the first test never gave its browser back (both tests must run in one process)"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
+    let first = tokio::task::spawn_blocking(|| {
+        let (lock, ready) = &FIRST;
+        let guard = lock.lock().unwrap();
+        let (guard, _) = ready
+            .wait_timeout_while(guard, Duration::from_secs(120), |slot| slot.is_none())
+            .unwrap();
+        guard.clone()
+    })
+    .await
+    .expect("wait task")
+    .expect("the first test never gave its browser back (both tests must run in one process)");
 
     let mut sb = BaseCase::new(config())
         .await
@@ -165,20 +165,26 @@ async fn a_second_test_gets_the_same_browser_cleaned_and_the_reaper_closes_it() 
 
     // Nobody holds the browser now: the reaper closes it after the idle
     // timeout, and stops chromedriver.
-    let deadline = Instant::now() + IDLE + Duration::from_secs(20);
-    while !reused_sessions().is_empty() && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(
-        reused_sessions().is_empty(),
-        "the reaper did not close the browser"
-    );
+    let reaper_limit = IDLE + Duration::from_secs(20);
+    tokio::time::timeout(reaper_limit, async {
+        while !reused_sessions().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the reaper did not close the browser");
     let address = host_and_port(&first.driver_url).to_owned();
-    while TcpStream::connect(&address).is_ok() && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert!(
-        TcpStream::connect(&address).is_err(),
-        "chromedriver still answers at {address}"
-    );
+    tokio::time::timeout(reaper_limit, async {
+        while tokio::task::spawn_blocking({
+            let probe = address.clone();
+            move || TcpStream::connect(&probe).is_ok()
+        })
+        .await
+        .unwrap_or(false)
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("chromedriver still answers at {address}"));
 }

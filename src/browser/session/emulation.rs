@@ -12,7 +12,7 @@ use crate::base::devtools::CdpClient;
 use crate::base::kind::Browser;
 use crate::base::options::emulated_phone_for;
 use crate::error::SeleniumBaseError;
-use crate::sb_cdp::{BrowserPolicy, ColorScheme, Rule};
+use crate::sb_cdp::{BrowserPolicy, MediaOptions, Rule};
 
 use super::bidi::{PreloadScriptId, WebDriverBidiPolicyHandle};
 use super::browser_session::BrowserSession;
@@ -105,13 +105,18 @@ impl BrowserSession {
         Ok(())
     }
 
-    /// Emulates `prefers-color-scheme` over WebDriver BiDi by managing a tracked
-    /// `matchMedia` preload script and applying/resetting the shim on the active
-    /// document immediately.
-    pub(crate) async fn bidi_emulate_color_scheme(
+    /// Emulates `prefers-color-scheme` and `prefers-reduced-motion` over WebDriver BiDi by
+    /// managing a tracked `matchMedia` preload script and updating the active document immediately.
+    pub(crate) async fn bidi_emulate_media(
         &self,
-        scheme: ColorScheme,
+        options: MediaOptions,
     ) -> Result<(), SeleniumBaseError> {
+        if options.media.is_some() {
+            return Err(SeleniumBaseError::unsupported(
+                "CSS media type emulation requires Chromium CDP or Pure CDP; WebDriver BiDi supports prefers-color-scheme and prefers-reduced-motion only"
+                    .to_owned(),
+            ));
+        }
         let driver = self.webdriver()?;
         let session_key = self.session_id().unwrap_or_default();
         let previous =
@@ -119,7 +124,7 @@ impl BrowserSession {
         if let Some(prev_id) = previous {
             self.bidi_remove_preload_script(prev_id).await?;
         }
-        if let Some(preload) = scheme.preload_script() {
+        if let Some(preload) = options.preload_script() {
             let save_real = "window.__sbrsRealMatchMedia = window.__sbrsRealMatchMedia || window.matchMedia.bind(window);";
             let function_declaration = format!("() => {{\n{save_real}\n{preload}\n}}");
             let script_id = self.bidi_add_preload_script(&function_declaration).await?;

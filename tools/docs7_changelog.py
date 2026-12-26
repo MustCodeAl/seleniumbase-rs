@@ -3,15 +3,22 @@
 Each release section of CHANGELOG.md becomes one <Update> block whose tags come
 from the headings inside it: Added and Changed give "New", Fixed gives "Fix",
 and a Removed heading, or the word BREAKING anywhere in the section, gives
-"Breaking". Run it after editing CHANGELOG.md:
+"Breaking".
 
-    python3 -I tools/docs7_changelog.py
+Usage:
+    python3 -I tools/docs7_changelog.py            # write docs/changelog.mdx
+    python3 -I tools/docs7_changelog.py --check    # verify up to date; exit 1 on drift
 
 Only the standard library is used.
 """
 
+from __future__ import annotations
+
+import argparse
+import difflib
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,10 +63,10 @@ def tags(body):
     return found
 
 
-def _load_redirects():
-    if not DOCS_JSON.exists():
+def _load_redirects(docs_json: Path = DOCS_JSON):
+    if not docs_json.exists():
         return {}
-    data = json.loads(DOCS_JSON.read_text(encoding="utf-8"))
+    data = json.loads(docs_json.read_text(encoding="utf-8"))
     return {r["source"]: r["destination"] for r in data.get("redirects", [])}
 
 
@@ -79,7 +86,7 @@ STATIC_DOC_ROUTES = {
 }
 
 
-def fix_link(target):
+def fix_link(target, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
     """A link target that works from the changelog page, or None to drop the link.
 
     Every entry sits inside an <Update> component, where Docs7 does not rewrite
@@ -89,33 +96,43 @@ def fix_link(target):
     if re.match(r"https?://", target) or target.startswith("#"):
         return target
     if target.startswith("docs/"):
+        resolved_docs = docs_root if docs_root is not None else (ROOT / "docs")
+        active_redirects = REDIRECTS if redirects is None else redirects
         raw_page, _, anchor = target[len("docs/"):].partition("#")
+        redirect_anchor = ""
         if raw_page.rstrip("/") in STATIC_DOC_ROUTES:
             route = STATIC_DOC_ROUTES[raw_page.rstrip("/")]
         else:
             page = raw_page[:-3] if raw_page.endswith(".md") else raw_page[:-4] if raw_page.endswith(".mdx") else raw_page
             route = f"/{page.strip('/')}" if page.strip("/") else "/"
             for _ in range(4):
-                if route in REDIRECTS:
-                    route = REDIRECTS[route]
+                route_base, _, route_frag = route.partition("#")
+                if route_frag and not redirect_anchor:
+                    redirect_anchor = route_frag
+                if route_base in active_redirects:
+                    route = active_redirects[route_base]
                 else:
                     break
-        doc_rel = route.lstrip("/")
-        if route != "/" and not (
-            (ROOT / "docs" / f"{doc_rel}.md").exists()
-            or (ROOT / "docs" / f"{doc_rel}.mdx").exists()
+        route_path, _, final_frag = route.partition("#")
+        if final_frag and not redirect_anchor:
+            redirect_anchor = final_frag
+        doc_rel = route_path.lstrip("/")
+        if route_path != "/" and not (
+            (resolved_docs / f"{doc_rel}.md").exists()
+            or (resolved_docs / f"{doc_rel}.mdx").exists()
         ):
             return None
-        return route + (f"#{anchor}" if anchor else "")
+        chosen_anchor = anchor or redirect_anchor
+        return route_path + (f"#{chosen_anchor}" if chosen_anchor else "")
     return None
 
 
-def prose(segment):
+def prose(segment, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
     """MDX-safe prose: no autolinks, no bare braces or angle brackets."""
     segment = AUTOLINK.sub(r"\1", segment)
 
     def relink(match):
-        fixed = fix_link(match[1])
+        fixed = fix_link(match[1], docs_root=docs_root, redirects=redirects)
         return f"]({fixed})" if fixed else "]()"
 
     segment = LINK.sub(relink, segment)
@@ -125,7 +142,7 @@ def prose(segment):
     return segment.replace("<", "&lt;")
 
 
-def clean(body):
+def clean(body, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
     """Escape prose outside code, indent nothing, and trim blank edges."""
     out = []
     fenced = False
@@ -137,7 +154,12 @@ def clean(body):
             out.append(line)
         else:
             parts = INLINE.split(line)
-            out.append("".join(p if p.startswith("`") else prose(p) for p in parts))
+            out.append(
+                "".join(
+                    p if p.startswith("`") else prose(p, docs_root=docs_root, redirects=redirects)
+                    for p in parts
+                )
+            )
     while out and not out[0].strip():
         out.pop(0)
     while out and not out[-1].strip():
@@ -191,7 +213,7 @@ def latest(tag):
     ]
 
 
-def render(releases):
+def render(releases, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
     lines = [
         "---",
         'title: "Changelog"',
@@ -213,16 +235,74 @@ def render(releases):
         lines += [f'<Update label="{label}" description="{description}" tags={{[{tag_list}]}}>', ""]
         if date:
             lines += [downloads(tag_of(version)), ""]
-        lines += clean(body)
+        lines += clean(body, docs_root=docs_root, redirects=redirects)
         lines += ["", "</Update>", ""]
     return "\n".join(lines)
 
 
-def main():
-    releases = sections(SOURCE.read_text(encoding="utf-8"))
-    OUT.write_text(render(releases), encoding="utf-8", newline="\n")
-    print(f"wrote {OUT} ({len(releases)} releases)")
+def sync_changelog(
+    source: Path = SOURCE,
+    out: Path = OUT,
+    *,
+    check: bool = False,
+    docs_json: Path | None = None,
+) -> int:
+    """Render `source` into `out`, or compare against `out` when `check=True`."""
+    if not source.is_file():
+        print(f"error: changelog source missing: {source}", file=sys.stderr)
+        return 2
+    docs_root = out.parent
+    resolved_docs_json = docs_json if docs_json is not None else (docs_root / "docs.json")
+    redirects = _load_redirects(resolved_docs_json) if resolved_docs_json.exists() else {}
+    releases = sections(source.read_text(encoding="utf-8"))
+    rendered = render(releases, docs_root=docs_root, redirects=redirects)
+    if check:
+        if not out.is_file():
+            print(f"error: generated changelog missing: {out}", file=sys.stderr)
+            return 1
+        current = out.read_text(encoding="utf-8")
+        if current != rendered:
+            diff = difflib.unified_diff(
+                current.splitlines(keepends=True),
+                rendered.splitlines(keepends=True),
+                fromfile=f"a/{out.name}",
+                tofile=f"b/{out.name}",
+            )
+            sys.stdout.writelines(diff)
+            print(
+                f"error: {out} is out of date with {source}. "
+                "Run `python3 -I tools/docs7_changelog.py`.",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"{out.name} is up to date ({len(releases)} releases)")
+        return 0
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(rendered, encoding="utf-8", newline="\n")
+    print(f"wrote {out} ({len(releases)} releases)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Render or verify docs/changelog.mdx from CHANGELOG.md."
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--write",
+        action="store_true",
+        help="Write rendered changelog to --out (default).",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify --out matches --source without writing; exit 1 with diff on drift.",
+    )
+    parser.add_argument("--source", type=Path, default=SOURCE, help="Input CHANGELOG.md path.")
+    parser.add_argument("--out", type=Path, default=OUT, help="Output docs/changelog.mdx path.")
+    args = parser.parse_args(argv)
+    return sync_changelog(source=args.source, out=args.out, check=args.check)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

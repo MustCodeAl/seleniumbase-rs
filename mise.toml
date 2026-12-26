@@ -351,7 +351,7 @@ python3 -I -B tools/docs7_changelog.py
 '''
 
 [tasks.check-docs]
-description = "Fast non-mutating drift check for docs metadata, layout trees, and parity docs (pass --diagrams to include Mermaid check)"
+description = "Fast non-mutating drift and health check for docs metadata, links, agent blocks, layout trees, parity, changelog, benchmark markers, and script unit tests (pass --diagrams to include Mermaid check)"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
@@ -362,14 +362,14 @@ for arg in "$@"; do
     *) echo "usage: mise run check-docs [--diagrams]" >&2; exit 2 ;;
   esac
 done
-python3 -I -B scripts/sync_docs_metadata.py --check
+python3 -I -B scripts/sync_docs_metadata.py --check --summary
 python3 -m json.tool docs/docs.json > /dev/null
 python3 -m json.tool context7.json > /dev/null
 python3 -I -B tools/docs_layout_tree.py --check
-tmp_parity=$(mktemp)
-trap 'rm -f "$tmp_parity"' EXIT
-python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
-diff -u docs/why-rust/parity.mdx "$tmp_parity"
+python3 -I -B tools/parity/render_docs.py --check
+python3 -I -B tools/docs7_changelog.py --check
+python3 -I -B scripts/update_benchmarks_doc.py --check
+python3 -I -B -m unittest discover -s scripts -p "test_*.py"
 if [ "$with_diagrams" -eq 1 ]; then
   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
 fi

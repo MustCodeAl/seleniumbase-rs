@@ -12,8 +12,14 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+readme = "README.md"
+homepage = "https://mustcodeal-seleniumbase-rs.docs7.io"
+documentation = "https://docs.rs/seleniumbase-rs-playwright"
 description = "Stealthy Playwright Mode for seleniumbase-rs: rustwright attached to a stealthy CDP browser."
+keywords = ["browser", "automation", "playwright", "cdp", "testing"]
+categories = ["development-tools::testing", "web-programming"]
 repository.workspace = true
+exclude = ["tests/playwright_chrome.rs"]
 publish = false
 
 [lints]

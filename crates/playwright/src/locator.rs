@@ -61,6 +61,8 @@ pub(crate) enum LocatorQuery {
         role: String,
         name: Option<String>,
         exact: bool,
+        checked: Option<bool>,
+        disabled: Option<bool>,
     },
     Text {
         text: String,
@@ -125,11 +127,19 @@ impl LocatorQuery {
                     seleniumbase_rs::json::json!({ "kind": "css", "value": sel })
                 }
             }
-            Self::Role { role, name, exact } => seleniumbase_rs::json::json!({
+            Self::Role {
+                role,
+                name,
+                exact,
+                checked,
+                disabled,
+            } => seleniumbase_rs::json::json!({
                 "kind": "role",
                 "role": role,
                 "name": name,
                 "exact": exact,
+                "checked": checked,
+                "disabled": disabled,
             }),
             Self::Text { text, exact } => seleniumbase_rs::json::json!({
                 "kind": "text",
@@ -278,9 +288,21 @@ const queryAll = (spec) => {
     return out;
   }
   if (spec.kind === 'role') {
-    const cands = Array.from(document.querySelectorAll(roleSelector(spec.role)));
-    if (spec.name == null) return cands;
-    return cands.filter((el) => matchText(accessibleName(el), spec.name, spec.exact));
+    let cands = Array.from(document.querySelectorAll(roleSelector(spec.role)));
+    if (spec.name != null) {
+      cands = cands.filter((el) => matchText(accessibleName(el), spec.name, spec.exact));
+    }
+    if (spec.checked != null) {
+      cands = cands.filter((el) => {
+        const isNative = el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio');
+        const checked = isNative ? Boolean(el.checked) : el.getAttribute('aria-checked') === 'true';
+        return checked === spec.checked;
+      });
+    }
+    if (spec.disabled != null) {
+      cands = cands.filter((el) => isDisabledEl(el) === spec.disabled);
+    }
+    return cands;
   }
   if (spec.kind === 'placeholder') {
     return Array.from(document.querySelectorAll('[placeholder]')).filter((el) =>
@@ -714,7 +736,10 @@ impl PlaywrightLocator {
         Ok(())
     }
 
-    async fn wait_actionable_center(&self, action: &str) -> Result<Point, SeleniumBaseError> {
+    pub(crate) async fn wait_actionable_center(
+        &self,
+        action: &str,
+    ) -> Result<Point, SeleniumBaseError> {
         let expr = if let LocatorQuery::Selector(sel) = &self.query
             && is_plain_css(sel)
             && self.nth.is_none()

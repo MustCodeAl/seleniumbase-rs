@@ -1,5 +1,0 @@
-{
-  "name": "sbrs",
-  "version": "0.18.0",
-  "description": "Browser automation, CDP/WebDriver MCP servers, and testing workflows for seleniumbase-rs."
-}

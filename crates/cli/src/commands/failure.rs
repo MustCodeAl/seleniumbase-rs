@@ -687,4 +687,33 @@ mod tests {
             .collect();
         assert!(stale.is_empty(), "examples that select an h1: {stale:?}");
     }
+
+    #[test]
+    fn wrap_io_error_preserves_kind_context_and_source() {
+        use std::error::Error as _;
+        let inner = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+        let wrapped = wrap_io_error(inner, "reading profile");
+        assert_eq!(wrapped.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(wrapped.to_string(), "reading profile: denied");
+        let payload = wrapped.get_ref().expect("IoContextError payload");
+        assert_eq!(payload.to_string(), "reading profile: denied");
+        let root = payload.source().expect("original io::Error");
+        assert_eq!(root.to_string(), "denied");
+        assert_eq!(
+            wrapped.source().expect("forwarded io::Error").to_string(),
+            "denied"
+        );
+    }
+
+    #[test]
+    fn is_request_distinguishes_help_and_version_from_parse_errors() {
+        for argv in [vec!["--help"], vec!["-h"], vec!["--version"]] {
+            let args: Vec<&OsStr> = argv.into_iter().map(OsStr::new).collect();
+            let err = Cli::parse_from(&args).expect_err("help/version returns Error");
+            assert!(is_request(&err), "expected request for {args:?}: {err:?}");
+        }
+        let bad = [OsStr::new("--not-a-real-flag")];
+        let err = Cli::parse_from(&bad).expect_err("unknown flag fails");
+        assert!(!is_request(&err));
+    }
 }

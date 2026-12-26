@@ -4,6 +4,12 @@ sidebarTitle: "DevTools and CDP"
 description: "The browser developer tools and the protocol behind them: the panels, the Console with its levels and the $0 and $$ helpers, Copy as cURL, the remote debugging port; then the Chrome DevTools Protocol from scratch (WebSocket, JSON messages with id, method and params, events, domains, targets and sessions, how a page load and a click look on the wire, CDP compared with WebDriver); and how seleniumbase-rs uses both through the pure CDP engine, sbrs devtools, sbrs cdp and the MCP debugging tools."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (The Chrome DevTools Protocol and developer tools): The browser developer tools and the protocol behind them: the panels, the Console with its levels and the $0 and $$ helpers, Copy as cURL, the remote debugging port; then the Chrome DevTools Protocol from scratch (WebSocket, JSON messages with id, method and params, events, domains, targets and sessions, how a page load and a click look on the wire, CDP compared with WebDriver); and how seleniumbase-rs uses both through the pure CDP engine, sbrs devtools, sbrs cdp and the MCP debugging tools. Topics covered: Opening the tools; The panels; The Console in depth; Network and Copy as cURL; Where CDP comes from; Connecting. Key APIs/items on this page: `seleniumbase_rs::sb_cdp`, `DevToolsActivePort`, `Browser`, `Target`, `Page`, `Runtime`, `Input`, `Network`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** the developer tools (DevTools) are a set of panels built into

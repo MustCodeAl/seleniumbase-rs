@@ -37,7 +37,7 @@ Every gate command (including `mise run unsloppy-gate` and `mise run gate-releas
 - Run narrow tests while iterating (`--lib <filter>`, `--test offline <mod>::`, `crates/cli/tests` `-p seleniumbase-rs-cli --test offline|--test chrome`); run full gate once at the end.
 - Real-Chrome tests in `tests/chrome` are `#[ignore]`d (`-- --ignored`); `browser_smoke`, `edge_msedgedriver`, `firefox_geckodriver` stay separate binaries. Count failures from exit code and `test result:` lines, not filtered output.
 - Never run two heavy `cargo` commands concurrently or share one `CARGO_TARGET_DIR` across checkouts; never `cargo clean` another checkout's directory.
-- This repo uses `mbx` (mr-boxington) for Cargo build caching on `/Users/notlaggy/Library/Caches/mbx`. Always allow `mbx` to replace local `target/` directories with managed symlinks rather than keeping local `target/` folders; keep running plain `cargo` and set neither `CARGO_TARGET_DIR` nor `RUSTC_WRAPPER`.
+- This repo uses `mbx` (mr-boxington) for Cargo build caching on `~/Library/Caches/mbx`. Always allow `mbx` to replace local `target/` directories with managed symlinks rather than keeping local `target/` folders; keep running plain `cargo` and set neither `CARGO_TARGET_DIR` nor `RUSTC_WRAPPER`.
 
 ## How to work
 

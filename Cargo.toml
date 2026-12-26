@@ -14,7 +14,7 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.18.0"
+version = "0.18.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -23,7 +23,7 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.18.0", path = "." }
+seleniumbase-rs = { version = "0.18.1", path = "." }
 dirs = "7.0"
 jiff = "1.1.1"
 regex = "1.13"
@@ -99,34 +99,81 @@ keywords = ["browser", "automation", "cdp", "webdriver", "testing"]
 categories = ["development-tools::testing", "web-programming"]
 repository.workspace = true
 exclude = [
+    ".agents/",
+    ".cargo/",
     ".claude/",
+    ".claude-plugin/",
+    ".config/",
+    ".githooks/",
     ".github/",
     ".gitlab-ci.yml",
+    ".grok/",
+    ".secretsignore",
+    ".serena/",
     ".tokensave/",
+    ".unsloppy/",
+    ".warp/",
     "apps/",
-    "completions/",
     "context7.json",
+    "contrib/",
     "docker/",
-    "docs/",
+    "docs/README.mdx",
+    "docs/SUMMARY.md",
+    "docs/adr/",
+    "docs/api/",
+    "docs/changelog.mdx",
+    "docs/completions/",
+    "docs/concepts/",
+    "docs/contributing/",
+    "docs/design/",
+    "docs/docs.json",
+    "docs/ecosystem/",
+    "docs/guides/browser-engines/",
+    "docs/guides/configure-runs/",
+    "docs/guides/get-started/",
+    "docs/guides/help/captcha-testing.mdx",
+    "docs/guides/help/faq.mdx",
+    "docs/guides/migrate/",
+    "docs/guides/production/",
+    "docs/guides/record-and-replay/",
+    "docs/guides/results-and-reports/",
+    "docs/guides/special-pages/",
+    "docs/guides/write-tests/",
+    "docs/plugins/",
+    "docs/settings/",
+    "docs/stealth/",
+    "docs/why-rust/",
     "fuzz/",
     "llms.txt",
     "man/",
-    "parity/",
+    "parity/examples.toml",
+    "parity/upstream-api.json",
+    "parity/upstream.toml",
+    "plugins/",
     "renovate.json",
     "scripts/",
+    "skills/",
     "tests/chrome/",
     "tools/",
     "AGENTS.md",
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "COPILOT.md",
+    "DOCS.md",
+    "Dockerfile",
+    "Makefile",
     "ROADMAP.md",
-    "UPSTREAM_SYNC.md",
+    "book.toml",
+    "mise.toml",
+    "unsloppy.toml",
 ]
 
 [package.metadata.docs.rs]
 features = ["webdriver", "cli", "testing", "bdd", "mcp-server", "mcp-client", "visual", "pdf", "allure", "tui", "test-util"]
 rustdoc-args = ["--cfg", "docsrs"]
+
+[package.metadata.cargo-shear]
+ignored-paths = ["tests/fixtures/contracts/**/*.rs"]
 
 [lints]
 workspace = true

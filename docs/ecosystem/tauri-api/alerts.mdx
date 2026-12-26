@@ -3,6 +3,12 @@ title: "User prompts"
 description: "Alert, confirm and prompt on the Tauri plugin's WebDriver endpoint: simulated dialogs that are answered when they open, with the answer set before."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (User prompts): Alert, confirm and prompt on the Tauri plugin's WebDriver endpoint: simulated dialogs that are answered when they open, with the answer set before. Badges/requirements: Verified on macOS. Topics covered: How dialogs are answered; Get alert text; Accept alert; Dismiss alert; Send alert text. Key APIs/items on this page: `wait_for_and_accept_alert`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 A page's `alert`, `confirm` and `prompt` stop the page until they are answered,
 and a page script cannot keep them open for a client to answer later. So the
 plugin replaces them in the page (and in same-origin frames) with versions that

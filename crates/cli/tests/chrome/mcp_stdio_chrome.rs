@@ -24,7 +24,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::mcp::{UNTRUSTED_META_KEY, UNTRUSTED_NOTICE};
 use serde_json::{Value, json};
@@ -375,19 +375,20 @@ fn descendants(pid: u32) -> Vec<u32> {
 }
 
 /// Waits for every one of `pids` to be gone and returns those that are not.
-fn survivors(pids: &[u32]) -> Vec<u32> {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    loop {
-        let left: Vec<u32> = pids
-            .iter()
+async fn survivors(pids: &[u32]) -> Vec<u32> {
+    let alive = || {
+        pids.iter()
             .copied()
             .filter(|pid| processes::alive(*pid))
-            .collect();
-        if left.is_empty() || Instant::now() > deadline {
-            return left;
+            .collect::<Vec<_>>()
+    };
+    let _ = timeout(Duration::from_secs(15), async {
+        while !alive().is_empty() {
+            tokio::task::yield_now().await;
         }
-        thread::sleep(Duration::from_millis(200));
-    }
+    })
+    .await;
+    alive()
 }
 
 // ----------------------------------------------------------------------
@@ -880,16 +881,21 @@ async fn console_and_network(mcp: &mut Client, engine: Engine) {
         );
         mcp.text("manage_history", json!({ "action": "reload" }))
             .await;
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let mut recorded = mcp.json("get_failed_requests", json!({})).await;
-        while std::time::Instant::now() < deadline {
-            let failures = recorded["recorded"]["failures"].to_string();
-            if failures.contains("/missing.js") && failures.contains("404") {
-                break;
+        let recorded = match timeout(Duration::from_secs(5), async {
+            loop {
+                let recorded = mcp.json("get_failed_requests", json!({})).await;
+                let failures = recorded["recorded"]["failures"].to_string();
+                if failures.contains("/missing.js") && failures.contains("404") {
+                    return recorded;
+                }
+                tokio::task::yield_now().await;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            recorded = mcp.json("get_failed_requests", json!({})).await;
-        }
+        })
+        .await
+        {
+            Ok(recorded) => recorded,
+            Err(_) => mcp.json("get_failed_requests", json!({})).await,
+        };
         let failures = recorded["recorded"]["failures"].to_string();
         assert!(
             failures.contains("/missing.js") && failures.contains("404"),
@@ -1085,7 +1091,7 @@ async fn a_client_that_leaves_takes_the_pure_cdp_browser_with_it() {
     assert!(!family.is_empty(), "the server has no browser below it");
     assert_eq!(mcp.hang_up().await, Some(0), "{}", mcp.stderr());
     assert_eq!(
-        survivors(&family),
+        survivors(&family).await,
         Vec::<u32>::new(),
         "the browser outlived its server"
     );
@@ -1232,7 +1238,7 @@ async fn the_driver_server_runs_a_session_in_undetected_mode_and_leaves_cleanly(
     );
     assert_eq!(mcp.hang_up().await, Some(0), "{}", mcp.stderr());
     assert_eq!(
-        survivors(&family),
+        survivors(&family).await,
         Vec::<u32>::new(),
         "the browser or its driver outlived the server"
     );

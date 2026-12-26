@@ -28,9 +28,9 @@ pub use crate::api::base_case::BaseCase;
 pub use crate::api::run_settings::{RunSettings, RunSettingsBuilder};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use crate::api::runner::run_browser_test;
+pub use crate::api::runner::{run_browser_test, run_browser_test_with_report};
 #[doc(inline)]
-pub use crate::api::runner::run_cdp_test;
+pub use crate::api::runner::{run_cdp_test, run_cdp_test_with_report};
 #[doc(inline)]
 pub use crate::api::traits::{
     AssertionApi, BrowserApi, CaptchaApi, ElementApi, NetworkState, ScreenshotApi,
@@ -43,7 +43,7 @@ pub use crate::browser::config::{
 #[doc(inline)]
 pub use crate::browser::element::Element;
 #[doc(inline)]
-pub use crate::browser::options::{NetworkThrottle, ProxyPreset, TlsSettings};
+pub use crate::browser::options::{NetworkThrottle, ProxyPreset, TlsSettings, WebRtcPolicy};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use crate::browser::session::BrowserSession;
@@ -60,11 +60,16 @@ pub use crate::firefox_bidi::{FirefoxBidiBrowser, FirefoxBidiOptions, FirefoxBid
 #[doc(inline)]
 pub use crate::sb_cdp::{
     AccessibilityImpact, AccessibilityOptions, AccessibilityOptionsBuilder, AccessibilityReport,
-    AccessibilitySource, AccessibilityViolation, Browser as CdpBrowser, Captcha, ColorScheme,
-    Cookies, Emulation, HarExportFormat, ImageFormat, Key, LaunchOptions, LaunchOptionsBuilder,
-    LoadState, Locator, MediaOptions, MediaType, NetworkResponseEvent, Page, PdfOptions, Proxy,
-    ReducedMotion, ResilientLocator, RoleOptions, ScreenshotOptions, SelectBy, SolveOptions,
-    Solved, Storage, TextMatch, WcagLevel, Window,
+    AccessibilitySource, AccessibilityViolation, ApiClient, ApiResponse, Browser as CdpBrowser,
+    BrowserPolicy, Button, Captcha, ColorScheme, CookieSecurityPolicy, Cookies, CoverageOptions,
+    Emulation, Har, HarExportFormat, HarOptions, HarReplayOptions, HarUnmatchedPolicy, ImageFormat,
+    JsCoverageReport, Key, LaunchOptions, LaunchOptionsBuilder, LoadState, Locator, LocatorExpect,
+    MediaOptions, MediaType, NetworkResponseEvent, OffsetFrom, Page, PageExpect, PdfOptions,
+    Permission, Point, Proxy, Rect, ReducedMotion, ResilientLocator, RoleOptions, Rule,
+    ScreenshotOptions, Scroll, SecurityHeaderPolicy, SelectBy, SolveOptions, Solved, State,
+    Storage, TextMatch, TraceOptions, VideoFormat, VideoOptions, VirtualAuthenticator,
+    VirtualAuthenticatorOptions, VirtualClock, VirtualTimePolicy, WcagLevel, WebVitals,
+    WebVitalsBudget, Window,
 };
 #[cfg(all(feature = "testing", feature = "webdriver"))]
 #[doc(inline)]

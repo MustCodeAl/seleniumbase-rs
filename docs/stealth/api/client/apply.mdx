@@ -4,6 +4,12 @@ sidebarTitle: "Apply & StealthLayer"
 description: "Complete API reference for seleniumbase_rs_stealth::client::apply: StealthLayer, StealthPlan, PageScriptTarget, LaunchOptionsFingerprintExt, BrowserConfigFingerprintExt, PageFingerprintExt, and BaseCaseFingerprintExt."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (StealthLayer, StealthPlan & Extension Traits): Complete API reference for seleniumbase_rs_stealth::client::apply: StealthLayer, StealthPlan, PageScriptTarget, LaunchOptionsFingerprintExt, BrowserConfigFingerprintExt, PageFingerprintExt, and BaseCaseFingerprintExt. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthLayer`; `StealthPlan`; `PageScriptTarget` & Engine Extension Traits. Key APIs/items on this page: `seleniumbase_rs_stealth::client::apply`, `Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`, `LaunchOptions`, `sb_cdp::Page`, `BrowserConfig`, `BaseCase`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `seleniumbase_rs_stealth::client::apply` (`src/client/apply.rs`) attaches Layer 1 identities (`Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`) to pure CDP (`LaunchOptions`, `sb_cdp::Page`) and WebDriver/UC (`BrowserConfig`, `BaseCase`). Import its items from `seleniumbase_rs_stealth::client` or `seleniumbase_rs_stealth::client::apply`.

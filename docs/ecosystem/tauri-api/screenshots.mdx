@@ -3,6 +3,12 @@ title: "Screenshots"
 description: "Screenshots of the Tauri app's page or of one element, as base64 PNG, through the plugin's WebDriver endpoint (macOS only for now)."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Screenshots): Screenshots of the Tauri app's page or of one element, as base64 PNG, through the plugin's WebDriver endpoint (macOS only for now). Badges/requirements: macOS only, Windows: unsupported operation, Linux: unsupported operation. Topics covered: Platforms; Take screenshot; Take element screenshot; Errors. Key APIs/items on this page: `WKWebView`, `set_zoom`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 <Badge color="gray" icon="apple">macOS only</Badge> <Badge color="gray" icon="windows" stroke>Windows: unsupported operation</Badge> <Badge color="gray" icon="linux" stroke>Linux: unsupported operation</Badge>
 
 A screenshot is a PNG, base64-encoded in `value`. Paths follow

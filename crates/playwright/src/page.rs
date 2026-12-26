@@ -14,7 +14,9 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use seleniumbase_rs::json::Value;
-use seleniumbase_rs::sb_cdp::{Browser, ColorScheme, LoadState, MediaOptions, Page, TextMatch};
+use seleniumbase_rs::sb_cdp::{
+    Browser, ColorScheme, LoadState, MediaOptions, Page, RoleOptions, TextMatch,
+};
 use seleniumbase_rs::{SeleniumBaseError, tokio};
 
 use crate::locator::{LocatorQuery, PlaywrightLocator};
@@ -288,32 +290,54 @@ impl PlaywrightPage {
     }
 
     /// Creates a strict-mode locator matching ARIA role `role` (and optional
-    /// accessible `name`).
+    /// accessible `name` using `match_mode`).
     #[must_use]
     pub fn by_role(
         &self,
         role: impl Into<String>,
         name: Option<&str>,
-        exact: bool,
+        match_mode: TextMatch,
     ) -> PlaywrightLocator {
         PlaywrightLocator::new(
             self.page.clone(),
             LocatorQuery::Role {
                 role: role.into(),
                 name: name.map(str::to_owned),
-                exact,
+                exact: matches!(match_mode, TextMatch::Exact),
+                checked: None,
+                disabled: None,
+            },
+        )
+    }
+
+    /// Creates a strict-mode locator matching ARIA role `role` with full
+    /// [`RoleOptions`] filters (`name`, `match_mode`, `checked`, and `disabled`).
+    #[must_use]
+    pub fn by_role_with(
+        &self,
+        role: impl Into<String>,
+        options: RoleOptions<'_>,
+    ) -> PlaywrightLocator {
+        PlaywrightLocator::new(
+            self.page.clone(),
+            LocatorQuery::Role {
+                role: role.into(),
+                name: options.name.map(str::to_owned),
+                exact: matches!(options.match_mode, TextMatch::Exact),
+                checked: options.checked,
+                disabled: options.disabled,
             },
         )
     }
 
     /// Creates a strict-mode locator matching visible/leaf text.
     #[must_use]
-    pub fn by_text(&self, text: impl Into<String>, exact: bool) -> PlaywrightLocator {
+    pub fn by_text(&self, text: impl Into<String>, match_mode: TextMatch) -> PlaywrightLocator {
         PlaywrightLocator::new(
             self.page.clone(),
             LocatorQuery::Text {
                 text: text.into(),
-                exact,
+                exact: matches!(match_mode, TextMatch::Exact),
             },
         )
     }
@@ -321,12 +345,12 @@ impl PlaywrightPage {
     /// Creates a strict-mode locator matching a form control by its `<label>`
     /// or `aria-label`.
     #[must_use]
-    pub fn by_label(&self, text: impl Into<String>, exact: bool) -> PlaywrightLocator {
+    pub fn by_label(&self, text: impl Into<String>, match_mode: TextMatch) -> PlaywrightLocator {
         PlaywrightLocator::new(
             self.page.clone(),
             LocatorQuery::Label {
                 text: text.into(),
-                exact,
+                exact: matches!(match_mode, TextMatch::Exact),
             },
         )
     }
@@ -334,12 +358,16 @@ impl PlaywrightPage {
     /// Creates a strict-mode locator matching an input by its `placeholder`
     /// attribute.
     #[must_use]
-    pub fn by_placeholder(&self, text: impl Into<String>, exact: bool) -> PlaywrightLocator {
+    pub fn by_placeholder(
+        &self,
+        text: impl Into<String>,
+        match_mode: TextMatch,
+    ) -> PlaywrightLocator {
         PlaywrightLocator::new(
             self.page.clone(),
             LocatorQuery::Placeholder {
                 text: text.into(),
-                exact,
+                exact: matches!(match_mode, TextMatch::Exact),
             },
         )
     }
@@ -564,7 +592,7 @@ mod tests {
             "Runtime.evaluate",
             json!({ "result": { "value": { "status": "ok" } } }),
         );
-        pw.by_role("button", Some("Go"), true)
+        pw.by_role("button", Some("Go"), TextMatch::Exact)
             .first()
             .wait_for(WaitForState::Visible)
             .await

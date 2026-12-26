@@ -87,10 +87,10 @@ pub(crate) enum CompletionFormat {
 }
 
 /// The usage spec, generated from the declarations above by a test in this file.
-pub(crate) const USAGE_SPEC: &str = include_str!("../../../../completions/sbrs.usage.kdl");
+pub(crate) const USAGE_SPEC: &str = include_str!("../../assets/sbrs.usage.kdl");
 
 /// The man page of `sbrs`, which usage writes from the usage spec: a test keeps the file current.
-pub(crate) const MAN_PAGE: &str = include_str!("../../../../man/man1/sbrs.1");
+pub(crate) const MAN_PAGE: &str = include_str!("../../assets/sbrs.1");
 
 impl CompletionFormat {
     /// The shell this format is for, or `None` for the Fig and usage specs.
@@ -1353,17 +1353,30 @@ pub(crate) async fn try_run_page_element_action(
             sb.hover_and_click(hover_css, click_css).await?;
             println!("Hovered '{hover_css}' and clicked '{click_css}'");
         }
-        Commands::SelectOption { css, text, value } => {
-            if let Some(option_text) = text.as_deref() {
+        Commands::SelectOption { css, text, value } => match (text.as_deref(), value.as_deref()) {
+            (Some(option_text), None) => {
                 sb.select_option_by_text(css, option_text).await?;
                 println!("Selected option by text '{option_text}' on '{css}'");
-            } else if let Some(option_value) = value.as_deref() {
+            }
+            (None, Some(option_value)) => {
                 sb.select_option_by_value(css, option_value).await?;
                 println!("Selected option by value '{option_value}' on '{css}'");
-            } else {
-                println!("Must provide either --text or --value for SelectOption");
             }
-        }
+            (Some(_), Some(_)) => {
+                return Err(ArgumentError::new(
+                    "select-option",
+                    "pass either --text or --value, not both",
+                )
+                .into());
+            }
+            (None, None) => {
+                return Err(ArgumentError::new(
+                    "select-option",
+                    "pass either --text or --value to select an option",
+                )
+                .into());
+            }
+        },
         Commands::DragAndDrop {
             source_css,
             target_css,

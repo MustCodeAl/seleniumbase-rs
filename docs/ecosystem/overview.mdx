@@ -9,7 +9,7 @@ this site.
 
 <Visibility for="agents">
 
-Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin and `examples/tauri-profile-manager` Tauri 3/CEF multi-profile browser manager with encrypted `ProfileVault`), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-browser-extension` (recorder, inspector, and DevTools Recorder export), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
+Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin and `examples/tauri-profile-manager` Tauri 3/CEF multi-profile browser manager with encrypted `ProfileVault`), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-browser-extension` (Manifest V3 recorder/inspector/converter/bridge extension plus external IDE, Neovim, and Raycast integrations under `integrations/`), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
 
 </Visibility>
 
@@ -31,7 +31,9 @@ and packages the `seleniumbase-rs` skill, guardrail rules, and `sbrs-mcp`
 (`.codex-plugin`), alongside `npx skills add MustCodeAl/seleniumbase-rs` and
 `sbrs-mcp install` across **46 AI clients** (powered by `mcp-dock-lib-rs`, with
 `sbrs-mcp audit` and post-install verification). Editor configs, tasks, Lua
-helpers, and the Raycast extension live under `contrib/{antigravity,jetbrains,neovim,vscode,zed,raycast}/`.
+helpers, and the Raycast extension live in the companion repository at
+[`seleniumbase-rs-browser-extension/integrations/`](https://github.com/MustCodeAl/seleniumbase-rs-browser-extension/tree/main/integrations)
+(`antigravity`, `jetbrains`, `neovim`, `vscode`, `zed`, and `raycast`).
 See [MCP Server, Skill, and Plugins](/ecosystem/mcp/server) and
 [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
 

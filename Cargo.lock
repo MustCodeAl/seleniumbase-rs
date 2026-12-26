@@ -3493,8 +3493,9 @@ checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
 
 [[package]]
 name = "mcp-dock-lib-rs"
-version = "0.4.0"
-source = "git+https://github.com/MustCodeAl/mcp-dock-lib-rs?tag=v0.4.0#c2343b4aab0696a0f74cc0ca5d656c2fa2a5bb75"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7adaf9bbab0ce519b6ad2ed83c04c9f140077ae487fd4c881eeb37211cea00bc"
 dependencies = [
  "dirs",
  "serde",
@@ -5770,7 +5771,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "actix-web",
  "anstream",
@@ -5847,14 +5848,14 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-cdp"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "seleniumbase-rs",
 ]
 
 [[package]]
 name = "seleniumbase-rs-cli"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "anstream",
  "anstyle",
@@ -5883,7 +5884,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -5891,7 +5892,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",

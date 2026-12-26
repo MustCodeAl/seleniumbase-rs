@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page, Permission};
 use seleniumbase_rs::utils::selectors::{Selector, TextMatching};
@@ -415,9 +415,11 @@ async fn a_browser_attached_by_name_reports_the_host_it_was_reached_on() {
     assert_eq!(attached.debugging_host(), "localhost");
     assert_eq!(attached.http_url(), format!("http://localhost:{port}"));
     assert_eq!(attached.debugging_port(), port);
-    let started = Instant::now();
-    assert!(!attached.list_pages().await.unwrap().is_empty());
-    assert!(started.elapsed() < Duration::from_secs(5));
+    let pages = tokio::time::timeout(Duration::from_secs(5), attached.list_pages())
+        .await
+        .expect("list_pages answered within 5 s")
+        .unwrap();
+    assert!(!pages.is_empty());
 
     attached.close().await.unwrap();
     browser.close().await.unwrap();

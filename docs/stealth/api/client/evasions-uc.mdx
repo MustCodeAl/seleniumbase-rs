@@ -4,6 +4,12 @@ sidebarTitle: "Evasions, UC & core"
 description: "Complete API reference for seleniumbase_rs_stealth::client::{evasions, uc} and Layer-0 re-exports (patcher, dprocess, reactor, behavior, humanize, cdp)."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Low-Level Evasions, UC Script & Core Re-exports): Complete API reference for seleniumbase_rs_stealth::client::(evasions, uc) and Layer-0 re-exports (patcher, dprocess, reactor, behavior, humanize, cdp). Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Script, flag & CDP builders (`client::evasions`); Undetected-Chrome CDP helpers & script (`client::uc`); Core Layer-0 re-exports under `client`. Key APIs/items on this page: `CdpClient`, `seleniumbase_rs_stealth::client`, `client::evasions`, `permitted_switch`, `switches_to_args`, `identity::profile_payloads::switches`, `bootstrap_script`, `default_registry()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 For custom Chromium launchers, embedded webviews, and raw `CdpClient` sessions that assemble flags, CDP commands, or scripts directly, `seleniumbase_rs_stealth::client` exposes `evasions`, `uc`, and core Layer-0 utilities.

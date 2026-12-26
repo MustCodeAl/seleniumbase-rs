@@ -124,6 +124,8 @@ pub(super) enum Ty {
     Bool,
     /// A `Vec` of the element type (as it is when iterated by reference).
     List(Box<Ty>),
+    /// A fixed-arity tuple of typed elements.
+    Tuple(Vec<Ty>),
     /// A pure CDP `Locator`.
     Locator,
     /// The alert `switch_to_alert` returns.
@@ -279,6 +281,8 @@ pub(super) struct Tr<'a, 'src, A: Allocator> {
     /// The Python names whose assignment was not converted, so a later use is
     /// a consequence and not a new error.
     pub(super) failed: HashSet<String>,
+    /// Active iframe selector in pure CDP mode (`switch_to_frame` .. `switch_to_default_content`).
+    pub(super) active_frame: Option<String>,
     /// Dispatcher for CDP-mode browser calls, injected at construction so `expr` need not import `cdp`.
     cdp_call_handler: CdpCallHandler<'a, 'src, A>,
 }
@@ -313,6 +317,7 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
             taken: HashSet::new(),
             notes: Vec::new(),
             failed: HashSet::new(),
+            active_frame: None,
             source,
             cdp_call_handler,
         }

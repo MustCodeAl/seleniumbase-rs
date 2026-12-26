@@ -280,6 +280,26 @@ impl Translator<'_> {
         float(inches).ok_or_else(|| format!("the {what} is not finite"))
     }
 
+    /// Translates Puppeteer `page.emulateMediaType('print' | 'screen' | null)`.
+    pub(super) fn page_emulate_media_type(&mut self, args: &Args<'_>) -> TResult<Ev> {
+        if args.pos.len() != 1 || !args.kw.is_empty() {
+            return Err("`emulateMediaType()` expects a single media type or null".to_owned());
+        }
+        let expr = args.need(0, "the media type")?;
+        self.needs.sb_cdp.insert("MediaOptions");
+        match self.media_type_variant("emulateMediaType", expr)? {
+            Some(variant) => {
+                self.needs.sb_cdp.insert("MediaType");
+                Ok(code(format!(
+                    "page.emulation().media(&MediaOptions::new().media(MediaType::{variant})).await?;"
+                )))
+            }
+            None => Ok(code(
+                "page.emulation().media(&MediaOptions::new()).await?;".to_owned(),
+            )),
+        }
+    }
+
     /// Translates `page.emulateMedia(...)` using `MediaOptions` or `color_scheme`.
     pub(super) fn page_emulate_media(&mut self, name: &str, args: &Args<'_>) -> TResult<Ev> {
         let options = args.options(0)?;

@@ -3,6 +3,12 @@ title: "Element state"
 description: "Read an element's text, tag name, rectangle, enabled, selected and displayed state, attributes, properties and CSS through the Tauri plugin's WebDriver endpoint."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Element state): Read an element's text, tag name, rectangle, enabled, selected and displayed state, attributes, properties and CSS through the Tauri plugin's WebDriver endpoint. Badges/requirements: GET. Topics covered: Get element text; Get element tag name; Get element rect; Is element enabled; Is element selected; Is element displayed. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Each command reads one thing of an element, in the page, without changing it.
 Paths follow `http://127.0.0.1:4445/{token}`; see the
 [overview](/ecosystem/tauri-api/overview) for the reply format and the errors.

@@ -7,7 +7,7 @@ use super::handles::{
     attr_selector, label_selector, role_selector, test_id_selector, text_selector,
 };
 use super::input::Key;
-use super::types::{ElementInfo, OffsetFrom, Rect, RoleOptions, SelectBy, State, TextMatch};
+use super::types::{ElementInfo, OffsetFrom, Point, Rect, RoleOptions, SelectBy, State, TextMatch};
 use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
 
@@ -321,6 +321,20 @@ impl Locator {
     /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
     pub async fn viewport_rect(&self) -> Result<Rect, SeleniumBaseError> {
         self.core().viewport_rect().await
+    }
+
+    /// Center of the first match in viewport coordinates, computed from
+    /// [`viewport_rect`](Self::viewport_rect).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn center(&self) -> Result<Point, SeleniumBaseError> {
+        let rect = self.viewport_rect().await?;
+        Ok(Point::new(
+            rect.x + rect.width * 0.5,
+            rect.y + rect.height * 0.5,
+        ))
     }
 
     /// Whether any match is visible right now. Does not wait.

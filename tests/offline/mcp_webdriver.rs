@@ -6,9 +6,9 @@
 
 #![cfg(feature = "mcp-server")]
 
-use seleniumbase_rs::mcp::{driver, sb, Host, Output, Settings, ToolError};
 use seleniumbase_rs::BaseCase;
-use serde_json::{json, Map, Value};
+use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, driver, sb};
+use serde_json::{Map, Value, json};
 
 const UPSTREAM_DRIVER_TOOLS: [&str; 26] = [
     "activate_cdp_mode",
@@ -131,17 +131,7 @@ const UPSTREAM_SB_TOOLS: [&str; 88] = [
 ];
 
 /// The stealth tools this crate adds to the `sb` server.
-const STEALTH_TOOLS: [&str; 9] = [
-    "diff_fingerprints",
-    "patch_fingerprint",
-    "build_fingerprint",
-    "get_stealth_bootstrap_script",
-    "list_engine_spoofing_args",
-    "list_evasion_providers",
-    "list_fingerprint_presets",
-    "patch_chromedriver",
-    "validate_fingerprint",
-];
+const STEALTH_TOOLS: [&str; 1] = ["patch_chromedriver"];
 
 fn arguments(v: Value) -> Map<String, Value> {
     v.as_object()
@@ -158,13 +148,10 @@ fn sorted(mut names: Vec<&'static str>) -> Vec<&'static str> {
     names
 }
 
-/// The debugging tools the `driver` server shares with `sb`: the same
-/// definitions, registered by name, so that a model that drives with `Driver()`
-/// can also look at the page and the session.
-const DRIVER_DEBUG_TOOLS: [&str; 16] = [
-    "capture_fingerprint",
-    "compare_fingerprint",
-    "explain_fingerprint",
+/// The debugging and parity tools the `driver` server shares with `sb`: the
+/// same definitions, registered by name, so that a model that drives with
+/// `Driver()` can also look at the page and the session.
+const DRIVER_DEBUG_TOOLS: [&str; 18] = [
     "extract_forms",
     "extract_links",
     "extract_tables",
@@ -175,8 +162,13 @@ const DRIVER_DEBUG_TOOLS: [&str; 16] = [
     "diagnose_selector",
     "export_session_as_test",
     "get_console_messages",
+    "get_devtools_endpoint",
     "get_page_info",
     "inspect_page",
+    "list_plugins",
+    "plugin_info",
+    "print_to_pdf",
+    "save_page_source",
     "suggest_selectors",
 ];
 
@@ -191,7 +183,7 @@ fn the_driver_server_offers_the_tools_of_the_python_driver_server_plus_the_debug
         .collect();
     expected.sort_unstable();
     assert_eq!(offered, expected);
-    assert_eq!(offered.len(), 42);
+    assert_eq!(offered.len(), 44);
 }
 
 #[test]
@@ -283,10 +275,7 @@ async fn a_selector_that_passes_the_check_reaches_the_session() {
 }
 
 /// The tools this crate adds for developing, debugging and testing.
-const DEVELOPER_TOOLS: [&str; 17] = [
-    "capture_fingerprint",
-    "compare_fingerprint",
-    "explain_fingerprint",
+const DEVELOPER_TOOLS: [&str; 25] = [
     "extract_forms",
     "extract_links",
     "extract_tables",
@@ -296,11 +285,22 @@ const DEVELOPER_TOOLS: [&str; 17] = [
     "capture_debug_bundle",
     "diagnose_environment",
     "diagnose_selector",
+    "emulate_media",
     "export_session_as_test",
     "get_console_messages",
+    "get_devtools_endpoint",
     "get_failed_requests",
+    "grant_permissions",
     "inspect_page",
+    "list_plugins",
+    "plugin_info",
+    "reset_permissions",
+    "security_headers",
+    "set_network_state",
+    "start_har",
+    "stop_har",
     "suggest_selectors",
+    "web_vitals",
 ];
 
 #[test]
@@ -436,7 +436,10 @@ async fn an_unknown_browser_lists_the_choices() {
         "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "firefox", "safari", "comet",
         "cft", "chs",
     ] {
-        assert!(message.contains(expected), "missing {expected} in: {message}");
+        assert!(
+            message.contains(expected),
+            "missing {expected} in: {message}"
+        );
     }
 }
 
@@ -487,98 +490,10 @@ async fn cookie_files_cannot_name_a_path_outside_the_cookie_directory() {
     );
 }
 
-// ----------------------------------------------------------------------
-// Stealth tools, which need no browser
-// ----------------------------------------------------------------------
-
 #[test_log::test(tokio::test)]
-async fn the_stealth_tools_work_without_a_browser() {
+async fn patch_chromedriver_validates_required_path_without_a_browser() {
     let host = sb::host(Settings::new("unused"));
-
-    let presets = call(&host, "list_fingerprint_presets", json!({}))
-        .await
-        .unwrap();
-    let presets = presets.as_json().unwrap().clone();
-    assert_eq!(
-        presets,
-        json!(["windows", "edge", "macos", "linux", "android", "ios"])
-    );
-
-    for preset in presets.as_array().unwrap() {
-        let preset = preset.as_str().unwrap();
-        let report = call(&host, "validate_fingerprint", json!({ "preset": preset }))
-            .await
-            .unwrap();
-        let report = report.as_json().unwrap();
-        assert_eq!(report["coherent"], true, "{preset}: {report}");
-        assert_eq!(report["warnings"], json!([]), "{preset}: {report}");
-
-        let script = call(
-            &host,
-            "get_stealth_bootstrap_script",
-            json!({ "preset": preset }),
-        )
-        .await
-        .unwrap();
-        assert!(
-            script.as_text().is_some_and(|s| s.len() > 100),
-            "{preset} bootstrap"
-        );
-    }
-}
-
-#[test_log::test(tokio::test)]
-async fn the_bootstrap_and_the_provider_list_are_the_ones_a_browser_session_runs() {
-    let host = sb::host(Settings::new("unused"));
-    let fingerprint = seleniumbase_rs::Fingerprint::windows_desktop();
-
-    let script = call(
-        &host,
-        "get_stealth_bootstrap_script",
-        json!({ "preset": "windows" }),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        script.as_text(),
-        Some(seleniumbase_rs::evasion::evasions::session_script(&fingerprint).as_str()),
-        "the script a session runs, not the one for a browser without plugins"
-    );
-
-    let providers = call(&host, "list_evasion_providers", json!({}))
-        .await
-        .unwrap();
-    let providers = providers.as_json().unwrap().clone();
-    assert_eq!(
-        providers,
-        json!(seleniumbase_rs::session_registry(&fingerprint).provider_names())
-    );
-    let names = providers.as_array().unwrap();
-    assert_eq!(names.len(), 32);
-    for left_to_the_browser in ["plugins", "connection"] {
-        assert!(!names.contains(&json!(left_to_the_browser)));
-    }
-}
-
-#[test_log::test(tokio::test)]
-async fn a_fingerprint_can_be_overridden_and_a_bad_preset_is_rejected() {
-    let host = sb::host(Settings::new("unused"));
-
-    let built = call(
-        &host,
-        "build_fingerprint",
-        json!({ "preset": "windows", "user_agent": "Test/1.0", "screen_width": 1280 }),
-    )
-    .await
-    .unwrap();
-    let built = built.as_json().unwrap();
-    assert_eq!(built["user_agent"], "Test/1.0");
-    assert_eq!(built["screen"], json!({ "width": 1280, "height": 1080 }));
-    // The rest of the preset is kept, and the JSON names no setting twice.
-    assert_eq!(built["platform"], "Win32");
-    assert!(built.get("screen_width").is_none() && built.get("flags").is_none());
-
-    let error = call(&host, "build_fingerprint", json!({ "preset": "beos" }))
+    let error = call(&host, "patch_chromedriver", json!({}))
         .await
         .unwrap_err();
     assert!(

@@ -13,7 +13,7 @@
 //! Set `SB_WEBDRIVER_URL` to use a remote grid instead of the chromedriver that
 //! `BaseCase` starts on port 9515.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::api::run_settings::RunSettings;
 use seleniumbase_rs::{BaseCase, BrowserConfig, ErrorKind};
@@ -127,15 +127,17 @@ async fn the_timeout_multiplier_stretches_the_wait_for_an_element_that_never_com
     sb.open(CLEAN_PAGE).await.expect("open the page");
     sb.set_timeout(1).await.expect("set the default wait");
 
-    let started = Instant::now();
-    let error = sb.click("#absent").await;
-    let waited = started.elapsed();
+    let started = jiff::Timestamp::now();
+    let error = tokio::time::timeout(Duration::from_secs(8), sb.click("#absent"))
+        .await
+        .expect("click timed out after 8 s");
+    let waited = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
 
     assert!(error.is_err(), "there is nothing to click");
     assert!(
         waited >= Duration::from_secs(2),
         "the default wait of 1 s doubled lasted only {waited:?}"
     );
-    assert!(waited < Duration::from_secs(8), "waited {waited:?}");
     sb.quit().await.expect("quit");
 }

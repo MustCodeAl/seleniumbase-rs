@@ -2,6 +2,12 @@
 title: "HybridSession"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (HybridSession): Badges/requirements: Feature: network. Topics covered: The loop; What adapts, and what it presents; Building one; Moving by hand; Errors; What to know. Key APIs/items on this page: `seleniumbase_rs_stealth::session::HybridSession`, `session::hybrid::HybridSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 Examples importing `seleniumbase_rs_stealth::session::HybridSession` require the
 `network` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
 this feature builds BoringSSL and needs cmake and a C/C++ toolchain.

@@ -126,16 +126,29 @@ fn text_first_parts(command: &RecordedCommand) -> String {
     )
 }
 
+/// Parses a recorded `"x, y"` integer offset pair when present.
+pub(crate) fn parse_drag_offset(offset: Option<&str>) -> Option<(i64, i64)> {
+    let raw = offset?;
+    let (left, right) = raw.split_once(',')?;
+    let x = left.trim().parse::<i64>().ok()?;
+    let y = right.trim().parse::<i64>().ok()?;
+    Some((x, y))
+}
+
 /// The line of Rust that replays `command`, or why there is none.
 /// Returns an explanation when `command` has no direct `BaseCase` Rust call.
 fn unsupported_rust_call(command: &RecordedCommand, method: &str) -> Option<String> {
     use RecordedCommand as C;
     Some(match command {
         C::Captcha { provider } => captcha_note(provider.as_deref(), "sb.solve_captcha()"),
-        C::DragAndDropWithOffset { .. } => no_call(
-            method,
-            "the recording keeps the selector but not the offset",
-        ),
+        C::DragAndDropWithOffset { offset, .. }
+            if parse_drag_offset(offset.as_deref()).is_none() =>
+        {
+            no_call(
+                method,
+                "the recording keeps the selector but not the offset",
+            )
+        }
         C::DownloadFile { .. } => no_call(
             method,
             "a recorded download does not say which folder the file went to",
@@ -359,6 +372,10 @@ fn format_special_rust_args<'a>(
             format!("{}, {x}, {y}", literal(selector))
         }
         C::SelectOptionByIndex { selector, index } => format!("{}, {index}", literal(selector)),
+        C::DragAndDropWithOffset { selector, offset } => {
+            let (x, y) = parse_drag_offset(offset.as_deref()).unwrap_or((0, 0));
+            format!("{}, {x}, {y}", literal(selector))
+        }
         _ => {
             return Err(format!(
                 "unsupported Rust codegen command: {}",

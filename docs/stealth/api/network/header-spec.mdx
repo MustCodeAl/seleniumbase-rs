@@ -4,6 +4,12 @@ sidebarTitle: "HeaderSpec"
 description: "Header names, order and values per request shape in seleniumbase-rs-stealth (`network::spec`): HeaderSpec, HeaderSource placeholders, ClientHeaders, RequestShape, the HTTP/2 priority table and HeaderSpecError."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::spec::header_spec): Header names, order and values per request shape in seleniumbase-rs-stealth (`network::spec`): HeaderSpec, HeaderSource placeholders, ClientHeaders, RequestShape, the HTTP/2 priority table and HeaderSpecError. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `HeaderSpec`; `HeaderSource`; `ClientHeaders`; `RequestShape`; `HeaderSpecError`; Constants. Key APIs/items on this page: `HeaderSpec`, `RequestShape::Document`, `RequestShape::Fetch`, `ClientHeaders`, `ClientHeaders::override_header`, `HeaderSpec::with_header`, `HeaderSpec::from_captured`, `HeaderSpec::validate`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::spec</Badge>
 
 A `HeaderSpec` says which headers a request carries, in which order, with which

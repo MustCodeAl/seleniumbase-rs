@@ -4,6 +4,12 @@ sidebarTitle: "Runtime"
 description: "CDP helpers, the egress switch, the identity file, state stores, the tracing sink and the capture tools."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::io & network::capture): CDP helpers, the egress switch, the identity file, state stores, the tracing sink and the capture tools. Badges/requirements: Experimental, Layer: session. Topics covered: Constants and type aliases; `network::capture`; `network::capture::args`; `network::capture::chrome`; `network::capture::hints`; `network::capture::record`. Key APIs/items on this page: `CdpSession`, `proxy_switch`, `json_store`, `identity_file`, `tracing_sink`, `capture_tls`, `capture_hints`, `DEFAULT_OUT_DIR`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 These modules are the I/O around the pure scrape types, other than `CdpSession`. `proxy_switch` opens a browser context behind a new proxy. `json_store` and `identity_file` persist state and identities. `tracing_sink` writes events to `tracing`. `capture` is the `capture_tls` and `capture_hints` measurement tools.

@@ -74,6 +74,7 @@ impl ChromeBinaryPatcher {
         let base = self
             .cache_dir
             .clone()
+            .or_else(|| crate::base::env_read::read_trimmed("SB_PATCH_CACHE_DIR").map(PathBuf::from))
             .or_else(dirs::cache_dir)
             .ok_or_else(|| {
                 SeleniumBaseError::patcher(

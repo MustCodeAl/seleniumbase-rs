@@ -433,41 +433,80 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         }
     }
 
-    /// `a, b = x, y`.
+    /// `a, b = x, y` or `a, b = tuple_returning_call()`.
     fn assign_tuple(
         &mut self,
         stmt: &Stmt<'src, A>,
         names: &[Expr<'src, A>],
         value: &Expr<'src, A>,
     ) {
-        let Expr::Tuple(values) = value else {
-            let skip = Skip::warn("a tuple is assigned only from a tuple written out");
-            self.skip_stmt(stmt, &skip);
-            return;
-        };
-        if names.len() != values.len() {
-            let skip = Skip::error("the names and the values of this assignment differ in number");
-            self.skip_stmt(stmt, &skip);
-            return;
-        }
-        let mut bound = Vec::new();
-        for (name, value) in names.iter().zip(values) {
+        let mut target_names = Vec::with_capacity(names.len());
+        for name in names {
             let Expr::Name(name) = name else {
                 let skip = Skip::warn("this assignment target is not translated");
                 self.skip_stmt(stmt, &skip);
                 return;
             };
-            match self.expr(value) {
-                Ok(val) => bound.push((*name, val)),
-                Err(skip) => {
+            target_names.push(*name);
+        }
+
+        if let Expr::Tuple(values) = value {
+            if target_names.len() != values.len() {
+                let skip =
+                    Skip::error("the names and the values of this assignment differ in number");
+                self.skip_stmt(stmt, &skip);
+                return;
+            }
+            let mut bound = Vec::with_capacity(values.len());
+            for (&name, value) in target_names.iter().zip(values) {
+                match self.expr(value) {
+                    Ok(val) => bound.push((name, val)),
+                    Err(skip) => {
+                        self.skip_stmt(stmt, &skip);
+                        return;
+                    }
+                }
+            }
+            for (name, val) in bound {
+                self.bind_name(name, val.code, val.ty);
+            }
+            return;
+        }
+
+        for &name in &target_names {
+            self.failed.insert(name.to_owned());
+        }
+        let val = match self.value(value, CallHoist::KeepInline) {
+            Ok(val) => val,
+            Err(skip) => {
+                self.skip_stmt(stmt, &skip);
+                return;
+            }
+        };
+        let elem_tys: Vec<Ty> = match val.ty {
+            Ty::Tuple(tys) => {
+                if tys.len() != target_names.len() {
+                    let skip =
+                        Skip::error("the names and the values of this assignment differ in number");
                     self.skip_stmt(stmt, &skip);
                     return;
                 }
+                tys
             }
+            Ty::Unknown => vec![Ty::Unknown; target_names.len()],
+            _ => {
+                let skip = Skip::warn("a tuple is assigned only from a tuple written out");
+                self.skip_stmt(stmt, &skip);
+                return;
+            }
+        };
+        self.flush_notes(stmt.line);
+        let mut rust_names = Vec::with_capacity(target_names.len());
+        for (&name, elem_ty) in target_names.iter().zip(elem_tys) {
+            self.failed.remove(name);
+            rust_names.push(self.declare(name, elem_ty));
         }
-        for (name, val) in bound {
-            self.bind_name(name, val.code, val.ty);
-        }
+        self.emit(format!("let ({}) = {};", rust_names.join(", "), val.code));
     }
 
     /// `name = code`: a new `let`, or an assignment to a variable of an outer
@@ -925,6 +964,22 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         args: &[Arg<'src, A>],
         body: &[Stmt<'src, A>],
     ) {
+        if self.cdp {
+            let selector = match args.first() {
+                Some(Arg::Pos(expr)) => self.str_arg(expr),
+                _ => Err(Skip::error("frame_switch takes a frame selector")),
+            };
+            match selector {
+                Ok(selector) => {
+                    self.flush_notes(stmt.line);
+                    let previous = self.active_frame.replace(selector);
+                    self.stmts(body);
+                    self.active_frame = previous;
+                }
+                Err(skip) => self.skip_stmt(stmt, &skip),
+            }
+            return;
+        }
         let params = [typed("frame", K::Frame), TIMEOUT];
         let scratch = ScratchArena::<512>::new();
         let frame = bind_in(&params, args, scratch.allocator()).and_then(|bound| {

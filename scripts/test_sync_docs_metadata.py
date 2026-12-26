@@ -285,6 +285,17 @@ STALE
 """,
     )
     _write(
+        root / "docs" / "guides" / "help" / "faq.mdx",
+        """---
+title: "FAQ"
+---
+
+{/* auto-sync:START faq-parity */}
+STALE
+{/* auto-sync:END faq-parity */}
+""",
+    )
+    _write(
         root / "src" / "cli" / "mod.rs",
         "pub mod commands;\npub mod scripts;\n",
     )
@@ -428,7 +439,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 rc = sdm.run_sync(root, write=False)
             self.assertEqual(rc, 1)
             self.assertIn("0.17.0", diff_out.getvalue())
-            self.assertIn("+> Version **`0.18.0`**", diff_out.getvalue())
+            self.assertIn("+Release `0.18.0`", diff_out.getvalue())
             self.assertIn("out of sync", err_out.getvalue())
             # --check must never mutate files on disk.
             self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
@@ -560,6 +571,110 @@ class SyncDocsMetadataTests(unittest.TestCase):
             _write(root / "src" / "lib.rs", 'pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.0.0";\n')
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
+
+    def test_summary_flag_registry_plugin_fallback_and_home_path_leak_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            cargo_path = root / "Cargo.toml"
+            cargo_path.write_text(
+                cargo_path.read_text(encoding="utf-8")
+                + '\n[dependencies]\nseleniumbase-rs-plugin = { version = "0.16.0", optional = true }\n',
+                encoding="utf-8",
+            )
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sdm.main(["--root", str(root), "--write", "--summary"])
+            self.assertEqual(rc, 0)
+            self.assertIn("summary: v0.17.0 | MSRV 1.100", out.getvalue())
+
+            plugins_doc = (root / "docs" / "plugins" / "overview.mdx").read_text(encoding="utf-8")
+            self.assertIn("Pinned `seleniumbase-rs-plugins` version**: `v0.16.0`", plugins_doc)
+
+            _write(root / "docs" / "guides" / "leak.mdx", "See /Users/notlaggy/secret\n")
+            hits = sdm.check_stale_docs(root)
+            self.assertEqual(len(hits), 1)
+            self.assertIn("/Users/notlaggy/", hits[0])
+
+    def test_doc_health_validators_and_audit_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _build_fixture_repo(root)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sdm.run_sync(root, write=True), 0)
+
+            # Populate docs/docs.json, docs/SUMMARY.md, and context7.json cleanly.
+            _write(root / "docs" / "ecosystem" / "cli" / "reference.mdx", "---\ntitle: \"CLI ref\"\n---\n")
+            _write(root / "docs" / "why-rust" / "parity.mdx", "---\ntitle: \"Parity\"\n---\n")
+            pages = sorted(sdm._docs_on_disk(root))
+            for rel in pages:
+                p = root / "docs" / f"{rel}.mdx"
+                p.write_text(
+                    p.read_text(encoding="utf-8")
+                    + '\n<Visibility for="agents">\nGround truth summary.\n</Visibility>\n',
+                    encoding="utf-8",
+                )
+            _write(
+                root / "docs" / "docs.json",
+                json.dumps(
+                    {
+                        "navigation": {"tabs": [{"tab": "Docs", "pages": pages}]},
+                        "redirects": [{"source": "/old-faq", "destination": "/guides/help/faq"}],
+                    }
+                )
+                + "\n",
+            )
+            _write(root / "docs" / "SUMMARY.md", "- [FAQ](guides/help/faq.mdx)\n")
+            _write(
+                root / "context7.json",
+                json.dumps({"folders": ["docs"], "rules": ["Short valid rule."]}) + "\n",
+            )
+
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(sdm.main(["--root", str(root), "--audit"]), 0)
+            self.assertIn("violations:              0", out.getvalue())
+
+            # Inject every violation class and confirm each validator catches it.
+            _write(
+                root / "docs" / "guides" / "help" / "broken.mdx",
+                "---\ntitle: \"Broken\"\n---\n\nSee [bad](/does/not/exist).\nuse tokio::time;\n",
+            )
+            _write(
+                root / "docs" / "docs.json",
+                json.dumps(
+                    {
+                        "navigation": {"tabs": [{"tab": "Docs", "pages": pages + ["ghost/page"]}]},
+                        "redirects": [{"source": "/dead", "destination": "/missing/target"}],
+                    }
+                )
+                + "\n",
+            )
+            _write(root / "docs" / "SUMMARY.md", "- [Missing](guides/missing.mdx)\n")
+            _write(
+                root / "llms.txt",
+                "# Test\n- [Missing](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/nope.md)\n",
+            )
+            _write(
+                root / "context7.json",
+                json.dumps({"folders": ["missing_dir"], "rules": ["x" * 260]}) + "\n",
+            )
+
+            self.assertTrue(any("broken" in h for h in sdm.check_docs_json_health(root)))
+            self.assertTrue(any("ghost/page" in h for h in sdm.check_docs_json_health(root)))
+            self.assertTrue(any("/missing/target" in h for h in sdm.check_docs_json_health(root)))
+            self.assertTrue(any("guides/missing.mdx" in h for h in sdm.check_summary_links(root)))
+            self.assertTrue(any("nope.md" in h for h in sdm.check_llms_txt_links(root)))
+            self.assertTrue(any("/does/not/exist" in h for h in sdm.check_internal_doc_links(root)))
+            self.assertTrue(any("missing_dir" in h for h in sdm.check_context7_json(root)))
+            self.assertTrue(any("260 chars" in h for h in sdm.check_context7_json(root)))
+            self.assertTrue(any("use tokio" in h for h in sdm.check_forbidden_direct_imports(root)))
+            self.assertTrue(any("Visibility" in h for h in sdm.check_agent_visibility_coverage(root)))
+
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                self.assertEqual(sdm.main(["--root", str(root), "--audit"]), 1)
+            self.assertIn("broken internal link", err.getvalue())
 
 
 if __name__ == "__main__":

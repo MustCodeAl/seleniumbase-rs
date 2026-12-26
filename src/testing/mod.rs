@@ -79,4 +79,5 @@ pub use fixture::{Sb, sb};
 pub use fixture::{SbCdp, sb_cdp};
 pub use lifecycle::{AttemptEnd, Finalizer, Outcome};
 
+#[cfg(feature = "webdriver")]
 pub(crate) use crate::core::deadline::Deadline;

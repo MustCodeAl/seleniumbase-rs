@@ -4,6 +4,12 @@ sidebarTitle: "Streaming Network Capture"
 description: "How zero-copy streaming network capture works: disk-flushed JSONL logging, bounded RAM footprint during multi-gigabyte crawls, and streaming HAR vs in-memory buffering."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Zero-Copy Streaming Network Capture): How zero-copy streaming network capture works: disk-flushed JSONL logging, bounded RAM footprint during multi-gigabyte crawls, and streaming HAR vs in-memory buffering. Topics covered: Memory Profiles: Buffered vs. Streaming; Direct Usage. Key APIs/items on this page: `HarStreamWriter`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 # Zero-Copy Streaming Network Capture
 
 Traditional browser automation frameworks record HTTP traffic by accumulating every request, response, header, and payload in an in-memory array until the recording session is stopped. In long-running web crawler runs or heavy asset-intensive single-page apps (SPAs), this buffering pattern easily consumes gigabytes of heap memory and triggers Out-Of-Memory (OOM) process crashes.

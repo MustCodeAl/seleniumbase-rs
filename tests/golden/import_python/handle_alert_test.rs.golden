@@ -25,9 +25,7 @@ async fn handle_alert_test(sb: Sb) -> Result<()> {
         sb.sleep(1.0).await; // Not needed (Lets you see the alert go away)
         let alert_present_2 = sb.is_alert_present().await?;
         sb.assert_false(alert_present_2)?;
-        // TODO(source line 20): `self.browser` has no Rust equal
-        //     self.browser == "safari" and self._reuse_session
-        if false {
+        if (sb.browser_name() == "safari") && sb.is_reuse_session() {
             // Alerts can freeze Safari if reusing the browser session
             sb.quit().await?;
         }

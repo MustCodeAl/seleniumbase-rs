@@ -4,6 +4,12 @@ sidebarTitle: "Crate root"
 description: "What seleniumbase_rs re-exports at its root and what each item is for."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Public items of the crate root): What seleniumbase_rs re-exports at its root and what each item is for. Topics covered: Public items of the crate root; Curated prelude (`seleniumbase_rs::prelude`); Lean Pure CDP crate (`seleniumbase-rs-cdp`). Key APIs/items on this page: `BaseCase`, `seleniumbase_rs::Name`, `Selector`, `Cookie`, `Key`, `SelectBy`, `RetryPolicy`, `ErrorKind`. Crate: `seleniumbase-rs` v0.18.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+
+</Visibility>
+
 <Note>
 
 Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...).await?`. The argument names, the selector syntax and the return types are explained in [Reading the API reference](/api/api_reference#reading-this-page).

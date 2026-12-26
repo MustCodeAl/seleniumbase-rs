@@ -955,12 +955,14 @@ mod tests {
             r#"if [ -e "$0.hang" ]; then exec sleep 30; fi"#,
         );
         std::fs::write(dir.path().join("slow.hang"), b"").unwrap();
-        let started = std::time::Instant::now();
-        let error = version_flag_major(&slow, Duration::from_millis(200))
-            .await
-            .expect_err("it hangs");
+        let error = tokio::time::timeout(
+            Duration::from_secs(10),
+            version_flag_major(&slow, Duration::from_millis(200)),
+        )
+        .await
+        .expect("version_flag_major timed out before the 30 s hang ended")
+        .expect_err("it hangs");
         assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[cfg(unix)]

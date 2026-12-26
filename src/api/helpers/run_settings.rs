@@ -1,12 +1,12 @@
 //! Run-wide settings (re-exported from `base::run_settings`) and `BaseCase` integration tests.
 
-#[cfg(all(feature = "visual", any(feature = "webdriver", test)))]
+#[cfg(all(feature = "visual", feature = "webdriver"))]
 pub(crate) use crate::base::run_settings::visual_match_folder;
 pub use crate::base::run_settings::{
     DEFAULT_DEMO_PAUSE, DEFAULT_HIGHLIGHT_LOOPS, DEFAULT_MESSAGE_DURATION, DEFAULT_VERIFY_DELAY,
     MIN_TIMEOUT_MULTIPLIER, PauseKind, RunSettings, RunSettingsBuilder,
 };
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) use crate::base::run_settings::{
     HEADLESS_MESSAGE_CAP, apply_check_level, baseline_dir, check_level, check_page_structure,
 };

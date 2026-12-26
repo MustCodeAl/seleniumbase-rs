@@ -4,9 +4,15 @@ sidebarTitle: "owasp"
 description: "Defensive OWASP Top 10:2021 passive security auditor and OWASP PTK integration plugin inspecting HTTP headers, CSP, CORS, cookies, JWTs, DOM sinks, and client-side library versions with SARIF output."
 ---
 
-<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
+<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge> <Badge color="blue">v0.16.1</Badge>
 
-`seleniumbase-rs-plugin-owasp` (`plugins/owasp` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) is a strictly **passive, read-only** security auditing plugin and library targeting applications you own or have explicit permission to test. It never sends fuzzing payloads, never mutates requests, and never exploits findings.
+<Visibility for="agents">
+
+Summary for AI exports: `seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in `seleniumbase-rs-plugins` v0.16.1) is a passive, read-only OWASP Top 10:2021 + OWASP PTK security auditor (no fuzzing, no request mutation). Auditors: `audit_headers` / `audit_headers_map` (`HeaderAuditContext`), `audit_cookies` / `audit_set_cookie`, `audit_jwt` / `decode_jwt` / `find_jwts_in_text`, `audit_dom`, `audit_exposure` (`ExposureAuditContext`), `audit_forms`, `audit_sca`, and `PtkEngine` / `PtkModuleCatalog` / `PtkRuleMatcher` / `PtkExtensionConfig`. Sync APIs accept both `bool` and semantic enums (`ResourceRole`, `DeduplicationMode`, `CheckToggle`). Export SARIF 2.1.0 with `report.to_sarif()` and gate CI with `OwaspConfig::fail_on(Severity)` / `report.exceeds_threshold(Severity)`.
+
+</Visibility>
+
+`seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) is a strictly **passive, read-only** security auditing plugin and library targeting applications you own or have explicit permission to test. It never sends fuzzing payloads, never mutates requests, and never exploits findings.
 
 ## Install
 
@@ -18,13 +24,14 @@ cargo add seleniumbase-rs-plugin-owasp --git https://github.com/MustCodeAl/selen
 
 | Auditor | What it evaluates |
 |---|---|
-| `audit_headers` / `audit_headers_map` | Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), full CSP directive/source AST (`CspPolicy`, `CspDirective`, `CspSource`), permissive CORS (`Access-Control-Allow-Origin`), server version banners |
-| `audit_cookies` / `audit_set_cookie` | `Secure`, `HttpOnly`, `SameSite`, scope, and `document.cookie` session exposure |
-| `audit_jwt` / `decode_jwt` / `find_jwts_in_text` | Base64URL header/claims inspection (`alg: none`, sensitive claim leaks, expiration posture) |
-| `audit_dom` | Mixed active/passive content, missing Subresource Integrity (`integrity` attributes), unsafe `target="_blank"` without `rel="noopener"`, `localStorage`/`sessionStorage` token exposure, HTML comment leaks, `postMessage` / inline DOM sinks |
-| `audit_sca` | Client-side JavaScript library detection (`DetectedComponent`) and known outdated/EOL version warnings |
-| `audit_forms` / `auditors::forms` | Passive form posture auditor inspecting form action URLs for insecure `http://` transmission, missing CSRF token fields, insecure password inputs, and plain-text transmission |
-| OWASP PTK bridge (`PtkEngine`, `PtkModuleCatalog`) | Parses `modules.json` rules, awaits async `window.PTK_AGENT` snapshots (`scanStatus`, `getFindings`, `exportFullReport` to `PtkAgentSnapshot::export_plan`) when loaded alongside an authorized PTK extension (`PtkExtensionConfig`), and merges findings cleanly into `OwaspAuditReport` |
+| `audit_headers` / `audit_headers_map` | Security headers (HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP/COEP/CORP), full CSP directive/source AST (`CspPolicy`, `CspDirective`, `CspSource`), permissive CORS, server version banners, missing `Cache-Control: no-store` on authenticated/session responses, and unvalidated external `Location` redirects |
+| `audit_cookies` / `audit_set_cookie` | `Secure`, `HttpOnly`, `SameSite`, `__Host-`/`__Secure-` prefixes, domain scope, and `document.cookie` session exposure |
+| `audit_jwt` / `decode_jwt` / `find_jwts_in_text` | Base64URL header/claims inspection (`alg: none`, `jku`/`x5u` injection headers, sensitive claim leaks, expiration posture) |
+| `audit_dom` | Mixed active/passive content, missing third-party Subresource Integrity (`integrity`), unsafe `target="_blank"` tabnabbing, executable `javascript:` / `data:text/html` URIs, third-party `<iframe>` `sandbox` posture, inline `ws://` WebSockets and `sourceMappingURL` directives, `localStorage`/`sessionStorage` token exposure, HTML comment leaks, and `postMessage('*')` / DOM sinks |
+| `audit_exposure` (`ExposureAuditContext`) | Passive recon surface and response-body checks: exposed dotfiles/debug/schema routes (`/.env`, `/.git/config`, `/actuator`, `/phpinfo.php`, `/swagger.json`, `/openapi.json`), GraphQL `__schema` introspection payloads, `SourceMap` headers/trailers, internal RFC-1918 or cloud-metadata header leaks, SQL/framework stack-trace disclosures, and redacted response-body secrets/JWTs (`NetBodies`) |
+| `audit_forms` / `auditors::forms` | Form `action` transport (`http://`), password inputs over `GET` or `http://`, `POST` forms lacking CSRF token inputs, and missing `autocomplete` attributes |
+| `audit_sca` | Client-side JavaScript library detection (`DetectedComponent`) and offline EOL/outdated version advisories |
+| OWASP PTK bridge (`PtkEngine`, `PtkModuleCatalog`, `PtkRuleMatcher`) | Evaluates declarative passive `modules.json` rules natively against HTTP responses and DOM snapshots (`evaluate_response`, `evaluate_dom`), awaits async `window.PTK_AGENT` snapshots when loaded alongside an authorized PTK extension (`PtkExtensionConfig`), and enforces CI severity gates via `OwaspConfig::fail_on(Severity)` and `OwaspAuditReport::exceeds_threshold(Severity)` |
 
 ## Usage
 
@@ -58,7 +65,7 @@ assert_eq!(report.to_sarif()["version"], "2.1.0");
 
 ### Configuring `OwaspPlugin`
 
-`OwaspConfig` toggles each auditor independently (`headers`, `cookies`, `jwt`, `dom`, `forms`, `sca`), bounds in-memory history (`max_observed_responses`, `max_findings`), filters response observation via `observe_urls(...)`, and optionally attaches `PtkExtensionConfig`. Redacted secret handling (`redact_secret`) prevents raw tokens from appearing in reports.
+`OwaspConfig` toggles each auditor independently (`headers`, `cookies`, `jwt`, `dom`, `forms`, `sca`, `exposure`, accepting either `bool` or `CheckToggle`), bounds in-memory history (`max_observed_responses`, `max_findings`), enforces CI severity thresholds via `fail_on(Severity)`, filters response observation via `observe_urls(...)`, and optionally attaches `PtkExtensionConfig`. `HeaderAuditContext::document(...)` and `OwaspAuditReport::from_parts(...)` accept both `bool` and the `v0.16.1` semantic enums `ResourceRole` (`Document` / `Subresource`) and `DeduplicationMode` (`Deduplicate` / `PreserveAll`). Redacted secret handling (`redact_secret`) prevents raw tokens from appearing in reports.
 
 ```rust,no_run
 use seleniumbase_rs::plugin_api::PluginSet;

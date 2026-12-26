@@ -586,7 +586,8 @@ impl BaseCase {
     y: i64,
     timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let seconds = self.wait_secs(timeout);
     let element = self.await_element_within(css, Ready::Visible, seconds).await?;
-    self.record_selector("drag_and_drop_with_offset", css, None);
+    let offset_text = format!("{x}, {y}");
+    self.record_selector("drag_and_drop_with_offset", css, Some(&offset_text));
     self.demo_highlight(css).await?;
     match element.as_webdriver_element() {
                 Some(raw) => {

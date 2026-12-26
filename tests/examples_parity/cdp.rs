@@ -279,8 +279,8 @@ async fn raw_basic_cdp() -> Result<()> {
         assert!(page.pdf().await?.starts_with(b"%PDF"));
         assert!(page.screenshot().await?.starts_with(b"\x89PNG"));
         assert!(page.content().await?.contains("<html"));
-        // MISMATCH: save_data_to_logs and append_data_to_logs have no equal on
-        // the page (parity/api.toml: not-applicable).
+        page.save_data_to_logs("Extra data for logs")?;
+        page.append_data_to_logs("Add data for logs")?;
         page.locator("a:contains(\"Sign out\")").click().await?;
         page.locator("#top_message")
             .expect()

@@ -64,18 +64,29 @@ Rust harness, the following risks remain:
 These reduce some risks; none replaces the guidance below.
 
 - **Encrypting secrets**: `sbrs encrypt` and `sbrs decrypt` (and
-  `common::encryption`) use AES-256-GCM with a passphrase read from the
-  `SB_ENCRYPTION_KEY` environment variable, never from an argument, so it stays
-  out of shell history and process listings.
-- **Passwords out of logs**: the `Debug` output of `StealthOptions` hides the
-  password in a proxy URL and the values of extra headers, and `ProxyEntry`
-  never shows a password in `Debug` or `Display`.
+  `common::encryption`) write Argon2id-derived AES-256-GCM tokens (`sbenc2:`)
+  while continuing to decrypt legacy `sbenc1:` PBKDF2 tokens (bounded to
+  10,000,000 iterations). Passphrases are read from `SB_ENCRYPTION_KEY` or an
+  interactive non-echo prompt (`rpassword`), never from CLI arguments, and
+  derived keys and buffers are wrapped in `zeroize::Zeroizing`.
+- **Passwords and tokens out of logs**: MCP HTTP bearer tokens, CLI passphrases,
+  and hidden inputs use `secrecy::SecretString`. The `Debug` output of
+  `StealthOptions` hides proxy passwords and extra header values, and
+  `ProxyEntry` never prints a password in `Debug` or `Display`.
+- **MCP HTTP auth and DNS-rebinding guards**: `sbrs-mcp --transport http`
+  checks `Host` and `Origin` headers on every request, requires a bearer token
+  (`SB_MCP_TOKEN` or `--token-file`) on any non-loopback address, and compares
+  SHA-256 token digests in constant time with `subtle::ConstantTimeEq`.
+- **Bounded selector analysis**: XPath root-anchor checking caps group nesting
+  (`MAX_GROUP_DEPTH = 64`) and alternatives (`MAX_XPATH_ALTERNATIVES = 16`), so
+  adversarial selectors run in linear time and bounded stack space.
 - **Stored profiles**: with the `turso` feature, `ProfileVault` keeps browser
-  profiles, which hold cookies and proxy passwords, encrypted at rest.
-- **Untrusted fingerprint payloads**: switches that run a program, load code,
-  open remote debugging, or redirect traffic (for example
+  profiles, which hold cookies and proxy passwords, encrypted at rest with
+  `Zeroizing` key material.
+- **Untrusted fingerprint payloads and plugins**: switches that run a program,
+  load code, open remote debugging, or redirect traffic (for example
   `--renderer-cmd-prefix`, `--load-extension`, `--remote-debugging-port`,
-  `--proxy-server`) are refused when they come from a fingerprint payload.
+  `--proxy-server`) are refused from fingerprint payloads and browser plugins.
 - **Confined output**: artifacts such as screenshots and recordings are written
   into `latest_logs`, and a file name with a directory part or `..` is refused.
   MCP file-writing tools are confined to `SB_MCP_OUTPUT_DIR` (default
@@ -83,6 +94,9 @@ These reduce some risks; none replaces the guidance below.
 - **Closing browsers**: `sbrs` and `sbrs-mcp` close their browser on
   SIGINT and SIGTERM, within `SB_SHUTDOWN_TIMEOUT_SECS`, so an orchestrated stop
   does not leave a logged-in browser running.
+
+For vulnerability disclosure and supported versions, see
+[SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURITY.md).
 
 ## Secure operating guidance
 
@@ -125,8 +139,13 @@ user that launched it and can execute JavaScript in the active page.
   lists each ignored advisory with the reason.
 - Review `Cargo.lock` changes in pull requests, especially for optional features
   that pull in large dependency trees.
-- The crate has no git dependencies. If you add one, pin it to a specific tag or
-  revision (and allow it in `deny.toml`).
+- Default builds (`default = ["webdriver"]`) and Pure CDP builds
+  (`default-features = false` or `seleniumbase-rs-cdp`) have no git
+  dependencies. Optional browser plugin features (`plugins`, `plugins-builtin`)
+  currently pin `seleniumbase-rs-plugins` to a single 40-character commit SHA
+  verified by `deny.toml` and `tests/offline/reporting_plugins/plugin_features.rs`
+  until those plugin crates publish to crates.io. Any git dependency must be
+  pinned to a tag or full commit revision and explicitly allowed in `deny.toml`.
 
 ### Isolation
 

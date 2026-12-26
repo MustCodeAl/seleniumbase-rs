@@ -4,6 +4,12 @@ sidebarTitle: "Network"
 description: "Reference for request filters, rules, RequestView, responses and DevTools events: what a plugin declares and what PluginSet does with a paused request."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Network): Reference for request filters, rules, RequestView, responses and DevTools events: what a plugin declares and what PluginSet does with a paused request. Topics covered: ResourceKind; RequestFilter; RuleAction; NetRule; NetworkInterest; RequestView. Key APIs/items on this page: `Plugin::network`, `seleniumbase_rs_plugin`, `Plugin::on_response`, `Plugin::on_request`, `PluginSet::interest`, `Capability::NetIntercept`, `Capability::NetObserve`, `Capability::NetBodies`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 What a plugin may see and change on the network. The host owns interception.
 A plugin states what it cares about in [`Plugin::network`](#pluginnetwork);
 the set reads that once, when the plugin is added. Items are in

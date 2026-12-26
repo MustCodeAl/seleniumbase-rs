@@ -247,9 +247,11 @@ sbrs patch-chrome --path /usr/bin/google-chrome --preset chrome-binary --cache-d
 sbrs patch-chrome --path "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --with-companions
 ```
 
-Without `--cache-dir` the CLI caches under `sb-chrome-patches` in the platform
-cache directory. `sbrs doctor` reports the Chrome binary it finds, where the
-patched copy would be, and whether your chromedriver still has automation markers.
+Without `--cache-dir` the CLI uses `SB_PATCH_CACHE_DIR` or the platform cache
+directory, writing patched copies under `seleniumbase-rs/chrome-patches/<hash>/`
+so the CLI and library share the same cache. `sbrs doctor` reports the Chrome
+binary it finds, where the patched copy would be, and whether your chromedriver
+still has automation markers.
 
 ## Expanded presets, custom rules, and in-memory dry runs
 

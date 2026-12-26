@@ -4,6 +4,12 @@ sidebarTitle: "Mimic & randomize"
 description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::{mimic, randomize}: Specimen, Build, Machine, Place, Rendering, Provenance, UnknownSpecimen, KNOWN_FULL_VERSIONS, Locale, and deterministic UA/Client Hints tables."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Mimic Specimens & Persona Synthesis): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(mimic, randomize): Specimen, Build, Machine, Place, Rendering, Provenance, UnknownSpecimen, KNOWN_FULL_VERSIONS, Locale, and deterministic UA/Client Hints tables. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Recorded specimens (`identity::fingerprint::mimic`); Deterministic synthesis tables (`identity::fingerprint::randomize`). Key APIs/items on this page: `identity::fingerprint::mimic`, `Fingerprint`, `identity::fingerprint::randomize`, `Fingerprint::randomized`, `Specimen`, `FromStr`, `Display`, `Serialize`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 1: identity</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `identity::fingerprint::mimic` exposes catalogued browser, machine, place, and rendering specimens resolved via `Spoof::Mimic(Specimen)` when building a `Fingerprint`. `identity::fingerprint::randomize` holds the Chromium/Edge/Firefox user-agent, Client Hints, and locale synthesis tables used by `Fingerprint::randomized` and custom builders.

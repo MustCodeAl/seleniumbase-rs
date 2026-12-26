@@ -12,13 +12,12 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
-use seleniumbase_rs::evasion::behavior::Behavior;
+use seleniumbase_rs::sb_cdp::human::Behavior;
 use seleniumbase_rs::sb_cdp::{
     Browser, BrowserPool, ContextOptions, Cookie, LaunchOptions, Outcome, Page, PoolOptions, Proxy,
     Response, Rule, SelectBy, State,
 };
-use seleniumbase_rs::SeleniumBaseError;
-use seleniumbase_rs::{Fingerprint, OsType};
+use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 use serde_json::json;
 
 const FIXTURE: &str = r##"<!doctype html>
@@ -200,13 +199,23 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
 
     let items = page.locator("#items li").strict();
     let error = items.click().await.unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ count: 4, .. }),
-    "unexpected error: {error}");
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::StrictModeViolation { count: 4, .. }
+        ),
+        "unexpected error: {error}"
+    );
     assert_eq!(items.first().text().await.unwrap(), "one");
     assert_eq!(items.count().await.unwrap(), 4);
     let visible = items.visible();
-    assert!(matches!(visible.text().await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::StrictModeViolation{ count: 3, .. }) ),
-    "only the visible ones count");
+    assert!(
+        matches!(
+            visible.text().await.map_err(SeleniumBaseError::into_kind),
+            Err(ErrorKind::StrictModeViolation { count: 3, .. })
+        ),
+        "only the visible ones count"
+    );
     assert_eq!(
         page.locator("#title").strict().text().await.unwrap(),
         "Welcome"
@@ -229,8 +238,13 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
         .await
         .unwrap();
     let error = secret.text().await.unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::StrictModeViolation{ count: 2, .. }),
-    "unexpected error: {error}");
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::StrictModeViolation { count: 2, .. }
+        ),
+        "unexpected error: {error}"
+    );
 
     browser.close().await.unwrap();
 }
@@ -379,12 +393,16 @@ async fn hidden_elements_exist_but_refuse_to_be_clicked() {
             "{selector} is not visible"
         );
         let error = locator.click().await.unwrap_err();
-        assert!(matches!(error.kind(), ErrorKind::ElementNotInteractable{ .. }),
-        "{selector}: {error}");
+        assert!(
+            matches!(error.kind(), ErrorKind::ElementNotInteractable { .. }),
+            "{selector}: {error}"
+        );
     }
     let error = page.locator("#absent").click().await.unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ .. }),
-    "{error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
+        "{error}"
+    );
     browser.close().await.unwrap();
 }
 
@@ -409,8 +427,10 @@ async fn chooses_dropdown_options_and_toggles_checkboxes() {
         .select_option(SelectBy::Text("Mars"))
         .await
         .unwrap_err();
-    assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)),
-    "{error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::InvalidSelector(_)),
+        "{error}"
+    );
 
     let agree = page.locator("#agree");
     agree.check().await.unwrap();
@@ -437,12 +457,13 @@ async fn cookies_and_storage_round_trip() {
         cookies.iter().any(|c| c.name == "sid"),
         "the server's cookie arrived: {cookies:?}"
     );
-    assert!(page
-        .cookies()
-        .header()
-        .await
-        .unwrap()
-        .contains("sid=abc123"));
+    assert!(
+        page.cookies()
+            .header()
+            .await
+            .unwrap()
+            .contains("sid=abc123")
+    );
 
     let file = tempfile::NamedTempFile::new().unwrap();
     assert_eq!(
@@ -452,12 +473,13 @@ async fn cookies_and_storage_round_trip() {
     page.cookies().clear().await.unwrap();
     assert!(page.cookies().all().await.unwrap().is_empty());
     assert_eq!(page.cookies().load(file.path(), None).await.unwrap(), 1);
-    assert!(page
-        .cookies()
-        .header()
-        .await
-        .unwrap()
-        .contains("sid=abc123"));
+    assert!(
+        page.cookies()
+            .header()
+            .await
+            .unwrap()
+            .contains("sid=abc123")
+    );
 
     let local = page.local_storage();
     local.set("theme", "dark").await.unwrap();
@@ -677,16 +699,17 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
     );
 
     // Four workers at once, each setting a cookie that only it may see.
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(4));
     let mut workers = tokio::task::JoinSet::new();
     for n in 0..4 {
-        let (pool, base) = (pool.clone(), base.clone());
+        let (pool, base, barrier) = (pool.clone(), base.clone(), barrier.clone());
         workers.spawn(async move {
             let lease = pool.acquire().await.unwrap();
             lease.page().goto(format!("{base}/")).await.unwrap();
             let mine = Cookie::new("who", format!("worker-{n}")).domain("127.0.0.1");
             lease.page().cookies().set(&[mine]).await.unwrap();
-            // Stay long enough for the others to be running too.
-            tokio::time::sleep(Duration::from_millis(400)).await;
+            // Hold all four contexts open together before any worker reads back its cookie.
+            barrier.wait().await;
             let seen: Vec<String> = lease
                 .page()
                 .cookies()
@@ -769,7 +792,10 @@ fn serve_routes() -> String {
                 "/echo" => ("text/plain", request.clone().into_bytes()),
                 _ => ("text/html", PAGE.as_bytes().to_vec()),
             };
-            let head = format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
             if let Err(err) = stream.write_all(head.as_bytes()) {
                 eprintln!("test server write failed: {err}");
             }
@@ -905,7 +931,10 @@ fn serve_password_proxy(
                 let response = if authorised {
                     log.lock().unwrap().push(first_line.clone());
                     let body = format!("<title>via-proxy</title><h1 id=who>{first_line}</h1>");
-                    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
                 } else {
                     "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
                 };
@@ -955,8 +984,10 @@ async fn a_context_can_have_its_own_password_protected_proxy_while_others_go_dir
     // A context beside it, with no proxy, cannot reach the host at all.
     let direct = browser.new_context().await.unwrap();
     let error = direct.new_page_at(url).await.unwrap_err();
-    assert!(matches!(error.kind(), seleniumbase_rs::ErrorKind::Navigation{ .. }),
-    "the direct context must not reach the host: {error}");
+    assert!(
+        matches!(error.kind(), seleniumbase_rs::ErrorKind::Navigation { .. }),
+        "the direct context must not reach the host: {error}"
+    );
 
     // The proxy only ever served requests that carried the password.
     assert!(!served.lock().unwrap().is_empty());
@@ -1024,7 +1055,10 @@ async fn webrtc_gathers_candidates_by_default_and_the_shield_stops_it() {
         println!(
             "this machine gathers no candidates at all, so the shield cannot be shown to help"
         );
-        assert!(open.is_clean(), "no candidates means clean report: {open:?}");
+        assert!(
+            open.is_clean(),
+            "no candidates means clean report: {open:?}"
+        );
     } else {
         assert!(
             !open.is_clean(),
@@ -1086,7 +1120,10 @@ async fn a_running_tab_can_be_shielded_after_the_fact() {
     let before = page.webrtc_report().await.unwrap();
     if before.candidates().is_empty() {
         println!("no candidates on this machine; nothing to shield");
-        assert!(before.is_clean(), "no candidates means clean report: {before:?}");
+        assert!(
+            before.is_clean(),
+            "no candidates means clean report: {before:?}"
+        );
     } else {
         page.shield_webrtc().await.unwrap();
         assert!(
@@ -1105,215 +1142,8 @@ async fn a_running_tab_can_be_shielded_after_the_fact() {
 }
 
 // ----------------------------------------------------------------------
-// Identity from a fingerprint, and script errors
+// Script errors
 // ----------------------------------------------------------------------
-
-/// What a page can read about the browser it runs in.
-const WHAT_A_PAGE_SEES: &str = r#"(() => {
-  let renderer = null;
-  try {
-    const gl = document.createElement('canvas').getContext('webgl');
-    const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
-  } catch (e) {}
-  return {
-    userAgent: navigator.userAgent,
-    platform: navigator.platform,
-    language: navigator.language,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    cores: navigator.hardwareConcurrency,
-    screenWidth: screen.width,
-    webdriver: navigator.webdriver,
-    renderer,
-  };
-})()"#;
-
-#[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn a_browser_launched_with_a_fingerprint_shows_its_identity_to_pages() {
-    let fingerprint = Fingerprint::randomized(OsType::Windows, 42);
-    let base = serve();
-    let browser = Browser::launch(
-        LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .fingerprint(&fingerprint)
-            .build()
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
-
-    let seen = page.evaluate(WHAT_A_PAGE_SEES).await.unwrap();
-    println!("page sees: {seen}");
-    browser.close().await.unwrap();
-
-    assert_eq!(
-        seen["userAgent"].as_str(),
-        fingerprint.user_agent().as_str()
-    );
-    assert_eq!(seen["timeZone"].as_str(), fingerprint.timezone().as_str());
-    assert_eq!(
-        seen["cores"].as_u64(),
-        fingerprint
-            .hardware_concurrency()
-            .value()
-            .map(|n| u64::from(*n))
-    );
-    assert_eq!(seen["platform"].as_str(), fingerprint.platform().as_str());
-    assert_eq!(
-        seen["screenWidth"].as_u64(),
-        fingerprint.screen().value().map(|s| u64::from(s.width))
-    );
-    assert_ne!(seen["webdriver"], true, "automation is not announced");
-    let wanted = fingerprint
-        .webgl()
-        .value()
-        .and_then(|gl| gl.renderer.as_deref());
-    if let (Some(wanted), Some(got)) = (wanted, seen["renderer"].as_str()) {
-        assert_eq!(got, wanted, "the graphics card a page can read");
-    }
-}
-
-/// Asks the page for its position and reports the answer, or the error code.
-const ASK_FOR_THE_POSITION: &str = r#"new Promise((resolve) => {
-  navigator.geolocation.getCurrentPosition(
-    (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-    (e) => resolve({ error: e.code }),
-    { timeout: 3000 }
-  );
-})"#;
-
-#[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn a_fingerprint_with_a_position_answers_a_geolocation_request_without_a_prompt() {
-    // A position is all it takes: the permission is granted for the tab's
-    // context, and the override delivers the position.
-    let fingerprint = Fingerprint::randomized(OsType::Windows, 42);
-    let place = fingerprint.geolocation().value().expect("a position");
-    let (latitude, longitude) = (place.latitude, place.longitude);
-    let base = serve();
-    let browser = Browser::launch(
-        LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .fingerprint(&fingerprint)
-            .build()
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    let page = browser
-        .default_page()
-        .await
-        .unwrap()
-        .with_timeout(Duration::from_secs(10));
-    page.goto(format!("{base}/")).await.unwrap();
-
-    let answer = page.evaluate(ASK_FOR_THE_POSITION).await.unwrap();
-    println!("the page was told: {answer}");
-    browser.close().await.unwrap();
-
-    assert_eq!(answer["error"], serde_json::Value::Null, "{answer}");
-    assert_eq!(answer["lat"].as_f64(), Some(latitude));
-    assert_eq!(answer["lon"].as_f64(), Some(longitude));
-}
-
-#[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn under_native_spoofing_the_browser_itself_delivers_the_position_it_was_granted() {
-    // `native_spoofing` leaves the page script's geolocation answer out, so the
-    // position reaches the page only if the protocol override is in place and
-    // the permission was granted: nobody presses "Allow" in a headless browser.
-    let fingerprint = Fingerprint::randomized(OsType::Windows, 42)
-        .to_builder()
-        .native_spoofing(true)
-        .build()
-        .unwrap();
-    let place = fingerprint.geolocation().value().expect("a position");
-    let (latitude, longitude) = (place.latitude, place.longitude);
-    let base = serve();
-    let browser = Browser::launch(
-        LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .fingerprint(&fingerprint)
-            .build()
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    let page = browser
-        .default_page()
-        .await
-        .unwrap()
-        .with_timeout(Duration::from_secs(10));
-    page.goto(format!("{base}/")).await.unwrap();
-
-    let answer = page.evaluate(ASK_FOR_THE_POSITION).await.unwrap();
-    println!("the browser told the page: {answer}");
-    browser.close().await.unwrap();
-
-    assert_eq!(answer["error"], serde_json::Value::Null, "{answer}");
-    assert_eq!(answer["lat"].as_f64(), Some(latitude));
-    assert_eq!(answer["lon"].as_f64(), Some(longitude));
-}
-
-#[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn a_denied_geolocation_answers_permission_denied() {
-    let fingerprint = Fingerprint::randomized(OsType::Windows, 42)
-        .to_builder()
-        .geolocation(seleniumbase_rs::Spoof::Off)
-        .build()
-        .unwrap();
-    let base = serve();
-    let browser = Browser::launch(
-        LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .fingerprint(&fingerprint)
-            .build()
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    let page = browser
-        .default_page()
-        .await
-        .unwrap()
-        .with_timeout(Duration::from_secs(10));
-    page.goto(format!("{base}/")).await.unwrap();
-
-    let answer = page.evaluate(ASK_FOR_THE_POSITION).await.unwrap();
-    browser.close().await.unwrap();
-
-    // PERMISSION_DENIED is code 1.
-    assert_eq!(answer["error"], 1, "{answer}");
-}
-
-#[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn a_running_tab_takes_on_a_fingerprint_from_its_next_page() {
-    let fingerprint = Fingerprint::randomized(OsType::Macos, 5);
-    let (browser, page, base) = open().await;
-    let before = page.evaluate("navigator.userAgent").await.unwrap();
-
-    page.apply_fingerprint(&fingerprint).await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
-    let after = page.evaluate("navigator.userAgent").await.unwrap();
-    browser.close().await.unwrap();
-
-    assert_ne!(before, after);
-    assert_eq!(after.as_str(), fingerprint.user_agent().as_str());
-}
 
 #[tokio::test]
 #[ignore = "launches a real Chrome"]
@@ -1325,14 +1155,11 @@ async fn script_errors_are_collected_and_a_broken_image_is_not_one() {
         .expect("the fixture page is clean");
 
     page.goto(format!("{base}/errors")).await.unwrap();
-    // The thrown error is raised from a timer, so give it a moment.
-    let errors = loop {
-        let errors = page.js_errors().await.unwrap();
-        if errors.len() >= 2 {
-            break errors;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
+    // Wait for the timer-thrown error and unhandled rejection to reach the collector.
+    page.wait_for_function("typeof __sbcdp !== 'undefined' && __sbcdp.errors.length >= 2")
+        .await
+        .unwrap();
+    let errors = page.js_errors().await.unwrap();
     let failure = page.assert_no_js_errors().await.unwrap_err();
 
     assert!(errors.iter().any(|e| e.contains("kaboom")), "{errors:?}");
@@ -1356,40 +1183,6 @@ async fn script_errors_are_collected_and_a_broken_image_is_not_one() {
 }
 
 #[tokio::test]
-#[ignore = "launches a real Chrome"]
-#[serial_test::serial(chrome)]
-async fn a_fingerprint_that_grants_permissions_is_accepted_by_chrome() {
-    let fingerprint = Fingerprint::randomized(OsType::Windows, 1)
-        .to_builder()
-        .grant_permissions(true)
-        .build()
-        .unwrap();
-
-    // At launch (every tab) ...
-    let browser = Browser::launch(
-        LaunchOptions::builder()
-            .headless(true)
-            .no_sandbox(std::env::var_os("CI").is_some())
-            .fingerprint(&fingerprint)
-            .build()
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    let launched = browser.default_page().await;
-    let second = browser.new_window().await;
-    browser.close().await.unwrap();
-    launched.expect("the default tab takes the identity and its permissions");
-    second.expect("so does a second window");
-
-    // ... and on a tab that is already open.
-    let (browser, page, _) = open().await;
-    let applied = page.apply_fingerprint(&fingerprint).await;
-    browser.close().await.unwrap();
-    applied.expect("Chrome knows every permission name the fingerprint grants");
-}
-
-#[tokio::test]
 #[ignore = "needs Chrome"]
 #[serial_test::serial(chrome)]
 async fn every_tab_takes_input_not_only_the_frontmost() {
@@ -1402,13 +1195,14 @@ async fn every_tab_takes_input_not_only_the_frontmost() {
 
     // Before every tab was told it has focus, a click on the tab that was not
     // frontmost waited for the 60 second command timeout.
-    let started = std::time::Instant::now();
-    for page in [&first, &second, &first, &second] {
-        page.locator("#counter").click().await.unwrap();
-    }
-    let elapsed = started.elapsed();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        for page in [&first, &second, &first, &second] {
+            page.locator("#counter").click().await.unwrap();
+        }
+    })
+    .await
+    .expect("clicks on non-frontmost tabs completed within 10s");
     browser.close().await.unwrap();
-    assert!(elapsed < Duration::from_secs(10), "took {elapsed:?}");
 }
 
 /// Runs a `build_shadow_*` script, which is a function body for WebDriver's
@@ -1513,7 +1307,7 @@ async fn the_cdc_cleanup_script_runs_twice_and_removes_the_property() {
         let response = page
             .execute(
                 "Runtime.evaluate",
-                json!({ "expression": seleniumbase_rs::evasion::uc::CLEAR_CDC_SCRIPT,
+                json!({ "expression": seleniumbase_rs::undetected::uc::CLEAR_CDC_SCRIPT,
                         "returnByValue": true }),
             )
             .await
@@ -1594,9 +1388,11 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
     assert_eq!(actions[1]["selector"], "#counter");
     assert_eq!(actions[2]["detail"], "[text not recorded]");
     let console = file["console"].as_array().unwrap();
-    assert!(console
-        .iter()
-        .any(|message| message["text"] == "hello from the page" && message["level"] == "log"));
+    assert!(
+        console
+            .iter()
+            .any(|message| message["text"] == "hello from the page" && message["level"] == "log")
+    );
     assert!(console.iter().any(|message| message["level"] == "error"
         && message["text"].as_str().unwrap().contains("window.pwned")));
     assert!(file["network"].as_array().unwrap().iter().any(|request| {
@@ -1637,21 +1433,12 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
         .unwrap();
     assert!(quiet, "text from the page ran as a script in the viewer");
     // The screenshot decodes.
-    let mut decoded = false;
-    for _ in 0..40 {
-        decoded = page
-            .evaluate_as(
-                "(() => { const i = document.querySelector('img.shot'); \
-                 return !!i && i.naturalWidth > 0; })()",
-            )
-            .await
-            .unwrap();
-        if decoded {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(decoded, "the screenshot did not draw");
+    page.wait_for_function(
+        "(() => { const i = document.querySelector('img.shot'); \
+         return !!i && i.naturalWidth > 0; })()",
+    )
+    .await
+    .expect("the screenshot did not draw");
     // The second action's details name its selector.
     page.locator("ol.actions li:nth-child(2) button")
         .click()

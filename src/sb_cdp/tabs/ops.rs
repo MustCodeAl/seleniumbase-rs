@@ -186,12 +186,15 @@ pub(in crate::sb_cdp) async fn ensure_target_auto_attach(
     if inner.auto_attach_started.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    let client = Arc::clone(&inner.client);
-    let mut events = client.events();
-    let core = browser.clone();
+    let mut events = inner.client.events();
+    let weak = browser.downgrade();
     let task = tokio::spawn(async move {
         while let Some(event) = events.next().await {
             if event.method == "Target.attachedToTarget" && event.session_id.is_none() {
+                let Some(inner) = weak.upgrade() else {
+                    break;
+                };
+                let core = BrowserCore::from_inner(inner);
                 handle_attached_target(&core, &event.params).await;
             }
         }

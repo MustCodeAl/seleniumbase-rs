@@ -4,6 +4,12 @@ sidebarTitle: "Errors"
 description: "SessionError, the one error enum seleniumbase-rs-stealth (`session`) returns."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::error): SessionError, the one error enum seleniumbase-rs-stealth (`session`) returns. Badges/requirements: Experimental, Layer: session, enum. Topics covered: `SessionError`; Related. Key APIs/items on this page: `SessionError`, `RedactedUrl`, `non_exhaustive`, `ProxyRouteError`, `GeoError`, `LedgerError`, `IdentityError`, `FingerprintError`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 Every fallible call in the scrape crate returns `SessionError`. A URL on an error is a `RedactedUrl`. The enum is `non_exhaustive`. `ProxyRouteError`, `GeoError`, `LedgerError`, `IdentityError` and the core's `FingerprintError` convert into it.

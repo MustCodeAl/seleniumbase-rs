@@ -629,4 +629,65 @@ mod tests {
         let shown = format!("{result:?}");
         assert!(!shown.contains("abc-token"), "{shown}");
     }
+
+    fn base_cli() -> Cli {
+        Cli {
+            server: None,
+            plugin: Vec::new(),
+            plugin_opt: Vec::new(),
+            transport: None,
+            listen: None,
+            path: None,
+            token_file: None,
+            no_token: false,
+            allow_origin: Vec::new(),
+            allow_host: Vec::new(),
+            max_sessions: None,
+            command: None,
+        }
+    }
+
+    #[test]
+    fn http_options_rejects_http_flags_on_stdio_and_implies_http_for_listen() {
+        let mut cli = base_cli();
+        cli.listen = Some("127.0.0.1:0".to_owned());
+        let http = http_options(&cli, &Environment::default())
+            .expect("listen implies http")
+            .expect("http config");
+        assert_eq!(http.options.listen.port(), 0);
+        assert!(http.generated.is_some());
+
+        let mut stdio_cli = base_cli();
+        stdio_cli.transport = Some(Transport::Stdio);
+        stdio_cli.no_token = true;
+        assert!(http_options(&stdio_cli, &Environment::default()).is_err());
+
+        let mut implicit_stdio = base_cli();
+        implicit_stdio.max_sessions = Some(2);
+        assert!(http_options(&implicit_stdio, &Environment::default()).is_err());
+    }
+
+    #[test]
+    fn http_options_prefers_cli_over_environment_and_parses_ipv6() {
+        let mut cli = base_cli();
+        cli.listen = Some("[::1]:9000".to_owned());
+        cli.path = Some("/cli".to_owned());
+        cli.max_sessions = Some(3);
+        let env = Environment {
+            transport: Some(Transport::Http),
+            listen: Some("127.0.0.1:8080".parse().expect("addr")),
+            path: Some("/env".to_owned()),
+            max_sessions: Some(9),
+            no_token: true,
+            ..Environment::default()
+        };
+        let http = http_options(&cli, &env)
+            .expect("cli wins")
+            .expect("http config");
+        assert_eq!(http.options.listen, "[::1]:9000".parse().expect("v6"));
+        assert_eq!(http.options.path, "/cli");
+        assert_eq!(http.options.max_sessions, 3);
+        assert!(http.options.allow_no_token);
+        assert!(parse_listen("not-an-ip:abc").is_err());
+    }
 }

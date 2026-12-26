@@ -224,6 +224,7 @@ pub(crate) enum TestPluginPage<'a> {
     /// Borrowed page handle (for example `&sb_cdp::Page`).
     Borrowed(&'a dyn PageHandle),
     /// Dynamically constructed page handle (for example WebDriver `DriverPage`).
+    #[cfg(feature = "webdriver")]
     Owned(Box<dyn PageHandle + Send + Sync + 'a>),
 }
 
@@ -232,6 +233,7 @@ impl TestPluginPage<'_> {
     fn as_handle(&self) -> &dyn PageHandle {
         match self {
             Self::Borrowed(page) => *page,
+            #[cfg(feature = "webdriver")]
             Self::Owned(page) => &**page,
         }
     }

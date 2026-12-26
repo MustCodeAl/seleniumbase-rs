@@ -3,6 +3,12 @@ title: "Element interaction"
 description: "Click, clear and type into elements of the Tauri app's page through the plugin's WebDriver endpoint, simulated in the page."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Element interaction): Click, clear and type into elements of the Tauri app's page through the plugin's WebDriver endpoint, simulated in the page. Badges/requirements: POST, Verified on macOS. Topics covered: Element click; Element clear; Element send keys. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Clicks and typing are simulated in the page with page script and DOM events,
 not OS-level input: the mouse and the keyboard are never used. For key-by-key
 input with modifiers, use [actions](/ecosystem/tauri-api/actions). Paths follow

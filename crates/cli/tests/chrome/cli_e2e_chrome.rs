@@ -16,7 +16,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
 
@@ -110,20 +110,23 @@ fn headless(dir: &Path, args: &[&str]) -> Output {
     finish_within(command(dir, &all), Duration::from_secs(180))
 }
 
-fn finish_within(mut command: Command, limit: Duration) -> Output {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("sbrs starts");
-    let start = Instant::now();
-    loop {
-        if child.try_wait().expect("poll sbrs").is_some() {
-            return child.wait_with_output().expect("collect the output");
-        }
-        assert!(start.elapsed() < limit, "sbrs did not finish in {limit:?}");
-        thread::sleep(Duration::from_millis(100));
-    }
+fn finish_within(command: Command, limit: Duration) -> Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+        .block_on(async move {
+            let mut command = tokio::process::Command::from(command);
+            command
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
+            let child = command.spawn().expect("sbrs starts");
+            tokio::time::timeout(limit, child.wait_with_output())
+                .await
+                .unwrap_or_else(|_| panic!("sbrs did not finish in {limit:?}"))
+                .expect("collect the output")
+        })
 }
 
 fn stdout(output: &Output) -> String {

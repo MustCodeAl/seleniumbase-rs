@@ -159,10 +159,14 @@ seleniumbase-rs/               # the workspace root
 ├── crates/                    # the workspace members besides the library
 │   ├── cdp/                   # the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies
 │   │   ├── Cargo.toml         # depends on seleniumbase-rs with default-features = false
+│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── README.md          # crate overview for crates.io and docs.rs
 │   │   └── src/
 │   │       └── lib.rs         # re-exports sb_cdp, prelude, undetected, tokio, and shared core types
 │   ├── cli/                   # the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries
 │   │   ├── Cargo.toml         # default features: pdf, mcp-server, mcp-client, plugins-builtin
+│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── README.md          # CLI crate overview for crates.io
 │   │   ├── src/
 │   │   │   ├── sbrs.rs        # the sbrs command line
 │   │   │   ├── mcp_server.rs  # the sbrs-mcp server
@@ -201,6 +205,7 @@ seleniumbase-rs/               # the workspace root
 ├── rust-analyzer.toml         # settings for rust-analyzer
 ├── book.toml                  # the mdBook configuration
 ├── README.md
+├── SECURITY.md                # security policy, threat model, and vulnerability reporting
 ├── CHANGELOG.md               # what changed in each release
 ├── ROADMAP.md                 # what is done and what is missing
 └── CLAUDE.md                  # the module map for coding assistants

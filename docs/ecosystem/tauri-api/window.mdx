@@ -5,6 +5,12 @@ description: "The window commands of the Tauri plugin's WebDriver endpoint: the 
 keywords: ["tauri", "window", "rect", "maximize", "fullscreen", "webdriver"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Window): The window commands of the Tauri plugin's WebDriver endpoint: the one handle, the window rectangle, maximize, minimize and full screen. Topics covered: Window rectangle; Get window handle; Get window handles; Switch to window; Get window rect; Set window rect. Key APIs/items on this page: `NSWindow`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 The endpoint drives one window: the one labelled `main`, or else another
 window of the app. Its handle is always `main`. The rectangle comes from the
 native window, not the page, which cannot tell: WKWebView reports `outerWidth`

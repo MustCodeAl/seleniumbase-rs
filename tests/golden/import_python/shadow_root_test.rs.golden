@@ -8,9 +8,7 @@ use seleniumbase_rs::{tokio, Result};
 #[tokio::test]
 async fn shadow_root_test(sb: Sb) -> Result<()> {
     sb.run(async |sb| {
-        // TODO(source line 9): `self.recorder_mode` has no Rust equal
-        //     self.recorder_mode or not self.is_chromium()
-        if false {
+        if sb.is_recorder_mode() || !sb.is_chromium() {
             sb.goto_if_not_url("about:blank").await?;
             println!("\n  Unsupported mode for this test.");
             sb.skip_test("Unsupported mode for this test.")?;

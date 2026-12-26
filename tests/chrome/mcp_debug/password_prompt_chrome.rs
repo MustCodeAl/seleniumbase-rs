@@ -130,11 +130,13 @@ async fn typing_lands_in_a_pure_cdp_page_after_a_login_with_a_leaked_password() 
             .expect()
             .to_be_visible()
             .await?;
-        let prompt_deadline = std::time::Instant::now() + PROMPT_TIME;
-        while std::time::Instant::now() < prompt_deadline {
-            let _ = page.evaluate("document.readyState").await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-        }
+        let _ = tokio::time::timeout(PROMPT_TIME, async {
+            loop {
+                let _ = page.evaluate("document.readyState").await;
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
         page.locator("input#first-name")
             .type_text("SeleniumBase")
             .await?;
@@ -162,11 +164,13 @@ async fn typing_lands_in_a_webdriver_page_after_a_login_with_a_leaked_password()
         sb.click("#shopping_cart_container a").await?;
         sb.click("button#checkout").await?;
         sb.assert_element("#first-name").await?;
-        let prompt_deadline = std::time::Instant::now() + PROMPT_TIME;
-        while std::time::Instant::now() < prompt_deadline {
-            let _ = sb.execute_script("return document.readyState;").await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-        }
+        let _ = tokio::time::timeout(PROMPT_TIME, async {
+            loop {
+                let _ = sb.execute_script("return document.readyState;").await;
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
         sb.type_text("#first-name", "SeleniumBase").await?;
         sb.type_text("#last-name", "Automation").await?;
         sb.type_text("#postal-code", "77123").await?;

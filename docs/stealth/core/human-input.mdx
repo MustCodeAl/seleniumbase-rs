@@ -3,6 +3,12 @@ title: "Human-like input"
 sidebarTitle: "Human-like input"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Human-like input): Key APIs/items on this page: `uc_click`, `uc_type`, `sb_cdp::human::behavior`, `BaseCase`, `Fingerprint::humanize()`, `HumanizeConfig`, `sb_cdp::human::humanize`, `bezier_mouse_path`. Stealth Layer 0 lives in core `seleniumbase-rs` (`undetected::{patcher, dprocess, reactor, uc}`, `sb_cdp::{human, webrtc}`, `browser::devtools`). Layers 1-4 (`identity`, `client`, `network`, `session`, `*FingerprintExt`, `StealthLayer`, `MitmProxy`, `CdpSession`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth` v0.18.0. Use `BrowserConfig::builder().mode(DriverMode::Uc)` or Pure CDP `LaunchOptions::builder()`; never pass `.fingerprint(...)` directly on core builders (use `with_fingerprint` / `with_stealth` from `seleniumbase-rs-stealth`).
+
+</Visibility>
+
 Detection scripts watch how input arrives as well as what the browser claims:
 events that are not trusted, a pointer that jumps straight to its target, keys
 typed at a constant rate. The pure CDP engine sends trusted input through the

@@ -4,6 +4,12 @@ sidebarTitle: "MCP server & client"
 description: "API reference for seleniumbase_rs::mcp (features mcp-server and mcp-client): Profile, serve, Host, Session<S>, HttpOptions, HttpServer, serve_http, FailureReport, ToolDef, ResourceDef, PromptDef, and McpClient."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (MCP Server & Client API (mcp)): API reference for seleniumbase_rs::mcp (features mcp-server and mcp-client): Profile, serve, Host, Session&lt;S&gt;, HttpOptions, HttpServer, serve_http, FailureReport, ToolDef, ResourceDef, PromptDef, and McpClient. Badges/requirements: Feature: mcp-server, Feature: mcp-client, Feature: mcp-tokensave. Topics covered: Server profiles & stdio entrypoint; Streamable HTTP server (`mcp::http`); Server host, session & tools (`mcp::host`); MCP Client (`mcp::client`, feature `mcp-client`). Key APIs/items on this page: `seleniumbase_rs::mcp`, `mcp::client`, `tokensave_query`, `mcp::dev`, `Profile`, `Cdp`, `Driver`, `Dev`. Crate: `seleniumbase-rs` v0.18.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+
+</Visibility>
+
 <Badge color="blue">Feature: mcp-server</Badge> <Badge color="purple">Feature: mcp-client</Badge> <Badge color="green">Feature: mcp-tokensave</Badge>
 
 `seleniumbase_rs::mcp` provides both the Model Context Protocol servers (`cdp`, `driver`, `sb`, `dev`) and a typed MCP client (`mcp::client`, enabled by `mcp-client`). The optional `mcp-tokensave` feature adds the read-only `tokensave_query` tool to `mcp::dev`.

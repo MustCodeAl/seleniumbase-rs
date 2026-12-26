@@ -4,6 +4,12 @@ sidebarTitle: "Browser & graphics spoofing"
 description: "Coherent browser API and graphics spoofing across WebGL 1/2, WebGPU, Canvas/OffscreenCanvas, DOMRect geometry, Web Audio & AnalyserNode, font metrics, Client Hints, CDP stack sanitization, and Mimic specimens."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Browser & Graphics Spoofing): Coherent browser API and graphics spoofing across WebGL 1/2, WebGPU, Canvas/OffscreenCanvas, DOMRect geometry, Web Audio & AnalyserNode, font metrics, Client Hints, CDP stack sanitization, and Mimic specimens. Badges/requirements: Identity & Client, Crate: seleniumbase-rs-stealth. Topics covered: 1. Quick start: apply strict spoofing to a browser; 2. Recorded specimens (`Spoof::Mimic`); 3. Fine-tuning WebGL, Canvas, Audio, Display & Client Hints; 4. What each spoofing surface handles; 5. Multi-profile generation (`FingerprintGenerator`). Key APIs/items on this page: `DOMRect`, `Fingerprint`, `StealthLayer`, `LaunchOptions`, `BrowserConfig`, `Page`, `StealthLayer::strict`, `Spoof::Mimic`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Identity & Client</Badge> <Badge color="purple">Crate: seleniumbase-rs-stealth</Badge>
 
 Modern anti-bot systems cross-check **WebGL parameter matrices, WebGPU adapter metadata, audio buffer hashes, canvas text/pixel rendering, subpixel `DOMRect` geometry, Client Hints, display gamut, and CDP evaluation stacks** for contradictions.

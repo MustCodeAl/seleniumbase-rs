@@ -577,11 +577,11 @@ def render_readme_version_summary(meta: RepoMetadata) -> str:
     mcp_total = _total_mcp_tools(meta)
     crate_count = len(meta.crates)
     bin_count = sum(len(c.binaries) for c in meta.crates)
-    return "\n".join(
-        [
-            "> [!NOTE]",
-            f"> Version **`{meta.version}`** · MSRV **Rust `{meta.msrv}`** · Upstream SeleniumBase **`{meta.upstream_version}`** · **{crate_count}** workspace crates (**{bin_count}** binaries) · **{meta.api_index.total}** indexed API methods · **{cli_count}** CLI commands · **{mcp_total}** default MCP tools across **{len(meta.mcp_servers)}** servers. Installed from GitHub (not on crates.io). See [Project status](#project-status) for what is verified and what is not.",
-        ]
+    return (
+        f"Release `{meta.version}` (Rust `{meta.msrv}`), tracking Python SeleniumBase `{meta.upstream_version}`: "
+        f"{crate_count} workspace crates ({bin_count} binaries), {meta.api_index.total} indexed API methods, "
+        f"{cli_count} CLI commands, and {mcp_total} default MCP tools across {len(meta.mcp_servers)} servers. "
+        "Installed from GitHub (not on crates.io)."
     )
 
 
@@ -758,10 +758,15 @@ def render_api_index_summary_mdx(meta: RepoMetadata) -> str:
 
 
 def render_plugin_inventory_mdx(meta: RepoMetadata) -> str:
-    rev = meta.plugins_rev or "unpinned"
+    if meta.plugins_rev:
+        source_line = f"- **Pinned `seleniumbase-rs-plugins` revision**: `{meta.plugins_rev}`"
+    elif meta.plugins_version:
+        source_line = f"- **Pinned `seleniumbase-rs-plugins` version**: `v{meta.plugins_version}`"
+    else:
+        source_line = "- **Pinned `seleniumbase-rs-plugins` revision**: `unpinned`"
     feats = ", ".join(f"`{name}`" for name in meta.plugin_features) or "none"
     return "\n".join([
-        f"- **Pinned `seleniumbase-rs-plugins` revision**: `{rev}`",
+        source_line,
         f"- **Built-in plugin features (`Cargo.toml`)**: {feats}",
     ])
 
@@ -776,6 +781,16 @@ def render_cli_api_inventory_mdx(meta: RepoMetadata) -> str:
         f"- **`src/cli/scripts/` submodules**: {total_scripts} public submodules ({meta.cli_script_tui_count} `tui`-gated, {meta.cli_script_cli_count} `cli`-gated)",
         f"- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: {visible_cmds} commands across {headings} help headings",
     ])
+
+
+def render_faq_parity_mdx(meta: RepoMetadata) -> str:
+    t = meta.parity_totals
+    return (
+        f"Every upstream SeleniumBase `{meta.upstream_version}` API has a tracked status in "
+        f"[the parity table](/why-rust/parity): **{t.implemented}** implemented, "
+        f"**{t.composed}** composed, **{t.not_applicable}** not-applicable, and "
+        f"**{t.planned}** planned (**{t.total}** total, synced `{meta.upstream_sync_date}`)."
+    )
 
 
 TargetSpec = tuple[str, bool, dict[str, Callable[[RepoMetadata], str]]]
@@ -849,6 +864,13 @@ TARGETS: list[TargetSpec] = [
             "plugin-inventory": render_plugin_inventory_mdx,
         },
     ),
+    (
+        "docs/guides/help/faq.mdx",
+        True,
+        {
+            "faq-parity": render_faq_parity_mdx,
+        },
+    ),
 ]
 
 
@@ -918,6 +940,32 @@ STALE_DOC_PATTERNS: tuple[str, ...] = (
     "plank.dev/docs/mcp",
     "oh-my-pi/omp",
     "BaseCase::get_pdf_text",
+    "/Users/notlaggy/",
+    "contrib/antigravity",
+    "contrib/jetbrains",
+    "contrib/neovim",
+    "contrib/raycast",
+    "contrib/vscode",
+    "contrib/zed",
+    "no measured comparison with Python",
+)
+
+FORBIDDEN_DIRECT_IMPORTS: tuple[tuple[str, str], ...] = (
+    ("use tokio", "use `seleniumbase_rs::tokio` instead of importing `tokio` directly"),
+    ("use serde_json", "use `seleniumbase_rs::json` instead of importing `serde_json` directly"),
+    ("use thirtyfour", "use `seleniumbase_rs::drivers` instead of importing `thirtyfour` directly"),
+    ("use rstest::", "use `seleniumbase_rs::testing::rstest` instead of importing `rstest` directly"),
+    ("use rstest_bdd", "use `seleniumbase_rs::testing::bdd` instead of importing `rstest_bdd` directly"),
+)
+
+CONTEXT7_MAX_RULE_LEN = 255
+AGENT_VISIBILITY_RE = re.compile(
+    r'<Visibility\s+for="agents"\s*>(.*?)</Visibility>', re.DOTALL
+)
+INTERNAL_LINK_RE = re.compile(r'(?:\]\(|href=")(/[^)"\s#?]+)')
+SUMMARY_LINK_RE = re.compile(r"\]\(([^)#\s]+\.mdx?)\)")
+LLMS_REPO_LINK_RE = re.compile(
+    r"https://github\.com/MustCodeAl/seleniumbase-rs/blob/main/([^)\s#]+)"
 )
 
 
@@ -958,6 +1006,9 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
     for rel_extra in (
         "README.md",
         "DOCS.md",
+        "crates/cdp/README.md",
+        "crates/cli/README.md",
+        "crates/playwright/README.md",
         "contrib/mise/sbrs/README.md",
         "contrib/tldr/README.md",
     ):
@@ -1184,7 +1235,272 @@ def check_stale_docs(root: pathlib.Path) -> list[str]:
     return violations
 
 
-def run_sync(root: pathlib.Path, write: bool) -> int:
+def _docs_on_disk(root: pathlib.Path) -> set[str]:
+    docs_dir = root / "docs"
+    if not docs_dir.exists():
+        return set()
+    skip_dirs = {"node_modules", "book", "images", "logo"}
+    found: set[str] = set()
+    for path in docs_dir.rglob("*"):
+        if path.suffix not in (".md", ".mdx") or path.name == "SUMMARY.md":
+            continue
+        if any(part in skip_dirs for part in path.relative_to(docs_dir).parts):
+            continue
+        found.add(path.relative_to(docs_dir).with_suffix("").as_posix())
+    return found
+
+
+def _collect_nav_pages(node: object, out: set[str]) -> None:
+    if isinstance(node, list):
+        for item in node:
+            _collect_nav_pages(item, out)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key == "pages" and isinstance(value, list):
+                for page in value:
+                    if isinstance(page, str):
+                        out.add(page)
+                    else:
+                        _collect_nav_pages(page, out)
+            else:
+                _collect_nav_pages(value, out)
+
+
+def check_docs_json_health(root: pathlib.Path) -> list[str]:
+    """Validate docs/docs.json navigation parity and redirect destinations."""
+    docs_json = root / "docs" / "docs.json"
+    if not docs_json.exists():
+        return []
+    try:
+        data = json.loads(docs_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        return [f"docs/docs.json: invalid JSON: {err}"]
+
+    violations: list[str] = []
+    on_disk = _docs_on_disk(root)
+
+    if "navigation" in data:
+        nav: set[str] = set()
+        _collect_nav_pages(data["navigation"], nav)
+        for missing in sorted(on_disk - nav):
+            violations.append(f"docs/docs.json: page `{missing}` exists on disk but is missing from navigation")
+        for ghost in sorted(nav - on_disk):
+            violations.append(f"docs/docs.json: navigation lists `{ghost}`, which does not exist on disk")
+
+    redirects = data.get("redirects", [])
+    if isinstance(redirects, list):
+        sources: set[str] = set()
+        for entry in redirects:
+            if not isinstance(entry, dict):
+                continue
+            src = str(entry.get("source", ""))
+            dst = str(entry.get("destination", ""))
+            if src in sources:
+                violations.append(f"docs/docs.json: duplicate redirect source `{src}`")
+            sources.add(src)
+            dst_route = dst.split("#", 1)[0].split("?", 1)[0].lstrip("/")
+            if dst_route and dst_route != "llms.txt" and dst_route not in on_disk:
+                violations.append(
+                    f"docs/docs.json: redirect `{src}` -> `{dst}` does not target an existing page"
+                )
+    return violations
+
+
+def check_summary_links(root: pathlib.Path) -> list[str]:
+    """Verify every local page link in docs/SUMMARY.md exists on disk."""
+    summary = root / "docs" / "SUMMARY.md"
+    if not summary.exists():
+        return []
+    docs_dir = root / "docs"
+    violations: list[str] = []
+    for lineno, line in enumerate(summary.read_text(encoding="utf-8").splitlines(), 1):
+        for match in SUMMARY_LINK_RE.finditer(line):
+            target = match.group(1)
+            if not (docs_dir / target).is_file():
+                violations.append(f"docs/SUMMARY.md:{lineno}: broken TOC link `{target}`")
+    return violations
+
+
+def check_llms_txt_links(root: pathlib.Path) -> list[str]:
+    """Verify every GitHub blob/main repository link in llms.txt resolves locally."""
+    llms = root / "llms.txt"
+    if not llms.exists():
+        return []
+    violations: list[str] = []
+    for lineno, line in enumerate(llms.read_text(encoding="utf-8").splitlines(), 1):
+        for match in LLMS_REPO_LINK_RE.finditer(line):
+            rel = match.group(1)
+            if not (root / rel).exists():
+                violations.append(f"llms.txt:{lineno}: broken repository link `{rel}`")
+    return violations
+
+
+def check_internal_doc_links(root: pathlib.Path) -> list[str]:
+    """Validate internal Docs7 site-root links across docs/**/*.mdx."""
+    docs_json = root / "docs" / "docs.json"
+    if not docs_json.exists():
+        return []
+    try:
+        data = json.loads(docs_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    if "navigation" not in data:
+        return []
+
+    on_disk = _docs_on_disk(root)
+    redirect_sources = {
+        str(r.get("source", ""))
+        for r in data.get("redirects", [])
+        if isinstance(r, dict)
+    }
+    violations: list[str] = []
+    for path in sorted((root / "docs").rglob("*.mdx")):
+        rel = path.relative_to(root).as_posix()
+        in_code = False
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith(("```", "~~~")):
+                in_code = not in_code
+                continue
+            if in_code:
+                continue
+            for match in INTERNAL_LINK_RE.finditer(line):
+                target = match.group(1)
+                if target in ("/", "/llms.txt") or target.startswith(("/images/", "/logo/")):
+                    continue
+                if target.lstrip("/") in on_disk or target in redirect_sources:
+                    continue
+                violations.append(f"{rel}:{lineno}: broken internal link `{target}`")
+    return violations
+
+
+def check_context7_json(root: pathlib.Path) -> list[str]:
+    """Validate context7.json syntax, folder paths, and <=255-char rule lengths."""
+    c7 = root / "context7.json"
+    if not c7.exists():
+        return []
+    try:
+        data = json.loads(c7.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        return [f"context7.json: invalid JSON: {err}"]
+
+    violations: list[str] = []
+    for folder in data.get("folders", []):
+        if isinstance(folder, str) and not (root / folder).exists():
+            violations.append(f"context7.json: indexed folder `{folder}` does not exist")
+    for idx, rule in enumerate(data.get("rules", []), 1):
+        if not isinstance(rule, str) or not rule.strip():
+            violations.append(f"context7.json: rule #{idx} is empty or not a string")
+        elif len(rule) > CONTEXT7_MAX_RULE_LEN:
+            violations.append(
+                f"context7.json: rule #{idx} is {len(rule)} chars (max {CONTEXT7_MAX_RULE_LEN})"
+            )
+    return violations
+
+
+def check_forbidden_direct_imports(root: pathlib.Path) -> list[str]:
+    """Mirror tests/offline/docs_current.rs direct-import guards in fast Python checks."""
+    docs_dir = root / "docs"
+    if not docs_dir.exists():
+        return []
+    violations: list[str] = []
+    for path in sorted(docs_dir.rglob("*.mdx")):
+        rel = path.relative_to(root).as_posix()
+        if _is_excluded_from_active_doc_sweep(rel) or rel.startswith(
+            ("docs/plugins/", "docs/stealth/", "docs/contributing/")
+        ):
+            continue
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for pat, guidance in FORBIDDEN_DIRECT_IMPORTS:
+                if pat in line:
+                    violations.append(f"{rel}:{lineno}: forbidden direct import {pat!r} ({guidance})")
+    return violations
+
+
+def check_agent_visibility_coverage(root: pathlib.Path) -> list[str]:
+    """Ensure every active Docs7 page ships a non-empty <Visibility for=\"agents\"> summary."""
+    docs_json = root / "docs" / "docs.json"
+    if not docs_json.exists():
+        return []
+    try:
+        data = json.loads(docs_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    if "navigation" not in data:
+        return []
+
+    violations: list[str] = []
+    for path in sorted((root / "docs").rglob("*.mdx")):
+        rel = path.relative_to(root).as_posix()
+        if _is_excluded_from_active_doc_sweep(rel):
+            continue
+        text = path.read_text(encoding="utf-8")
+        match = AGENT_VISIBILITY_RE.search(text)
+        if not match or not match.group(1).strip():
+            violations.append(f"{rel}:1: missing non-empty `<Visibility for=\"agents\">` block")
+    return violations
+
+
+def collect_doc_health_violations(root: pathlib.Path) -> list[str]:
+    """Run all non-mutating documentation quality and integrity checks."""
+    return (
+        check_stale_docs(root)
+        + check_forbidden_direct_imports(root)
+        + check_docs_json_health(root)
+        + check_summary_links(root)
+        + check_llms_txt_links(root)
+        + check_internal_doc_links(root)
+        + check_context7_json(root)
+        + check_agent_visibility_coverage(root)
+    )
+
+
+def run_audit(root: pathlib.Path) -> int:
+    """Print a full documentation health scorecard and exit 1 on any violation."""
+    docs_dir = root / "docs"
+    active_mdx = [
+        p
+        for p in sorted(docs_dir.rglob("*.mdx"))
+        if not _is_excluded_from_active_doc_sweep(p.relative_to(root).as_posix())
+    ] if docs_dir.exists() else []
+
+    with_agents = sum(
+        1
+        for p in active_mdx
+        if (m := AGENT_VISIBILITY_RE.search(p.read_text(encoding="utf-8"))) and m.group(1).strip()
+    )
+    with_desc = sum(
+        1
+        for p in active_mdx
+        if re.search(r"^description:\s*\S", p.read_text(encoding="utf-8")[:600], re.MULTILINE)
+    )
+
+    c7_max_rule = 0
+    c7_rules = 0
+    c7_path = root / "context7.json"
+    if c7_path.exists():
+        try:
+            c7_data = json.loads(c7_path.read_text(encoding="utf-8"))
+            rules = [r for r in c7_data.get("rules", []) if isinstance(r, str)]
+            c7_rules = len(rules)
+            c7_max_rule = max((len(r) for r in rules), default=0)
+        except json.JSONDecodeError:
+            pass
+
+    violations = collect_doc_health_violations(root)
+    print(f"docs audit ({root.name}):")
+    print(f"  active MDX pages:        {len(active_mdx)}")
+    print(f"  agent visibility blocks: {with_agents}/{len(active_mdx)}")
+    print(f"  frontmatter description: {with_desc}/{len(active_mdx)}")
+    if c7_rules:
+        print(f"  context7.json rules:     {c7_rules} (max {c7_max_rule}/{CONTEXT7_MAX_RULE_LEN} chars)")
+    print(f"  violations:              {len(violations)}")
+    for hit in violations:
+        print(f"error: {hit}", file=sys.stderr)
+    return 1 if violations else 0
+
+
+def run_sync(root: pathlib.Path, write: bool, *, summary: bool = False) -> int:
     try:
         meta = extract_metadata(root)
     except ValueError as err:
@@ -1209,11 +1525,19 @@ def run_sync(root: pathlib.Path, write: bool) -> int:
     sync_release_tag_refs(root, meta.version, write, drifted)
     sync_plugin_rev_refs(root, meta.plugins_rev, meta.plugins_version, write, drifted)
 
-    stale_hits = check_stale_docs(root) if not write else []
-    if stale_hits:
-        for hit in stale_hits:
+    health_hits = collect_doc_health_violations(root) if not write else []
+    if health_hits:
+        for hit in health_hits:
             print(f"error: {hit}", file=sys.stderr)
         return 1
+
+    if summary:
+        cli_count = len(_visible_cli_commands(meta))
+        print(
+            f"summary: v{meta.version} | MSRV {meta.msrv} | {len(meta.crates)} crates | "
+            f"{meta.api_index.total} API methods | {cli_count} CLI cmds | "
+            f"{_total_mcp_tools(meta)} MCP tools | {meta.parity_totals.total} parity entries"
+        )
 
     if not drifted:
         print("docs metadata is up to date")
@@ -1230,7 +1554,7 @@ def run_sync(root: pathlib.Path, write: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sync bounded code/manifest/CLI/MCP/parity metadata blocks in docs."
+        description="Sync bounded code/manifest/CLI/MCP/parity metadata blocks and audit doc health."
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -1241,7 +1565,12 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument(
         "--check",
         action="store_true",
-        help="Verify docs are up to date without modifying files; exit 1 with diff on drift.",
+        help="Verify docs metadata and doc health without modifying files; exit 1 on drift or violations.",
+    )
+    mode.add_argument(
+        "--audit",
+        action="store_true",
+        help="Print a full documentation health scorecard and exit 1 on any violation.",
     )
     parser.add_argument(
         "--root",
@@ -1249,8 +1578,16 @@ def main(argv: list[str] | None = None) -> int:
         default=ROOT,
         help="Repository root path (defaults to repo root).",
     )
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="Print a one-line extracted metadata summary.",
+    )
     args = parser.parse_args(argv)
-    return run_sync(args.root.resolve(), write=not args.check)
+    resolved = args.root.resolve()
+    if args.audit:
+        return run_audit(resolved)
+    return run_sync(resolved, write=not args.check, summary=args.summary)
 
 
 if __name__ == "__main__":

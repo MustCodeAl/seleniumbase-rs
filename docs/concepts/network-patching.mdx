@@ -4,6 +4,12 @@ sidebarTitle: "Network patching"
 description: "How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Network patching and wire-level impersonation): How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs. Topics covered: Why JavaScript spoofing is not enough; Ground truth from measured browsers; The three wire layers; Loopback MitM interception (`MitmProxy`); Browser vs direct wire handoff (`HybridSession`); Where to go next. Key APIs/items on this page: `ClientHello`, `CdpSession`, `HttpSession`, `HybridSession`, `network::spec`, `WINDOW_UPDATE`, `WireFormat`, `network::wire`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** JavaScript stealth (`navigator`, Canvas, WebGL) operates *after* the TLS handshake and HTTP headers have already been exchanged. Anti-bot gateways inspect **TCP/IP metadata, TLS `ClientHello` extensions, HTTP/2 SETTINGS/PRIORITY frames, HTTP/3 QUIC transport parameters, and header ordering** at the socket before HTML is ever sent. In the `seleniumbase-rs-stealth` companion crate, the `network` (`spec`, `wire`, `mitm`, `http3`) and `session` (`CdpSession`, `HttpSession`, `HybridSession`) layers close that gap at both the direct HTTP client layer and a loopback MitM proxy for Chromium.

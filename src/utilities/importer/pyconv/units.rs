@@ -39,6 +39,8 @@ pub(super) struct Unit<'ast, 'src, A: Allocator> {
     pub(super) receivers: Vec<&'src str>,
     /// It drives the pure CDP engine.
     pub(super) cdp: bool,
+    /// Marked `@pytest.mark.expected_failure` or `@pytest.mark.xfail`.
+    pub(super) expected_failure: bool,
 }
 
 /// A helper method defined on a `BaseCase` class, translated into a module `async fn`.
@@ -235,6 +237,7 @@ fn script_unit<'ast, 'src, A: Allocator>(
         sb_args,
         receivers,
         cdp,
+        expected_failure: false,
     }
 }
 
@@ -465,8 +468,11 @@ fn method_unit<'ast, 'src, A: Allocator>(
             return None;
         }
     };
+    let mut expected_failure = false;
     for decorator in &def.decorators {
-        if !is_parameterization(decorator) {
+        if is_expected_failure(decorator) {
+            expected_failure = true;
+        } else if !is_parameterization(decorator) {
             found.todos.push((
                 line,
                 format!("the decorator @{} is not converted", py_repr(decorator)),
@@ -485,6 +491,7 @@ fn method_unit<'ast, 'src, A: Allocator>(
         sb_args: None,
         receivers: Vec::new(),
         cdp,
+        expected_failure,
     })
 }
 
@@ -550,6 +557,16 @@ fn is_parameterization<A: Allocator>(decorator: &Expr<'_, A>) -> bool {
     };
     func.dotted_eq(&["parameterized", "expand"])
         || func.dotted_eq(&["pytest", "mark", "parametrize"])
+}
+
+/// Whether a decorator marks the test as expected to fail (`@pytest.mark.expected_failure` or `@pytest.mark.xfail`).
+fn is_expected_failure<A: Allocator>(decorator: &Expr<'_, A>) -> bool {
+    let target = match decorator {
+        Expr::Call(func, _) => &**func,
+        other => other,
+    };
+    target.dotted_eq(&["pytest", "mark", "expected_failure"])
+        || target.dotted_eq(&["pytest", "mark", "xfail"])
 }
 
 /// The rows of `@parameterized.expand([...])` or

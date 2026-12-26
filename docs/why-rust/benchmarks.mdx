@@ -1,9 +1,9 @@
 ---
 title: "Benchmarks"
-description: "Measured Pure CDP, WebDriver, and Playwright latency in milliseconds across Rust, Python 3.14, and Node LTS, plus multi-tab throughput, Rust driver RSS memory, HDR dispatch overhead, and heap allocations for seleniumbase-rs v0.17.2."
+description: "Measured Pure CDP, WebDriver, and Playwright latency in milliseconds across Rust, Python 3.14, and Node LTS, plus multi-tab throughput, Rust driver RSS memory, HDR dispatch overhead, and heap allocations for seleniumbase-rs v0.18.0."
 ---
 
-<Badge color="orange">v0.17.2</Badge> <Badge color="blue">Rust 1.100.1</Badge> <Badge color="gray" stroke>Pure CDP</Badge>
+<Badge color="orange">v0.18.0</Badge> <Badge color="blue">Rust 1.100.1</Badge> <Badge color="gray" stroke>Pure CDP</Badge>
 
 On a 2-vCPU Linux container running the same local loopback page and Chromium
 binary (`v0.17.2`, commit `1975a3c9`), Rust `sb_cdp` reads element text in
@@ -23,9 +23,9 @@ and `scripts/bench_js_frameworks.mjs`. For practical tuning tips, see
 
 <Card color="#15803d" title="8-core desktop (Apple M1)" icon="microchip">
 
-**Machine:** Apple M1, 8 cores, macOS 27, Chrome 155, release build, headless, local page.
+**Machine:** Apple M1, 8 cores, macOS 27.2.1, Chrome `159.0.8154.113`, release build, headless, local page.
 
-**Run:** 2026-10-11, single run per harness (**0.12 ms** count, **0.28 ms** text, **0.46 ms** click, **2,273 clicks/s** across 4 tabs).
+**Run:** 2026-12-25 (`v0.18.0`), single run per harness (**0.09 ms** count, **0.10 ms** text, **0.12 ms** fill, **0.34 ms** click, **4,391 clicks/s** across 4 tabs).
 
 </Card>
 
@@ -41,17 +41,17 @@ and `scripts/bench_js_frameworks.mjs`. For practical tuning tips, see
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.17.2, measured at release commit `1975a3c9` on 2026-12-17): Pure CDP (`sb_cdp`) delivers sub-millisecond reads and clicks on desktop (Apple M1: 0.12 ms count, 0.28 ms text, 0.46 ms click, 0.47 ms fill, 2,273 clicks/s on 4 tabs) and sub-millisecond reads plus 1.62 ms clicks / 1.58 ms fills / 6.00 ms visible-wait extra delay on a 2-vCPU Linux container (805 clicks/s across 8 tabs, 8.3 to 11.8 MiB Rust driver RSS across 0 to 8 browsers, < 0.01 ms mocked client dispatch overhead). Headless 10-engine comparison on the same 2-vCPU Intel Xeon Platinum 8581C Debian 12 container (Chromium 156.0.8078.149, local loopback page): launch + first page 362.7 ms Rust `sb_cdp` (314.6 ms launch + 48.1 ms first page) vs 414.1 ms Rust `BaseCase` WebDriver vs 373.9 ms Rust Playwright (`seleniumbase-rs-playwright`) vs 1,703.4 ms Python `sb_cdp` (4.7x) vs 827.5 ms Python `SB` (2.3x) vs 450.4 ms Python Playwright vs 523.3 ms Python Selenium vs 471.9 ms JS Playwright vs 399.4 ms JS Puppeteer vs 488.6 ms JS Selenium; `evaluate("1 + 1")` 0.34 ms Rust `sb_cdp` vs 2.61 ms Rust WebDriver vs 0.34 ms Rust Playwright vs 0.60 ms Python `sb_cdp` (1.8x) vs 3.67 ms Python `SB` (11x) vs 1.39 ms Python Playwright vs 3.15 ms Python Selenium vs 1.18 ms JS Playwright vs 0.59 ms JS Puppeteer vs 3.15 ms JS Selenium; locator count 0.34 ms Rust `sb_cdp` vs 3.68 ms Rust WebDriver vs 0.33 ms Rust Playwright vs 17.7 ms Python `sb_cdp` (53x) vs 69.3 ms Python `SB` (207x) vs 1.23 ms Python Playwright vs 4.20 ms Python Selenium vs 0.98 ms JS Playwright vs 5.27 ms JS Puppeteer vs 4.15 ms JS Selenium; read text 0.34 ms Rust `sb_cdp` vs 2.77 ms Rust WebDriver vs 0.32 ms Rust Playwright vs 8.91 ms Python `sb_cdp` (27x) vs 43.2 ms Python `SB` (128x) vs 1.43 ms Python Playwright vs 8.93 ms Python Selenium vs 1.16 ms JS Playwright vs 2.53 ms JS Puppeteer vs 9.03 ms JS Selenium; click 1.62 ms Rust `sb_cdp` vs 37.2 ms Rust WebDriver vs 1.59 ms Rust Playwright vs 497.4 ms Python `sb_cdp` (306x, includes built-in settling delay) vs 68.8 ms Python `SB` (42x) vs 33.3 ms Python Playwright vs 38.8 ms Python Selenium vs 33.3 ms JS Playwright vs 16.6 ms JS Puppeteer vs 38.9 ms JS Selenium; fill (11 chars) 1.58 ms Rust `sb_cdp` vs 28.6 ms Rust WebDriver vs 0.42 ms Rust Playwright vs 60.3 ms Python `sb_cdp` (38x) vs 117.0 ms Python `SB` (74x) vs 4.95 ms Python Playwright vs 61.8 ms Python Selenium vs 4.71 ms JS Playwright vs 26.3 ms JS Puppeteer vs 60.5 ms JS Selenium; viewport PNG screenshot 33.4 ms (`33.399 ms`) Rust `sb_cdp` vs 33.5 ms Rust WebDriver vs 33.3 ms Rust Playwright vs 283.3 ms Python `sb_cdp` (8.5x) vs 49.9 ms Python `SB` (1.5x) vs 33.1 ms Python Playwright vs 33.9 ms Python Selenium vs 33.6 ms JS Playwright vs 33.7 ms JS Puppeteer vs 33.7 ms JS Selenium; local `goto` 29.0 ms Rust `sb_cdp` vs 32.8 ms Rust WebDriver vs 28.6 ms Rust Playwright vs 844.0 ms Python `sb_cdp` (29x) vs 60.0 ms Python `SB` (2.1x) vs 32.4 ms Python Playwright vs 33.2 ms Python Selenium vs 30.4 ms JS Playwright vs 31.2 ms JS Puppeteer vs 32.3 ms JS Selenium; driving-process RSS (1 browser) 8.7 MiB Rust `sb_cdp` vs 11.2 MiB Rust WebDriver vs 6.1 MiB Rust Playwright vs 71.9 MiB Python `sb_cdp` (8.3x less) vs 75.4 MiB Python `SB` (8.7x less) vs 84.2 MiB Python Playwright vs 85.2 MiB Python Selenium vs 125.7 MiB JS Playwright vs 162.6 MiB JS Puppeteer vs 172.8 MiB JS Selenium. Headed (`xvfb-run -a`, same machine): Rust `sb_cdp` 459.0 ms launch + first page, 0.32 ms evaluate, 0.31 ms count, 0.32 ms read text, 1.66 ms click, 1.66 ms fill, 33.4 ms screenshot, 32.7 ms goto, 9.1 MiB RSS; Rust `BaseCase` WebDriver 522.6 ms launch + first page, 2.70 ms evaluate, 3.83 ms count, 2.89 ms read text, 38.0 ms click, 29.6 ms fill, 33.1 ms screenshot, 33.4 ms goto, 11.4 MiB RSS; Rust Playwright 463.0 ms launch + first page, 0.32 ms evaluate, 0.35 ms count, 0.34 ms read text, 1.67 ms click, 0.48 ms fill, 33.1 ms screenshot, 30.2 ms goto, 6.2 MiB RSS. Mocked CDP (`cdp_profile`, commit `1975a3c9`): median 0 to 5 µs (`navigate` 0 µs, `locate` 1 µs, `action` 5 µs, `evaluate` 0 µs, `screenshot` 0 µs). Allocation benchmarks (`benches/alloc.rs`, commit `1975a3c9`): `cdp::evaluate` 941.5 ns / 15 allocs / 1.312 KB; `cdp::locator_count` 1.835 µs / 16 allocs / 1.462 KB; `cdp::locator_click` 5.623 µs / 67 allocs / 4.486 KB; `mcp::cdp_tools_list` 2.23 µs / 41 allocs / 9.215 KB; `mcp::dev_find_api` 124.5 µs / 360 allocs / 27.92 KB; `importer::all_golden_files` 1.534 ms / 3,620 allocs / 2.373 MB.
+Summary for AI exports (Apple M1 desktop measured on `v0.18.0` at 2026-12-25 with Chrome `159.0.8154.113`; 2-vCPU Linux 10-engine comparison measured at `v0.17.2` release commit `1975a3c9` on 2026-12-17): Pure CDP (`sb_cdp`) delivers sub-millisecond reads, fills, and clicks on desktop (Apple M1: 0.09 ms count, 0.10 ms text, 0.12 ms evaluate, 0.12 ms fill, 0.34 ms click, 475.7 ms launch + first page, 4,391 clicks/s on 4 tabs, 9.1 to 11.0 MiB Rust driver RSS across 0 to 8 browsers) and sub-millisecond reads plus 1.62 ms clicks / 1.58 ms fills / 6.00 ms visible-wait extra delay on a 2-vCPU Linux container (805 clicks/s across 8 tabs, 8.3 to 11.8 MiB Rust driver RSS across 0 to 8 browsers, < 0.01 ms mocked client dispatch overhead). Headless 10-engine comparison on the same 2-vCPU Intel Xeon Platinum 8581C Debian 12 container (Chromium 156.0.8078.149, local loopback page): launch + first page 362.7 ms Rust `sb_cdp` (314.6 ms launch + 48.1 ms first page) vs 414.1 ms Rust `BaseCase` WebDriver vs 373.9 ms Rust Playwright (`seleniumbase-rs-playwright`) vs 1,703.4 ms Python `sb_cdp` (4.7x) vs 827.5 ms Python `SB` (2.3x) vs 450.4 ms Python Playwright vs 523.3 ms Python Selenium vs 471.9 ms JS Playwright vs 399.4 ms JS Puppeteer vs 488.6 ms JS Selenium; `evaluate("1 + 1")` 0.34 ms Rust `sb_cdp` vs 2.61 ms Rust WebDriver vs 0.34 ms Rust Playwright vs 0.60 ms Python `sb_cdp` (1.8x) vs 3.67 ms Python `SB` (11x) vs 1.39 ms Python Playwright vs 3.15 ms Python Selenium vs 1.18 ms JS Playwright vs 0.59 ms JS Puppeteer vs 3.15 ms JS Selenium; locator count 0.34 ms Rust `sb_cdp` vs 3.68 ms Rust WebDriver vs 0.33 ms Rust Playwright vs 17.7 ms Python `sb_cdp` (53x) vs 69.3 ms Python `SB` (207x) vs 1.23 ms Python Playwright vs 4.20 ms Python Selenium vs 0.98 ms JS Playwright vs 5.27 ms JS Puppeteer vs 4.15 ms JS Selenium; read text 0.34 ms Rust `sb_cdp` vs 2.77 ms Rust WebDriver vs 0.32 ms Rust Playwright vs 8.91 ms Python `sb_cdp` (27x) vs 43.2 ms Python `SB` (128x) vs 1.43 ms Python Playwright vs 8.93 ms Python Selenium vs 1.16 ms JS Playwright vs 2.53 ms JS Puppeteer vs 9.03 ms JS Selenium; click 1.62 ms Rust `sb_cdp` vs 37.2 ms Rust WebDriver vs 1.59 ms Rust Playwright vs 497.4 ms Python `sb_cdp` (306x, includes built-in settling delay) vs 68.8 ms Python `SB` (42x) vs 33.3 ms Python Playwright vs 38.8 ms Python Selenium vs 33.3 ms JS Playwright vs 16.6 ms JS Puppeteer vs 38.9 ms JS Selenium; fill (11 chars) 1.58 ms Rust `sb_cdp` vs 28.6 ms Rust WebDriver vs 0.42 ms Rust Playwright vs 60.3 ms Python `sb_cdp` (38x) vs 117.0 ms Python `SB` (74x) vs 4.95 ms Python Playwright vs 61.8 ms Python Selenium vs 4.71 ms JS Playwright vs 26.3 ms JS Puppeteer vs 60.5 ms JS Selenium; viewport PNG screenshot 33.4 ms (`33.399 ms`) Rust `sb_cdp` vs 33.5 ms Rust WebDriver vs 33.3 ms Rust Playwright vs 283.3 ms Python `sb_cdp` (8.5x) vs 49.9 ms Python `SB` (1.5x) vs 33.1 ms Python Playwright vs 33.9 ms Python Selenium vs 33.6 ms JS Playwright vs 33.7 ms JS Puppeteer vs 33.7 ms JS Selenium; local `goto` 29.0 ms Rust `sb_cdp` vs 32.8 ms Rust WebDriver vs 28.6 ms Rust Playwright vs 844.0 ms Python `sb_cdp` (29x) vs 60.0 ms Python `SB` (2.1x) vs 32.4 ms Python Playwright vs 33.2 ms Python Selenium vs 30.4 ms JS Playwright vs 31.2 ms JS Puppeteer vs 32.3 ms JS Selenium; driving-process RSS (1 browser) 8.7 MiB Rust `sb_cdp` vs 11.2 MiB Rust WebDriver vs 6.1 MiB Rust Playwright vs 71.9 MiB Python `sb_cdp` (8.3x less) vs 75.4 MiB Python `SB` (8.7x less) vs 84.2 MiB Python Playwright vs 85.2 MiB Python Selenium vs 125.7 MiB JS Playwright vs 162.6 MiB JS Puppeteer vs 172.8 MiB JS Selenium. Headed (`xvfb-run -a`, same machine): Rust `sb_cdp` 459.0 ms launch + first page, 0.32 ms evaluate, 0.31 ms count, 0.32 ms read text, 1.66 ms click, 1.66 ms fill, 33.4 ms screenshot, 32.7 ms goto, 9.1 MiB RSS; Rust `BaseCase` WebDriver 522.6 ms launch + first page, 2.70 ms evaluate, 3.83 ms count, 2.89 ms read text, 38.0 ms click, 29.6 ms fill, 33.1 ms screenshot, 33.4 ms goto, 11.4 MiB RSS; Rust Playwright 463.0 ms launch + first page, 0.32 ms evaluate, 0.35 ms count, 0.34 ms read text, 1.67 ms click, 0.48 ms fill, 33.1 ms screenshot, 30.2 ms goto, 6.2 MiB RSS. Mocked CDP (`cdp_profile`, Apple M1 `v0.18.0`): median 0 to 2 µs (`navigate` 0 µs, `locate` 0 µs, `action` 2 µs, `evaluate` 0 µs, `screenshot` 0 µs). Allocation benchmarks (`benches/alloc.rs`, Apple M1 `v0.18.0`): `cdp::evaluate` 713.8 ns / 16 allocs / 1.293 KB; `cdp::locator_count` 848.5 ns / 17 allocs / 1.467 KB; `cdp::locator_click` 2.507 µs / 65 allocs / 5.261 KB; `mcp::cdp_tools_list` 725.1 ns / 54 allocs / 12.22 KB; `mcp::dev_find_api` 99.36 µs / 353 allocs / 27.37 KB; `importer::all_golden_files` 1.096 ms / 3,795 allocs / 1.511 MB.
 
 </Visibility>
 
 ## Rust vs. Python SeleniumBase
 
-Measured back to back in the same 2-vCPU Linux container (`v0.17.2` performance
-wave, commit `37f79b72`, Chromium `156.0.8078.149`) against the same local
+Measured back to back in the same 2-vCPU Linux container (`v0.17.2` release
+commit `1975a3c9`, Chromium `156.0.8078.149`) against the same local
 loopback HTML fixture and run counts (`benches/cdp_latency.rs` vs.
 `scripts/bench_python_seleniumbase.py` on Python `3.14.11` + `seleniumbase
-4.60.2`). All timings are median wall-clock latency in milliseconds (lower is
+4.60.3`). All timings are median wall-clock latency in milliseconds (lower is
 faster).
 
 {/* bench:START:rust-vs-python */}
@@ -75,8 +75,8 @@ faster).
 **About the comparison:** These numbers isolate driver and protocol overhead on
 a local loopback page; on live remote sites, network round trips and page
 rendering add identical latency to every engine. Rust's launch + first page row
-is its measured combined median (**371.4 ms**; individual medians: **313.3 ms**
-Chromium launch, **58.1 ms** first page load). Default Python `sb_cdp`
+is its measured combined median (**362.7 ms**; individual medians: **314.6 ms**
+Chromium launch, **48.1 ms** first page load). Default Python `sb_cdp`
 high-level helpers (`click()`, `open()`) include built-in human-like settling
 sleeps in Python SeleniumBase; Python `SB` WebDriver runs without those CDP
 sleeps and still incurs `chromedriver` HTTP round trips and Python wrapper
@@ -374,47 +374,63 @@ cargo bench --features "test-util profiling"
 
 <Tab title="8-core desktop (Apple M1)" icon="microchip">
 
-Measured on an 8-core Apple M1 desktop (macOS 27, headless Chrome 155, release
-build, single run per harness against a local loopback page).
+Measured on an 8-core Apple M1 desktop (macOS 27.2.1, headless Chrome
+`159.0.8154.113`, `seleniumbase-rs v0.18.0` release build on 2026-12-25, single
+run per harness against a local loopback page).
+
+{/* bench:START:rust-cdp-desktop */}
 
 ### One tab, one command at a time
 
-Median is the 50th percentile and p95 is the 95th percentile across runs.
+Median is the 50th percentile, p95 is the 95th percentile, and Fastest is the minimum across runs.
 
-| Operation | Median | p95 |
-| --- | ---: | ---: |
-| Evaluate `1 + 1` | 0.16 ms | 0.85 ms |
-| Locator count | 0.12 ms | 0.19 ms |
-| Read element text | 0.28 ms | 0.32 ms |
-| Click a button | 0.46 ms | 0.70 ms |
-| Fill a field (11 chars) | 0.47 ms | 0.82 ms |
-| Type key by key (11 chars) | 142 ms | 152 ms |
-| Viewport screenshot (PNG) | 35 ms | 52 ms |
-| `goto` a local page | 9.8 ms | 12.6 ms |
-| Wait notices newly visible element | 6.5 ms | 9.2 ms |
+| Operation | Runs | Median | p95 | Fastest |
+| --- | ---: | ---: | ---: | ---: |
+| Evaluate `1 + 1` | 500 | 0.12 ms | 0.17 ms | 0.09 ms |
+| Locator count | 500 | 0.09 ms | 0.13 ms | 0.08 ms |
+| Read element text | 300 | 0.10 ms | 0.16 ms | 0.08 ms |
+| Click a button | 300 | 0.34 ms | 0.59 ms | 0.25 ms |
+| Fill a field (11 chars) | 300 | 0.12 ms | 0.19 ms | 0.10 ms |
+| Type key by key (11 chars) | 100 | 110.0 ms | 120.9 ms | 106.0 ms |
+| Viewport screenshot (PNG) | 30 | 16.7 ms | 20.3 ms | 11.4 ms |
+| `goto` a local page | 50 | 12.8 ms | 18.0 ms | 9.40 ms |
+| Wait notices newly visible element (extra delay) | 40 | 6.50 ms | 10.5 ms | 2.30 ms |
 
-### Start-up and concurrent tabs
+### Start-up and driving-process memory
 
-| Step | Median | Fastest |
-| --- | ---: | ---: |
-| Launch Chrome to a DevTools connection | 570 ms | 493 ms |
-| First page attached and loaded | 51 ms | 43 ms |
+| Step | Runs | Median | p95 | Fastest |
+| --- | ---: | ---: | ---: | ---: |
+| Launch Chrome to a DevTools connection | 5 | 450.5 ms | 2,989.1 ms | 418.4 ms |
+| First page attached and loaded | 5 | 28.1 ms | 55.4 ms | 18.0 ms |
 
-| Tabs | Clicks / second |
+Resident memory (RSS) of the Rust driving process alone (excluding Chrome processes):
+
+| Chrome processes driven | Resident memory (RSS) |
 | ---: | ---: |
-| 1 | 1,133 |
-| 2 | 1,647 |
-| 4 | 2,273 |
-| 8 | 1,634 |
+| 0 | 9.4 MiB |
+| 1 | 10.0 MiB |
+| 4 | 11.0 MiB |
+| 8 | 9.1 MiB |
 
-The driving process stayed around 7 MiB RSS whether driving one Chrome or eight.
+### Concurrent tabs in one Chrome
+
+Each tab clicks a button 150 times concurrently inside one Chrome instance:
+
+| Tabs | Total clicks | Wall time | Clicks / second |
+| ---: | ---: | ---: | ---: |
+| 1 | 150 | 76.8 ms | 1,953 |
+| 2 | 300 | 80.4 ms | 3,730 |
+| 4 | 600 | 136.7 ms | 4,391 |
+| 8 | 1,200 | 274.1 ms | 4,378 |
+
+{/* bench:END:rust-cdp-desktop */}
 
 </Tab>
 
 <Tab title="2-vCPU Linux x86_64 container" icon="server">
 
 Measured on a 2-vCPU Intel Xeon Platinum 8581C (`x86_64`, Debian 12 container,
-`v0.17.2` performance wave, commit `37f79b72`) with headless Chromium
+`v0.17.2` release commit `1975a3c9`) with headless Chromium
 `156.0.8078.149` (`--no-sandbox --disable-dev-shm-usage`).
 
 {/* bench:START:rust-cdp-linux */}
@@ -479,6 +495,25 @@ work from Chromium's rendering and IPC time.
 
 ### HDR latency profile (`benches/cdp_profile.rs`)
 
+<Tabs>
+
+<Tab title="8-core desktop (Apple M1)" icon="microchip">
+
+Measured on an 8-core Apple M1 desktop (`v0.18.0`, 2026-12-25, 100 iterations
+per operation with the `profiling` feature):
+
+| Operation | Count | p50 (µs) | p95 (µs) | p99 (µs) | p99.9 (µs) | Mean (µs) | Max (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `navigate` | 100 | 0 | 0 | 1 | 47 | 0 | 47 |
+| `locate` | 100 | 0 | 2 | 5 | 46 | 0 | 46 |
+| `action` | 100 | 2 | 4 | 7 | 30 | 2 | 30 |
+| `evaluate` | 100 | 0 | 0 | 1 | 2 | 0 | 2 |
+| `screenshot` | 100 | 0 | 0 | 0 | 26 | 0 | 26 |
+
+</Tab>
+
+<Tab title="2-vCPU Linux x86_64 container" icon="server">
+
 Measured on the 2-vCPU Intel Xeon Platinum 8581C Linux `x86_64` container
 (`v0.17.2` release commit `1975a3c9`, 100 iterations per operation with the
 `profiling` feature):
@@ -491,11 +526,35 @@ Measured on the 2-vCPU Intel Xeon Platinum 8581C Linux `x86_64` container
 | `evaluate` | 100 | 0 | 2 | 5 | 12 | 0 | 12 |
 | `screenshot` | 100 | 0 | 2 | 3 | 6 | 0 | 6 |
 
+</Tab>
+
+</Tabs>
+
 Virtually all millisecond-level latency in the real-browser tables comes from
 Chromium itself: library-side protocol dispatch is **&lt; 0.01 ms** (single-digit
 microseconds).
 
 ### Allocation profile (`benches/alloc.rs`)
+
+<Tabs>
+
+<Tab title="8-core desktop (Apple M1)" icon="microchip">
+
+Measured on an 8-core Apple M1 desktop (`v0.18.0`, 2026-12-25, `divan` +
+`AllocProfiler`, 100 samples × 100 iterations, 41 ns timer precision):
+
+| Benchmark | Fastest | Median | Mean | Allocs / iter | Bytes / iter |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `cdp::evaluate` | 589.8 ns | 713.8 ns | 1.447 µs | 16 | 1.293 KB |
+| `cdp::locator_count` | 822.4 ns | 848.5 ns | 917 ns | 17 | 1.467 KB |
+| `cdp::locator_click` | 2.381 µs | 2.507 µs | 3.83 µs | 65 | 5.261 KB |
+| `mcp::cdp_tools_list` | 704.4 ns | 725.1 ns | 725.1 ns | 54 | 12.22 KB |
+| `mcp::dev_find_api` | 98.98 µs | 99.36 µs | 146.1 µs | 353 | 27.37 KB |
+| `importer::all_golden_files` | 1.059 ms | 1.096 ms | 1.113 ms | 3,795 | 1.511 MB |
+
+</Tab>
+
+<Tab title="2-vCPU Linux x86_64 container" icon="server">
 
 Measured on the 2-vCPU Intel Xeon Platinum 8581C Linux `x86_64` container
 (`v0.17.2` release commit `1975a3c9`, `divan` + `AllocProfiler`, 100 samples ×
@@ -509,6 +568,10 @@ Measured on the 2-vCPU Intel Xeon Platinum 8581C Linux `x86_64` container
 | `mcp::cdp_tools_list` | 1.981 µs | 2.23 µs | 2.659 µs | 41 | 9.215 KB |
 | `mcp::dev_find_api` | 119.1 µs | 124.5 µs | 146.1 µs | 360 | 27.92 KB |
 | `importer::all_golden_files` | 1.491 ms | 1.534 ms | 1.553 ms | 3,620 | 2.373 MB |
+
+</Tab>
+
+</Tabs>
 
 ## Opt-in HDR latency profiling (`profiling` feature)
 

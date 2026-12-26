@@ -4,6 +4,12 @@ sidebarTitle: "How a page loads"
 description: "What happens between typing a URL and a page you can click, and how the browser draws it: DNS, TLS, HTTP, parsing HTML into the DOM, CSS, JavaScript and the lifecycle events, what 'page loaded' really means, why automation needs waits, then the rendering pipeline (style, layout, paint, composite), reflow and repaint, animations, Core Web Vitals, the Performance API and Lighthouse."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How a web page loads and renders): What happens between typing a URL and a page you can click, and how the browser draws it: DNS, TLS, HTTP, parsing HTML into the DOM, CSS, JavaScript and the lifecycle events, what 'page loaded' really means, why automation needs waits, then the rendering pipeline (style, layout, paint, composite), reflow and repaint, animations, Core Web Vitals, the Performance API and Lighthouse. Topics covered: From URL to bytes; From HTML to something you can click; From bytes to pixels; Reflow and repaint; The events, and what "loaded" means; Why automation needs waits. Key APIs/items on this page: `XMLHttpRequest`, `DOMContentLoaded`, `Network`, `Page::goto`, `Locator`, `PerformanceObserver`, `BaseCase::wait_for_ready_state_complete`, `BaseCase::execute_script`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a page does not arrive; it is *assembled*. The browser finds a

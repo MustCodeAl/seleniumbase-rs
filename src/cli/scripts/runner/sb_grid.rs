@@ -1050,11 +1050,70 @@ mod tests {
             listener.local_addr().unwrap().port()
         }
 
-        /// Starts answering on `port` shortly from now, as a Grid does once
-        /// its JVM is up.
-        fn serve_ready_on_later(port: u16) {
+        struct ReadySignal {
+            rx: tokio::net::unix::pipe::Receiver,
+            _keepalive: tokio::net::unix::pipe::Sender,
+        }
+
+        impl ReadySignal {
+            async fn wait(&mut self) {
+                let mut signal = [0_u8; 2];
+                tokio::time::timeout(Duration::from_secs(10), self.rx.read_exact(&mut signal))
+                    .await
+                    .expect("stand-in java signaled within 10 s")
+                    .expect("read readiness fifo");
+            }
+        }
+
+        /// Creates a named pipe and opens both ends non-blockingly so the
+        /// stand-in `java` can signal readiness without blocking or sleeping.
+        fn ready_fifo(dir: &Path) -> (PathBuf, ReadySignal) {
+            let path = dir.join("ready.fifo");
+            let status = std::process::Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .expect("run mkfifo");
+            assert!(status.success(), "mkfifo failed: {status}");
+            let rx = tokio::net::unix::pipe::OpenOptions::new()
+                .open_receiver(&path)
+                .expect("open ready fifo receiver");
+            let keepalive = tokio::net::unix::pipe::OpenOptions::new()
+                .open_sender(&path)
+                .expect("open ready fifo keepalive sender");
+            (
+                path,
+                ReadySignal {
+                    rx,
+                    _keepalive: keepalive,
+                },
+            )
+        }
+
+        /// Stand-in `java` body that logs its arguments, signals `fifo`, and
+        /// then waits for `SIGTERM`.
+        fn waits_and_signals(fifo: &Path) -> String {
+            format!(
+                "echo \"fake java: $*\"\n\
+                 printf ok > '{}'\n\
+                 trap 'kill $child 2>/dev/null; exit 0' TERM\n\
+                 sleep 120 &\n\
+                 child=$!\n\
+                 wait $child",
+                fifo.display()
+            )
+        }
+
+        /// Starts answering on `port` once `ready` signals that the Grid
+        /// passed its port check and launched `java`.
+        fn serve_ready_after(port: u16, mut ready: ReadySignal) {
             tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(200)).await;
+                let mut signal = [0_u8; 2];
+                if tokio::time::timeout(Duration::from_secs(10), ready.rx.read_exact(&mut signal))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
                 let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
                 let body = r#"{"value":{"ready":true,"message":"ready"}}"#;
                 while let Ok((mut socket, _)) = listener.accept().await {
@@ -1088,7 +1147,9 @@ mod tests {
         #[tokio::test]
         async fn start_waits_for_ready_then_status_and_stop_work() {
             let port = serve_ready().await;
-            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            let signal_dir = tempfile::tempdir().unwrap();
+            let (fifo, mut ready) = ready_fifo(signal_dir.path());
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, &waits_and_signals(&fifo));
             fix.command.port = Some(port);
             fix.command.session_timeout = Some(Duration::from_secs(230));
 
@@ -1103,19 +1164,11 @@ mod tests {
                 started.iter().any(|l| l.starts_with("Console: ")),
                 "{started:?}"
             );
-            // The stand-in `java` writes its arguments to the log after the
-            // ready stub has already answered, so under load (a freshly written
-            // script is slow to start on macOS) the log can still be empty here.
+            // Wait for the stand-in `java` to signal after writing its args to the log.
+            ready.wait().await;
             let log_path = GridProcess::new(&fix.command.state_dir, GridRole::Hub).log_path();
             let wanted = format!("hub --port {port} --session-timeout 230");
-            let mut log = String::new();
-            for _ in 0..100 {
-                log = std::fs::read_to_string(&log_path).unwrap_or_default();
-                if log.contains(&wanted) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
+            let log = std::fs::read_to_string(&log_path).unwrap_or_default();
             assert!(log.contains(&wanted), "{log}");
 
             let status = run(&with_action(&fix, GridAction::Status)).await.unwrap();
@@ -1224,8 +1277,10 @@ mod tests {
         #[tokio::test]
         async fn a_free_port_passes_the_check() {
             let port = free_port().await;
-            serve_ready_on_later(port);
-            let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
+            let signal_dir = tempfile::tempdir().unwrap();
+            let (fifo, ready) = ready_fifo(signal_dir.path());
+            serve_ready_after(port, ready);
+            let mut fix = fixture(GridRole::Hub, GridAction::Start, &waits_and_signals(&fifo));
             fix.command.port = Some(port);
             fix.command.skip_port_check = false;
 
@@ -1261,15 +1316,13 @@ mod tests {
             );
             fix.command.port = Some(free_port().await);
             fix.command.wait = Duration::from_secs(60);
-            let began = std::time::Instant::now();
 
-            let error = run(&fix.command).await.unwrap_err().to_string();
+            let error = tokio::time::timeout(Duration::from_secs(30), run(&fix.command))
+                .await
+                .expect("waited out the timeout instead of noticing the late exit")
+                .unwrap_err()
+                .to_string();
 
-            assert!(
-                began.elapsed() < Duration::from_secs(30),
-                "waited out the timeout: {:?}",
-                began.elapsed()
-            );
             assert!(error.contains("exited while starting"), "{error}");
             assert!(error.contains("late failure"), "{error}");
         }

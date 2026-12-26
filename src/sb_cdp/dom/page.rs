@@ -606,6 +606,45 @@ impl Page {
     pub fn keyboard(&self) -> Keyboard {
         Keyboard::new(self.core().clone())
     }
+
+    /// Saves `data` to `sb_<seconds>.log` in the log folder of the running test.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the log folder or writing the
+    /// file fails.
+    pub fn save_data_to_logs(&self, data: &str) -> Result<(), SeleniumBaseError> {
+        let dir = crate::artifacts::ensure_test_logs_dir()?;
+        let path = crate::artifacts::confined_path(&dir, timestamped_log_name())?;
+        std::fs::write(&path, data)?;
+        Ok(())
+    }
+
+    /// Appends `data` and a newline to `sb_<seconds>.log` in the log folder of the running test.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::Io`](crate::ErrorKind::Io) if creating the log folder or writing the
+    /// file fails.
+    pub fn append_data_to_logs(&self, data: &str) -> Result<(), SeleniumBaseError> {
+        use std::io::Write as _;
+        let dir = crate::artifacts::ensure_test_logs_dir()?;
+        let path = crate::artifacts::confined_path(&dir, timestamped_log_name())?;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
+        writeln!(file, "{data}")?;
+        Ok(())
+    }
+}
+
+fn timestamped_log_name() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    format!("sb_{secs}.log")
 }
 
 const NETWORK_IDLE_QUIET: Duration = Duration::from_millis(500);

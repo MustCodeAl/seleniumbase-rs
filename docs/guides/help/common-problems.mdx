@@ -52,8 +52,23 @@ platform and the redacted `SB_*` settings, without starting a browser.
 | A test passes alone but fails in the suite | shared state or too much parallelism | [Passes alone, fails in the suite](#passes-alone-fails-in-the-suite) |
 | Detected as a bot | layered detection | [Detected as a bot despite UC mode](#detected-as-a-bot-despite-uc-mode) |
 | A type, function or macro is "not found" | an optional Cargo feature is off | [Item not found](#item-not-found-a-cargo-feature-is-off) |
+| Compiler error about `Future`, `.await`, `?`, or `get_*` | sync vs `.await?` vs bare `.await` mixup, or Python getter name | [Compiler errors: sync vs async and getters](#compiler-errors-sync-vs-async-and-getters) |
 | The MCP server lists no tools | wrong `--server` or no client config | [MCP server not listing tools](#mcp-server-not-listing-tools) |
 | A setting is ignored | wrong variable name or prefix | [Environment variable not applied](#environment-variable-not-applied) |
+
+## Compiler errors: sync vs async and getters
+
+Most first-day Rust compiler errors come from mixing up which methods are synchronous versus async, adding `?` to an infallible `.await`, or calling a Python `get_*` name.
+
+| Compiler error | Cause | Fix |
+| --- | --- | --- |
+| `X is not a future` on `.locator(...)`, `.first()`, `.strict()`, `.expect()`, `.cookies()`, `.api()`, `.clock()`, `.builder()`, or `sb.is_headless()` | Builders, lazy handles, and local state checks are synchronous. | Remove `.await` from the builder or handle; put `.await?` only at the terminal browser action (`page.locator("#go").first().click().await?`). |
+| `the ? operator can only be applied to values that implement Try` on `sb.sleep(...)`, `pool.close()`, `pool.stats()`, `lease.release()`, or `events.next()` | Those five async methods are infallible and return `()` or a value directly, not `Result`. | Write bare `.await` without `?` (`sb.sleep(0.5).await;`). |
+| `no method named get_text / get_title / get_attribute / get_html / get_current_url` | Rust drops the Python `get_` prefix across the entire crate. | Use `text()`, `title()`, `attribute(name)`, `html()`, `url()` (Pure CDP), or `current_url()` (`BaseCase`). |
+| `await is only allowed inside async functions and blocks` | Browser calls were placed inside a plain `fn main()` or `#[test]`. | Mark the entrypoint `#[tokio::main] async fn main() -> Result<()>` or `#[rstest] #[tokio::test] async fn ...` (importing `seleniumbase_rs::tokio`). |
+| `failed to resolve: use of undeclared crate tokio / serde_json / thirtyfour` | Third-party crates were imported directly instead of via `seleniumbase_rs`. | Import via `use seleniumbase_rs::prelude::*;`, `seleniumbase_rs::tokio`, `seleniumbase_rs::json::{json, Value}`, and `seleniumbase_rs::drivers`. |
+
+See [Quick Reference: Sync vs. Async](/guides/get-started/quick-reference) for copy-paste starter templates.
 
 ## Detected as a bot despite UC mode
 

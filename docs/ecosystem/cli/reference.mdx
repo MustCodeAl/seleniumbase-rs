@@ -4,13 +4,19 @@ sidebarTitle: "CLI reference"
 description: "Every sbrs command with its arguments and flags, generated from the parser."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (CLI reference): Every sbrs command with its arguments and flags, generated from the parser. Badges/requirements: sbrs 0.18.1 (seleniumbase-rs). Topics covered: Commands; Global flags; sbrs accept-alert; sbrs add-text; sbrs alert-text; sbrs assert-attribute. Key APIs/items on this page: `start_page`, `case_plans`, `SB_BROWSER`, `extract_objects`, `grid_hub`, `grid_node`, `inject_objects`, `uc_driver`. Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
+
+</Visibility>
+
 <Info>
 
 Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`. Do not edit it by hand. For the common commands by task, see the [CLI TL;DR](/ecosystem/cli/tldr).
 
 </Info>
 
-<Badge>sbrs 0.18.0 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.18.1 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 

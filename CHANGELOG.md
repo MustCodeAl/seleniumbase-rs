@@ -6,7 +6,32 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
 
-## [Unreleased]
+## [0.18.1] - 2026-12-26
+
+### Added
+
+- **Runtime configuration, `BaseCase` / Pure CDP / Playwright ergonomics, and `divan` CPU benchmarks (`src/config/runtime.rs`, `src/api/base_case_impls/`, `src/sb_cdp/`, `crates/cdp/`, `crates/playwright/`, `benches/cpu.rs`)**:
+  - Wired `SB_CHROMEDRIVER_PORT`, `SB_IMPLICIT_WAIT_SECS`, and `SB_PATCH_CACHE_DIR` across `RuntimeConfig`, `BrowserSession::connect`, `Launcher`, and `ChromedriverPatcher` / `ChromeBinaryPatcher`.
+  - Added `BaseCase` parity and ergonomics helpers (`is_headless`, `is_headed`, `browser_name`, `is_recorder_mode`, `is_reuse_session`, `js_errors`, `emulate_media`, `grant_permissions_for`), `Locator::center`, `Page::{save_data_to_logs, append_data_to_logs}`, `drag_and_drop_with_offset` recorder/codegen support, `PlaywrightPage` / `PlaywrightLocator` (`TextMatch`, `by_role_with`, `focus`, `drag_to`), and `plugin_api` / `plugin_host` + `bdd` feature forwarding on `seleniumbase-rs-cdp`.
+  - Expanded `benches/cpu.rs` into a 4-module `divan` micro-benchmark suite covering `humanizer`, `sanitize`, `selectors`, and `urls`.
+- **Zero-TODO Python importer goldens & restored offline test coverage (`src/utilities/importer/`, `tests/golden/import_python/`, `tests/offline/`, `crates/cli/`)**:
+  - Upgraded `src/utilities/importer/pyconv/` so all 28 `tests/golden/import_python/*.rs.golden` snapshots translate with zero fallback `TODO` comments, restored 11 offline test modules into `tests/offline/main.rs` plus `sb_cdp_chrome` in `tests/chrome/main.rs`, and added CLI blindspot unit tests.
+- **Crates.io packaging readiness, centralized Docs7 overhaul, and upgraded doc scripts (`Cargo.toml`, `README.md`, `SECURITY.md`, `deny.toml`, `crates/*/README.md`, `docs/`, `scripts/`, `tools/`, `llms.txt`, `context7.json`)**:
+  - Added crate-level `README.md`, `LICENSE`, `docs.rs` metadata, package `exclude` lists, embedded CLI usage/man assets (`crates/cli/assets/`), `SECURITY.md`, and `deny.toml` workspace hygiene for standalone `cargo package` verification.
+  - Added 10 practical, human-readable Docs7 guides (`quick-reference`, `cookbook`, `offline-testing`, `network-and-api`, `error-handling`, `accessibility-and-vitals`, `media-coverage-and-passkeys`, `multi-browser-and-features`, `ci-and-scaling`, `security-testing`), expanded `faq.mdx` and `common-problems.mdx` (with real benchmark numbers and sync vs `.await?` vs `.await` compiler-error fixes), and achieved 100% `<Visibility for="agents">` hidden ground-truth coverage across all 295 active Docs7 pages.
+  - Upgraded `scripts/sync_docs_metadata.py` (`--audit`, `faq-parity` auto-sync, `docs.json` nav/redirect checks, `SUMMARY.md` & `llms.txt` link checks, internal route validation, `context7.json` rule-length <=255 validation, forbidden direct-import checks, and 100% `<Visibility for="agents">` coverage checks), fixed redirect-anchor preservation in `tools/docs7_changelog.py`, and added route/redirect checks in `tools/mdx-check/check.mjs`.
+
+### Changed
+
+- **Moved external IDE, Neovim, and Raycast integrations to `seleniumbase-rs-companion` (`integrations/`)**: Relocated `contrib/{antigravity,jetbrains,neovim,raycast,vscode,zed}` into `seleniumbase-rs-browser-extension` (`v0.1.3`) while keeping centralized documentation (`docs/ecosystem/integrations/ide-integrations.mdx`) and CLI helpers (`contrib/{mise,tldr}/`) in `seleniumbase-rs`.
+
+### Fixed
+
+- Reset reused WebDriver sessions back to `SB_IMPLICIT_WAIT_SECS` (or `0s`) during `reuse::reset` instead of leaking prior test implicit wait timeouts across tests.
+- Aligned `sbrs patch-chrome` and `sbrs doctor` default patch-cache resolution with `ChromeBinaryPatcher` (`<base>/seleniumbase-rs/chrome-patches/<hash>/`), reported `SB_CHROMEDRIVER_PORT` and `SB_IMPLICIT_WAIT_SECS` in `sbrs doctor`, and rejected `sbrs select-option` when neither or both of `--text`/`--value` are supplied before launching a browser.
+- Exported `core`, fixed `--no-default-features --features testing` imports in `src/testing/fixture.rs` and `src/testing/lifecycle.rs`, and removed a duplicate `plugin_api`/`plugin_host` re-export in `seleniumbase-rs-cdp`.
+- Broke an `Arc<Inner>` reference cycle in Pure CDP `ensure_target_auto_attach` (`src/sb_cdp/tabs/ops.rs`) using a weak browser handle so dropping the last `Browser`/`Page` handle tears down background tasks and fires plugin `on_close` hooks cleanly.
+- Eliminated all remaining `deslop-please` `time-in-test` (64 hits across 37 files in `src/`, `crates/cli/src/`, `tests/`, and `crates/cli/tests/`) and `wide-directory` (`tests/offline/sb_cdp/core/`) diagnostics, achieving zero `deslop-please` errors and warnings workspace-wide.
 
 ## [0.18.0] - 2026-12-24
 

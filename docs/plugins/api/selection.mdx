@@ -4,6 +4,12 @@ sidebarTitle: "Selection"
 description: "Reference for turning plugins on by name in seleniumbase-rs: PluginSelection, SB_PLUGINS, the settings loaders, and the command-line helpers of cli::plugin_cmd (PluginChoice, the checks, and the text of sbrs plugin list and info)."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Selection by Name): Reference for turning plugins on by name in seleniumbase-rs: PluginSelection, SB_PLUGINS, the settings loaders, and the command-line helpers of cli::plugin_cmd (PluginChoice, the checks, and the text of sbrs plugin list and info). Badges/requirements: struct. Topics covered: PluginSelection; PluginSelection::new; PluginSelection::from_list; PluginSelection::enable; PluginSelection::options; PluginSelection::set_enabled_from_list. Key APIs/items on this page: `SB_PLUGINS`, `PluginSelection`, `plugin_host::build_with`, `PluginSet`, `PLUGINS_ENV`, `cli::plugin_cmd`, `seleniumbase_rs::config::plugins::PluginSelection`, `apply_flags`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 A program turns built-in plugins, and plugins of its own registry, on by name:
 from the `[plugins]` table of the settings file, the `SB_PLUGINS` variable,
 the command-line flags `--plugin` and `--plugin-opt`, or code. The names and

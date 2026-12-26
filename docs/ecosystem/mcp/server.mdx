@@ -158,7 +158,7 @@ Bundles the `seleniumbase-rs` skill, model-triggered API guardrail rule, and bot
 agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs
 ```
 
-Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.18.0`, or `cargo install`).
+Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.18.1`, or `cargo install`).
 
 </Tab>
 
@@ -245,7 +245,7 @@ post-install verification. Name several clients to register with all of
 them. [Install into a client](#install-into-a-client) lists all 46 supported clients,
 the flags, and what changes on disk; [Antigravity (App, IDE, and CLI)](#antigravity-app-ide-and-cli)
 covers Antigravity-specific surfaces; [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations)
-covers editor templates in `contrib/`; [Register by hand](#register-by-hand) shows the
+covers editor templates and the Raycast extension in `seleniumbase-rs-companion` (`integrations/`); [Register by hand](#register-by-hand) shows the
 entry to write yourself.
 
 </Step>
@@ -395,7 +395,7 @@ binary). Primary targets:
 | `gemini` (`gemini-cli`) | `~/.gemini/settings.json` | `.gemini/settings.json` | JSON, key `mcpServers`. |
 | `grok` | `$GROK_HOME/config.toml` (`~/.grok/config.toml`) | `.grok/config.toml` | TOML tables `[mcp_servers.NAME]` preserving comments and other tables. |
 | `jetbrains` | `~/.junie/mcp/mcp.json` | `.junie/mcp/mcp.json` | JSON, key `mcpServers` (RustRover, IntelliJ IDEA, WebStorm, PyCharm, GoLand, CLion via Junie / AI Assistant). |
-| `mcphub-nvim` | `~/.config/mcphub/servers.json` | `.mcphub/servers.json` | JSON, key `mcpServers` (Neovim `mcphub.nvim`; see `contrib/neovim/`). |
+| `mcphub-nvim` | `~/.config/mcphub/servers.json` | `.mcphub/servers.json` | JSON, key `mcpServers` (Neovim `mcphub.nvim`; see `integrations/neovim/` in `seleniumbase-rs-companion`). |
 | `opencode` | `~/.config/opencode/opencode.json[c]` | `opencode.json[c]` | JSON/JSONC, key `mcp`, with `"type": "local"`, command + args array, and `environment`. |
 | `vscode` | `<Config>/Code/User/mcp.json` | `.vscode/mcp.json` | JSON, key `servers`, with `"type": "stdio"`. |
 | `zed` | `~/.config/zed/settings.json` (`$XDG_CONFIG_HOME/zed` on Linux, `%APPDATA%\Zed` on Windows) | none | JSON, key `context_servers`. |

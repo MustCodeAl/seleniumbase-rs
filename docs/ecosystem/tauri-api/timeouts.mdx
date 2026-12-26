@@ -3,6 +3,12 @@ title: "Timeouts"
 description: "Read and set the session timeouts of the Tauri plugin's WebDriver endpoint: script, pageLoad and implicit."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Timeouts): Read and set the session timeouts of the Tauri plugin's WebDriver endpoint: script, pageLoad and implicit. Badges/requirements: GET. Topics covered: Get timeouts; Set timeouts. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 A session's timeouts, in milliseconds. Paths follow
 `http://127.0.0.1:4445/{token}`; see the [overview](/ecosystem/tauri-api/overview)
 for the reply format and the errors.

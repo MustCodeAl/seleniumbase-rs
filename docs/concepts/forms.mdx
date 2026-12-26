@@ -4,6 +4,12 @@ sidebarTitle: "Forms"
 description: "How a browser turns a form into a request: input types, constraint validation, GET and POST, urlencoded and multipart bodies, file uploads, autofill, CSRF tokens, custom widgets, and framework-controlled inputs that need real input and change events; and the typing, select, checkbox and upload APIs of seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How web forms work): How a browser turns a form into a request: input types, constraint validation, GET and POST, urlencoded and multipart bodies, file uploads, autofill, CSRF tokens, custom widgets, and framework-controlled inputs that need real input and change events; and the typing, select, checkbox and upload APIs of seleniumbase-rs. Topics covered: What a form is; GET and POST; How the body is encoded; Input types; Constraint validation; File uploads. Key APIs/items on this page: `Referer`, `_csrf`, `authenticity_token`, `select_options`, `Locator`, `InvalidSelector`, `Page::execute`, `credentials_enable_service`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a form is a list of named fields plus a rule for sending them. When

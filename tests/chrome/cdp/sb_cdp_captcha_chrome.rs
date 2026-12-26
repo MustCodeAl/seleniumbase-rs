@@ -23,7 +23,7 @@
 
 use super::captcha_site;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use captcha_site::Site;
 use seleniumbase_rs::sb_cdp::{Browser, Captcha, Evidence, LaunchOptions, Page, SolveOptions};
@@ -313,11 +313,13 @@ async fn a_script_challenge_with_no_widget_is_waited_out_until_the_real_page_is_
     // The challenge page runs its checks for two and a half seconds, far past the half
     // second that a widget on its way is given.
     let options = SolveOptions::new().locate_timeout(Duration::from_millis(500));
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     let result = page
         .solve_captcha_with(&options)
         .await
         .expect("solve_captcha_with");
+    let waited = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
 
     assert_eq!(result, None, "the real page shows no widget");
     assert!(
@@ -325,9 +327,8 @@ async fn a_script_challenge_with_no_widget_is_waited_out_until_the_real_page_is_
         "the call returned while the challenge page was still there"
     );
     assert!(
-        started.elapsed() >= Duration::from_secs(2),
-        "returned after {:?}",
-        started.elapsed()
+        waited >= Duration::from_secs(2),
+        "returned after {waited:?}"
     );
     let cookies = page.cookies().all().await.expect("cookies");
     assert!(cookies.iter().any(|cookie| cookie.name == "cf_clearance"));
@@ -413,7 +414,7 @@ async fn measure_success_rate_and_time_over_the_fixtures() {
         for _ in 0..TRIALS {
             let page = browser.new_page().await.expect("a tab");
             open(&page, &site, path).await;
-            let started = Instant::now();
+            let started = jiff::Timestamp::now();
             let outcome: Result<_, SeleniumBaseError> = page.solve_captcha().await;
             let marker = if path == "/interstitial" {
                 "document.getElementById('real-page')"
@@ -428,7 +429,8 @@ async fn measure_success_rate_and_time_over_the_fixtures() {
                     .is_ok();
             if cleared {
                 won += 1;
-                spent += started.elapsed();
+                spent += Duration::try_from(jiff::Timestamp::now().duration_since(started))
+                    .unwrap_or(Duration::ZERO);
             }
             page.close().await.ok();
         }

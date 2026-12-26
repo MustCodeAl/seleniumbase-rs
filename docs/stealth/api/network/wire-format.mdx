@@ -4,6 +4,12 @@ sidebarTitle: "Client"
 description: "WireFormat, WireFormatBuilder and WireFormat::client_builder."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::wire): WireFormat, WireFormatBuilder and WireFormat::client_builder. Badges/requirements: Experimental, Feature: network, enum, enum. Topics covered: `client`; `client::custom`; Related. Key APIs/items on this page: `WireFormat`, `WireFormat::client_builder`, `ClientBuilder`, `WireFormatBuilder`, `WireFormat::for_system`, `WireFormat::for_brand`, `WireFormat::from_fingerprint`, `WireFormatError`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `client` turns a measured browser into a wreq client. `WireFormat` is the measurement as data, including the known gaps BoringSSL cannot send. `WireFormat::client_builder` builds a `ClientBuilder` from a profile. `WireFormatBuilder` lays a JA3 or an Akamai string over the measured profile. A browser or system with no measurement is refused.

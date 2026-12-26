@@ -4,6 +4,12 @@ sidebarTitle: "Identity"
 description: "Identity, the escalation policy and the wire measurement reference."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::passport): Identity, the escalation policy and the wire measurement reference. Badges/requirements: Experimental, Layer: session, struct. Topics covered: Constants and type aliases; `passport::identity`; `passport::policy`; Related. Key APIs/items on this page: `Session`, `EscalationPolicy`, `IDENTITY_SCHEMA`, `NO_EXPIRY`, `DEFAULT_CLEARANCE_MARGIN_SECS`, `passport::identity`, `WireMeasurementRef`, `Clearance`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 `passport` is the identity a scrape carries between the browser and plain HTTP: the fingerprint, the cookies (a core `Session`), the clearances and the wire measurement it claims. `EscalationPolicy` says when that identity should stay on HTTP and when it should go to the browser.

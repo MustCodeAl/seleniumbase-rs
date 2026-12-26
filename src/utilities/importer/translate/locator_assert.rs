@@ -383,7 +383,10 @@ impl Translator<'_> {
         if let Some(res) = self.locator_pointer_action(locator, name, args) {
             return res;
         }
-        if let Some(res) = self.locator_input_or_query(locator, name, args) {
+        if let Some(res) = self.locator_input_action(locator, name, args) {
+            return res;
+        }
+        if let Some(res) = self.locator_query(locator, name, args) {
             return res;
         }
         Err(format!("`.{name}()` on a locator is not converted"))
@@ -464,7 +467,7 @@ impl Translator<'_> {
         })
     }
 
-    fn locator_input_or_query(
+    fn locator_input_action(
         &mut self,
         locator: &str,
         name: &str,
@@ -526,9 +529,16 @@ impl Translator<'_> {
                 Ok(code(format!("{locator}.wait_for(State::Visible).await?;")))
             }
             "screenshot" => self.screenshot(locator, args),
+            _ => return None,
+        })
+    }
+
+    fn locator_query(&mut self, locator: &str, name: &str, args: &Args<'_>) -> Option<TResult<Ev>> {
+        Some(match name {
             "textContent" | "innerText" => {
                 Ok(Ev::Value(format!("{locator}.text().await?"), Ty::Str))
             }
+            "innerHTML" | "innerHtml" => Ok(Ev::Value(format!("{locator}.html().await?"), Ty::Str)),
             "allInnerTexts" => Ok(Ev::Value(
                 format!("{locator}.all_texts().await?"),
                 Ty::ListStr,
@@ -576,6 +586,10 @@ impl Translator<'_> {
                 Ty::Bool,
             )),
             "count" => Ok(Ev::Value(format!("{locator}.count().await?"), Ty::Count)),
+            "boundingBox" => Ok(Ev::Value(
+                format!("{locator}.bounding_box().await?"),
+                Ty::Json,
+            )),
             "evaluate" => (|| {
                 if args.pos.len() > 1 {
                     return Err("evaluate() with arguments is not converted".to_owned());
@@ -686,23 +700,9 @@ impl Translator<'_> {
             };
         }
         match body {
-            Expr::Member { object, property } if on_param(object) => match property.as_str() {
-                "textContent" | "innerText" => {
-                    Ok(Ev::Value(format!("{locator}.text().await?"), Ty::Str))
-                }
-                "value" => {
-                    self.needs.helpers.insert(Helper::FieldValue);
-                    Ok(Ev::Value(
-                        format!("support::field_value(&{locator}).await?"),
-                        Ty::Str,
-                    ))
-                }
-                "checked" => Ok(Ev::Value(
-                    format!("{locator}.is_checked().await?"),
-                    Ty::Bool,
-                )),
-                _ => Err(unsupported()),
-            },
+            Expr::Member { object, property } if on_param(object) => self
+                .element_read_property(locator, property)
+                .ok_or_else(unsupported),
             Expr::Call { callee, args } => match (callee.as_ref(), args.as_slice()) {
                 (Expr::Member { object, property }, [Arg::Pos(Expr::Str(attribute))])
                     if on_param(object) && property == "getAttribute" =>
@@ -725,6 +725,47 @@ impl Translator<'_> {
                 _ => Err(unsupported()),
             },
             _ => Err(unsupported()),
+        }
+    }
+
+    fn element_read_property(&mut self, locator: &str, property: &str) -> Option<Ev> {
+        match property {
+            "textContent" | "innerText" => {
+                Some(Ev::Value(format!("{locator}.text().await?"), Ty::Str))
+            }
+            "innerHTML" | "outerHTML" => {
+                Some(Ev::Value(format!("{locator}.html().await?"), Ty::Str))
+            }
+            "value" => {
+                self.needs.helpers.insert(Helper::FieldValue);
+                Some(Ev::Value(
+                    format!("support::field_value(&{locator}).await?"),
+                    Ty::Str,
+                ))
+            }
+            "checked" => Some(Ev::Value(
+                format!("{locator}.is_checked().await?"),
+                Ty::Bool,
+            )),
+            "disabled" => Some(Ev::Value(
+                format!("!{locator}.is_enabled().await?"),
+                Ty::Bool,
+            )),
+            "tagName" | "nodeName" => Some(Ev::Value(
+                format!("{locator}.info().await?.tag.to_ascii_uppercase()"),
+                Ty::Str,
+            )),
+            "id" | "href" | "src" | "name" | "placeholder" | "title" | "alt" | "type" => {
+                Some(Ev::Value(
+                    format!("{locator}.attribute({}).await?", rust_str(property)),
+                    Ty::OptStr,
+                ))
+            }
+            "className" => Some(Ev::Value(
+                format!("{locator}.attribute(\"class\").await?"),
+                Ty::OptStr,
+            )),
+            _ => None,
         }
     }
 
@@ -1496,6 +1537,21 @@ impl Translator<'_> {
             "toHaveAttribute" | "toHaveId" => {
                 self.locator_attr_matcher(locator, negate, name, args)
             }
+            "toHaveClass" | "toContainClass" => self.locator_class_matcher(
+                locator,
+                AssertionPolarity::from_negated(negate),
+                name,
+                args,
+            ),
+            "toBeEmpty" => {
+                let options = args.options(0)?;
+                check_options(name, &options, &["timeout"])?;
+                let timeout = self.expect_timeout(&options)?;
+                let not = not_modifier(negate);
+                Ok(code(format!(
+                    "{locator}.expect(){timeout}{not}.to_have_text(\"\").await?;"
+                )))
+            }
             "toBeEnabled" | "toBeDisabled" => {
                 let options = args.options(0)?;
                 check_options(name, &options, &["timeout", "enabled"])?;
@@ -1595,6 +1651,34 @@ impl Translator<'_> {
         let not = not_modifier(negate);
         Ok(code(format!(
             "{locator}.expect(){timeout}{not}.to_have_attribute({attribute}, {value}).await?;"
+        )))
+    }
+
+    fn locator_class_matcher(
+        &mut self,
+        locator: &str,
+        polarity: AssertionPolarity,
+        name: &str,
+        args: &Args<'_>,
+    ) -> TResult<Ev> {
+        let options = args.options(1)?;
+        check_options(name, &options, &["timeout"])?;
+        let target = self.with_timeout(locator, &options)?;
+        let default_mode = if name == "toHaveClass" {
+            DefaultMatchMode::Exact
+        } else {
+            DefaultMatchMode::Contains
+        };
+        let (expected, exact) = self.matcher_text(
+            args.need(0, "the expected class")?,
+            default_mode,
+            None,
+            &format!("this `{name}()` value is not converted"),
+        )?;
+        let negate = polarity == AssertionPolarity::Negated;
+        self.needs.helpers.insert(Helper::ExpectClass);
+        Ok(code(format!(
+            "support::expect_class(&{target}, {expected}, {exact}, {negate}).await?;"
         )))
     }
 

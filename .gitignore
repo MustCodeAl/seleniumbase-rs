@@ -53,3 +53,6 @@ mcp-token
 # Local unsloppy verification receipts
 .unsloppy/
 
+# Local AI agent worktree scratch metadata
+/.claude/
+

@@ -32,7 +32,7 @@
 //! If a run fails, keep the printed report: it is what to turn into a fixture
 //! that reproduces the gap (`tests/fixtures/captcha/`).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, SolveOptions};
 use seleniumbase_rs::{BaseCase, BrowserConfig, DriverMode};
@@ -89,7 +89,7 @@ async fn nowsecure_passes_with_the_pure_cdp_engine() {
     let browser = Browser::launch(options).await.expect("Chrome starts");
     let page = browser.default_page().await.expect("a tab");
 
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     page.goto(url()).await.expect("the site loads");
     let solved = page
         .solve_captcha_with(&SolveOptions::default().success_marker(marker()))
@@ -110,9 +110,10 @@ async fn nowsecure_passes_with_the_pure_cdp_engine() {
         .map(|cookie| cookie.name)
         .collect();
     let title = page.title().await.unwrap_or_default();
+    let elapsed = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
     println!(
-        "sb_cdp: after {:.1?}: title {title:?}, real page {on_real_page}, cookies {cookies:?}",
-        started.elapsed()
+        "sb_cdp: after {elapsed:.1?}: title {title:?}, real page {on_real_page}, cookies {cookies:?}"
     );
     browser.close().await.ok();
 
@@ -140,7 +141,7 @@ async fn nowsecure_passes_with_the_uc_webdriver_engine() {
         .expect("a valid config");
     let mut sb = BaseCase::new(config).await.expect("start Chrome");
 
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     sb.uc_open_with_reconnect(&url())
         .await
         .expect("the site loads");
@@ -150,20 +151,22 @@ async fn nowsecure_passes_with_the_uc_webdriver_engine() {
     println!("uc: solve_captcha_with -> {solved:?}");
 
     let script = format!("return !!({});", marker());
-    let deadline = Instant::now() + REAL_PAGE_WITHIN;
-    let mut on_real_page = false;
-    while Instant::now() < deadline {
-        if sb.execute_script(&script).await.ok() == Some(Value::Bool(true)) {
-            on_real_page = true;
-            break;
+    let on_real_page = tokio::time::timeout(REAL_PAGE_WITHIN, async {
+        loop {
+            if sb.execute_script(&script).await.ok() == Some(Value::Bool(true)) {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(250)).await;
-    }
+    })
+    .await
+    .is_ok();
     let cookies = sb.cookies().await.expect("cookies");
     let title = sb.title().await.unwrap_or_default();
+    let elapsed = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
     println!(
-        "uc: after {:.1?}: title {title:?}, real page {on_real_page}, cookies {cookies:?}",
-        started.elapsed()
+        "uc: after {elapsed:.1?}: title {title:?}, real page {on_real_page}, cookies {cookies:?}"
     );
     sb.quit().await.ok();
 

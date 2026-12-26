@@ -382,6 +382,23 @@ pub(crate) fn check_page_arguments(
             ),
         ));
     }
+    if let Commands::SelectOption { text, value, .. } = command {
+        match (text, value) {
+            (None, None) => {
+                return Err(ArgumentError::new(
+                    &name,
+                    "pass either --text or --value to select an option",
+                ));
+            }
+            (Some(_), Some(_)) => {
+                return Err(ArgumentError::new(
+                    &name,
+                    "pass either --text or --value, not both",
+                ));
+            }
+            _ => {}
+        }
+    }
     Ok(())
 }
 
@@ -803,6 +820,15 @@ pub(crate) fn print_doctor_config(
         "SB_SHUTDOWN_TIMEOUT_SECS: {}",
         runtime.shutdown_timeout.as_secs()
     );
+    println!(
+        "SB_CHROMEDRIVER_PORT: {}",
+        if runtime.chromedriver_port == 0 {
+            "0 (ephemeral)".to_owned()
+        } else {
+            runtime.chromedriver_port.to_string()
+        }
+    );
+    println!("SB_IMPLICIT_WAIT_SECS: {}", runtime.implicit_wait.as_secs());
 }
 
 pub(crate) fn inspect_doctor_browser(
@@ -1030,8 +1056,9 @@ pub(crate) async fn run_doctor(
         other => seleniumbase_rs::browser::binaries::locate(other),
     };
     let browser_present = inspect_doctor_browser(target, browser_bin.as_deref(), &mut failures);
+    let cache_base = args_doctor::patch_cache_base(runtime.patch_cache_dir.clone());
     let cache_dir = args_doctor::patch_cache_directory(runtime.patch_cache_dir.clone());
-    inspect_doctor_patch_cache(target, browser_bin.as_deref(), &cache_dir);
+    inspect_doctor_patch_cache(target, browser_bin.as_deref(), &cache_base);
     let (driver_finding, browser_major) =
         inspect_doctor_driver(target, browser_bin.as_deref(), &mut failures).await;
 

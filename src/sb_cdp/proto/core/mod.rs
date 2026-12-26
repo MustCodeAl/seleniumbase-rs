@@ -376,7 +376,6 @@ pub(crate) enum HelperInjection {
 
 impl BrowserCore {
     /// Creates a [`BrowserCore`] from an already built [`Inner`].
-    #[cfg(feature = "plugins")]
     pub(super) fn from_inner(inner: Arc<Inner>) -> Self {
         Self { inner }
     }
@@ -518,7 +517,6 @@ impl BrowserCore {
     }
 
     /// Weak reference to [`Inner`] for tasks that must not keep the browser alive.
-    #[cfg(feature = "plugins")]
     pub(super) fn downgrade(&self) -> std::sync::Weak<Inner> {
         Arc::downgrade(&self.inner)
     }

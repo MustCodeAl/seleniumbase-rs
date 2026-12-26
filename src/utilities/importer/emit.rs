@@ -49,8 +49,10 @@ pub(super) enum Helper {
     FieldValue,
     ExpectFieldValue,
     ExpectEnabled,
+    ExpectClass,
     SelectOption,
     SetInputFiles,
+    SetContent,
     Change,
 }
 
@@ -453,11 +455,15 @@ fn support_module(helpers: &BTreeSet<Helper>) -> String {
     if helpers.contains(&Helper::ExpectFieldValue) {
         helpers.insert(Helper::FieldValue);
     }
-    let polls =
-        helpers.contains(&Helper::ExpectFieldValue) || helpers.contains(&Helper::ExpectEnabled);
+    let polls = helpers.contains(&Helper::ExpectFieldValue)
+        || helpers.contains(&Helper::ExpectEnabled)
+        || helpers.contains(&Helper::ExpectClass);
     let mut imports = vec!["LaunchOptions"];
-    if !helpers.is_empty() {
+    if helpers.iter().any(|h| *h != Helper::SetContent) {
         imports.push("Locator");
+    }
+    if helpers.contains(&Helper::SetContent) {
+        imports.push("Page");
     }
     if helpers.contains(&Helper::SelectOption) || helpers.contains(&Helper::Change) {
         imports.push("SelectBy");
@@ -493,8 +499,10 @@ fn support_module(helpers: &BTreeSet<Helper>) -> String {
             Helper::FieldValue => FIELD_VALUE,
             Helper::ExpectFieldValue => EXPECT_FIELD_VALUE,
             Helper::ExpectEnabled => EXPECT_ENABLED,
+            Helper::ExpectClass => EXPECT_CLASS,
             Helper::SelectOption => SELECT_OPTION,
             Helper::SetInputFiles => SET_INPUT_FILES,
+            Helper::SetContent => SET_CONTENT,
             Helper::Change => CHANGE,
         });
     }
@@ -649,6 +657,62 @@ const SET_INPUT_FILES: &str = r#"    /// Puts the file at `path` into a file inp
         params["files"][0] = path.to_string_lossy().as_ref().into();
         params["objectId"] = found["result"]["objectId"].clone();
         page.execute("DOM.setFileInputFiles", params).await?;
+        Ok(())
+    }
+"#;
+
+const EXPECT_CLASS: &str = r#"    /// Waits until the element's `class` attribute matches `expected` (exact
+    /// string when `exact` is true, or token/substring containment otherwise),
+    /// inverted when `negate` is true.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading the `class` attribute fails or if the class
+    /// condition is not met before `field.timeout()` elapses.
+    pub async fn expect_class(
+        field: &Locator,
+        expected: &str,
+        exact: bool,
+        negate: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let deadline = Instant::now() + field.timeout();
+        loop {
+            let actual = field.attribute("class").await?.unwrap_or_default();
+            let matched = if exact {
+                actual == expected
+            } else {
+                expected
+                    .split_whitespace()
+                    .all(|token| actual.split_whitespace().any(|cls| cls == token))
+            };
+            if matched != negate {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                let not = if negate { "not " } else { "" };
+                return Err(format!(
+                    "expected {field} {not}to have class {expected:?}, but it was {actual:?}"
+                )
+                .into());
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    }
+"#;
+
+const SET_CONTENT: &str = r#"    /// Replaces the current document's HTML content via `Page.setDocumentContent`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if querying the frame tree or setting document content fails.
+    pub async fn set_content(page: &Page, html: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let tree = page
+            .execute("Page.getFrameTree", page.evaluate("({})").await?)
+            .await?;
+        let mut params = page.evaluate("({ frameId: '', html: '' })").await?;
+        params["frameId"] = tree["frameTree"]["frame"]["id"].clone();
+        params["html"] = html.into();
+        page.execute("Page.setDocumentContent", params).await?;
         Ok(())
     }
 "#;

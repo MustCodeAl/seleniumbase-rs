@@ -333,12 +333,16 @@ prompt that runs the checks, is in
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
 <LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="crate overview for crates.io and docs.rs" />
 <LayoutDir name="src" open>
 <LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
 <LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="CLI crate overview for crates.io" />
 <LayoutDir name="src" open>
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
@@ -393,16 +397,10 @@ prompt that runs the checks, is in
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="contrib" note="files that are not part of the crate">
-<LayoutDir name="antigravity" note="Antigravity IDE rules, workflows, and MCP configuration templates" />
-<LayoutDir name="jetbrains" note="JetBrains IDE (RustRover, IntelliJ, WebStorm, PyCharm) MCP and run configurations" />
 <LayoutDir name="mise" note="mise plugins">
 <LayoutDir name="sbrs" note="vfox plugin that installs sbrs and sbrs-mcp release binaries" />
 </LayoutDir>
-<LayoutDir name="neovim" note="Neovim Lua plugin (sbrs.nvim) with Ex commands and mcphub integration" />
-<LayoutDir name="raycast" note="Raycast extension with quick browser, recorder, and MCP commands" />
 <LayoutDir name="tldr" note="draft tldr-pages entries for sbrs, kept to propose upstream" />
-<LayoutDir name="vscode" note="VS Code tasks, launch configs, and MCP settings templates" />
-<LayoutDir name="zed" note="Zed editor context_servers and tasks configuration templates" />
 </LayoutDir>
 <LayoutDir name="apps" note="desktop GUI applications">
 <LayoutDir name="sbrs-desktop" note="SeleniumBase Commander Desktop GUI built with Tauri 3" />
@@ -450,6 +448,7 @@ prompt that runs the checks, is in
 <LayoutFile name="rust-analyzer.toml" note="settings for rust-analyzer" />
 <LayoutFile name="book.toml" note="the mdBook configuration" />
 <LayoutFile name="README.md" />
+<LayoutFile name="SECURITY.md" note="security policy, threat model, and vulnerability reporting" />
 <LayoutFile name="CHANGELOG.md" note="what changed in each release" />
 <LayoutFile name="ROADMAP.md" note="what is done and what is missing" />
 <LayoutFile name="CLAUDE.md" note="the module map for coding assistants" />

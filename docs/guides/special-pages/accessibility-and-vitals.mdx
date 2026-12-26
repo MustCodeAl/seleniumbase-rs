@@ -1,0 +1,128 @@
+---
+title: "Accessibility (WCAG) & Core Web Vitals"
+sidebarTitle: "Accessibility & Web Vitals"
+description: "Run offline WCAG accessibility audits with vendored axe-core, enforce Core Web Vitals performance budgets, and assert HTTP security headers in Pure CDP or BaseCase tests."
+keywords: ["accessibility", "WCAG", "axe-core", "a11y", "Web Vitals", "LCP", "CLS", "INP", "security headers"]
+---
+
+Functional tests verify that a button works, yet accessibility regressions, slow layout shifts, and missing security headers often slip past them. `seleniumbase-rs` bundles vendored `axe-core` plus built-in Web Vitals and HTTP security header assertions so you can gate all three inside regular browser tests with no external Node.js tools.
+
+<Visibility for="agents">
+
+Code-generation rules for accessibility, Web Vitals, and security headers (v0.18.1):
+1. `AccessibilityOptions::builder().wcag_level(WcagLevel::Wcag22Aa).build()?`, `WebVitalsBudget::good()`, and `SecurityHeaderPolicy::baseline()` / `SecurityHeaderPolicy::strict()` are synchronous (no `.await`).
+2. `page.accessibility_report_with(&opts).await?`, `page.assert_accessibility_with(&opts).await?`, `page.web_vitals().await?`, `page.assert_web_vitals(&budget).await?`, and `page.assert_security_headers(&policy).await?` are fallible async (`.await?`).
+3. `axe-core` is vendored inside the crate (`AXE_CORE_VERSION`), so accessibility checks work on air-gapped and localhost pages without CDN access.
+
+</Visibility>
+
+## Run WCAG accessibility audits with vendored `axe-core`
+
+Because `axe-core` is compiled directly into the crate, `page.accessibility_report_with(...)` and `page.assert_accessibility_with(...)` run offline against local dev servers and staging apps alike. Pick a `WcagLevel` (`Wcag20A`, `Wcag20Aa`, `Wcag21A`, `Wcag21Aa`, `Wcag22Aa`) or scope to a specific CSS subtree:
+
+```rust
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{AXE_CORE_VERSION, AccessibilityOptions, WcagLevel};
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+    page.goto("https://example.com").await?;
+
+    // Sync option builder
+    let opts = AccessibilityOptions::builder()
+        .wcag_level(WcagLevel::Wcag22Aa)
+        .build()?;
+    println!("Running vendored axe-core {AXE_CORE_VERSION}");
+
+    // Inspect violations first, or fail the test immediately with assert_accessibility_with
+    let report = page.accessibility_report_with(&opts).await?;
+    for violation in &report.violations {
+        println!(
+            "[{}] {} ({} node(s))",
+            violation.impact.as_deref().unwrap_or("unknown"),
+            violation.id,
+            violation.nodes.len()
+        );
+    }
+
+    page.assert_accessibility_with(&opts).await?;
+    browser.close().await?;
+    Ok(())
+}
+```
+
+Use `page.assert_accessibility().await?` when default WCAG 2.1 AA rules are enough.
+
+## Enforce Core Web Vitals budgets
+
+`page.web_vitals().await?` collects `LCP`, `CLS`, `INP`, `FCP`, and `TTFB` from the page's browser `PerformanceObserver` and `PerformanceNavigationTiming` entries. Pair it with `WebVitalsBudget::good()` (Google's standard "Good" thresholds) or override individual caps:
+
+```rust
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::WebVitalsBudget;
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+    page.goto("https://example.com").await?;
+
+    // Start from standard "Good" thresholds and tighten TTFB.
+    let budget = WebVitalsBudget::good()
+        .max_lcp_ms(2500.0)
+        .max_cls(0.1)
+        .max_ttfb_ms(600.0);
+
+    let report = page.assert_web_vitals(&budget).await?;
+    println!(
+        "LCP={:?} ms, CLS={:?}, TTFB={:?} ms",
+        report.vitals.lcp_ms, report.vitals.cls, report.vitals.ttfb_ms
+    );
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+If any observed metric exceeds its cap, `assert_web_vitals` fails with `ErrorKind::AssertionFailed` and lists each threshold breach in the error message.
+
+## Gate HTTP security headers
+
+You can check response headers on the same navigation using `SecurityHeaderPolicy`. Both `sb_cdp::Page` and `BaseCase` expose `assert_security_headers(&policy).await?`:
+
+```rust
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::SecurityHeaderPolicy;
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+    page.goto("https://example.com").await?;
+
+    // Baseline requires CSP, X-Frame-Options, and X-Content-Type-Options.
+    // Use SecurityHeaderPolicy::strict() to also require HSTS, Referrer-Policy, and Permissions-Policy.
+    let policy = SecurityHeaderPolicy::baseline().require_hsts(true);
+    let report = page.assert_security_headers(&policy).await?;
+    println!("Security headers passed ({} checked)", report.headers.len());
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+For full passive OWASP Top 10:2021 auditing (CSP directive AST checks, JWT inspection, exposed dotfiles/debug endpoints, response-body secret scanning, and SARIF 2.1.0 upload to GitHub Code Scanning), see [Security & Passive OWASP Auditing](/guides/production/security-testing) and the [owasp plugin](/plugins/community/owasp).
+
+## Call-shape cheat sheet
+
+| Call | Shape | Notes |
+| --- | --- | --- |
+| `AccessibilityOptions::builder()...build()?` | Sync (`Result`) | Configures WCAG level, tags, scope, or rules |
+| `page.accessibility_report_with(&opts)` | `.await?` | Returns full violation report without failing |
+| `page.assert_accessibility_with(&opts)` | `.await?` | Fails on violations matching the options |
+| `WebVitalsBudget::good().max_ttfb_ms(500.0)` | Sync | Const builder for Core Web Vitals thresholds |
+| `page.web_vitals()` / `page.assert_web_vitals(&b)` | `.await?` | Reads or asserts `LCP`, `CLS`, `INP`, `FCP`, `TTFB` |
+| `SecurityHeaderPolicy::baseline()` / `::strict()` | Sync | Configures required HTTP response headers |
+| `page.assert_security_headers(&policy)` | `.await?` | Also available on `BaseCase` |

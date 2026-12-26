@@ -4,6 +4,12 @@ sidebarTitle: "Bundling, compression and caching"
 description: "Why the bytes a browser runs are not the ones a developer wrote, and why fewer of them travel: ES modules, bundlers (webpack, Vite, esbuild, Rollup, Turbopack), TypeScript and Babel, minification, tree shaking, code splitting, source maps, dev servers; gzip, Brotli and zstd, image formats; Cache-Control, ETag revalidation, service-worker and CDN caches, cache busting and hashed file names; how stale content breaks tests, and how to clear or disable the cache with seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Bundling, compression and caching): Why the bytes a browser runs are not the ones a developer wrote, and why fewer of them travel: ES modules, bundlers (webpack, Vite, esbuild, Rollup, Turbopack), TypeScript and Babel, minification, tree shaking, code splitting, source maps, dev servers; gzip, Brotli and zstd, image formats; Cache-Control, ETag revalidation, service-worker and CDN caches, cache busting and hashed file names; how stale content breaks tests, and how to clear or disable the cache with seleniumbase-rs. Topics covered: Why there is a build step at all; ES modules; Bundlers; What happens to your code; Code splitting; Source maps. Key APIs/items on this page: `ETag`, `Age`, `button_primary__x7Qa2`, `BaseCase::clear_browser_cache()`, `clear_browser_cookies()`, `BaseCase::execute_cdp_with_params`, `Page::execute`, `Page::wait_for_function`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** the fastest byte is the one never sent, and most modern sites are

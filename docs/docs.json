@@ -48,7 +48,7 @@
       "title": "Copy agent prompt",
       "description": "Paste into Antigravity, Gemini CLI, Claude Code, or Codex.",
       "icon": "sparkles",
-      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.18.0) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `current_url()`, `attribute()`, `html()`, `cookies()`), and avoid adding `tokio` or `thirtyfour` directly to Cargo.toml."
+      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.18.1) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt and /guides/get-started/quick-reference first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`), keep builders and `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`) synchronous (no `.await`), await browser/network calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` (no `?`) on `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never add `tokio`, `serde_json`, or `thirtyfour` directly when `seleniumbase_rs` re-exports them."
     },
     {
       "title": "Open llms.txt",
@@ -1087,17 +1087,17 @@
     },
     {
       "source": "/UPSTREAM_SYNC",
-      "destination": "/contributing/upstream-sync",
+      "destination": "/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase",
       "permanent": true
     },
     {
       "source": "/completions/README",
-      "destination": "/contributing/completions",
+      "destination": "/contributing/releasing-and-ci#fig-completion-spec",
       "permanent": true
     },
     {
       "source": "/feature-requests",
-      "destination": "/contributing/feature-requests",
+      "destination": "/contributing/overview#feature-requests",
       "permanent": true
     },
     {
@@ -1158,7 +1158,8 @@
             "pages": [
               "README",
               "guides/get-started/building",
-              "guides/get-started/getting-started"
+              "guides/get-started/getting-started",
+              "guides/get-started/quick-reference"
             ]
           },
           {
@@ -1166,9 +1167,13 @@
             "icon": "flask",
             "pages": [
               "guides/write-tests/rust-test-tooling",
+              "guides/write-tests/cookbook",
               "guides/write-tests/async-rust",
               "guides/write-tests/selectors",
               "guides/write-tests/utilities",
+              "guides/write-tests/offline-testing",
+              "guides/write-tests/network-and-api",
+              "guides/write-tests/error-handling",
               "guides/write-tests/best-practices"
             ]
           },
@@ -1181,7 +1186,9 @@
               "guides/special-pages/pdf-parsing",
               "guides/special-pages/masterqa",
               "guides/special-pages/ai-extraction",
-              "guides/special-pages/crawler"
+              "guides/special-pages/crawler",
+              "guides/special-pages/accessibility-and-vitals",
+              "guides/special-pages/media-coverage-and-passkeys"
             ]
           },
           {
@@ -1199,6 +1206,7 @@
             "group": "Configure runs",
             "icon": "sliders",
             "pages": [
+              "guides/configure-runs/multi-browser-and-features",
               "guides/configure-runs/run-settings",
               "guides/configure-runs/headless",
               "guides/configure-runs/browser-profiles",
@@ -1237,8 +1245,10 @@
             "icon": "server",
             "pages": [
               "guides/production/deployment",
+              "guides/production/ci-and-scaling",
               "guides/production/docker",
-              "guides/production/cloud-integrations"
+              "guides/production/cloud-integrations",
+              "guides/production/security-testing"
             ]
           },
           {

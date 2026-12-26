@@ -4,6 +4,12 @@ sidebarTitle: "ClientHello"
 description: "The TLS ClientHello parser of seleniumbase-rs-stealth (`network::spec`): ClientHello, Extension, ClientHelloError, needed_len, the ext_id constants and the GREASE helpers."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::spec::client_hello): The TLS ClientHello parser of seleniumbase-rs-stealth (`network::spec`): ClientHello, Extension, ClientHelloError, needed_len, the ext_id constants and the GREASE helpers. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `ClientHello`; `Extension`; `ClientHelloError`; `without_grease`; `is_grease`; Constants. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::client_hello`, `ClientHello`, `ClientHello::needed_len`, `ClientHello::parse`, `ClientHelloError`, `client_version`, `server_name`, `key_share`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::spec</Badge>
 
 `seleniumbase_rs_stealth::network::spec::client_hello` parses a captured TLS `ClientHello`
