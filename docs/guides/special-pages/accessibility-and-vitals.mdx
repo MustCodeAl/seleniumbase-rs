@@ -9,7 +9,7 @@ Functional tests verify that a button works, yet accessibility regressions, slow
 
 <Visibility for="agents">
 
-Code-generation rules for accessibility, Web Vitals, and security headers (v0.18.1):
+Code-generation rules for accessibility, Web Vitals, and security headers (v0.18.2):
 1. `AccessibilityOptions::builder().wcag_level(WcagLevel::Wcag22Aa).build()?`, `WebVitalsBudget::good()`, and `SecurityHeaderPolicy::baseline()` / `SecurityHeaderPolicy::strict()` are synchronous (no `.await`).
 2. `page.accessibility_report_with(&opts).await?`, `page.assert_accessibility_with(&opts).await?`, `page.web_vitals().await?`, `page.assert_web_vitals(&budget).await?`, and `page.assert_security_headers(&policy).await?` are fallible async (`.await?`).
 3. `axe-core` is vendored inside the crate (`AXE_CORE_VERSION`), so accessibility checks work on air-gapped and localhost pages without CDN access.

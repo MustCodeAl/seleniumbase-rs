@@ -7,7 +7,7 @@ keywords: ["faq", "questions", "async", "sync", "benchmarks", "crates.io", "brow
 
 <Visibility for="agents">
 
-Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.18.1`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.18.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
+Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.18.2`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.18.2`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
 
 </Visibility>
 
@@ -37,7 +37,7 @@ Start with Pure CDP (`sb_cdp`) for new projects: it talks to Chromium directly o
 
 <Accordion title="Is seleniumbase-rs on crates.io?" icon="cube">
 
-Not yet. Add it as a pinned git tag dependency (`seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }`) or build from source ([Building](/guides/get-started/building)). Every workspace crate already has standalone packaging metadata prepared for a future crates.io release.
+Not yet. Add it as a pinned git tag dependency (`seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }`) or build from source ([Building](/guides/get-started/building)). Every workspace crate already has standalone packaging metadata prepared for a future crates.io release.
 
 </Accordion>
 

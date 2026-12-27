@@ -124,7 +124,7 @@ variables:
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
   MBX_VERSION: "v2.1.0"
   # The MustCodeAl/unsloppy release tag installed and cached for the static verification job.
-  UNSLOPPY_VERSION: "v0.8.0"
+  UNSLOPPY_VERSION: "v0.9.0"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -349,7 +349,7 @@ unsloppy:
   script:
     - |
       if [ ! -x "$CI_PROJECT_DIR/.unsloppy-bin/bin/unsloppy" ] || ! "$CI_PROJECT_DIR/.unsloppy-bin/bin/unsloppy" --version | grep -q "${UNSLOPPY_VERSION#v}"; then
-        cargo install --git https://github.com/MustCodeAl/unsloppy.git --tag "$UNSLOPPY_VERSION" --locked --root "$CI_PROJECT_DIR/.unsloppy-bin" cli-app
+        cargo install --git https://github.com/MustCodeAl/unsloppy.git --tag "$UNSLOPPY_VERSION" --locked --root "$CI_PROJECT_DIR/.unsloppy-bin" unsloppy-cli
       fi
     - export PATH="$CI_PROJECT_DIR/.unsloppy-bin/bin:$PATH"
     - unsloppy --version
