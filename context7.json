@@ -3,7 +3,7 @@
   "url": "https://context7.com/gitlab_seleniumbaserust/seleniumbase-rs",
   "public_key": "pk_QXZkKIYx9nt5ZG9Y0e8VO",
   "projectTitle": "SeleniumBaseRust",
-  "description": "SeleniumBaseRust (seleniumbase-rs v0.18.0): Rust port of Python SeleniumBase 4.60.4 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chromium, cft, chs with auto-downloaded drivers and W3C WebDriver BiDi), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, multi-browser Chromium launching, WCAG axe-core 4.14.1 audits, HarReplayer, HarExportFormat, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions, ProxyPreset & TlsSettings), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp on Actix Web 4 with unsloppy_check), the sbrs CLI (including sbrs test --watch, sbrs trace show, sbrs har convert, and multi-browser sbrs drivers/prompt/doctor/install), built-in and community plugins (seleniumbase-rs-plugins v0.15.0 including zap, burp, visual-cloud, and LaunchSettings::trusted_ca_spkis), and Playwright/Puppeteer/Python test importers.",
+  "description": "SeleniumBaseRust (seleniumbase-rs v0.18.1): Rust port of Python SeleniumBase 4.60.4 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chromium, cft, chs with auto-downloaded drivers and W3C WebDriver BiDi), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, multi-browser Chromium launching, WCAG axe-core 4.14.1 audits, HarReplayer, HarExportFormat, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions, ProxyPreset & TlsSettings), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp on Actix Web 4 with unsloppy_check), the sbrs CLI (including sbrs test --watch, sbrs trace show, sbrs har convert, and multi-browser sbrs drivers/prompt/doctor/install), built-in and community plugins (seleniumbase-rs-plugins v0.17.0 with crx extension loading built into browser, Tor routing built into shield, owasp passive Top 10/recon/PTK SARIF auditing, zap, burp, visual-cloud, and LaunchSettings::trusted_ca_spkis), and Playwright/Puppeteer/Python test importers.",
   "branch": "main",
   "folders": [
     "docs",
@@ -37,18 +37,20 @@
     "LICENSE"
   ],
   "rules": [
-    "Crate is seleniumbase-rs (imported as seleniumbase_rs) v0.18.0 with default = [\"webdriver\"] so BaseCase and sb_cdp work out of the box. For Pure CDP with zero thirtyfour or driver downloaders, use default-features = false or seleniumbase-rs-cdp.",
+    "Crate is seleniumbase-rs (imported as seleniumbase_rs) v0.18.1 with default = [\"webdriver\"] so BaseCase and sb_cdp work out of the box. For Pure CDP with zero thirtyfour or driver downloaders, use default-features = false or seleniumbase-rs-cdp.",
     "Import core types, capability traits, and error helpers in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`); pure CDP Browser is re-exported as CdpBrowser so it does not collide with the Browser enum.",
     "Zero get_* getters exist in Rust: use text(), title(), url(), attribute(), html(), cookies(), window_size(), and never invent get_text, get_attribute, get_html, or get_window_size.",
     "Both BaseCase (WebDriver) and sb_cdp::Page (Pure CDP) implement five sealed capability traits: BrowserApi, ElementApi, AssertionApi, ScreenshotApi, and CaptchaApi.",
     "Fallible constructors use try_new (Gui::try_new, MasterQA::try_new, ProxyBypassList::try_new, IntroJsColors::try_new, BinaryPatchRule::try_new); BaseCase::new(config).await is the async WebDriver entrypoint.",
-    "Pure CDP v0.18.0 ships multi-browser Chromium launching (LaunchOptionsBuilder::browser(Browser)), WCAG axe-core 4.14.1 audits, HarReplayer, HarExportFormat (Har, BurpXml, Postman, Curl), ProxyPreset & TlsSettings, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, and security header/cookie assertions.",
-    "Layer 0 stealth (undetected::{patcher, dprocess, reactor, uc}, sb_cdp::human, WebRTC shield) lives in core; identity, client, network, and session (and *FingerprintExt traits) live in seleniumbase-rs-stealth v0.17.3.",
-    "Built-in and community browser plugins live in seleniumbase-rs-plugins v0.15.0 (including json-capture, proxy-health, response-cache, visual-cloud, zap, burp, and LaunchSettings::trusted_ca_spkis); hooks are engine-agnostic (on_browser, on_page_created, on_request, on_response, on_close).",
+    "Pure CDP v0.18.1 ships multi-browser launching (LaunchOptionsBuilder::browser), WCAG axe-core 4.14.1 audits, HarReplayer, HarExportFormat, ProxyPreset, TlsSettings, VirtualClock, VideoRecorder, JsCoverageRecorder, ApiClient, and WebVitals.",
+    "Layer 0 stealth (undetected::{patcher, dprocess, reactor, uc}, sb_cdp::human, WebRTC shield) lives in core; identity, client, network, and session (and *FingerprintExt traits) live in seleniumbase-rs-stealth v0.18.0.",
+    "Plugins live in seleniumbase-rs-plugins v0.17.0 (browser with built-in crx, shield with tor, fetcher, extractor, batcher, crawler, json-capture, proxy-health, response-cache, owasp, zap, burp); hooks run on CDP and WebDriver.",
     "Use BaseCase with BrowserConfig::builder() for SeleniumBase-style tests on WebDriver, and sb_cdp::Browser, Page, and Locator to drive Chrome directly over CDP without a driver binary.",
-    "Sync vs async: builders (LaunchOptions::builder, Fingerprint::builder, BrowserPolicy::new, StealthLayer::new, with_stealth, with_fingerprint) are SYNC; every browser/page/locator/context/policy/stealth-page call (launch, default_page, goto, intercept, add_init_script, apply_policy, apply_stealth_layer, apply_stealth, capture_fingerprint, close, quit) is ASYNC and must run inside #[tokio::main], #[tokio::test], or an async fn with `.await?` — even when short doc excerpts omit the wrapper.",
-    "Stealth ergonomics (v0.17.3): `gecko_oscpu(os)` converts directly into `Spoof<String>` (`None` -> `Natural`); `page.apply_stealth_layer(&layer).await?` takes `&StealthLayer`, `page.apply_stealth(&bundle).await?` takes `&StealthScriptBundle`, and `LaunchOptions::with_stealth(&layer)` is sync; when `client_hints` is `Spoof::Off`, `with_stealth`/`with_fingerprint` install fallback browser-wide `Fetch` rules stripping `sec-ch-*` and legacy `Accept-CH` headers on initial tabs and `target=\"_blank\"` popups (controlled by `intercept_new_tabs`).",
-    "Scope & restart control (v0.17.3): interception/scripts compose across per-tab (`Page::intercept`), per-site/origin (`Rule::{site, origin}`, `init_script_for_{site, origin}`), new-tab/popup (`intercept_new_tabs`), context (`BrowserContext::{grant_permissions*, reset_permissions, set_download_dir}`), and browser-wide (`Browser::{intercept, add_init_script*, set_color_scheme, shield_webrtc, replay_har*}`); save/reload policies across restarts and engines with `BrowserPolicy` (`Browser::{export_policy, apply_policy}`, `FirefoxBidiBrowser::apply_policy`, `BaseCase::bidi_apply_policy`).",
+    "SYNC calls (no .await): builders (*::builder, BrowserPolicy::new, StealthLayer::new, with_stealth), lazy handles (page.locator/expect/cookies/window/emulation/api/clock), local inspectors (sb.is_headless, sb.browser_name), and ApiResponse.",
+    "FALLIBLE ASYNC calls (.await? inside async fn/#[tokio::main]/#[tokio::test]): launch, BaseCase::new, default_page, goto, open, click, fill, text, title, url, current_url, intercept, emulate_media, js_errors, assert_*, expect().to_*, close, quit.",
+    "INFALLIBLE ASYNC calls (bare .await, no ?): sb.sleep(secs).await, lease.release().await, pool.stats().await, pool.close().await, and events.next().await.",
+    "Stealth ergonomics: gecko_oscpu(os) converts into Spoof<String>; page.apply_stealth_layer(&layer).await? and page.apply_stealth(&bundle).await? are async, while LaunchOptions::with_stealth(&layer) is sync.",
+    "Scope & restart control: compose per-tab Page::intercept, per-site/origin Rule and init scripts, context BrowserContext permissions/downloads, and browser-wide BrowserPolicy (export_policy / apply_policy across CDP and BiDi).",
     "Use seleniumbase_rs::Element for elements (as_webdriver_element() gives raw WebElement), seleniumbase_rs::Cookie for cookies, seleniumbase_rs::json (json!, Value) for JSON, and seleniumbase_rs::drivers for raw escape hatches.",
     "Enable the testing feature for rstest fixtures (seleniumbase_rs::testing::{rstest, fixture, sb, Sb, sb_cdp, SbCdp}) and bdd for Gherkin features via rstest-bdd.",
     "Stealthy Playwright Mode is the separate crate seleniumbase-rs-playwright (crates/playwright), not a Cargo feature flag. Launch via BaseCase or sb_cdp::Page, then call PlaywrightSidecar::attach(&page).",
@@ -56,13 +58,13 @@
     "Errors are SeleniumBaseError; match error.kind() on ErrorKind and error.remediation() on ErrorRemediation (Retry, RestartSession, SolveChallenge, FixInput, Terminal) instead of error strings.",
     "Call quit() on BaseCase and close() on sb_cdp::Browser when done; dropping the last Browser handle terminates the launched browser process.",
     "docs/why-rust/parity.mdx maps each Python SeleniumBase 4.60.4 method (left column) to its idiomatic Rust equivalent (right column) and status (implemented, composed, not-applicable).",
-    "Install from GitHub tag v0.18.0: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\", tag = \"v0.18.0\" } (requires Rust 1.100 and a C compiler; see docs/guides/get-started/building.mdx).",
+    "Install from GitHub tag v0.18.1: seleniumbase-rs = { git = \"https://github.com/MustCodeAl/seleniumbase-rs\", tag = \"v0.18.1\" } (requires Rust 1.101 and a C compiler; see docs/guides/get-started/building.mdx).",
     "CLI binaries ship in seleniumbase-rs-cli (sbrs with test --watch, trace show, and har convert; sbrs-mcp with 46 client installers, sbrs-mcp audit, and unsloppy_check; sbrs-dev). Drivers auto-download on demand or via sbrs install <driver>.",
     "Migrate existing suites with sbrs import-playwright, sbrs import-puppeteer, and sbrs import-python; unmapped statements stay as explicit TODO comments."
   ],
   "previousVersions": [
     {
-      "tag": "v0.18.0"
+      "tag": "v0.18.1"
     },
     {
       "tag": "v0.17.6"

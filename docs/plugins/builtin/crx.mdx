@@ -1,26 +1,26 @@
 ---
-title: "crx Plugin (Browser Extensions)"
-sidebarTitle: "crx"
+title: "Chromium Extensions (browser crx Option)"
+sidebarTitle: "Extensions (browser crx)"
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (crx Plugin (Browser Extensions)): Badges/requirements: Chromium only, Launch only, Feature: plugin-crx. Topics covered: Use it; Options; Low-level helpers. Key APIs/items on this page: `wait_for_workers`, `worker_timeout_secs`, `extension_zip`, `extension_dir`, `on_browser`, `require_manifest_v3`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Chromium Extensions in `browser`): Chromium extension loading is built directly into the `browser` plugin (`seleniumbase-rs-plugin-browser` in `seleniumbase-rs-plugins` v0.17.0, Cargo feature `crx` enabled by default; core feature `plugin-crx` aliases `plugin-browser`). Enable plugin name `browser` and configure `[plugins.browser.crx]` or flat `[plugins.browser]` keys (`extension_zip`, `crx_zip`, `extension_dir`, `crx_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`). Rust API: `seleniumbase_rs_plugin_browser::{BrowserSession, SessionConfig, CrxConfig, archive, unpack}`. Requirements: Chromium only, Launch only. Declares `host.fs.write:temp` when unpacking archives, so enable via `--plugin browser` or `SB_PLUGINS=browser` rather than project-local `sbase_config.toml` alone.
 
 </Visibility>
 
-The single `seleniumbase-rs` plugin for loading Chromium browser extensions from packed `.crx` (CRX3 and CRX2), `.zip` archives, and unpacked Manifest V3 folders, with optional service-worker readiness waits.
+Chromium browser extension loading for `.crx` (CRX3 and CRX2), `.zip` archives, and unpacked Manifest V3 folders (with optional service-worker readiness waits) is built directly into the [`browser` plugin](/plugins/builtin/browser) behind its default `crx` feature (`seleniumbase-rs-plugins` v0.17.0). In `seleniumbase-rs`, the `plugin-crx` Cargo feature is an alias for `plugin-browser`.
 
-<Badge color="blue">Chromium only</Badge> <Badge color="blue">Launch only</Badge> <Badge color="blue">Feature: plugin-crx</Badge>
+<Badge color="blue">Chromium only</Badge> <Badge color="blue">Launch only</Badge> <Badge color="blue">Feature: browser/crx (default on)</Badge> <Badge color="gray" stroke>Alias: plugin-crx</Badge>
 
 <Card color="#1a85d4" title="At a glance" icon="puzzle-piece">
 
-- **Name:** `crx`
+- **Plugin name:** `browser` (configured via `[plugins.browser.crx]` or flat keys under `[plugins.browser]`)
+- **Crate:** `seleniumbase-rs-plugin-browser` (`crx` feature enabled by default; `plugin-crx` aliases `plugin-browser`)
 - **Formats:** CRX3, CRX2, `.zip`, and unpacked extension folders (`manifest_version: 3` enforced by default)
 - **Worker waits:** optional `wait_for_workers` + `worker_timeout_secs` (`1..=30`, default `10`)
 - **Unpacks to:** per-launch temporary folder (prefix `sbrs-crx-`), deleted when the browser closes
 - **Guards:** 512 MiB unpacked limit, path-traversal check, 1 MiB `manifest.json` cap, refuses `--headless=old`
-- **Composes with `browser`:** zero conflict; combine `--plugin crx --plugin browser` freely
 
 </Card>
 
@@ -38,14 +38,16 @@ The cryptographic signature in a `.crx` header is **not** verified: load only ex
 
 ```toml sbase_config.toml
 [plugins]
-enable = ["crx"]
+enable = ["browser"]
 
-[plugins.crx]
+[plugins.browser.crx]
 extension_zip = ["extensions/dark-reader.crx", "extensions/helper.zip"]
 extension_dir = ["my-unpacked-extension"]
 wait_for_workers = true
 worker_timeout_secs = 15
 ```
+
+Flat keys directly under `[plugins.browser]` (`crx_zip`, `extension_zip`, `crx_dir`, `extension_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`) are also accepted and merge cleanly with session options. Because unpacking extensions declares `host.fs.write:temp`, pass `--plugin browser` or `SB_PLUGINS=browser` when running from a project-local `sbase_config.toml`.
 
 </Tab>
 
@@ -53,25 +55,28 @@ worker_timeout_secs = 15
 
 ```rust,no_run
 use seleniumbase_rs_plugin::PluginSet;
-use seleniumbase_rs_plugin_crx::{CrxConfig, CrxExtensions};
+use seleniumbase_rs_plugin_browser::{BrowserSession, SessionConfig};
 
-let config = CrxConfig::builder()
-    .zip("extensions/dark-reader.crx")
-    .dir("my-unpacked-extension")
-    .wait_for_workers(true)
+let config = SessionConfig::builder()
+    .extension_zip("extensions/dark-reader.crx")
+    .extension_dir("my-unpacked-extension")
+    .wait_for_extension_workers(true)
+    .extension_worker_timeout_secs(15)
     .build()?;
-let plugins = PluginSet::strict().with(CrxExtensions::from_config(config)?)?;
+let plugins = PluginSet::strict().with(BrowserSession::new(config)?)?;
 Ok::<(), seleniumbase_rs_plugin::PluginError>(())
 ```
+
+You can also pass a prebuilt `CrxConfig` via `SessionConfig::builder().crx_config(crx)`.
 
 </Tab>
 
 <Tab title="sbrs CLI" icon="terminal">
 
 ```sh Terminal
-sbrs --plugin crx \
-  --plugin-opt 'crx.extension_dir=["my-unpacked-extension"]' \
-  --plugin-opt 'crx.wait_for_workers=true' \
+sbrs --plugin browser \
+  --plugin-opt 'browser.extension_dir=["my-unpacked-extension"]' \
+  --plugin-opt 'browser.wait_for_workers=true' \
   devtools
 ```
 
@@ -81,15 +86,17 @@ sbrs --plugin crx \
 
 ## Options
 
+Configure under `[plugins.browser.crx]` or flat directly under `[plugins.browser]`:
+
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `extension_zip` | `string[]` or comma-separated `string` | `[]` | `.crx` (CRX3/CRX2) or `.zip` archives unpacked into per-launch temp dirs |
-| `files` | `string[]` or comma-separated `string` | `[]` | Legacy alias for packed archive paths; merged before `extension_zip` |
-| `extension_dir` | `string[]` or comma-separated `string` | `[]` | Unpacked Manifest V3 folders loaded in place without modification |
-| `wait_for_workers` | `bool` | `false` | Wait in `on_browser` until every extension with `background.service_worker` reports a running worker |
-| `worker_timeout_secs` | `u64` (`1..=30`) | `10` | Timeout in seconds for `wait_for_workers` |
+| `extension_zip` (flat alias `crx_zip`) | `string[]` or comma-separated `string` | `[]` | `.crx` (CRX3/CRX2) or `.zip` archives unpacked into per-launch temp dirs |
+| `files` (nested `[plugins.browser.crx]` only) | `string[]` or comma-separated `string` | `[]` | Legacy alias for packed archive paths; merged before `extension_zip` |
+| `extension_dir` (flat alias `crx_dir`) | `string[]` or comma-separated `string` | `[]` | Unpacked Manifest V3 folders loaded in place without modification |
+| `wait_for_workers` (flat alias `wait_for_extension_workers`) | `bool` | `false` | Wait in `on_browser` until every extension with `background.service_worker` reports a running worker |
+| `worker_timeout_secs` (flat alias `extension_worker_timeout_secs`) | `u64` (`1..=30`) | `10` | Timeout in seconds for `wait_for_workers` |
 | `require_manifest_v3` | `bool` | `true` | Enforce `"manifest_version": 3` on loaded extensions |
 
 ## Low-level helpers
 
-`seleniumbase_rs_plugin_crx::archive(&[u8])` strips a CRX3 or CRX2 header and returns the inner zip slice, and `unpack(&[u8], &Path)` extracts a CRX archive into a directory with zip-bomb and path-traversal checks.
+`seleniumbase_rs_plugin_browser::archive(&[u8])` strips a CRX3 or CRX2 header and returns the inner zip slice, and `seleniumbase_rs_plugin_browser::unpack(&[u8], &Path)` extracts a CRX archive into a directory with zip-bomb and path-traversal checks.

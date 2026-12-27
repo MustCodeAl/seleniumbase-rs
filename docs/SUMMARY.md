@@ -181,7 +181,7 @@ hidden: true
   - [Writing your own plugin](plugins/writing-your-own.mdx)
   - [shield](plugins/builtin/shield.mdx)
     - [Tor routing (shield feature)](plugins/builtin/tor.mdx)
-  - [crx](plugins/builtin/crx.mdx)
+  - [Extensions (browser crx feature)](plugins/builtin/crx.mdx)
   - [browser](plugins/builtin/browser.mdx)
   - [fetcher](plugins/builtin/fetcher.mdx)
   - [extractor](plugins/builtin/extractor.mdx)

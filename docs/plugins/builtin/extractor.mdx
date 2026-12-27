@@ -25,7 +25,7 @@ starts.
 
 <Visibility for="agents">
 
-Summary for AI exports: extractor is a built-in core plugin (feature `plugin-extractor`, name `extractor`) for Chromium on the pure CDP engine. Options live in `[plugins.extractor]`, all limits: `min_repeats` (3, from 2 to 1000), `max_nodes` (20000, from 100 to 1000000), `max_fields` (64, from 1 to 256), `max_records` (1000, from 1 to 100000), `max_text_chars` (100000, at most 10000000) and `max_links` (1000, at most 100000). An unknown option is an error. Its task, run with `sbrs plugin run extractor --input FILE`, takes `{urls, extract?, delay_ms?}` or `{jobs}` (at most 10000 pages, a pause of at most 60000 ms). A job is `{url?, select?, item?, schema?, discover?, auto?, source?, fields?, wait_for?, wait_ms?, scroll_y?, markdown?, text?, links?, tables?, meta?}`. With nothing else asked it discovers the structure of the page (JSON-LD, then tables, then repeated elements) and reads it. It records one line `{index, url, title, schema, records, problems, ...}` or `{index, url, error}` for each page; the summary is `{total, ok, failed, records}`. It declares `page.evaluate`, `page.navigate` and `task` and no network or host capability. The plugin's own tests use fakes; its page script has an ignored test in headless Chrome that does not go through seleniumbase-rs.
+Summary for AI exports: extractor is a built-in core plugin (`seleniumbase-rs-plugins` v0.17.0, feature `plugin-extractor`, name `extractor`) for Chromium on the pure CDP engine. Options live in `[plugins.extractor]`: `min_repeats` (3, from 2 to 1000), `max_nodes` (20000, from 100 to 1000000), `max_fields` (64, from 1 to 256), `max_records` (1000, from 1 to 100000), `max_text_chars` (100000, at most 10000000), `max_links` (1000, at most 100000), and `auto_save` (false; when `true`, saves per-page JSON artifacts under `extractor/page-NNNN.json` and dynamically declares `artifacts.write`). An unknown option is an error. Its task, run with `sbrs plugin run extractor --input FILE`, takes `{urls, extract?, delay_ms?, auto_save?}` or `{jobs, auto_save?}` (at most 10000 pages, a pause of at most 60000 ms). A job is `{url?, select?, item?, schema?, discover?, auto?, source?, fields?, wait_for?, wait_ms?, scroll_y?, markdown?, text?, links?, tables?, meta?}`. With nothing else asked it discovers the structure of the page (JSON-LD, then tables, then repeated elements) and reads it. It records one line `{index, url, title, schema, records, problems, ...}` or `{index, url, error}` for each page; the summary is `{total, ok, failed, records}`. It declares `page.evaluate`, `page.navigate`, `task`, and optional `artifacts.write` (active when `auto_save = true`), with no network or host capability. The plugin's own tests use fakes; its page script has an ignored test in headless Chrome that does not go through seleniumbase-rs.
 
 </Visibility>
 
@@ -57,8 +57,7 @@ min_repeats = 4
 max_records = 200
 ```
 
-The settings file can turn extractor on by itself: it declares no `host.*`
-capability, no `launch.proxy` and no `artifacts.write`. It works where the pure
+The settings file can turn extractor on by itself with default options (`auto_save = false`), because it declares no `host.*` capability, no `launch.proxy`, and only requests `artifacts.write` when `auto_save = true`. When `auto_save = true`, enable it explicitly with `--plugin extractor` or `SB_PLUGINS=extractor`. It works where the pure
 CDP engine starts the browser: `sbrs plugin run`, `sbrs devtools`, the `cdp`
 server of `sbrs-mcp`, and your own programs that use `LaunchOptions`. The
 commands that start a browser with `BaseCase` use the WebDriver engine, which
@@ -217,6 +216,12 @@ The most characters of page text returned, at most 10000000.
 <ParamField body="max_links" type="integer" default="1000">
 
 The most links returned, at most 100000.
+
+</ParamField>
+
+<ParamField body="auto_save" type="boolean" default="false">
+
+When `true`, writes each page's extracted JSON record as an artifact under `extractor/page-NNNN.json` and requests the `artifacts.write` capability.
 
 </ParamField>
 

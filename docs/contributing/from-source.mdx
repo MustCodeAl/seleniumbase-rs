@@ -1,6 +1,6 @@
 ---
 title: "Build from source"
-description: "Clone seleniumbase-rs, set up Rust 1.100 and a C compiler, build the workspace crates and sbrs binaries, and run the checks every change must pass."
+description: "Clone seleniumbase-rs, set up Rust 1.101 and a C compiler, build the workspace crates and sbrs binaries, and run the checks every change must pass."
 sidebarTitle: "Build from source"
 keywords: ["build", "cargo", "rust", "workspace", "checks", "mbx", "mise"]
 ---
@@ -131,15 +131,15 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.1): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
+Summary for AI exports (v0.18.1): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.101 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
 
 </Visibility>
 
-<Badge color="blue">Rust 1.100</Badge> <Badge color="orange">5 workspace crates</Badge> <Badge color="green">default = ["webdriver"]</Badge>
+<Badge color="blue">Rust 1.101</Badge> <Badge color="orange">5 workspace crates</Badge> <Badge color="green">default = ["webdriver"]</Badge>
 
 **At a glance**
 
-- Rust 1.100, pinned by `rust-toolchain.toml`
+- Rust 1.101, pinned by `rust-toolchain.toml`
 - Library at the root (`default = ["webdriver"]`; `crates/cdp` for Pure CDP only)
 - `sbrs`, `sbrs-mcp`, and `sbrs-dev` in `crates/cli`
 - Gate checks: `fmt`, `clippy`, `doc`, `test`, `deny`, `mdx`, `mdbook`
@@ -147,7 +147,7 @@ Summary for AI exports (v0.18.1): clone https://github.com/MustCodeAl/seleniumba
 
 ## What you need
 
-- **Rust 1.100.** The workspace sets `rust-version = "1.100"` in `Cargo.toml`,
+- **Rust 1.101.** The workspace sets `rust-version = "1.101"` in `Cargo.toml`,
   and `rust-toolchain.toml` pins the `1.100` channel with `clippy` and
   `rustfmt`, so rustup uses that toolchain inside the checkout.
 - **A C compiler and linker.** Some dependencies, such as `ring`, compile C
@@ -231,7 +231,7 @@ Most features need nothing more. These do:
 
 <Tip>
 
-With [mise](https://mise.jdx.dev), `mise install` sets up Rust 1.100, Python,
+With [mise](https://mise.jdx.dev), `mise install` sets up Rust 1.101, Python,
 Node, mdBook and cargo-deny from `mise.toml`, and `mise run gate` runs the
 checks a change must pass.
 
@@ -810,7 +810,7 @@ docker run --rm seleniumbase-rs doctor
 
 </CodeGroup>
 
-The `Dockerfile` builds `sbrs` with Rust 1.100, without the command line's
+The `Dockerfile` builds `sbrs` with Rust 1.101, without the command line's
 default features, and copies it into a `debian:bookworm-slim` image with
 Chromium and its driver. It runs as the non-root user `sbrs`. More is under
 [Container](/guides/get-started/building#container) and [Deployment](/guides/production/deployment).

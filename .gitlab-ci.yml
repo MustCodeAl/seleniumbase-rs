@@ -152,7 +152,7 @@ variables:
 # through `mise exec --`. rustup ranks RUSTUP_TOOLCHAIN above rust-toolchain.toml, so the clippy
 # and rustfmt components that file names are added here: the image's toolchain has neither.
 .rust:
-  image: rust:${RUST_VERSION}-bookworm
+  image: rust:bookworm
   variables:
     MISE_ENABLE_TOOLS: rust,cargo-nextest
   before_script:
@@ -335,7 +335,7 @@ docs-drift:
 # MustCodeAl/unsloppy; local full staged gates run via `mise run unsloppy-gate`).
 unsloppy:
   stage: test
-  image: rust:${RUST_VERSION}-bookworm
+  image: rust:bookworm
   rules:
     - !reference [.rules_automatic]
   cache:
@@ -543,7 +543,7 @@ chrome:undetected:
 # job. A crash fails the job and keeps the input that caused it in fuzz/artifacts/.
 fuzz:
   stage: test
-  image: rust:${RUST_VERSION}-bookworm
+  image: rust:bookworm
   variables:
     FUZZ_SECONDS: "120"
   rules:
@@ -807,7 +807,7 @@ release:binaries:
 # pipelines run it; any other pipeline holds it as a manual job. Kani is too heavy for the 8 GB Mac.
 kani:
   stage: test
-  image: rust:${RUST_VERSION}-bookworm
+  image: rust:bookworm
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
@@ -815,6 +815,7 @@ kani:
       allow_failure: true
   timeout: 2h
   before_script:
+    - rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
     - cargo install --locked kani-verifier
     - cargo kani setup
   script:

@@ -3,27 +3,27 @@ title: "Design: dependency review of the five repositories"
 sidebarTitle: "Dependency review"
 ---
 
-Status: **refreshed for v0.18.0 (2026-12-23)**. The original pre-change review
+Status: **refreshed for v0.18.1 (2026-12-27)**. The original pre-change review
 from `lane/deps-review` (`404208aa`, 2026-11-06) is preserved below as the
 baseline; this top section records current `Cargo.lock` versions and resolved
 actions across all repositories and their nested workspaces.
 
-## v0.18.0 lockfile and audit status
+## v0.18.1 lockfile and audit status
 
-### Workspace summary (`Cargo.lock` / `package.json`, v0.18.0)
+### Workspace summary (`Cargo.lock` / `package.json`, v0.18.1)
 
 | Workspace | Total locked packages | Direct dependencies | Multi-version crates | Security / audit status |
 | --- | ---: | ---: | ---: | --- |
-| Core: `seleniumbase-rs` (5 workspace crates) | 854 | 76 | 66 | `cargo deny --workspace check` clean (`0` vulnerabilities; documented unmaintained-transitive ignores in `deny.toml`) |
-| Stealth: `seleniumbase-rs-stealth` (`v0.17.3`) | 355 | 26 | 7 | `cargo deny --all-features check` clean (`0` vulnerabilities) |
+| Core: `seleniumbase-rs` (5 workspace crates, Rust `1.101`) | 858 | 78 | 66 | `cargo deny --workspace check` clean (`0` vulnerabilities; documented unmaintained-transitive ignores in `deny.toml`) |
+| Stealth: `seleniumbase-rs-stealth` (`v0.18.0`, Rust `1.101`) | 355 | 26 | 7 | `cargo deny --all-features check` clean (`0` vulnerabilities) |
 | Stealth HTTP/3 helper: `h3d/` (`sbrs-h3d`) | 216 | 6 | 8 | Pinned `phantom-http 0.7.1`; `h3 0.0.9`, `h3-quinn 0.0.12`, `quinn 0.11.12`, `rcgen 0.14.12` |
-| Plugins: `seleniumbase-rs-plugins` (`v0.15.0`) | 362 | 19 | 11 | Clean (`wasmi 2.0.6`, `reqwest 0.13.5`, `rustls 0.23.49`, `zip 9.10.1`) |
-| Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.3.0`) | 444 | 5 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs`, `seleniumbase-rs-stealth`) |
+| Plugins: `seleniumbase-rs-plugins` (`v0.17.0`, Rust `1.101`) | 362 | 19 | 11 | Clean (`wasmi 2.0.6`, `reqwest 0.13.5`, `rustls 0.23.49`, `zip 9.10.1`; `crx` folded into `browser`, `tor` into `shield`) |
+| Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.3.0`, Rust `1.101`) | 444 | 5 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs`, `seleniumbase-rs-stealth`) |
 | Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` | 818 | 18 | 80 | Refreshed (`actix-web 4`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`) |
-| Web Studio: `seleniumbase-rs-web` (`v0.18.0`) | 378 | 12 | 16 | Clean (`actix-web 4`, `seleniumbase-rs v0.18.0`, `seleniumbase-rs-plugin-extractor`) |
+| Web Studio: `seleniumbase-rs-web` (`v0.18.1`, Rust `1.101`) | 378 | 12 | 16 | Clean (`actix-web 4`, `seleniumbase-rs v0.18.1`, `seleniumbase-rs-plugin-extractor`) |
 | Companion: `seleniumbase-rs-companion` (`e2e/`) | 300 | 4 | 5 | `happy-dom 21.0.4` (GHSA-834v-8h66-3h79 resolved), `seleniumbase-rs`, `seleniumbase-rs-stealth` |
 
-### Key current lockfile versions in core (`seleniumbase-rs` `0.18.0`)
+### Key current lockfile versions in core (`seleniumbase-rs` `0.18.1`)
 
 - **Runtime and protocols**: `tokio 1.55.0`, `thirtyfour 0.38.3` (optional behind
   default `webdriver` feature), `reqwest 0.13.5`, `rustls 0.23.49`,
@@ -36,9 +36,9 @@ actions across all repositories and their nested workspaces.
   `serde_json 1.0.157`, `thiserror 2.0.24`, `uuid 1.30.0`,
   `toml 1.2.3+spec-1.1.0`, `toml_edit 0.25.22+spec-1.1.0`,
   `zip 9.10.1`, `flate2 1.1.11`, `jiff 1.1.1`, `usage-rs 7.7.0`,
-  `mcp-dock-lib-rs 0.4.0` (46 AI clients + `sbrs-mcp audit`), `turso 0.8.4`,
+  `mcp-dock-lib-rs 0.5.0` (46 AI clients + `sbrs-mcp audit`), `usage-mcp-bridge 0.1.0`, `turso 0.8.4`,
   `quantum-pulse 0.1.13` (opt-in `profiling`),
-  `seleniumbase-rs-plugin* 0.15.0` (git rev `5fe5328d`).
+  `seleniumbase-rs-plugin* 0.17.0` (git rev `cce4aac3`).
 
 ### Resolution of the original ten actions
 
@@ -52,8 +52,8 @@ actions across all repositories and their nested workspaces.
   direct `chrono` dependency removed from both core and stealth in favor of
   `jiff` (`chrono` only enters transitively via `rmcp`, `schemars`, and
   `async-imap`); `ocrs` / `rten` moved out of core to
-  `seleniumbase-rs-plugin-ocr`; `seleniumbase-rs-plugins` bumped to `v0.15.0`
-  (`5fe5328d`).
+  `seleniumbase-rs-plugin-ocr`; `seleniumbase-rs-plugins` bumped to `v0.17.0`
+  (`cce4aac3`, folding `crx` into `browser` and `tor` into `shield`); MSRV bumped to Rust `1.101` and `mcp-dock-lib-rs` upgraded to `0.5.0` with `usage-mcp-bridge 0.1.0`.
 - **Still tracked**: `printpdf 0.12.14` remains a dev-only test-fixture
   dependency (pulling unmaintained `bincode 1.x` in dev builds only, ignored as
   `RUSTSEC-2025-0141` in `deny.toml`); `pdf-extract 0.12.1` (opt-in `pdf`
