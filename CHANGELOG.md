@@ -6,6 +6,14 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
 
+## [0.18.2] - 2026-12-27
+
+### Fixed
+
+- **CI, Docker, and GitLab release pipeline (`.gitlab-ci.yml`, `Dockerfile`)**: Switched Rust container images from the unavailable `rust:1.101-bookworm` tag to `rust:bookworm` (installing toolchain `1.101` via `rustup` in `Dockerfile` and `kani`) and updated the `unsloppy` CI job to install `unsloppy-cli` (`v0.9.0`), unblocking GitLab `release:binaries`, `release:github`, and `bench` pipelines.
+- **Consumer contract test paths (`tests/contract_stealth.rs`, `tests/contract_companion.rs`, `tests/contract_plugins.rs`)**: Updated contract path registries for the `seleniumbase-rs-stealth v0.18.0`, `seleniumbase-rs-companion`, and `seleniumbase-rs-plugins v0.17.0` workspace surfaces (`mise run contracts` passing across all 5 consumers).
+- **Documentation & plugin docs accuracy (`docs/`, `context7.json`, `AGENTS.md`)**: Updated all `docs/plugins/**` pages for `seleniumbase-rs-plugins v0.17.0` (`crx` folded into `browser` with `plugin-crx` aliasing `plugin-browser`, Tor routing built into `shield` alongside standalone `tor`, `extractor` conditional `auto_save` / `artifacts.write`, and 12 built-in registry names), updated active `Rust 1.101` and `v0.18.2` references across guides and `context7.json`, and aligned GitLab's `context7.json` sync so `docs-drift` passes cleanly.
+
 ## [0.18.1] - 2026-12-26
 
 ### Added

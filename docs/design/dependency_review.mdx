@@ -3,14 +3,14 @@ title: "Design: dependency review of the five repositories"
 sidebarTitle: "Dependency review"
 ---
 
-Status: **refreshed for v0.18.1 (2026-12-27)**. The original pre-change review
+Status: **refreshed for v0.18.2 (2026-12-27)**. The original pre-change review
 from `lane/deps-review` (`404208aa`, 2026-11-06) is preserved below as the
 baseline; this top section records current `Cargo.lock` versions and resolved
 actions across all repositories and their nested workspaces.
 
-## v0.18.1 lockfile and audit status
+## v0.18.2 lockfile and audit status
 
-### Workspace summary (`Cargo.lock` / `package.json`, v0.18.1)
+### Workspace summary (`Cargo.lock` / `package.json`, v0.18.2)
 
 | Workspace | Total locked packages | Direct dependencies | Multi-version crates | Security / audit status |
 | --- | ---: | ---: | ---: | --- |
@@ -20,10 +20,10 @@ actions across all repositories and their nested workspaces.
 | Plugins: `seleniumbase-rs-plugins` (`v0.17.0`, Rust `1.101`) | 362 | 19 | 11 | Clean (`wasmi 2.0.6`, `reqwest 0.13.5`, `rustls 0.23.49`, `zip 9.10.1`; `crx` folded into `browser`, `tor` into `shield`) |
 | Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.3.0`, Rust `1.101`) | 444 | 5 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs`, `seleniumbase-rs-stealth`) |
 | Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` | 818 | 18 | 80 | Refreshed (`actix-web 4`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`) |
-| Web Studio: `seleniumbase-rs-web` (`v0.18.1`, Rust `1.101`) | 378 | 12 | 16 | Clean (`actix-web 4`, `seleniumbase-rs v0.18.1`, `seleniumbase-rs-plugin-extractor`) |
+| Web Studio: `seleniumbase-rs-web` (`v0.18.2`, Rust `1.101`) | 378 | 12 | 16 | Clean (`actix-web 4`, `seleniumbase-rs v0.18.2`, `seleniumbase-rs-plugin-extractor`) |
 | Companion: `seleniumbase-rs-companion` (`e2e/`) | 300 | 4 | 5 | `happy-dom 21.0.4` (GHSA-834v-8h66-3h79 resolved), `seleniumbase-rs`, `seleniumbase-rs-stealth` |
 
-### Key current lockfile versions in core (`seleniumbase-rs` `0.18.1`)
+### Key current lockfile versions in core (`seleniumbase-rs` `0.18.2`)
 
 - **Runtime and protocols**: `tokio 1.55.0`, `thirtyfour 0.38.3` (optional behind
   default `webdriver` feature), `reqwest 0.13.5`, `rustls 0.23.49`,

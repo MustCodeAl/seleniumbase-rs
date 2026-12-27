@@ -5803,7 +5803,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "actix-web",
  "anstream",
@@ -5880,14 +5880,14 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-cdp"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "seleniumbase-rs",
 ]
 
 [[package]]
 name = "seleniumbase-rs-cli"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "anstream",
  "anstyle",
@@ -5919,7 +5919,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-own-imports"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "rstest-bdd",
  "seleniumbase-rs",
@@ -5927,7 +5927,7 @@ dependencies = [
 
 [[package]]
 name = "seleniumbase-rs-playwright"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "rustwright",
  "seleniumbase-rs",
