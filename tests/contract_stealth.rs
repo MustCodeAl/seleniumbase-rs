@@ -38,12 +38,38 @@
 mod imports {
     //! The imports of the stealth repository, as written there.
 
-    // `BaseCase`, `BrowserConfig`, `BrowserSession`, `WebRtcPolicy`, and `browser::*`.
+    // `BaseCase`, `BrowserConfig`, `BrowserSession`, `WebRtcPolicy`, BiDi auth/intercept, and `browser::*`.
     const _: () = {
-        use seleniumbase_rs::{BaseCase, BrowserConfig};
+        use seleniumbase_rs::{
+            AuthAction, AuthCredentials, BaseCase, BidiNetworkEvent, BrowserConfig, Cookie,
+            InterceptGuard, InterceptPhase, RequestId,
+        };
     };
     const _: () = {
         use seleniumbase_rs::WebRtcPolicy;
+    };
+    const _: () = {
+        use seleniumbase_rs::tokio::test;
+    };
+    const _: () = {
+        use seleniumbase_rs::prelude;
+    };
+    const _: () = {
+        use seleniumbase_rs::prelude::{
+            AccessibilityImpact, AccessibilityOptions, AccessibilityOptionsBuilder,
+            AccessibilityReport, AccessibilitySource, AccessibilityViolation, AssertionApi,
+            BaseCase, Browser, BrowserApi, BrowserConfig, BrowserConfigBuilder, BrowserKind,
+            BrowserSession, By, Captcha, CaptchaApi, CdpBrowser, ColorScheme, Cookie, Cookies,
+            DriverError, DriverErrorKind, DriverMode, Element, ElementApi, Emulation, ErrorKind,
+            ErrorRemediation, FirefoxBidiBrowser, FirefoxBidiOptions, FirefoxBidiOptionsBuilder,
+            HarExportFormat, ImageFormat, Key, Keys, LaunchOptions, LaunchOptionsBuilder,
+            LoadState, Locator, MediaOptions, MediaType, NetworkResponseEvent, NetworkState,
+            NetworkThrottle, Page, PdfOptions, Proxy, ProxyPreset, ReducedMotion, ResilientLocator,
+            Result, ResultExt, RetryPolicy, RoleOptions, RunSettings, RunSettingsBuilder, SameSite,
+            ScreenshotApi, ScreenshotOptions, SelectBy, Selector, SelectorRef, SeleniumBaseError,
+            SolveOptions, Solved, Storage, TextMatch, TlsSettings, WcagLevel, Window,
+            install_panic_hook, run_browser_test, run_cdp_test, tokio,
+        };
     };
     const _: () = {
         use seleniumbase_rs::browser::config::Browser;
@@ -56,7 +82,9 @@ mod imports {
         use seleniumbase_rs::browser::devtools::CdpClient;
     };
     const _: () = {
-        use seleniumbase_rs::browser::options::{BrowserSettings, ProxySettings};
+        use seleniumbase_rs::browser::options::{
+            BrowserSettings, CapabilityOverrides, FirefoxPreference, ProxySettings,
+        };
     };
     const _: () = {
         use seleniumbase_rs::browser::session::BrowserSession;
@@ -112,7 +140,10 @@ mod imports {
         use seleniumbase_rs::sb_cdp::{Browser, BrowserContext, ContextOptions, Page};
     };
     const _: () = {
-        use seleniumbase_rs::sb_cdp::{Browser, ContextOptions, LaunchOptions, Page};
+        use seleniumbase_rs::sb_cdp::{
+            Browser, Button, ContextOptions, LaunchOptions, LaunchOptionsBuilder, Page, Point,
+            Rule, WorkerOverrides,
+        };
     };
     const _: () = {
         use seleniumbase_rs::sb_cdp::human::{behavior, humanize};
@@ -145,10 +176,16 @@ mod imports {
     #[cfg(feature = "plugins")]
     const _: () = {
         use seleniumbase_rs::plugin_api::{
-            Capability, Category, HostScope, LaunchSettings, Metadata, PageHandle, Plugin,
-            PluginError, PluginSet, Requirements, Result, WebRtcPolicy, async_trait, switch_policy,
+            BrowserFamily, BrowserHandle, Capability, Category, Engine, HostInfo, HostScope,
+            LaunchContext, LaunchSettings, Metadata, PageHandle, Plugin, PluginError, PluginSet,
+            Requirements, Result, WebRtcPolicy, async_trait, switch_policy,
         };
     };
+
+    #[cfg(feature = "plugins")]
+    fn plugin_paths_in_code() {
+        let _ = seleniumbase_rs::plugin_api::BrowserFamily::Chromium;
+    }
 
     // The error, proxy list, retry and shutdown helpers, and the URL normaliser.
     const _: () = {
@@ -198,18 +235,28 @@ mod imports {
     // Paths the stealth crates write in code or in rustdoc links, not in a `use` line.
     fn paths_in_code(error: &seleniumbase_rs::SeleniumBaseError) {
         let _ = seleniumbase_rs::SeleniumBaseError::stealth("a stealth failure".to_owned());
+        let _ = seleniumbase_rs::SeleniumBaseError::from(std::io::Error::other("io"));
         let _ = matches!(
             error.kind(),
             seleniumbase_rs::ErrorKind::InvalidConfig(_)
                 | seleniumbase_rs::ErrorKind::Io(_)
                 | seleniumbase_rs::ErrorKind::Json(_)
                 | seleniumbase_rs::ErrorKind::Stealth { .. }
+                | seleniumbase_rs::error::ErrorKind::SessionNotStarted
         );
         let _ = [
             seleniumbase_rs::WebRtcPolicy::DisableNonProxiedUdp,
             seleniumbase_rs::WebRtcPolicy::PublicAndPrivateInterfaces,
             seleniumbase_rs::WebRtcPolicy::PublicInterfaceOnly,
         ];
+        let _ = seleniumbase_rs::AuthAction::ProvideCredentials {
+            credentials: seleniumbase_rs::AuthCredentials::basic("user", "pass"),
+        };
+        let _ = seleniumbase_rs::BrowserConfig::default();
+        let _ = seleniumbase_rs::BrowserSession::disconnected;
+        let _ = seleniumbase_rs::Cookie::new("name", "value");
+        let _ = seleniumbase_rs::RequestId::from("req-1".to_owned());
+        let _ = seleniumbase_rs::sb_cdp::LaunchOptionsBuilder::browser;
         let _ = seleniumbase_rs::sb_cdp::Proxy::has_credentials;
         // The identity file and the wire measurements spell a browser with `as_str`.
         let _ = seleniumbase_rs::browser::config::Browser::Chrome.as_str();
