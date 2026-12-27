@@ -75,20 +75,26 @@ A reply with `error` instead of `result` is the browser refusing the command.
 The engine surfaces that text.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Rust Caller
         participant Code as Page / Browser
+    end
+    box rgb(239, 246, 255) Transport Multiplexer
         participant Client as sb_cdp client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Browser Engine
         participant Chrome as Chrome
     end
-    Code->>Client: Page.navigate
-    Client->>Chrome: JSON with id and sessionId
-    Chrome-->>Client: event Page.frameStartedLoading
-    Client-->>Code: event, not a reply
-    Chrome-->>Client: result for id
-    Client-->>Code: the result
+    rect rgb(248, 250, 252)
+        Code->>Client: Page.navigate
+        Client->>Chrome: JSON with id and sessionId
+        Chrome-->>Client: event Page.frameStartedLoading
+        Client-->>Code: event, not a reply
+        Chrome-->>Client: result for id
+        Client-->>Code: the result
+    end
 ```
 
 *One socket. Replies match an id. Events do not.*

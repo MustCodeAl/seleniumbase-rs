@@ -97,7 +97,7 @@ pub use device::{
 };
 #[cfg(feature = "webdriver")]
 pub(crate) use device::{MAX_PLIST_BYTES, parse_chromium_major};
-pub(crate) use device::{emulated_phone_for, mobile_user_agent_for_browser};
+pub(crate) use device::{MobileEmulation, emulated_phone_for, mobile_user_agent_for_browser};
 pub use driver::{DriverVersion, ReleaseChannel};
 #[cfg(feature = "webdriver")]
 pub(crate) use extensions::Bundled;

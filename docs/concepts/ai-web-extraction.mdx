@@ -15,17 +15,40 @@ Summary for AI exports (AI & LLM Web Extraction): How AI web extraction works: t
 Web pages are written for human visual rendering, containing heavy layout trees, analytics beacons, advertisements, CSS stylesheets, and nested navigation shells. Feeding raw HTML into Large Language Models (LLMs) quickly exhausts prompt context windows and confuses reasoning algorithms with irrelevant navigational noise.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    RawHTML["Raw HTML (50,000+ tokens)"] --> DomPruner["Structural DOM Pruner"]
-    DomPruner -->|"Strip script, style, nav, footer, ads"| SemanticTree["Clean Content Nodes"]
-    SemanticTree --> MarkdownGen["Markdown Generator"]
-    MarkdownGen --> LLMReady["Clean Markdown (800 tokens, 98% reduction)"]
-    LLMReady --> LLMAgent["LLM Agent / RAG Pipeline"]
+    RawHTML("`INPUT
+**Raw HTML**
+50,000+ tokens`") --> DomPruner("`STEP 1
+**Structural DOM Pruner**
+Removes layout noise`")
+    DomPruner -->|"Strip script, style, nav, footer, ads"| SemanticTree("`STEP 2
+**Clean Content Nodes**
+Semantic DOM subtree`")
+    SemanticTree --> MarkdownGen("`STEP 3
+**Markdown Generator**
+Compact structured text`")
+    MarkdownGen --> LLMReady("`OUTPUT
+**Clean Markdown**
+800 tokens, 98% reduction`")
+    LLMReady --> LLMAgent("`CONSUMER
+**LLM Agent / RAG Pipeline**
+Fast, low-cost context`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class RawHTML accent
-    class DomPruner,SemanticTree,MarkdownGen,LLMReady,LLMAgent base
+    classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef heroViolet fill:#6D28D9,stroke:#5B21B6,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class RawHTML rose
+    class DomPruner amber
+    class SemanticTree teal
+    class MarkdownGen blue
+    class LLMReady emerald
+    class LLMAgent heroViolet
+    linkStyle 1 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 4 stroke:#6D28D9,stroke-width:2px,color:#5B21B6
 ```
 
 ---

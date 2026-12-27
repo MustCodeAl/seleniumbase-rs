@@ -175,17 +175,21 @@ domain, and continues every paused request with custom headers. This lets you
 mutate requests in real time without blocking the main WebDriver loop.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Interceptor
         participant R as CdpReactor
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Chromium
         participant B as Browser
     end
-    R->>B: connect to the debug WebSocket
-    R->>B: enable the Fetch domain
-    B-->>R: a request is paused
-    R->>B: continue it with the custom headers
+    rect rgb(248, 250, 252)
+        R->>B: connect to the debug WebSocket
+        R->>B: enable the Fetch domain
+        B-->>R: a request is paused
+        R->>B: continue it with the custom headers
+    end
 ```
 
 *What CdpReactor does*

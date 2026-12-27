@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # Build stage
 # -----------------------------------------------------------------------------
-FROM rust:1.100-bookworm AS builder
+FROM rust:1.101-bookworm AS builder
 
 WORKDIR /usr/src/seleniumbase-rs
 
@@ -42,10 +42,10 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
           examples/features/screenshots.rs examples/features/tour_maker.rs \
           examples/gui_pdf/dialog.rs examples/gui_pdf/dialogs.rs examples/gui_pdf/gui_automation.rs \
           examples/gui_pdf/pdf_example.rs examples/gui_pdf/selenium_ide.rs examples/gui_pdf/totp_login.rs \
-          examples/workflows/engine_patching.rs examples/workflows/multi_login.rs examples/workflows/record_replay.rs \
+          examples/workflows/engine_patching.rs examples/workflows/record_replay.rs \
           examples/workflows/recorder_test.rs examples/workflows/remaining_helpers.rs \
           examples/workflows/stealth_fingerprint.rs examples/workflows/stealth_options.rs \
-          examples/workflows/multi_browser.rs examples/workflows/firefox_bidi.rs \
+          examples/workflows/firefox_bidi.rs \
           examples/workflows/accessibility_audit.rs examples/workflows/cdp_advanced.rs \
           examples/workflows/plugins_and_mcp.rs examples/workflows/offline_mocks.rs \
           tests/standalone/firefox_bidi_live.rs tests/standalone/multi_browser_live.rs \
@@ -58,10 +58,14 @@ RUN mkdir -p src crates/cdp/src crates/cli/src crates/own-imports/src crates/pla
 RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-features --features mcp-server --bin sbrs --bin sbrs-mcp --bin sbrs-dev && rm -rf src crates/cli/src
 
 # Copy the source and build the real binaries. `tests/golden` is compiled into the
-# library (the `sbrs mkdir` and `sbrs mkfile` templates), so it comes along.
+# library (the `sbrs mkdir` and `sbrs mkfile` templates), and `parity/api.toml` plus
+# `docs/guides/help/common-problems.mdx` are embedded by the MCP dev server.
 COPY src ./src
 COPY crates/cli/src ./crates/cli/src
+COPY crates/cli/assets ./crates/cli/assets
 COPY tests/golden ./tests/golden
+COPY parity/api.toml ./parity/api.toml
+COPY docs/guides/help/common-problems.mdx ./docs/guides/help/common-problems.mdx
 # The usage spec and man page are embedded in the binary (`sbrs completions usage|man`).
 COPY completions ./completions
 COPY man ./man

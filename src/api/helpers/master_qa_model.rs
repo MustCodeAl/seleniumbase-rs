@@ -66,7 +66,9 @@ impl MasterQaSession {
         let notes = if passed {
             None
         } else {
-            println!("Enter failure notes (optional):");
+            if let Err(error) = writeln!(io::stdout().lock(), "Enter failure notes (optional):") {
+                tracing::debug!(%error, "failed to write MasterQA failure-notes prompt");
+            }
             Self::read_line(&mut io::stdin().lock()).filter(|notes| !notes.is_empty())
         };
         self.steps.push(QaStep {
@@ -132,13 +134,22 @@ impl MasterQaSession {
     }
 
     fn prompt(question: &str) -> bool {
-        print!("Manual QA verification required: {question} [Y/n] ");
-        if let Err(error) = io::stdout().flush() {
-            tracing::debug!(%error, "failed to flush stdout after MasterQA prompt");
+        {
+            let mut stdout = io::stdout().lock();
+            if let Err(error) = write!(stdout, "Manual QA verification required: {question} [Y/n] ")
+                .and_then(|()| stdout.flush())
+            {
+                tracing::debug!(%error, "failed to write or flush MasterQA prompt");
+            }
         }
         let passed = Self::answer(&mut io::stdin().lock());
-        if passed.is_none() {
-            println!("\nNo answer was given (input is closed); recording the step as failed.");
+        if passed.is_none()
+            && let Err(error) = writeln!(
+                io::stdout().lock(),
+                "\nNo answer was given (input is closed); recording the step as failed."
+            )
+        {
+            tracing::debug!(%error, "failed to write MasterQA EOF notice");
         }
         passed.unwrap_or(false)
     }

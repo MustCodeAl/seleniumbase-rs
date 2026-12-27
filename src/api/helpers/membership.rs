@@ -57,7 +57,7 @@ impl<T: PartialEq, const N: usize> Contains<T> for [T; N] {
 
 impl<T: PartialEq> Contains<T> for Vec<T> {
     fn holds(&self, item: &T) -> bool {
-        self.as_slice().contains(item)
+        self.contains(item)
     }
 }
 

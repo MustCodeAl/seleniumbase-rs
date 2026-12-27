@@ -214,17 +214,30 @@ to attach to the tabs. The messages on that connection are the ones described in
 [The messages](#the-messages) below.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    D["DevTools panels<br/>(a person)"] -- "WebSocket" --> P["Debugging port<br/>127.0.0.1:9222"]
-    S["A script or MCP server<br/>(a program)"] -- "WebSocket" --> P
-    P --> T["The tabs of the browser"]
+    D("`HUMAN INSPECTOR
+**DevTools panels**
+Live browser UI`") -->|"WebSocket"| P("`ENDPOINT
+**Debugging port**
+127.0.0.1:9222`")
+    S("`AUTOMATION
+**Script or MCP server**
+sbrs, sb_cdp, sbrs-mcp`") -->|"WebSocket"| P
+    P --> T("`TARGETS
+**Browser tabs**
+Shared live sessions`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class S accent
-    class D,P base
-    class T remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class D slate
+    class S hero
+    class P teal
+    class T blue
+    linkStyle 1 stroke:#C53A23,stroke-width:2px,color:#991B1B
+    linkStyle 2 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
 *Several clients can attach to the same tab at once, so a person can watch the
@@ -310,19 +323,23 @@ else. See [Sessions, cookies and storage](/concepts/sessions-and-state).
 ## What a page load looks like
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) CDP Client
         participant C as Client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Chromium Runtime
         participant B as Chrome tab
     end
-    C->>B: Page.enable
-    C->>B: Page.navigate with the URL
-    B-->>C: result with frameId and loaderId
-    B-->>C: event Page.frameNavigated
-    B-->>C: event Page.domContentEventFired
-    B-->>C: event Page.loadEventFired
+    rect rgb(248, 250, 252)
+        C->>B: Page.enable
+        C->>B: Page.navigate with the URL
+        B-->>C: result with frameId and loaderId
+        B-->>C: event Page.frameNavigated
+        B-->>C: event Page.domContentEventFired
+        B-->>C: event Page.loadEventFired
+    end
 ```
 
 *Navigation in CDP: the reply to `Page.navigate` only says the navigation
@@ -339,19 +356,23 @@ for what those events mean.
 CDP has no "click this element" command. A click is built from smaller pieces:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) CDP Client
         participant C as Client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Chromium Runtime
         participant B as Chrome tab
     end
-    C->>B: Runtime.evaluate to find the element and measure its box
-    B-->>C: x, y, width and height
-    C->>B: Input.dispatchMouseEvent mouseMoved to the centre
-    C->>B: Input.dispatchMouseEvent mousePressed
-    C->>B: Input.dispatchMouseEvent mouseReleased
-    B-->>C: ok, the page's click handlers have run
+    rect rgb(248, 250, 252)
+        C->>B: Runtime.evaluate to find the element and measure its box
+        B-->>C: x, y, width and height
+        C->>B: Input.dispatchMouseEvent mouseMoved to the centre
+        C->>B: Input.dispatchMouseEvent mousePressed
+        C->>B: Input.dispatchMouseEvent mouseReleased
+        B-->>C: ok, the page's click handlers have run
+    end
 ```
 
 *A typical click. Many clients also scroll the element into view first.*
@@ -394,14 +415,21 @@ effort to bring the event-style features to every browser.
 The pure CDP engine lives in `seleniumbase_rs::sb_cdp`.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 44, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    T["Your code<br/>Browser, Page, Locator"] -- "JSON over one WebSocket" --> C["Chrome<br/>--remote-debugging-port"]
-    C -- "replies and events" --> T
+    T("`PURE CDP CLIENT
+**Your Rust code**
+Browser, Page, Locator`") -->|"JSON over one WebSocket"| C("`BROWSER PROCESS
+**Chrome**
+--remote-debugging-port`")
+    C -->|"replies and events"| T
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class T accent
-    class C remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class T hero
+    class C teal
+    linkStyle 0 stroke:#C53A23,stroke-width:2px,color:#991B1B
+    linkStyle 1 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
 *The pure CDP engine and Chrome*

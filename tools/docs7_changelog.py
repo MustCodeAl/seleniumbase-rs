@@ -214,16 +214,29 @@ def latest(tag):
 
 
 def render(releases, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
+    released = [version for version, date, _ in releases if date]
+    latest_label = tag_of(released[0]) if released else "Unreleased"
     lines = [
         "---",
         'title: "Changelog"',
         "---",
         "",
+        '<Visibility for="agents">',
+        "",
+        (
+            f"Summary for AI exports (Changelog): Release history for `seleniumbase-rs` "
+            f"(latest release: `{latest_label}`), generated from `CHANGELOG.md` by "
+            "`tools/docs7_changelog.py`. Versions follow Semantic Versioning and track "
+            "upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver "
+            "(`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes."
+        ),
+        "",
+        "</Visibility>",
+        "",
         "Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow",
         "Semantic Versioning.",
         "",
     ]
-    released = [version for version, date, _ in releases if date]
     if released:
         lines += latest(tag_of(released[0]))
     for version, date, body in releases:

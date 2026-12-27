@@ -122,9 +122,9 @@ finding out what is wrong:
 | `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
 | `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
 | `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | — |
 
-Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
+Default `dev` tools (13): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 {/* auto-sync:END mcp-servers */}
 
 <Info>
@@ -1183,11 +1183,10 @@ next to a browser server:
 | Find the right method | `find_api`, `parity_lookup` |
 | Write Rust tests & plugins | `python_to_rust`, `scaffold`, `scaffold_plugin` |
 | Use the command line | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` |
-| Find out what is wrong | `explain_error`, `check_config`, `diagnose_environment` |
-| Query code graph *(feature `mcp-tokensave`)* | `tokensave_query` |
+| Find out what is wrong | `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check` |
 
 Only `install_driver` changes anything. Every other tool is annotated read-only,
-and none of them touches a web page. With `--features mcp-tokensave`, `tokensave_query` runs read-only graph queries (`status`, `search`, `context`, `callers`, `callees`, `impact`, `read`, `files`, `health`, `affected`, `diff`) via the local `tokensave` CLI when installed on `PATH`.
+and none of them touches a web page. `unsloppy_check` runs `unsloppy` (which integrates static Rust/UI checks plus optional companions such as `tokensave`, `deslop-please`, and `deslopfy`) confined to the current workspace.
 
 ### `find_api`
 

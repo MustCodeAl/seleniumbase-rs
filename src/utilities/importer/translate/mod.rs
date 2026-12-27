@@ -43,10 +43,10 @@ const MAX_SLEEP_MS: f64 = 1.0e9;
 const MS_PER_SECOND: f64 = 1000.0;
 
 impl<'s> Translator<'s> {
-    pub(super) fn new(flavor: Flavor, python: bool, source: &'s str) -> Self {
+    pub(super) fn new(flavor: Flavor, dialect: super::lexer::Dialect, source: &'s str) -> Self {
         Self {
             flavor,
-            python,
+            python: dialect == super::lexer::Dialect::Python,
             source,
             needs: Needs::default(),
             diagnostics: Vec::new(),
@@ -80,9 +80,9 @@ impl<'s> Translator<'s> {
     }
 
     /// Translates statements into the current test.
-    pub(super) fn run(&mut self, stmts: &[Stmt]) {
+    pub(super) fn run<S: std::borrow::Borrow<Stmt>>(&mut self, stmts: &[S]) {
         for stmt in stmts {
-            self.statement(stmt);
+            self.statement(stmt.borrow());
         }
     }
 

@@ -9,16 +9,31 @@ write a report. They are the counterpart of Python SeleniumBase's pytest
 plugins.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-  S["started"] --> T["the test"]
-  T -- "error" --> F["failed: the browser is still open"]
-  F --> E["finished"]
-  T -- "no error" --> E
+  S("`HOOK 1
+**started**
+Test begins`") --> T("`EXECUTION
+**The test**
+Runs browser steps`")
+  T -->|"error"| F("`ON FAILURE
+**failed**
+Browser is still open`")
+  F --> E("`DONE
+**finished**
+Cleanup and report`")
+  T -->|"no error"| E
 
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-  class S,T,E base
-  class F caution
+  classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+  classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  class S slate
+  class T blue
+  class F rose
+  class E heroOk
+  linkStyle 1 stroke:#E11D48,stroke-width:2px,color:#9F1239
+  linkStyle 3 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 *The hooks of a test plugin*

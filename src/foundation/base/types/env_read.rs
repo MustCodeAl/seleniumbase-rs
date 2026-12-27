@@ -61,10 +61,11 @@ where
 pub(crate) fn switch(name: &str) -> Result<Option<bool>, SeleniumBaseError> {
     read_trimmed(name)
         .map(|value| {
-            parse_bool(&value).map_err(|_| {
+            parse_bool(&value).map_err(|error| {
                 SeleniumBaseError::invalid_config(format!(
                     "{name}: cannot use '{value}': expected true, 1, yes, on, false, 0, no or off"
                 ))
+                .with_source(error)
             })
         })
         .transpose()

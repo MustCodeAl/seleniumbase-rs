@@ -132,23 +132,50 @@ default (`http://localhost:4444`) and `auto_start_driver` is on (it is by
 default).
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-  A["BaseCase::new"] --> B{"Default URL and auto_start_driver on?"}
-  B -- no --> N["Auto-start is off: nothing is started"]
-  B -- yes --> C{"A driver already listening?"}
-  C -- yes --> U["Connect to it"]
-  C -- no --> V["Run --version on the driver and on Chrome"]
-  V --> M{"Driver missing, or another major version?"}
-  M -- yes --> D["Download the driver of Chrome's milestone into downloaded_drivers/"]
-  M -- no --> L["Launch downloaded_drivers/chromedriver on a free port"]
+  A("`START
+**BaseCase::new**
+Initialize WebDriver session`") --> B{"`**Default URL and
+auto_start_driver on?**`"}
+  B -->|"no"| N("`SKIP
+**Nothing started**
+Auto-start is off`")
+  B -->|"yes"| C{"`**A driver already
+listening?**`"}
+  C -->|"yes"| U("`DONE
+**Connect to it**
+Reuse running driver`")
+  C -->|"no"| V("`CHECK
+**Version match**
+Run --version on driver
+and Chrome`")
+  V --> M{"`**Driver missing, or
+major version mismatch?**`"}
+  M -->|"yes"| D("`FETCH
+**Download driver**
+Matching milestone into
+downloaded_drivers/`")
+  M -->|"no"| L("`DONE
+**Launch chromedriver**
+Start on a free port`")
   D --> L
 
-  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-  class A accent
-  class N,U,V,D,L base
-  class B,C,M caution
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px
+  classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  class A hero
+  class B,C,M amber
+  class N slate
+  class V blue
+  class D violet
+  class U,L heroOk
+  linkStyle 3 stroke:#059669,stroke-width:2px,color:#065F46
+  linkStyle 6 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+  linkStyle 7 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 *How BaseCase::new finds or starts a chromedriver*

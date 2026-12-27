@@ -153,18 +153,19 @@ See [MCP server](/ecosystem/mcp/server) for the client configurations.
 sbrs plugin list                                   # the built-in plugins and whether they are on
 sbrs plugin info shield
 sbrs --plugin shield open https://example.com
-sbrs --plugin shield --plugin-opt 'shield.level="strict"' open https://example.com
+sbrs --plugin shield --plugin-opt 'shield.level="strict"' --plugin-opt 'shield.tor=true' open https://example.com
+sbrs --plugin browser --plugin-opt 'browser.crx_zip="ext.zip"' open https://example.com
 sbrs plugin run crawler --input crawl.json --out pages.jsonl   # the task of a plugin: fetcher, extractor, batcher, crawler or imap
 sbrs plugin crawler --input crawl.json              # the same, shorter: each plugin with a task is a command of plugin
 ```
 
-The built-in plugins are shield, block-resources, crx, fetcher, extractor, batcher, crawler,
-browser, imap and tor; [Choosing plugins](/plugins/selecting) has every way to turn them on.
+The built-in plugins are `shield` (including `tor` routing options), `browser` (including `crx` extension loading), `block-resources`, `fetcher`, `extractor`, `batcher`, `crawler`, `json-capture`, `proxy-health`, `response-cache`, and `imap`; [Choosing plugins](/plugins/selecting) has every way to turn them on.
 
 ## Shell
 
 ```bash
 sbrs completions zsh > ~/.zfunc/_sbrs              # bash, zsh, fish, elvish, powershell
+sbrs completions warp > sbrs.ts                    # warp, inshellisense, inshellisense-json, carapace, nushell, warp-workflows
 sbrs completions man > ~/.local/share/man/man1/sbrs.1   # the man page: `man sbrs`
 sbrs prompt                                        # Chrome's major version and the driver, for a prompt
 sbrs encrypt "secret text"                         # prints a token

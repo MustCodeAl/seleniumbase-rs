@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::base::options::{
-    BrowserSettings, Bundled, LaunchSwitch, LocaleCode, SessionSettings, chrome_preferences,
-    emulated_phone_for, mobile_user_agent_for_browser, switch_args, without_credentials,
+    BrowserSettings, Bundled, LaunchSwitch, LocaleCode, MobileEmulation, SessionSettings,
+    chrome_preferences, emulated_phone_for, mobile_user_agent_for_browser, switch_args,
+    without_credentials,
 };
 use crate::error::SeleniumBaseError;
 use thirtyfour::LoggingPrefsLogLevel;
@@ -208,7 +209,12 @@ impl StealthOptions {
         }
 
         if self.uc || self.session.driver_mode() == crate::base::kind::DriverMode::Cdp {
-            apply_undetected_args(caps, self.browser.has(LaunchSwitch::NoTestType))?;
+            let test_type = if self.browser.has(LaunchSwitch::NoTestType) {
+                TestTypeFlag::Omit
+            } else {
+                TestTypeFlag::Include
+            };
+            apply_undetected_args(caps, test_type)?;
         }
 
         self.apply_launch_settings(caps)?;
@@ -260,9 +266,14 @@ impl StealthOptions {
         // only `mobile` is on. The undetected mode would show the capability, so
         // it is sent the same phone over DevTools instead
         // (`BrowserSession::apply_mobile_emulation`).
+        let mobile = if self.mobile {
+            MobileEmulation::Enabled
+        } else {
+            MobileEmulation::Disabled
+        };
         if !self.uc
             && let Some((metrics, user_agent)) = emulated_phone_for(
-                self.mobile,
+                mobile,
                 launch.device_metrics,
                 self.user_agent.as_deref(),
                 launch.kind,
@@ -470,13 +481,20 @@ const UC_ARGS: [&str; 18] = [
     "--safebrowsing-disable-download-protection",
 ];
 
+/// Whether `--test-type` is passed among undetected-chrome launch arguments.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum TestTypeFlag {
+    Include,
+    Omit,
+}
+
 /// Adds the standard undetected-chrome launch arguments.
 fn apply_undetected_args<C: ChromiumLikeCapabilities>(
     caps: &mut C,
-    no_test_type: bool,
+    test_type: TestTypeFlag,
 ) -> Result<(), SeleniumBaseError> {
     for arg in UC_ARGS {
-        if no_test_type && arg == "--test-type" {
+        if test_type == TestTypeFlag::Omit && arg == "--test-type" {
             continue;
         }
         caps.add_arg(arg)?;

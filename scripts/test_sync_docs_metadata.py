@@ -591,10 +591,10 @@ class SyncDocsMetadataTests(unittest.TestCase):
             plugins_doc = (root / "docs" / "plugins" / "overview.mdx").read_text(encoding="utf-8")
             self.assertIn("Pinned `seleniumbase-rs-plugins` version**: `v0.16.0`", plugins_doc)
 
-            _write(root / "docs" / "guides" / "leak.mdx", "See /Users/notlaggy/secret\n")
+            _write(root / "docs" / "guides" / "leak.mdx", "See /Users/jdoe/secret\n")
             hits = sdm.check_stale_docs(root)
             self.assertEqual(len(hits), 1)
-            self.assertIn("/Users/notlaggy/", hits[0])
+            self.assertIn("/Users/jdoe/", hits[0])
 
     def test_doc_health_validators_and_audit_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

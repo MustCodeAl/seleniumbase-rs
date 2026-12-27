@@ -417,14 +417,17 @@ fn gherkin_step(action: &RecordedAction) -> Result<String, String> {
 /// run again with `replay`.
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use seleniumbase_rs::api::recorder::{RecordedCommand, RecorderSession};
 ///
 /// let mut session = RecorderSession::new();
 /// session.push(RecordedCommand::Open { url: "https://example.com".to_owned() });
 /// session.push(RecordedCommand::Click { selector: "#submit".to_owned() });
 /// assert_eq!(session.actions().len(), 2);
-/// assert!(session.to_json().unwrap().contains("https://example.com"));
+/// assert!(session.to_json()?.contains("https://example.com"));
 /// assert!(session.to_yaml().contains("click"));
+/// # Ok(())
+/// # }
 /// ```
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RecorderSession {
@@ -616,17 +619,18 @@ impl RecorderSession {
                 .split_once(": ")
                 .ok_or_else(|| bad(number, "expected `key: value`"))?;
             let string = || {
-                serde_json::from_str::<Option<String>>(scalar)
-                    .map_err(|_| bad(number, "expected a double-quoted string"))
+                serde_json::from_str::<Option<String>>(scalar).map_err(|error| {
+                    bad(number, "expected a double-quoted string").with_source(error)
+                })
             };
             match key {
                 "name" => item.name = string()?.unwrap_or_default(),
                 "target" => item.target = string()?,
                 "value" => item.value = string()?,
                 "timestamp_ms" => {
-                    item.timestamp_ms = scalar
-                        .parse()
-                        .map_err(|_| bad(number, "expected a whole number"))?;
+                    item.timestamp_ms = scalar.parse().map_err(|error| {
+                        bad(number, "expected a whole number").with_source(error)
+                    })?;
                 }
                 other => return Err(bad(number, &format!("unknown key `{other}`"))),
             }

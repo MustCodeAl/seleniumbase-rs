@@ -17,7 +17,7 @@ const PLAYWRIGHT: &str = include_str!("../../../crates/playwright/Cargo.toml");
 ///
 /// `usage-rs` is the parser of `crates/cli` (its sources import it as `usage`), `usage_lib`
 /// the Markdown renderer its tests use; the clap crates are what the parser replaced.
-const COMMAND_LINE_ONLY: [&str; 8] = [
+const COMMAND_LINE_ONLY: [&str; 9] = [
     "usage",
     "usage-rs",
     "usage_lib",
@@ -26,6 +26,7 @@ const COMMAND_LINE_ONLY: [&str; 8] = [
     "clap_complete",
     "clap_complete_fig",
     "clap_usage",
+    "color-eyre",
 ];
 
 fn parse(manifest: &str) -> Table {
@@ -291,7 +292,7 @@ fn publishable_workspace_crates_have_required_crates_io_metadata_and_assets() {
         .expect("workspace.package table");
     assert_eq!(
         ws_pkg.get("rust-version").and_then(toml::Value::as_str),
-        Some("1.100")
+        Some("1.101")
     );
     assert_eq!(
         ws_pkg.get("license").and_then(toml::Value::as_str),

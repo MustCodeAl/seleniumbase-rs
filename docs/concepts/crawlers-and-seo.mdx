@@ -44,19 +44,46 @@ A crawler is a loop around a queue, the **crawl frontier**, which holds the URLs
 that are known but not yet visited.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    S["Seed URLs"] --> F["Frontier<br/>(queue of URLs to visit)"]
-    F --> P["Pick the next URL<br/>that is allowed and due"]
-    P --> G["Fetch the page"]
-    G --> X["Extract links"]
-    X --> N["Normalize and filter<br/>(scope, depth, visited?)"]
+    S("`START
+**Seed URLs**
+Initial crawl roots`") --> F("`QUEUE
+**Frontier**
+Pending URLs to visit`")
+    F --> P("`SCHEDULER
+**Pick next URL**
+Allowed by robots and due`")
+    P --> G("`FETCHER
+**Fetch page**
+HTTP or browser render`")
+    G --> X("`PARSER
+**Extract links**
+Discover outbound hrefs`")
+    X --> N("`GATE
+**Normalize and filter**
+Scope, depth, visited check`")
     N --> F
-    G --> O["Store or check the page"]
+    G --> O("`DONE
+**Store or check page**
+Persist content or assert`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
-    class S,F,G,X,N,O base
-    class P ok
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class S slate
+    class F blue
+    class P emerald
+    class G teal
+    class X violet
+    class N orange
+    class O heroOk
+    linkStyle 5 stroke:#C2410C,stroke-width:2px
+    linkStyle 6 stroke:#059669,stroke-width:2px
 ```
 
 *The crawl loop. It stops when the frontier is empty or a limit is reached.*
@@ -232,16 +259,33 @@ refused it.
 ## Crawl, index, rank
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["Discover<br/>links, sitemaps"] --> B["Crawl<br/>fetch the HTML"]
-    B --> C["Render<br/>run the JavaScript"]
-    C --> D["Index<br/>store and understand"]
-    D --> E["Rank<br/>order the results for a query"]
+    A("`STEP 1
+**Discover**
+Links and sitemaps`") --> B("`STEP 2
+**Crawl**
+Fetch the HTML`")
+    B --> C("`STEP 3
+**Render**
+Execute JavaScript`")
+    C --> D("`STEP 4
+**Index**
+Store and parse meaning`")
+    D --> E("`DONE
+**Rank**
+Order results per query`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class A accent
-    class B,C,D,E base
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A slate
+    class B blue
+    class C teal
+    class D violet
+    class E hero
 ```
 
 *The path of a page into search results.*

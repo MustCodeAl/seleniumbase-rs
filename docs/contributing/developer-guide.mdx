@@ -177,7 +177,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
 <LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
-<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.100 with clippy and rustfmt" />
+<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
 <LayoutFile name="lib.rs" highlight note="the crate root and its public re-exports" />
 <LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario" />
@@ -306,7 +306,6 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="workflows" note="the Warp workflows for sbrs" />
 </LayoutDir>
 <LayoutFile name="Dockerfile" note="the sbrs image; its skeleton step lists every target" />
-<LayoutFile name="Makefile" note="make targets" />
 <LayoutFile name="mise.toml" note="the tools and the tasks of the repository (mise tasks ls)" />
 <LayoutFile name="deny.toml" note="the cargo-deny policy" />
 <LayoutFile name="clippy.toml" note="clippy settings" />
@@ -970,6 +969,7 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
 <LayoutFile name="upgrade.rs" note="sbrs upgrade / update command handler" />
 </LayoutDir>
+<LayoutFile name="compact.rs" note="standalone token-efficient compact report renderer for CLI output" />
 <LayoutFile name="diagnostic.rs" note="the miette report printed when a command fails" />
 <LayoutDir name="flags" open note="shared flag structs and environment variable bindings">
 <LayoutFile name="browser_flags.rs" note="the browser options, their SB_ variables and the settings file" />
@@ -1000,7 +1000,7 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="self_upgrade.rs" note="install-method detection, SHA-256 verification, and atomic self-upgrade" />
 <LayoutDir name="spec" open note="usage specs, completions, and reference generation">
 <LayoutFile name="completion.rs" note="the patched PowerShell completion script" />
-<LayoutFile name="fig.rs" note="the Fig completion spec" />
+<LayoutFile name="fig.rs" note="IDE completion specs (usage-ide-completions) and MCP export (usage-mcp-bridge)" />
 <LayoutFile name="plugin_catalog.rs" note="the plugins with a task as commands of sbrs plugin: a usage-dynamic catalog" />
 <LayoutFile name="reference.rs" note="renders docs/ecosystem/cli/reference.mdx from the usage spec" />
 <LayoutFile name="runtime_values.rs" note="the completion words only the running program knows: plugins, presets" />
@@ -1108,16 +1108,36 @@ The stealth system has four independent axes:
 5. **Binary patching**: `ChromedriverPatcher` edits driver markers.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    BC["BrowserConfig"]
-    SO["StealthOptions"]
-    FP["Fingerprint"]
-    CP["ChromedriverPatcher"]
-    LA["launch args"]
-    BS["bootstrap script"]
-    PB["patched binary"]
-    SES["BrowserSession"]
-    SR["StealthReactor (CDP Fetch)"]
+    BC("`CONFIG ROOT
+**BrowserConfig**
+Unified launch settings`")
+    SO("`EVASION FLAGS
+**StealthOptions**
+Runtime policies`")
+    FP("`IDENTITY
+**Fingerprint**
+Hardware + locale specimen`")
+    CP("`BINARY PATCHER
+**ChromedriverPatcher**
+Removes cdc_ markers`")
+    LA("`CLI FLAGS
+**launch args**
+Chrome switches`")
+    BS("`PRE-DOCUMENT JS
+**bootstrap script**
+Page-level overrides`")
+    PB("`EXECUTABLE
+**patched binary**
+Clean driver binary`")
+    SES("`SESSION
+**BrowserSession**
+Active browser handle`")
+    SR("`INTERCEPTOR
+**StealthReactor**
+CDP Fetch hook`")
+
     BC --> SO
     BC --> FP
     BC --> CP
@@ -1129,10 +1149,21 @@ flowchart TD
     PB --> SES
     SES --> SR
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class SO,FP,LA,BS,PB,SR base
-    class BC,CP,SES remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class BC hero
+    class SO blue
+    class FP violet
+    class CP amber
+    class LA,BS,PB slate
+    class SES teal
+    class SR emerald
+    linkStyle 9 stroke:#059669,stroke-width:2px
 ```
 
 Use these through `BaseCase::activate_cdp_mode(url)` or by setting
@@ -1442,15 +1473,30 @@ External profile payloads are normalized in `src/profile_payloads/profile.rs`.
 The flow is:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 54, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    J["JSON file"] --> P["ProfileParams"]
-    P -->|"to_fingerprint()"| F["Fingerprint"]
-    P -->|"to_browser_config()"| B["BrowserConfig (holds that Fingerprint)"]
+    J("`INPUT
+**JSON file**
+Saved profile preset`") --> P("`PARSER
+**ProfileParams**
+Validated schema`")
+    P -->|"to_fingerprint()"| F("`IDENTITY
+**Fingerprint**
+Deterministic traits`")
+    P -->|"to_browser_config()"| B("`LAUNCH READY
+**BrowserConfig**
+Holds that Fingerprint`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class J,P,F base
-    class B remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class J slate
+    class P blue
+    class F violet
+    class B hero
+    linkStyle 1 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+    linkStyle 2 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 When adding a new JSON field:

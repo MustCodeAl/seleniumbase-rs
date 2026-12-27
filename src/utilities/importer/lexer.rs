@@ -125,6 +125,31 @@ impl<'src, A: Allocator + Copy> Lexed<'src, A> {
     }
 }
 
+/// Underlying parse error preserved on [`LexError`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum LexErrorSource {
+    Int(std::num::ParseIntError),
+    Float(std::num::ParseFloatError),
+}
+
+impl fmt::Display for LexErrorSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Int(error) => error.fmt(f),
+            Self::Float(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for LexErrorSource {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Int(error) => Some(error),
+            Self::Float(error) => Some(error),
+        }
+    }
+}
+
 /// Why the source could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct LexError {
@@ -132,11 +157,21 @@ pub(super) struct LexError {
     pub(super) line: usize,
     /// What is wrong.
     pub(super) message: String,
+    /// Underlying numeric parse error when a number literal is malformed.
+    pub(super) source: Option<LexErrorSource>,
 }
 
 impl fmt::Display for LexError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "line {}: {}", self.line, self.message)
+    }
+}
+
+impl std::error::Error for LexError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source
+            .as_ref()
+            .map(|source| source as &(dyn std::error::Error + 'static))
     }
 }
 
@@ -188,7 +223,7 @@ pub(super) fn tokenize_in<A: Allocator + Copy>(
     Lexer::new(source, dialect, alloc).run()
 }
 
-struct Lexer<'a, A: Allocator + Copy> {
+struct Lexer<'a, A: Allocator> {
     src: &'a str,
     pos: usize,
     line: usize,
@@ -225,6 +260,20 @@ impl<'a, A: Allocator + Copy> Lexer<'a, A> {
         LexError {
             line,
             message: message.into(),
+            source: None,
+        }
+    }
+
+    fn error_with_source(
+        &self,
+        line: usize,
+        message: impl Into<String>,
+        source: LexErrorSource,
+    ) -> LexError {
+        LexError {
+            line,
+            message: message.into(),
+            source: Some(source),
         }
     }
 
@@ -499,9 +548,13 @@ impl<'a, A: Allocator + Copy> Lexer<'a, A> {
             } else {
                 u64::from_str_radix(raw, radix)
             };
-            return parsed
-                .map(|val| val as f64)
-                .map_err(|_| self.error(line, "a number literal is malformed"));
+            return parsed.map(|val| val as f64).map_err(|error| {
+                self.error_with_source(
+                    line,
+                    "a number literal is malformed",
+                    LexErrorSource::Int(error),
+                )
+            });
         }
         let mut seen_dot = false;
         let mut seen_exp = false;
@@ -542,7 +595,13 @@ impl<'a, A: Allocator + Copy> Lexer<'a, A> {
         } else {
             raw.parse::<f64>()
         };
-        parsed.map_err(|_| self.error(line, "a number literal is malformed"))
+        parsed.map_err(|error| {
+            self.error_with_source(
+                line,
+                "a number literal is malformed",
+                LexErrorSource::Float(error),
+            )
+        })
     }
 
     fn js_string(&mut self, quote: char) -> Result<Cow<'a, str>, LexError> {

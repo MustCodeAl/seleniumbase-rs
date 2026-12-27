@@ -15,7 +15,7 @@ Single layered crate for authorized testing, QA against bot defenses, and finger
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-## 2. `seleniumbase-rs-plugins` (`v0.15.0`)
+## 2. `seleniumbase-rs-plugins` (`v0.17.0`)
 
 Repository: `https://github.com/MustCodeAl/seleniumbase-rs-plugins`
 
@@ -35,8 +35,8 @@ Repository: `https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`
 
 Automate Tauri desktop WebViews over a local automation bridge using familiar `seleniumbase-rs` selectors, waits, screenshots, and assertions.
 
-## 5. `seleniumbase-rs-browser-extension`
+## 5. `seleniumbase-rs-companion`
 
-Repository: `https://github.com/MustCodeAl/seleniumbase-rs-browser-extension`
+Repository: `https://github.com/MustCodeAl/seleniumbase-rs-companion`
 
 Chromium companion extension for recording and interactive inspection workflows alongside `sbrs`.

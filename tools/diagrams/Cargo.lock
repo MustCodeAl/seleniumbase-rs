@@ -208,6 +208,7 @@ name = "seleniumbase-rs-diagrams"
 version = "0.0.0"
 dependencies = [
  "sebastian",
+ "usage-rs",
 ]
 
 [[package]]
@@ -286,6 +287,33 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "usage-argv"
+version = "7.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae64e66e5ad2b3c3dc469b798f0b86b6bbf83f15d71609fa7b8478208d798408"
+
+[[package]]
+name = "usage-derive"
+version = "7.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb3c216190efcf8cc16d467915a1fe7eccc9a688a9431889b8135195a46b45b9"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
+name = "usage-rs"
+version = "7.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d10b12451a970e55fc7033f15e4dd7d097f575eae64450aab3f5d335cfe76294"
+dependencies = [
+ "usage-argv",
+ "usage-derive",
+]
 
 [[package]]
 name = "wasm-bindgen"

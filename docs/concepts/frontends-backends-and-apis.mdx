@@ -67,19 +67,45 @@ Rust program built on a web framework. Many application servers speak HTTP
 themselves, so a "web server" in front is optional, but it is common.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    B["Browser"] --> E["CDN edge<br/>cached copies"]
-    E --> P["Reverse proxy<br/>or load balancer"]
-    P --> W["Web server<br/>nginx or Apache"]
-    W -- "static files" --> D["Disk"]
-    W -- "CGI, FastCGI<br/>or HTTP" --> A["App server<br/>your backend code"]
-    A --> DB[("Database")]
-    A --> C[("Cache<br/>such as Redis")]
+    B("`CLIENT
+**Browser**`") --> E("`EDGE
+**CDN edge**
+Cached copies`")
+    E --> P("`GATEWAY
+**Reverse proxy**
+Load balancer`")
+    P --> W("`WEB TIER
+**Web server**
+nginx or Apache`")
+    W -->|"static files"| D("`STORAGE
+**Disk**
+Prebuilt assets`")
+    W -->|"CGI, FastCGI or HTTP"| A("`COMPUTE
+**App server**
+Your backend code`")
+    A --> DB[("`DATA
+**Database**`")]
+    A --> C[("`FAST STORE
+**Cache**
+Such as Redis`")]
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class P,D,C base
-    class B,E,W,A,DB remote
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px
+    class B blue
+    class E,P teal
+    class W violet
+    class A hero
+    class D slate
+    class DB emerald
+    class C amber
+    linkStyle 4 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 *One request from a browser to the data. Small sites skip most of the boxes;
@@ -131,22 +157,36 @@ A **proxy** is a server that makes requests for someone else. There are two
 kinds, and they stand on opposite sides.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    subgraph FWD["Forward proxy: acts for the client"]
-        C1["Browser"] --> FP["Forward proxy"] --> S1["Any website"]
+    subgraph FWD["`**Forward Proxy: Acts for the Client**`"]
+        C1("`CLIENT
+**Browser**`") --> FP("`EGRESS
+**Forward proxy**`") --> S1("`REMOTE
+**Any website**`")
     end
-    subgraph REV["Reverse proxy: acts for the server"]
-        C2["Browser"] --> RP["Reverse proxy"]
-        RP --> B1["App server 1"]
-        RP --> B2["App server 2"]
+    subgraph REV["`**Reverse Proxy: Acts for the Server**`"]
+        C2("`CLIENT
+**Browser**`") --> RP("`INGRESS
+**Reverse proxy**`")
+        RP --> B1("`UPSTREAM 1
+**App server 1**`")
+        RP --> B2("`UPSTREAM 2
+**App server 2**`")
     end
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class FP,S1,RP base
-    class C1,C2,B1,B2 remote
-    style FWD fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style REV fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class C1,C2 blue
+    class FP orange
+    class S1 slate
+    class RP teal
+    class B1,B2 emerald
+    style FWD fill:#FFFBF7,stroke:#C2410C,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#9A3412
+    style REV fill:#F0FDFA,stroke:#0D9488,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#115E59
 ```
 
 *A forward proxy hides the client from the site. A reverse proxy hides the
@@ -402,23 +442,29 @@ either way.
 An HTML form is the oldest way to reach a back end, and many pages still use it.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Backend
         participant S as Server
+    end
+    box rgb(236, 253, 245) Storage
         participant D as Database
     end
-    B->>S: POST /tasks with the form fields
-    S->>S: check the input
-    S->>D: INSERT INTO tasks
-    D-->>S: new row, id 8
-    S-->>B: 303 redirect to /tasks/8
-    B->>S: GET /tasks/8
-    S->>D: SELECT the row
-    D-->>S: the row
-    S-->>B: the page for task 8
+    rect rgb(248, 250, 252)
+        B->>S: POST /tasks with the form fields
+        S->>S: check the input
+        S->>D: INSERT INTO tasks
+        D-->>S: new row, id 8
+        S-->>B: 303 redirect to /tasks/8
+        B->>S: GET /tasks/8
+        S->>D: SELECT the row
+        D-->>S: the row
+        S-->>B: the page for task 8
+    end
 ```
 
 *A form submit. After the write, the server answers with a redirect, so a reload
@@ -442,19 +488,43 @@ client may call, and compress the reply. Frameworks organise this as
 and pass it on. The reply travels back through the same steps in reverse.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 38, "padding": 14}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    R["Request"] --> L["Logging"]
-    L --> RL["Rate limit"]
-    RL --> A["Authentication<br/>reads the session cookie"]
-    A --> P["Parse the body"]
-    P --> V["Validate"]
-    V --> H["Handler<br/>the route's own code"]
-    H -. "response goes back through the same steps" .-> R2["Response"]
+    R("`IN
+**Request**`") --> L("`1
+**Logging**`")
+    L --> RL("`2
+**Rate limit**`")
+    RL --> A("`3
+**Auth**
+Session cookie`")
+    A --> P("`4
+**Parse**
+Read body`")
+    P --> V("`GATE
+**Validate**
+Schema check`")
+    V --> H("`CORE
+**Handler**
+Route logic`")
+    H -.->|"response unwinds back"| R2("`OUT
+**Response**`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
-    class R,L,A,P,H,R2 base
-    class V ok
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class R slate
+    class L,P blue
+    class RL amber
+    class A violet
+    class V emerald
+    class H hero
+    class R2 heroOk
+    linkStyle 6 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 *Each box can end the request early: a failed check returns an error and the
@@ -480,21 +550,27 @@ starts when a request arrives and may stop again afterwards. You do not manage t
 machine, and you pay for the time it runs.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#7C3AED", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F5F3FF", "labelBoxBorderColor": "#7C3AED", "labelTextColor": "#4C1D95", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Caller
         participant C as Client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Scheduler
         participant P as Platform
+    end
+    box rgb(240, 253, 250) Worker
         participant F as Function instance
     end
-    C->>P: first request in a while
-    P->>F: start a new instance
-    Note over F: cold start: load code, open connections
-    F-->>C: reply, slow
-    C->>P: next request, soon after
-    P->>F: reuse the warm instance
-    F-->>C: reply, fast
+    rect rgb(248, 250, 252)
+        C->>P: first request in a while
+        P->>F: start a new instance
+        Note over F: cold start: load code, open connections
+        F-->>C: reply, slow
+        C->>P: next request, soon after
+        P->>F: reuse the warm instance
+        F-->>C: reply, fast
+    end
 ```
 
 *A cold start adds delay to the first request after a quiet period.*
@@ -585,18 +661,25 @@ fresh browser context starts with an empty cache (see
 ## Where browser tests fit
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    T1["Browser tests<br/>few, slow, closest to the user"]
-    T2["API tests<br/>more, fast, check the backend directly"]
-    T3["Unit tests<br/>many, very fast, check one function"]
+    T1("`TOP OF PYRAMID
+**Browser tests**
+Few, slow, closest to the user`")
+    T2("`MIDDLE TIER
+**API tests**
+More, fast, check the backend directly`")
+    T3("`FOUNDATION
+**Unit tests**
+Many, very fast, check one function`")
     T1 --- T2 --- T3
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class T3 base
-    class T2 remote
-    class T1 caution
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class T1 orange
+    class T2 blue
+    class T3 emerald
 ```
 
 *The test pyramid, from the top: the higher a test sits, the more of the system

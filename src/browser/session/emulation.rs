@@ -10,7 +10,7 @@ use crate::base::ad_block_list::MAX_URL_PATTERNS;
 use crate::base::config::BrowserConfig;
 use crate::base::devtools::CdpClient;
 use crate::base::kind::Browser;
-use crate::base::options::emulated_phone_for;
+use crate::base::options::{MobileEmulation, emulated_phone_for};
 use crate::error::SeleniumBaseError;
 use crate::sb_cdp::{BrowserPolicy, MediaOptions, Rule};
 
@@ -280,8 +280,13 @@ pub(super) fn ad_block_commands(
 /// `mobileEmulation` capability. A browser that is not Chromium-based cannot
 /// emulate a phone, so it starts as a desktop browser, and a warning says so.
 pub(super) fn mobile_commands(config: &BrowserConfig) -> Vec<(&'static str, Value)> {
+    let mobile = if config.browser.mobile {
+        MobileEmulation::Enabled
+    } else {
+        MobileEmulation::Disabled
+    };
     let Some((metrics, user_agent)) = emulated_phone_for(
-        config.browser.mobile,
+        mobile,
         config.browser.device_metrics,
         config.browser.user_agent.as_deref(),
         config.browser.kind,

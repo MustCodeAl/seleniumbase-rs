@@ -628,26 +628,34 @@ impl DeviceMetrics {
     }
 }
 
+/// Whether mobile phone emulation was explicitly requested for a session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MobileEmulation {
+    Disabled,
+    Enabled,
+}
+
 /// The phone a session emulates, and the user agent it reports, from the
 /// settings that ask for one.
 ///
-/// `metrics` name the screen; `mobile` alone gets [`DeviceMetrics::default`].
+/// `metrics` name the screen; [`MobileEmulation::Enabled`] alone gets [`DeviceMetrics::default`].
 /// The agent is `user_agent` when the caller chose one, else dynamically
 /// resolved for `browser` / `explicit_binary` (falling back to
-/// [`MOBILE_USER_AGENT`]) when `mobile` is on, else none (the metrics were
+/// [`MOBILE_USER_AGENT`]) when `mobile` is enabled, else none (the metrics were
 /// given alone, and the browser keeps its own agent). `None` when neither
 /// asks for a phone.
 pub(crate) fn emulated_phone_for(
-    mobile: bool,
+    mobile: MobileEmulation,
     metrics: Option<DeviceMetrics>,
     user_agent: Option<&str>,
     browser: Browser,
     explicit_binary: Option<&Path>,
 ) -> Option<(DeviceMetrics, Option<String>)> {
-    let screen = metrics.or_else(|| mobile.then(DeviceMetrics::default))?;
+    let enabled = mobile == MobileEmulation::Enabled;
+    let screen = metrics.or_else(|| enabled.then(DeviceMetrics::default))?;
     let resolved_agent = user_agent
         .map(str::to_owned)
-        .or_else(|| mobile.then(|| mobile_user_agent_for_browser(browser, explicit_binary)));
+        .or_else(|| enabled.then(|| mobile_user_agent_for_browser(browser, explicit_binary)));
     Some((screen, resolved_agent))
 }
 
@@ -677,9 +685,15 @@ impl FromStr for DeviceMetrics {
         let [width, height, ratio] = parts.as_slice() else {
             return Err(invalid());
         };
-        let width: u32 = width.parse().map_err(|_| invalid())?;
-        let height: u32 = height.parse().map_err(|_| invalid())?;
-        let pixel_ratio: f64 = ratio.parse().map_err(|_| invalid())?;
+        let width: u32 = width
+            .parse()
+            .map_err(|error| invalid().with_source(error))?;
+        let height: u32 = height
+            .parse()
+            .map_err(|error| invalid().with_source(error))?;
+        let pixel_ratio: f64 = ratio
+            .parse()
+            .map_err(|error| invalid().with_source(error))?;
         if width == 0 || height == 0 || !pixel_ratio.is_finite() || pixel_ratio <= 0.0 {
             return Err(invalid());
         }
@@ -849,7 +863,7 @@ mod tests {
 
         // Explicit user agent always overrides dynamic resolution.
         let explicit = emulated_phone_for(
-            true,
+            MobileEmulation::Enabled,
             None,
             Some("ExplicitAgent/1.0"),
             Browser::Chrome,

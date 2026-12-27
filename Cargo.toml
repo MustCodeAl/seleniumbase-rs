@@ -16,7 +16,7 @@ resolver = "2"
 [workspace.package]
 version = "0.18.1"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 
@@ -159,9 +159,7 @@ exclude = [
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "COPILOT.md",
-    "DOCS.md",
     "Dockerfile",
-    "Makefile",
     "ROADMAP.md",
     "book.toml",
     "mise.toml",
@@ -296,10 +294,6 @@ name = "engine_patching"
 path = "examples/workflows/engine_patching.rs"
 
 [[example]]
-name = "multi_login"
-path = "examples/workflows/multi_login.rs"
-
-[[example]]
 name = "record_replay"
 path = "examples/workflows/record_replay.rs"
 
@@ -318,11 +312,6 @@ path = "examples/workflows/stealth_fingerprint.rs"
 [[example]]
 name = "stealth_options"
 path = "examples/workflows/stealth_options.rs"
-
-[[example]]
-name = "multi_browser"
-path = "examples/workflows/multi_browser.rs"
-required-features = ["webdriver"]
 
 [[example]]
 name = "firefox_bidi"
@@ -407,7 +396,7 @@ thiserror = "2.0"
 # Optional behind `webdriver` (on by default) so Pure CDP builds (`default-features = false`
 # or `seleniumbase-rs-cdp`) compile zero WebDriver dependencies.
 thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "cdp", "bidi"], optional = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs", "parking_lot"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 tracing-log = "0.2"
@@ -457,7 +446,7 @@ async-trait = "0.1"
 http = { version = "1.6", optional = true }
 bytes = { version = "1.12", optional = true }
 object_store = { version = "0.14.3", default-features = false, features = ["fs"], optional = true }
-rmcp = { version = "3.14", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
 # `mcp::http`: Actix Web HTTP/1.1 listener and middleware, plus rmcp's Actix Streamable HTTP adapter.
 actix-web = { version = "4", default-features = false, optional = true }
 rmcp-actix-web = { version = "0.13.7", default-features = false, features = ["transport-streamable-http"], optional = true }
@@ -475,10 +464,10 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-plugin = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.15.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9", optional = true }
+seleniumbase-rs-plugin = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -545,7 +534,7 @@ plugins = ["dep:seleniumbase-rs-plugin"]
 # in the settings file, `SB_PLUGINS`, or `plugins_named` on the launch builders.
 plugin-shield = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/shield"]
 plugin-block-resources = ["plugins", "dep:seleniumbase-rs-plugin-block-resources"]
-plugin-crx = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/crx"]
+plugin-crx = ["plugin-browser"]
 plugin-fetcher = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/fetcher"]
 plugin-extractor = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/extractor"]
 plugin-batcher = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/batcher"]
@@ -582,8 +571,6 @@ allure = []
 # Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`.
 # Off by default: zero dependencies and zero runtime cost when disabled.
 profiling = ["dep:quantum-pulse"]
-# Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH.
-mcp-tokensave = ["mcp-server"]
 
 [dev-dependencies]
 # Paused clocks let tests play out human-paced input instantly.

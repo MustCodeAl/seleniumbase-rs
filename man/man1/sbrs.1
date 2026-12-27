@@ -793,7 +793,7 @@ Launch the Recorder, a terminal app (needs a build with the `tui` feature).
 Run a scenario file, the way to do several steps in one browser, and write an optional dashboard.
 .TP
 \fBcompletions\fR
-Generate a completion script for a supported shell, or a Fig spec.
+Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
 .TP
 \fBimport\-python\fR
 Convert common SeleniumBase or Selenium Python code into a Rust test.
@@ -4770,7 +4770,7 @@ Print help
 sbrs run\-scenario \-\-file scenario.json
 .RE
 .SH "SBRS COMPLETIONS"
-Generate a completion script for a supported shell, or a Fig spec.
+Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
 .PP
 \fBUsage:\fR sbrs completions [OPTIONS] <SHELL>
 .PP
@@ -4783,7 +4783,7 @@ Print help
 .PP
 .TP
 \fB<SHELL>\fR
-Shell (or `fig` for a Fig spec) to generate completions for
+Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense\-json`, `carapace`, `nushell`, `warp\-workflows`, `fig`, `usage`, `man`)
 \fBExamples:\fR
 .PP
 .PP

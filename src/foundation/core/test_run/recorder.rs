@@ -6,12 +6,13 @@ use std::thread::ThreadId;
 use std::time::Duration;
 
 use super::run::TestRun;
-use super::types::{Event, now_string};
+use super::types::{EventRef, RunReopen, now_string};
 use crate::artifacts::{self, LATEST_LOGS_DIR};
 use crate::core::deadline::Stopwatch;
 use crate::core::log_helper::{
-    FailureInfo, PAGE_SOURCE_FILE, SCREENSHOT_FILE, TestId, log_page_source, log_screenshot,
-    log_skipped_test_data, log_test_failure_data,
+    FailureInfoRef, PAGE_SOURCE_FILE, SCREENSHOT_FILE, TestId, log_page_source, log_screenshot,
+    render_failure_info_now, render_skipped_info_now, write_basic_info_text,
+    write_skip_reason_text,
 };
 use crate::core::report_helper::{FailureDetails, FinishedTest, TestResult, TestStatus};
 use crate::error::Result;
@@ -54,12 +55,13 @@ impl TestRun {
     ///
     /// Returns an error if the run's files cannot be written.
     pub fn start(&self, test: TestId) -> Result<TestRecorder> {
-        self.record(Event::Start {
-            id: test.id.clone(),
-            display: test.display.clone(),
-            suite: test.suite.clone(),
+        let at = now_string();
+        self.record(&EventRef::Start {
+            id: &test.id,
+            display: &test.display,
+            suite: &test.suite,
             pid: std::process::id(),
-            at: now_string(),
+            at: &at,
         })?;
         for sink in self.sinks() {
             sink.started(&test);
@@ -68,6 +70,13 @@ impl TestRun {
         let thread = artifacts::activate_test_logs(&log_dir);
         Ok(TestRecorder::new(self.clone(), test, log_dir, thread))
     }
+}
+
+/// Whether the test's log directory exists on disk when building a [`TestResult`].
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum LogDirPresence {
+    Present,
+    Missing,
 }
 
 /// How a test ended, borrowed from whoever ran it.
@@ -231,30 +240,32 @@ impl TestRecorder {
         self.failure = Some(details);
     }
 
-    fn failure_info(&self, error: &SeleniumBaseError, details: &FailureDetails) -> FailureInfo {
-        FailureInfo {
-            test_id: self.test.display.clone(),
-            last_page: details.url.clone(),
+    fn render_failure_text(&self, error: &SeleniumBaseError, details: &FailureDetails) -> String {
+        let exception = error.to_string();
+        let info = FailureInfoRef {
+            test_id: &self.test.display,
+            last_page: details.url.as_deref(),
             duration: self.stopwatch.elapsed(),
-            browser: self.browser.clone(),
-            driver: self.driver.clone(),
-            traceback: details.detail.clone(),
-            exception: error.to_string(),
-        }
+            browser: self.browser.as_deref(),
+            driver: self.driver.as_deref(),
+            traceback: details.detail.as_deref(),
+            exception: &exception,
+        };
+        render_failure_info_now(&info)
     }
 
     /// Writes `basic_test_info.txt` for a failure.
     fn write_info(&self, error: &SeleniumBaseError, details: &FailureDetails) {
-        let info = self.failure_info(error, details);
-        if let Err(error) = log_test_failure_data(&self.log_dir, &info) {
+        let text = self.render_failure_text(error, details);
+        if let Err(error) = write_basic_info_text(&self.log_dir, &text) {
             tracing::warn!(%error, "basic_test_info.txt was not written");
         }
     }
 
     async fn write_info_async(&self, error: &SeleniumBaseError, details: &FailureDetails) {
-        let info = self.failure_info(error, details);
+        let text = self.render_failure_text(error, details);
         self.write_log_file("basic_test_info.txt", move |log_dir| {
-            log_test_failure_data(log_dir, &info)
+            write_basic_info_text(log_dir, &text)
         })
         .await;
     }
@@ -320,21 +331,16 @@ impl TestRecorder {
     /// Like [`finish_with`](Self::finish_with), offloading filesystem I/O onto
     /// Tokio's blocking pool for async finalizers.
     async fn finish_with_async(mut self, ended: Ended<'_>) -> Result<()> {
-        let log_dir_exists = self.log_dir_exists_async().await;
+        let log_dir = self.log_dir_presence_async().await;
         let (result, error) = match ended {
             Ended::Passed => (
-                self.result_with_log_dir(TestStatus::Passed, "ok".to_owned(), None, log_dir_exists),
+                self.result_with_log_dir(TestStatus::Passed, "ok".to_owned(), None, log_dir),
                 None,
             ),
             Ended::Skipped(reason) => {
                 self.write_skip_async(reason).await;
                 (
-                    self.result_with_log_dir(
-                        TestStatus::Skipped,
-                        reason.to_owned(),
-                        None,
-                        log_dir_exists,
-                    ),
+                    self.result_with_log_dir(TestStatus::Skipped, reason.to_owned(), None, log_dir),
                     None,
                 )
             }
@@ -351,7 +357,7 @@ impl TestRecorder {
                         TestStatus::Failed,
                         error.to_string(),
                         Some(details),
-                        log_dir_exists,
+                        log_dir,
                     ),
                     Some(error),
                 )
@@ -360,38 +366,42 @@ impl TestRecorder {
         self.record_async(result, error).await
     }
 
-    fn skip_info(&self, reason: &str) -> FailureInfo {
-        FailureInfo {
-            test_id: self.test.display.clone(),
+    fn render_skip_text(&self, reason: &str) -> String {
+        let info = FailureInfoRef {
+            test_id: &self.test.display,
+            last_page: None,
             duration: self.stopwatch.elapsed(),
-            exception: reason.to_owned(),
-            ..FailureInfo::default()
-        }
+            browser: None,
+            driver: None,
+            traceback: None,
+            exception: reason,
+        };
+        render_skipped_info_now(&info, reason)
     }
 
     fn write_skip(&self, reason: &str) {
-        let info = self.skip_info(reason);
-        if let Err(error) = log_skipped_test_data(&self.log_dir, &info, reason) {
+        let text = self.render_skip_text(reason);
+        if let Err(error) = write_skip_reason_text(&self.log_dir, &text) {
             tracing::warn!(%error, "skip_reason.txt was not written");
         }
     }
 
     async fn write_skip_async(&self, reason: &str) {
-        let info = self.skip_info(reason);
-        let reason = reason.to_owned();
+        let text = self.render_skip_text(reason);
         self.write_log_file("skip_reason.txt", move |log_dir| {
-            log_skipped_test_data(log_dir, &info, &reason)
+            write_skip_reason_text(log_dir, &text)
         })
         .await;
     }
 
-    async fn log_dir_exists_async(&self) -> bool {
+    async fn log_dir_presence_async(&self) -> LogDirPresence {
         match tokio::fs::metadata(&self.log_dir).await {
-            Ok(meta) => meta.is_dir(),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+            Ok(meta) if meta.is_dir() => LogDirPresence::Present,
+            Ok(_) => LogDirPresence::Missing,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => LogDirPresence::Missing,
             Err(error) => {
                 tracing::debug!(%error, dir = %self.log_dir.display(), "could not inspect test log folder");
-                false
+                LogDirPresence::Missing
             }
         }
     }
@@ -402,7 +412,12 @@ impl TestRecorder {
         message: String,
         failure: Option<FailureDetails>,
     ) -> TestResult {
-        self.result_with_log_dir(status, message, failure, self.log_dir.is_dir())
+        let presence = if self.log_dir.is_dir() {
+            LogDirPresence::Present
+        } else {
+            LogDirPresence::Missing
+        };
+        self.result_with_log_dir(status, message, failure, presence)
     }
 
     fn result_with_log_dir(
@@ -410,7 +425,7 @@ impl TestRecorder {
         status: TestStatus,
         message: String,
         failure: Option<FailureDetails>,
-        log_dir_exists: bool,
+        log_dir: LogDirPresence,
     ) -> TestResult {
         TestResult {
             name: self.test.display.clone(),
@@ -418,25 +433,29 @@ impl TestRecorder {
             duration_secs: self.stopwatch.elapsed().as_secs_f64(),
             message,
             failure,
-            log_dir: log_dir_exists.then(|| format!("{LATEST_LOGS_DIR}/{}", self.test.id)),
+            log_dir: (log_dir == LogDirPresence::Present)
+                .then(|| format!("{LATEST_LOGS_DIR}/{}", self.test.id)),
         }
     }
 
-    fn end_event(&self, result: &TestResult) -> Event {
-        Event::End {
-            id: self.test.id.clone(),
-            result: Box::new(result.clone()),
-            browser: self.browser.clone(),
-            driver: self.driver.clone(),
-            at: now_string(),
-        }
+    fn serialize_end_event(&self, result: &TestResult) -> Result<String> {
+        let at = now_string();
+        self.run.serialize_event(&EventRef::End {
+            id: &self.test.id,
+            result,
+            browser: self.browser.as_deref(),
+            driver: self.driver.as_deref(),
+            at: &at,
+        })
     }
 
     /// Appends the end event and tells the sinks.
     fn record(&mut self, result: &TestResult, error: Option<&SeleniumBaseError>) -> Result<()> {
         self.finished = true;
         artifacts::deactivate_test_logs(self.thread, &self.log_dir);
-        let recorded = self.run.record(self.end_event(result));
+        let recorded = self
+            .serialize_end_event(result)
+            .and_then(|line| self.run.record_serialized(&line, RunReopen::Keep));
         let finished = FinishedTest {
             test: &self.test,
             result,
@@ -458,11 +477,15 @@ impl TestRecorder {
     ) -> Result<()> {
         self.finished = true;
         artifacts::deactivate_test_logs(self.thread, &self.log_dir);
-        let run = self.run.clone();
-        let event = self.end_event(&result);
-        let recorded = tokio::task::spawn_blocking(move || run.record(event))
-            .await
-            .sb_context("test run record task failed")?;
+        let recorded = match self.serialize_end_event(&result) {
+            Ok(line) => {
+                let run = self.run.clone();
+                tokio::task::spawn_blocking(move || run.record_serialized(&line, RunReopen::Keep))
+                    .await
+                    .sb_context("test run record task failed")?
+            }
+            Err(err) => Err(err),
+        };
         let finished = FinishedTest {
             test: &self.test,
             result: &result,

@@ -2,7 +2,7 @@
 name = "sbrs-desktop"
 version = "0.11.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "Tauri Desktop GUI for running seleniumbase-rs tests, Behave scenarios, Case Plans, and Recorder workflows."
 repository = "https://github.com/MustCodeAl/seleniumbase-rs"

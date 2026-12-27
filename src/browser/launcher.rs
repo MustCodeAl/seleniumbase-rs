@@ -987,7 +987,16 @@ pub async fn launch_driver_for(
                 browser,
                 proxy,
             } => {
-                let program = browser.or_else(find_system_chrome);
+                let program = match browser {
+                    Some(path) => Some(path),
+                    None => match tokio::task::spawn_blocking(find_system_chrome).await {
+                        Ok(found) => found,
+                        Err(error) => {
+                            tracing::warn!(%error, "blocking system chrome lookup task failed");
+                            None
+                        }
+                    },
+                };
                 let major = match &program {
                     Some(program) => binary_major_for(program, config.browser.kind).await,
                     None => None,

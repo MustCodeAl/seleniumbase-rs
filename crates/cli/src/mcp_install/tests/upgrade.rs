@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use mcp_dock_lib_rs::external::Cmd;
-use mcp_dock_lib_rs::fsx::backup_path;
-use mcp_dock_lib_rs::runner::Runner;
-use mcp_dock_lib_rs::{Client, LaunchSpec, Scope};
+use mcp_dock_lib_rs::{
+    Client, Cmd, LaunchSpec, NoRunner, RunError, Runner, Scope, backup_path, registered,
+    stable_path,
+};
 
 use super::repair::{config, current, launch, program};
 use super::{Outcome, Sandbox, read};
@@ -30,7 +30,7 @@ const CARGO_COMMAND: &str = "cargo install --git https://github.com/MustCodeAl/s
 #[derive(Debug, Default)]
 struct Scripted {
     outputs: Vec<(&'static str, String)>,
-    run_error: Option<String>,
+    run_error: bool,
     ran: Mutex<Vec<String>>,
 }
 
@@ -41,11 +41,12 @@ impl Scripted {
 }
 
 impl Runner for Scripted {
-    fn run(&self, cmd: &Cmd) -> Result<(), String> {
+    fn run(&self, cmd: &Cmd) -> Result<(), RunError> {
         self.ran.lock().unwrap().push(cmd.display());
-        match &self.run_error {
-            Some(message) => Err(message.clone()),
-            None => Ok(()),
+        if self.run_error {
+            NoRunner.run(cmd)
+        } else {
+            Ok(())
         }
     }
 
@@ -317,8 +318,7 @@ fn a_config_that_cannot_be_read_is_not_touched_and_the_others_are_rewritten() {
     assert_eq!(outcome.code, 2, "{}{}", outcome.out, outcome.err);
     assert_eq!(read(&cursor), "{ not json");
     assert!(!backup_path(&cursor).exists());
-    let entries =
-        mcp_dock_lib_rs::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
+    let entries = registered(&sb.env, Client::Zed, Scope::User).unwrap();
     assert_eq!(
         entries["seleniumbase"].as_ref().unwrap().command,
         exe.to_str().unwrap()
@@ -427,7 +427,7 @@ fn a_failing_upgrade_command_is_exit_1_and_says_why() {
     let runner = script(
         &mut sb,
         Scripted {
-            run_error: Some("`brew upgrade sbrs` exited with exit status: 1".to_owned()),
+            run_error: true,
             ..Scripted::default()
         },
     );
@@ -437,7 +437,7 @@ fn a_failing_upgrade_command_is_exit_1_and_says_why() {
     let outcome = run(&sb, &request);
 
     assert_eq!(outcome.code, 1, "{}{}", outcome.out, outcome.err);
-    assert!(outcome.err.contains("exited with"), "{}", outcome.err);
+    assert!(outcome.err.contains("was not run"), "{}", outcome.err);
     assert_eq!(runner.ran().len(), 1);
 }
 
@@ -556,12 +556,12 @@ fn the_program_in_a_cellar_is_registered_through_the_link_that_survives_an_upgra
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&cellar, &link).unwrap();
-        assert_eq!(mcp_dock_lib_rs::env::stable_path(cellar.clone()), link);
+        assert_eq!(stable_path(cellar.clone()), link);
     }
     // Without the link, or outside a Cellar, the path stays as it was.
     let lone = sb.root.join("elsewhere").join("sbrs-mcp");
     program(&lone, true);
-    assert_eq!(mcp_dock_lib_rs::env::stable_path(lone.clone()), lone);
+    assert_eq!(stable_path(lone.clone()), lone);
     fs::remove_file(&link).expect("remove temporary symlink");
-    assert_eq!(mcp_dock_lib_rs::env::stable_path(cellar.clone()), cellar);
+    assert_eq!(stable_path(cellar.clone()), cellar);
 }

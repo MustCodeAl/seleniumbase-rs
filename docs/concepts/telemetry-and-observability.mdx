@@ -38,22 +38,28 @@ shows one failing request went through five services and stalled in the fourth. 
 log line of that fourth service says why.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Services
         participant W as Web server
         participant A as API
+    end
+    box rgb(236, 253, 245) Storage
         participant D as Database
     end
-    B->>W: GET /checkout with a trace id
-    W->>A: call, passing the same trace id
-    A->>D: query, passing the same trace id
-    D-->>A: rows, 4 ms
-    A-->>W: reply, 38 ms
-    W-->>B: page, 61 ms
-    Note over W,D: each hop records a span, and all spans share one trace id
+    rect rgb(248, 250, 252)
+        B->>W: GET /checkout with a trace id
+        W->>A: call, passing the same trace id
+        A->>D: query, passing the same trace id
+        D-->>A: rows, 4 ms
+        A-->>W: reply, 38 ms
+        W-->>B: page, 61 ms
+        Note over W,D: each hop records a span, and all spans share one trace id
+    end
 ```
 
 *One request, one trace id. The spans show where the 61 ms went.*

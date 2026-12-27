@@ -406,8 +406,6 @@ def parse_mcp_servers(root: pathlib.Path) -> tuple[McpServerInfo, ...]:
         notes: list[str] = []
         if profile == "cdp" and 'feature = "plugin-imap"' in mod_text:
             notes.append("+`wait_for_email` when `plugin-imap` is enabled with options")
-        if profile == "dev" and 'feature = "mcp-tokensave"' in mod_text:
-            notes.append("+`tokensave_query` when `mcp-tokensave` is enabled (13 total)")
 
         servers.append(
             McpServerInfo(
@@ -612,9 +610,7 @@ def render_mcp_servers_table(meta: RepoMetadata, mdx: bool) -> str:
     if dev_srv:
         tools_list = ", ".join(f"`{t}`" for t in dev_srv.tool_names)
         lines.append("")
-        lines.append(
-            f"Default `dev` tools ({dev_srv.tool_count}; plus `tokensave_query` with feature `mcp-tokensave`): {tools_list}."
-        )
+        lines.append(f"Default `dev` tools ({dev_srv.tool_count}): {tools_list}.")
     return "\n".join(lines)
 
 
@@ -666,7 +662,7 @@ def render_llms_metadata(meta: RepoMetadata) -> str:
             f"- **Public API index (`api_index.json`):** `{meta.api_index.total}` methods (`BaseCase`: `{meta.api_index.basecase_count}`, Pure CDP: `{meta.api_index.cdp_count}` across `Page` `{meta.api_index.owners.get('Page', 0)}`, `Locator` `{meta.api_index.owners.get('Locator', 0)}`, `Browser` `{meta.api_index.owners.get('Browser', 0)}`, `BrowserContext` `{meta.api_index.owners.get('BrowserContext', 0)}`).",
             f"- **Upstream parity (`SeleniumBase {meta.upstream_version}`, synced `{meta.upstream_sync_date}`):** `{t.implemented}` implemented, `{t.composed}` composed, `{t.not_applicable}` not-applicable, `{t.planned}` planned (`{t.total}` total).",
             f"- **CLI (`sbrs`):** `{cli_count}` top-level commands in `completions/sbrs.usage.kdl`.",
-            f"- **MCP servers (`sbrs-mcp`):** {mcp_summary} (`{_total_mcp_tools(meta)}` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).",
+            f"- **MCP servers (`sbrs-mcp`):** {mcp_summary} (`{_total_mcp_tools(meta)}` total default tools; `cdp` adds `wait_for_email` when `plugin-imap` is configured).",
         ]
     )
 
@@ -940,7 +936,6 @@ STALE_DOC_PATTERNS: tuple[str, ...] = (
     "plank.dev/docs/mcp",
     "oh-my-pi/omp",
     "BaseCase::get_pdf_text",
-    "/Users/notlaggy/",
     "contrib/antigravity",
     "contrib/jetbrains",
     "contrib/neovim",
@@ -961,6 +956,9 @@ FORBIDDEN_DIRECT_IMPORTS: tuple[tuple[str, str], ...] = (
 CONTEXT7_MAX_RULE_LEN = 255
 AGENT_VISIBILITY_RE = re.compile(
     r'<Visibility\s+for="agents"\s*>(.*?)</Visibility>', re.DOTALL
+)
+LOCAL_HOME_PATH_RE = re.compile(
+    r"/(?:Users|home)/(?!(?:you|user|username|alice|bob|dev|developer|runner|ubuntu|vscode|codespace)\b)[A-Za-z0-9._-]+/"
 )
 INTERNAL_LINK_RE = re.compile(r'(?:\]\(|href=")(/[^)"\s#?]+)')
 SUMMARY_LINK_RE = re.compile(r"\]\(([^)#\s]+\.mdx?)\)")
@@ -1005,7 +1003,6 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
     candidates: list[pathlib.Path] = []
     for rel_extra in (
         "README.md",
-        "DOCS.md",
         "crates/cdp/README.md",
         "crates/cli/README.md",
         "crates/playwright/README.md",
@@ -1232,6 +1229,8 @@ def check_stale_docs(root: pathlib.Path) -> list[str]:
             for pat in STALE_DOC_PATTERNS:
                 if pat in line:
                     violations.append(f"{rel}:{lineno}: stale pattern {pat!r}")
+            if m := LOCAL_HOME_PATH_RE.search(line):
+                violations.append(f"{rel}:{lineno}: local home path leak {m.group(0)!r}")
     return violations
 
 

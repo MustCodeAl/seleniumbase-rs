@@ -141,21 +141,27 @@ fn no_alert_was_open(error: &SeleniumBaseError) -> bool {
 ## One command, end to end
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Test Runner
         participant T as BaseCase Test
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) HTTP Driver
         participant D as chromedriver
+    end
+    box rgb(240, 253, 250) Browser
         participant B as Chrome
     end
-    T->>D: POST /session/{id}/element  {"using": "css selector", "value": "button.go"}
-    D->>B: find the element
-    B-->>D: element
-    D-->>T: {"value": {"element-6066-...": "ref"}}
-    T->>D: POST /session/{id}/element/ref/click
-    D->>B: click
-    D-->>T: {"value": null}
+    rect rgb(248, 250, 252)
+        T->>D: POST /session/{id}/element  {"using": "css selector", "value": "button.go"}
+        D->>B: find the element
+        B-->>D: element
+        D-->>T: {"value": {"element-6066-...": "ref"}}
+        T->>D: POST /session/{id}/element/ref/click
+        D->>B: click
+        D-->>T: {"value": null}
+    end
 ```
 
 *sb.click(&quot;button.go&quot;) in a WebDriver session*
@@ -253,20 +259,24 @@ server answers, and JavaScript draws the result, all while your test is already
 asking for the next element:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Test Runner
         participant T as Test
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Browser Page
         participant P as Page JavaScript
     end
-    T->>P: click "Search"
-    Note over P: starts a request to the server
-    T->>P: find the first result
-    P-->>T: no such element (results not drawn yet)
-    P->>P: response arrives, results are drawn
-    T->>P: find the first result again
-    P-->>T: element
+    rect rgb(248, 250, 252)
+        T->>P: click "Search"
+        Note over P: starts a request to the server
+        T->>P: find the first result
+        P-->>T: no such element (results not drawn yet)
+        P->>P: response arrives, results are drawn
+        T->>P: find the first result again
+        P-->>T: element
+    end
 ```
 
 The test is right and the page is right, but the order of events is a race. A

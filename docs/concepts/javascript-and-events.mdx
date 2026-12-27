@@ -83,17 +83,35 @@ JavaScript in a page runs on one thread. It cannot do two things at once, so the
 browser keeps a queue of work and a loop that takes one job at a time.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    Q["Queue of tasks<br/>clicks, key presses, timers,<br/>network answers"] --> L["Event loop<br/>runs one task to the end"]
-    L --> R["Render<br/>style, layout, paint"]
+    Q("`QUEUE
+**Task queue**
+Clicks, keys, timers,
+network replies`") --> L("`SCHEDULER
+**Event loop**
+Runs one task
+to completion`")
+    L --> R("`FRAME
+**Render**
+Style, layout, paint`")
     R --> Q
-    L --> M["Microtasks<br/>promise callbacks,<br/>run right after the task"]
+    L --> M("`IMMEDIATE
+**Microtasks**
+Promise callbacks drain
+right after the task`")
     M --> L
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class Q accent
-    class L,R,M base
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class Q blue
+    class L hero
+    class R emerald
+    class M violet
+    linkStyle 3 stroke:#7C3AED,stroke-width:2px
+    linkStyle 4 stroke:#7C3AED,stroke-width:2px
 ```
 
 *One turn of the loop: run a task, run its microtasks, maybe repaint, repeat.*

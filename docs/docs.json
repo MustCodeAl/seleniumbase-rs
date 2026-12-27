@@ -79,7 +79,7 @@
         "https://github.com/MustCodeAl/seleniumbase-rs-stealth",
         "https://github.com/MustCodeAl/seleniumbase-rs-plugins",
         "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation",
-        "https://github.com/MustCodeAl/seleniumbase-rs-browser-extension",
+        "https://github.com/MustCodeAl/seleniumbase-rs-companion",
         "https://github.com/MustCodeAl/seleniumbase-rs-web",
         "https://github.com/MustCodeAl/undetected-seleniumbase-rs-testing",
         "https://github.com/MustCodeAl/homebrew-tap",
@@ -457,7 +457,17 @@
     },
     {
       "source": "/tutorials/browser_profiles",
-      "destination": "/guides/configure-runs/browser-profiles",
+      "destination": "/stealth/identity/profiles",
+      "permanent": true
+    },
+    {
+      "source": "/guides/configure-runs/browser-profiles",
+      "destination": "/stealth/identity/profiles",
+      "permanent": true
+    },
+    {
+      "source": "/guides/configure-runs/multi-browser-and-features",
+      "destination": "/guides/browser-engines/pure-cdp",
       "permanent": true
     },
     {
@@ -1206,10 +1216,8 @@
             "group": "Configure runs",
             "icon": "sliders",
             "pages": [
-              "guides/configure-runs/multi-browser-and-features",
               "guides/configure-runs/run-settings",
               "guides/configure-runs/headless",
-              "guides/configure-runs/browser-profiles",
               "guides/configure-runs/tracing"
             ]
           },

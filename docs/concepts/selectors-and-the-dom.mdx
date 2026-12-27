@@ -41,15 +41,28 @@ The browser reads HTML text and builds a tree of **nodes**. Most are
 ```
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    F["form id=login"] --> L["label for=user<br/>text: Name"]
-    F --> I["input id=user name=user"]
-    F --> BT["button class=btn primary<br/>text: Sign in"]
+    F("`CONTAINER
+**form**
+id=login`") --> L("`LABEL
+**label**
+for=user, text: Name`")
+    F --> I("`FIELD
+**input**
+id=user, name=user`")
+    F --> BT("`ACTION
+**button**
+class=btn primary, text: Sign in`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class F accent
-    class L,I base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class F hero
+    class L slate
+    class I blue
+    class BT emerald
 ```
 
 *The DOM of that HTML. Each box is an element with attributes; the button has a
@@ -274,19 +287,23 @@ A few details that matter in practice:
 ## Hydration and why clicks get lost
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) SSR Origin
         participant S as Server
     end
-    B->>S: GET the page
-    S-->>B: finished HTML, plus a script tag
-    Note over B: The page is visible. Buttons look ready, but nothing is attached to them yet.
-    B->>S: GET the JavaScript bundle
-    S-->>B: the bundle
-    Note over B: The bundle runs and hydrates. Event handlers are now attached.
+    rect rgb(248, 250, 252)
+        B->>S: GET the page
+        S-->>B: finished HTML, plus a script tag
+        Note over B: The page is visible. Buttons look ready, but nothing is attached to them yet.
+        B->>S: GET the JavaScript bundle
+        S-->>B: the bundle
+        Note over B: The bundle runs and hydrates. Event handlers are now attached.
+    end
 ```
 
 *Server rendering with hydration. The gap between the two notes is where a very

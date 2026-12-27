@@ -496,7 +496,7 @@ impl Client {
 }
 
 #[derive(serde::Serialize)]
-struct OutboundCdpCommand<'a, P: serde::Serialize + ?Sized> {
+struct OutboundCdpCommand<'a, P: ?Sized> {
     id: u64,
     method: &'a str,
     params: &'a P,

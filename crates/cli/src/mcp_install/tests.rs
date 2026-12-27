@@ -10,9 +10,9 @@ mod upgrade;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mcp_dock_lib_rs::apply;
-use mcp_dock_lib_rs::fsx::backup_path;
-use mcp_dock_lib_rs::{Client, Env, Existing, LaunchSpec, Os, Scope};
+use mcp_dock_lib_rs::{
+    Client, Env, Existing, LaunchSpec, Layout, LayoutKind, Os, Scope, backup_path, registered,
+};
 use serde_json::Value;
 
 use super::entry::{Only, PlanInput, plan};
@@ -160,8 +160,77 @@ impl Sandbox {
 
     /// The entries of a client's config.
     fn entries(&self, client: Client, scope: Scope) -> Existing {
-        apply::registered(&self.env, client, scope).unwrap()
+        registered(&self.env, client, scope).unwrap()
     }
+}
+
+/// Encodes `spec` into the JSON shape expected by `layout` for offline test fixtures.
+fn encode_entry(layout: &Layout, spec: &LaunchSpec) -> Value {
+    let mut obj = serde_json::Map::new();
+    match layout.kind {
+        LayoutKind::Plain { typed } => {
+            if typed {
+                obj.insert("type".to_owned(), Value::String("stdio".to_owned()));
+            }
+            obj.insert("command".to_owned(), Value::String(spec.command.clone()));
+            obj.insert(
+                "args".to_owned(),
+                Value::Array(spec.args.iter().cloned().map(Value::String).collect()),
+            );
+            if !spec.env.is_empty() {
+                obj.insert(
+                    "env".to_owned(),
+                    Value::Object(
+                        spec.env
+                            .iter()
+                            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                            .collect(),
+                    ),
+                );
+            }
+        }
+        LayoutKind::Opencode => {
+            obj.insert("type".to_owned(), Value::String("local".to_owned()));
+            let cmd = std::iter::once(spec.command.clone())
+                .chain(spec.args.iter().cloned())
+                .map(Value::String)
+                .collect();
+            obj.insert("command".to_owned(), Value::Array(cmd));
+            if !spec.env.is_empty() {
+                obj.insert(
+                    "environment".to_owned(),
+                    Value::Object(
+                        spec.env
+                            .iter()
+                            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                            .collect(),
+                    ),
+                );
+            }
+            obj.insert("enabled".to_owned(), Value::Bool(true));
+        }
+        LayoutKind::Copilot => {
+            obj.insert("type".to_owned(), Value::String("local".to_owned()));
+            obj.insert("tools".to_owned(), Value::Array(vec![Value::from("*")]));
+            obj.insert("command".to_owned(), Value::String(spec.command.clone()));
+            obj.insert(
+                "args".to_owned(),
+                Value::Array(spec.args.iter().cloned().map(Value::String).collect()),
+            );
+            if !spec.env.is_empty() {
+                obj.insert(
+                    "env".to_owned(),
+                    Value::Object(
+                        spec.env
+                            .iter()
+                            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                            .collect(),
+                    ),
+                );
+            }
+        }
+    }
+    Value::Object(obj)
 }
 
 fn spec(args: &[&str], output: &str) -> LaunchSpec {
@@ -557,7 +626,7 @@ fn a_different_entry_is_left_alone_without_force() {
         let sb = Sandbox::mac();
         let layout = client.layout().unwrap();
         let path = sb.user(client);
-        let existing = layout.entry(&different_spec());
+        let existing = encode_entry(&layout, &different_spec());
         let original = format!(
             "{{\n  \"{}\": {{\n    \"seleniumbase\": {existing},\n    \"seleniumbase-dev\": {existing}\n  }}\n}}\n",
             layout.key
@@ -587,7 +656,7 @@ fn each_entry_is_decided_on_its_own() {
     let sb = Sandbox::mac();
     let layout = Client::Cursor.layout().unwrap();
     let path = sb.user(Client::Cursor);
-    let existing = layout.entry(&different_spec());
+    let existing = encode_entry(&layout, &different_spec());
     sb.put(
         &path,
         &format!("{{\"mcpServers\": {{\"seleniumbase\": {existing}}}}}"),
@@ -615,7 +684,7 @@ fn force_replaces_a_different_entry_where_it_stood() {
         let sb = Sandbox::mac();
         let layout = client.layout().unwrap();
         let path = sb.user(client);
-        let existing = layout.entry(&different_spec());
+        let existing = encode_entry(&layout, &different_spec());
         sb.put(
             &path,
             &format!(
@@ -683,7 +752,7 @@ fn an_entry_with_extra_keys_that_starts_the_same_process_is_unchanged() {
 fn an_opencode_entry_that_is_switched_off_is_different() {
     let sb = Sandbox::mac();
     let layout = Client::Opencode.layout().unwrap();
-    let mut entry = layout.entry(&sb.browser_spec());
+    let mut entry = encode_entry(&layout, &sb.browser_spec());
     entry["enabled"] = Value::Bool(false);
     sb.put(
         &sb.user(Client::Opencode),
@@ -1302,7 +1371,7 @@ mod fake_cli {
         let layout = Client::ClaudeCode.layout().unwrap();
         format!(
             "{{\n  \"numStartups\": 3,\n  \"mcpServers\": {{\n    \"{name}\": {}\n  }}\n}}\n",
-            layout.entry(spec)
+            encode_entry(&layout, spec)
         )
     }
 
@@ -1323,7 +1392,7 @@ mod fake_cli {
                 "--scope",
                 "user",
                 "seleniumbase",
-                &layout.entry(&sb.browser_spec()).to_string()
+                &encode_entry(&layout, &sb.browser_spec()).to_string()
             ])
         );
         assert_eq!(
@@ -1334,7 +1403,7 @@ mod fake_cli {
                 "--scope",
                 "user",
                 "seleniumbase-dev",
-                &layout.entry(&sb.dev_spec()).to_string()
+                &encode_entry(&layout, &sb.dev_spec()).to_string()
             ])
         );
         assert!(

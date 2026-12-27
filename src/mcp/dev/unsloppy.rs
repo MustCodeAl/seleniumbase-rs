@@ -219,19 +219,30 @@ async fn unsloppy_check(args: Args) -> Result<Output, ToolError> {
     })?;
     let project_dir = resolve_confined_project(&cwd, project).await?;
 
-    let unsloppy_bin = which::which("unsloppy").map_err(|err| {
-        ToolError::Failed(
-            SeleniumBaseError::mcp(
-                "unsloppy_check",
-                format!(
-                    "`unsloppy` was not found on PATH ({err:#}); install it (for example \
-                     `cargo install --git https://github.com/MustCodeAl/unsloppy.git --locked \
-                     cli-app`) before running `unsloppy_check`"
-                ),
+    let unsloppy_bin = tokio::task::spawn_blocking(|| which::which("unsloppy"))
+        .await
+        .map_err(|err| {
+            ToolError::Failed(
+                SeleniumBaseError::mcp(
+                    "unsloppy_check",
+                    format!("failed to look up `unsloppy` on PATH: {err:#}"),
+                )
+                .with_source(err),
             )
-            .with_source(err),
-        )
-    })?;
+        })?
+        .map_err(|err| {
+            ToolError::Failed(
+                SeleniumBaseError::mcp(
+                    "unsloppy_check",
+                    format!(
+                        "`unsloppy` was not found on PATH ({err:#}); install it (for example \
+                         `cargo install --git https://github.com/MustCodeAl/unsloppy.git --locked \
+                         cli-app`) before running `unsloppy_check`"
+                    ),
+                )
+                .with_source(err),
+            )
+        })?;
 
     run_unsloppy(&unsloppy_bin, &project_dir, &cli_args).await
 }

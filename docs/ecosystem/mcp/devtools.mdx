@@ -10,18 +10,34 @@ its DevTools endpoint. `sbrs devtools` starts such a browser for them, and the
 so a vendor server and this crate's tools can work on the same tabs.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-  A["sbrs devtools"] -- "starts" --> B["Chrome with its DevTools endpoint"]
-  E["sbrs-mcp, Pure CDP server"] -- "drives it and hands out its endpoint" --> B
-  C["chrome-devtools-mcp (--browserUrl)"] -- "attaches" --> B
-  D["Playwright MCP (--cdp-endpoint)"] -- "attaches" --> B
+  A("`CLI LAUNCHER
+**sbrs devtools**
+Stealthy Chrome session`") -->|"starts"| B("`SHARED ENDPOINT
+**Chrome DevTools**
+127.0.0.1 debugging socket`")
+  E("`MCP SERVER
+**sbrs-mcp (Pure CDP)**
+Drives and shares endpoint`") -->|"drives and hands out"| B
+  C("`DEVTOOLS MCP
+**chrome-devtools-mcp**
+--browserUrl`") -->|"attaches"| B
+  D("`PLAYWRIGHT MCP
+**Playwright MCP**
+--cdp-endpoint`") -->|"attaches"| B
 
-  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-  class E accent
-  class A,D base
-  class B,C remote
+  classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef heroBlue fill:#1D4ED8,stroke:#1E40AF,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  class A teal
+  class E hero
+  class C blue
+  class D violet
+  class B heroBlue
+  linkStyle 1 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 *Several servers, one browser.*

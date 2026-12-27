@@ -27,21 +27,27 @@ a fake and record it as a HAR file.
 ## The life of one request
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Name Lookup
         participant R as DNS resolver
+    end
+    box rgb(240, 253, 250) Origin
         participant S as Server
     end
-    B->>R: what is the address of shop.example.com?
-    R-->>B: 203.0.113.7
-    B->>S: TCP connect to 203.0.113.7 port 443
-    B->>S: TLS handshake (ClientHello, certificate check)
-    S-->>B: certificate and keys agreed, channel encrypted
-    B->>S: GET /inbox with headers and cookies
-    S-->>B: 200 OK with headers and the HTML
+    rect rgb(248, 250, 252)
+        B->>R: what is the address of shop.example.com?
+        R-->>B: 203.0.113.7
+        B->>S: TCP connect to 203.0.113.7 port 443
+        B->>S: TLS handshake (ClientHello, certificate check)
+        S-->>B: certificate and keys agreed, channel encrypted
+        B->>S: GET /inbox with headers and cookies
+        S-->>B: 200 OK with headers and the HTML
+    end
 ```
 
 Each arrow can fail for its own reason, and each is a place where something can
@@ -67,16 +73,33 @@ destination address, destination port. That is how a browser keeps a hundred
 connections to the same server on port 443 apart.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 42, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    A["Application: HTTP, WebSocket, DNS"] --> B["Security: TLS, or built into QUIC"]
-    B --> C["Transport: TCP or UDP"]
-    C --> D["Network: IP, addresses and routing"]
-    D --> E["Link: Wi-Fi, Ethernet, cable"]
+    A("`APPLICATION
+**HTTP, WebSocket, DNS**
+Messages and payloads`") --> B("`SECURITY
+**TLS or QUIC**
+Encryption and identity`")
+    B --> C("`TRANSPORT
+**TCP or UDP**
+Ports, streams, delivery`")
+    C --> D("`NETWORK
+**IP**
+Addresses and routing`")
+    D --> E("`LINK
+**Wi-Fi, Ethernet, cable**
+Physical frames on the wire`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class A accent
-    class B,C,D,E base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class A hero
+    class B violet
+    class C blue
+    class D teal
+    class E slate
 ```
 
 *The layers a request passes through. Each layer only talks to its neighbours.*
@@ -90,20 +113,24 @@ reorders packets all the time; TCP numbers the bytes, asks for the missing ones
 again and slows down when the network is crowded.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Initiator
         participant C as Client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Responder
         participant S as Server
     end
-    C->>S: SYN, I want to connect
-    S-->>C: SYN and ACK, agreed
-    C->>S: ACK, connected
-    Note over C,S: The connection is open. TLS adds its own handshake here.
-    C->>S: bytes of the request
-    S-->>C: bytes of the response
-    C->>S: FIN, I am done
+    rect rgb(248, 250, 252)
+        C->>S: SYN, I want to connect
+        S-->>C: SYN and ACK, agreed
+        C->>S: ACK, connected
+        Note over C,S: The connection is open. TLS adds its own handshake here.
+        C->>S: bytes of the request
+        S-->>C: bytes of the response
+        C->>S: FIN, I am done
+    end
 ```
 
 *The three-way handshake opens a TCP connection, one round trip before any data.*
@@ -324,18 +351,29 @@ When the queue is full, the stream reports it, and a well-behaved producer pause
 until the consumer catches up.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    P["Producer<br/>server or file"] -- "chunks" --> Q["Queue<br/>high water mark"]
-    Q -- "chunks" --> K["Consumer<br/>your code"]
-    K -. "slow: queue fills" .-> Q
-    Q -. "pause" .-> P
+    P("`SOURCE
+**Producer**
+Server or file stream`") -->|"chunks"| Q("`BUFFER
+**Queue**
+High water mark`")
+    Q -->|"chunks"| K("`SINK
+**Consumer**
+Your Rust code`")
+    K -.->|"slow: queue fills"| Q
+    Q -.->|"pause"| P
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class K accent
-    class Q base
-    class P remote
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class P blue
+    class Q amber
+    class K hero
+    linkStyle 0 stroke:#2563EB,stroke-width:2px,color:#1E40AF
+    linkStyle 1 stroke:#2563EB,stroke-width:2px,color:#1E40AF
+    linkStyle 2 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 3 stroke:#D97706,stroke-width:2px,color:#92400E
 ```
 
 *Backpressure: a full queue tells the producer to wait.*

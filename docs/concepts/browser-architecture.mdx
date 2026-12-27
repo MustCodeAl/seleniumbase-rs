@@ -51,28 +51,41 @@ controls. [How a page loads](/concepts/how-a-page-loads) covers the render steps
 ## The three families
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    subgraph Blink["Blink + V8"]
-        C["Chrome"]
-        E["Edge"]
-        B["Brave, Opera, Vivaldi, Comet"]
-        S["Samsung Internet"]
+    subgraph Blink["`**Blink + V8**`"]
+        C("`CHROMIUM
+**Chrome**`")
+        E("`MICROSOFT
+**Edge**`")
+        B("`FORKS
+**Brave, Opera, Vivaldi, Comet**`")
+        S("`MOBILE
+**Samsung Internet**`")
     end
-    subgraph WebKit["WebKit + JavaScriptCore"]
-        SA["Safari"]
-        IOS["Every browser on iPhone and iPad<br/>(outside the EU)"]
+    subgraph WebKit["`**WebKit + JavaScriptCore**`"]
+        SA("`APPLE
+**Safari**`")
+        IOS("`IOS / IPADOS
+**Every browser on iPhone and iPad**
+outside the EU`")
     end
-    subgraph Gecko["Gecko + SpiderMonkey"]
-        F["Firefox"]
+    subgraph Gecko["`**Gecko + SpiderMonkey**`"]
+        F("`MOZILLA
+**Firefox**`")
     end
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class B,S base
-    class C,E,SA,IOS,F remote
-    style Blink fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style WebKit fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
-    style Gecko fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class C,E blue
+    class B,S teal
+    class SA,IOS violet
+    class F orange
+    style Blink fill:#F8FAFC,stroke:#2563EB,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#1E40AF
+    style WebKit fill:#FAF5FF,stroke:#7C3AED,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#5B21B6
+    style Gecko fill:#FFFBF7,stroke:#C2410C,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#9A3412
 ```
 
 *Browsers grouped by the engine they are built on.*
@@ -164,23 +177,48 @@ others, and a page that has been taken over by an attacker must not be able to
 read the rest of your computer.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    B["Browser process<br/>windows, tab strip, address bar, permissions, profile on disk"]
-    N["Network service<br/>DNS, TLS, HTTP, cache, cookies"]
-    G["GPU process<br/>drawing, video, WebGL"]
-    R1["Renderer process<br/>site A: DOM, CSS, JavaScript"]
-    R2["Renderer process<br/>site B"]
-    X["Extension and utility processes"]
+    B("`COORDINATOR
+**Browser process**
+Windows, tab strip, address bar,
+permissions, profile on disk`")
+    N("`TRANSPORT
+**Network service**
+DNS, TLS, HTTP,
+cache, cookies`")
+    G("`GRAPHICS
+**GPU process**
+Drawing, video,
+WebGL`")
+    R1("`SANDBOX A
+**Renderer process**
+Site A: DOM, CSS,
+JavaScript`")
+    R2("`SANDBOX B
+**Renderer process**
+Site B isolated
+origin`")
+    X("`UTILITIES
+**Extension and utility**
+Isolated background
+helper processes`")
     B --> N
     B --> G
     B --> R1
     B --> R2
     B --> X
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class N,G,R1,R2,X base
-    class B remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class B hero
+    class N blue
+    class G violet
+    class R1,R2 teal
+    class X amber
 ```
 
 *The main processes of Chrome. Arrows mean "starts and talks to".*

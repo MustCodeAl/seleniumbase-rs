@@ -2880,16 +2880,27 @@ cmd run-scenario help_heading=Tests help="Run a scenario file, the way to do sev
     complete dashboard type=path:html,htm
     example "sbrs run-scenario --file scenario.json"
 }
-cmd completions help_heading="Info and setup" help="Generate a completion script for a supported shell, or a Fig spec." {
+cmd completions help_heading="Info and setup" help="Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`)." {
     flag "-h --help" help="Print help" action=help builtin=#true
-    arg <SHELL> help="Shell (or `fig` for a Fig spec) to generate completions for" {
+    arg <SHELL> help="Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)" {
         choices {
             choice bash
             choice zsh
             choice fish
             choice elvish
             choice powershell
-            choice fig help="A Fig completion spec (TypeScript), the format of the withfig/autocomplete repository that Warp's built-in completions, inshellisense and Amazon Q use."
+            choice warp help="Warp Terminal TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice inshellisense help="Microsoft Inshellisense TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice inshellisense-json help="Microsoft Inshellisense JSON completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice carapace help="Carapace multi-shell YAML completion spec (`carapace-spec`)."
+            choice nushell help="Nushell typed `export extern` completion module." {
+                alias nu
+            }
+            choice warp-workflows help="Warp Terminal Workflows YAML (`~/.warp/workflows/sbrs.yaml`)."
+            choice fig help="Open-source `withfig/autocomplete` (`Fig.Spec`) TypeScript completion module (consumed by Warp Terminal and Microsoft Inshellisense)."
+            choice mcp-schema help="JSON MCP tool descriptor catalog generated via `usage-mcp-bridge`."
+            choice mcp-rmcp help="Generated `rmcp` MCP server Rust module via `usage-mcp-bridge`."
+            choice mcp-rust-sdk help="Generated `rust-mcp-sdk` MCP server Rust module via `usage-mcp-bridge`."
             choice usage help="A usage spec (KDL) for jdx/usage and mise, which turn it into completions, Markdown and man pages."
             choice man help="The man page of `sbrs` (roff), the same page as `man/man1/sbrs.1` of the repository: write it to a `man1` folder of `MANPATH` and `man sbrs` reads it."
         }

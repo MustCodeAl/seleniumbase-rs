@@ -379,17 +379,41 @@ with changes. Requests no rule matches are untouched, and other tabs are never
 affected.
 
 ```mermaid
-graph LR
-  R["A request from the page"] --> M{"First matching Rule"}
-  M -->|block| B["Blocked"]
-  M -->|fulfill| F["A made-up response"]
-  M -->|modify| S["Sent on with changes"]
-  M -->|no rule matches| U["Untouched"]
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
+flowchart LR
+  R("`INCOMING
+**Page request**
+Paused by Fetch domain`") --> M{"`**First matching
+Rule**`"}
+  M -->|"block"| B("`ABORT
+**Blocked**
+Request fails locally`")
+  M -->|"fulfill"| F("`SYNTHETIC
+**Mock response**
+Returned immediately`")
+  M -->|"modify"| S("`REWRITE
+**Sent with changes**
+Headers, URL, or body`")
+  M -->|"no rule matches"| U("`PASSTHROUGH
+**Untouched**
+Continues to origin`")
 
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-  class R,F,S,U base
-  class M,B caution
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px
+  classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+  classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  class R blue
+  class M amber
+  class B rose
+  class F violet
+  class S teal
+  class U emerald
+  linkStyle 1 stroke:#E11D48,stroke-width:2px,color:#9F1239
+  linkStyle 2 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+  linkStyle 3 stroke:#0D9488,stroke-width:2px,color:#115E59
+  linkStyle 4 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 ```rust,no_run

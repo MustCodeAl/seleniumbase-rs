@@ -99,28 +99,34 @@ Passkeys replace shared passwords with asymmetric public-key cryptography bound
 to the site's **Relying Party ID (`rpId`)** and verified origin:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(100, 116, 139, 0.09)
+    autonumber
+    box rgb(239, 246, 255) Origin
         participant RP as Relying Party Server
+    end
+    box rgb(240, 253, 250) User Agent
         participant Browser as Browser WebAuthn API
     end
-    box rgba(206, 66, 43, 0.08)
+    box rgb(255, 247, 237) Key Store
         participant Auth as Hardware or Virtual Authenticator
     end
 
-    RP-->>Browser: Registration challenge + rpId + user.id
-    Browser->>Browser: Verify origin matches rpId, build clientDataJSON
-    Browser->>Auth: CTAP2 MakeCredential(clientDataHash, rp, user)
-    Auth->>Auth: Generate key pair, increment signCount, sign attestation
-    Auth-->>Browser: PublicKeyCredential (attestationObject + credentialId)
-    Browser-->>RP: Store public key + credentialId for user
+    rect rgb(248, 250, 252)
+        RP-->>Browser: Registration challenge + rpId + user.id
+        Browser->>Browser: Verify origin matches rpId, build clientDataJSON
+        Browser->>Auth: CTAP2 MakeCredential(clientDataHash, rp, user)
+        Auth->>Auth: Generate key pair, increment signCount, sign attestation
+        Auth-->>Browser: PublicKeyCredential (attestationObject + credentialId)
+        Browser-->>RP: Store public key + credentialId for user
 
-    Note over RP,Auth: Later sign-in (Authentication)
-    RP-->>Browser: Assertion challenge + allowCredentials
-    Browser->>Auth: CTAP2 GetAssertion(rpIdHash, clientDataHash)
-    Auth->>Auth: Verify user presence / verification, sign with private key
-    Auth-->>RP: Signed assertion + authenticatorData
-    RP->>RP: Verify signature against stored public key
+        Note over RP,Auth: Later sign-in (Authentication)
+        RP-->>Browser: Assertion challenge + allowCredentials
+        Browser->>Auth: CTAP2 GetAssertion(rpIdHash, clientDataHash)
+        Auth->>Auth: Verify user presence / verification, sign with private key
+        Auth-->>RP: Signed assertion + authenticatorData
+        RP->>RP: Verify signature against stored public key
+    end
 ```
 
 Because real passkeys require hardware biometrics (Touch ID, Windows Hello,

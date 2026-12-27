@@ -2,6 +2,9 @@
 /target_check
 /target-tui
 /apps/sbrs-desktop/src-tauri/target/
+/examples/*/src-tauri/target/
+/fuzz/target/
+/tools/diagrams/target/
 /.copilot-target
 /book
 .DS_Store
@@ -50,8 +53,18 @@ mcp-token
 *.snap.new
 *.pending-snap
 
-# Local unsloppy verification receipts
+# Local unsloppy, ohmyrust, antislop, and TokenSave scratch/index directories
 .unsloppy/
+.deslop/
+.ohmyrust/
+.antislop-pixel/
+.tokensave/
+
+# Local benchmark JSON and patch output (scripts/update_benchmarks_doc.py)
+/bench_output/
+
+# Personal local mise overrides
+mise.local.toml
 
 # Local AI agent worktree scratch metadata
 /.claude/

@@ -367,16 +367,33 @@ changes the handshake.
 ## Where seleniumbase-rs answers
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 42, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart BT
-    N["Network<br/>proxy, WebRTC policy, TLS and HTTP/2 (stealth crates)"] --> L["Launch<br/>flags, preferences, binary patching"]
-    L --> C["DevTools overrides<br/>user agent, Client Hints, time zone, locale, geolocation"]
-    C --> J["Page script<br/>evasion providers run before the page's own scripts"]
-    J --> B["Behaviour<br/>humanized mouse and keyboard"]
+    N("`LAYER 1 - NETWORK
+**Wire and proxy**
+Proxy, WebRTC policy, TLS and HTTP/2`") --> L("`LAYER 2 - LAUNCH
+**Process startup**
+Flags, preferences, binary patching`")
+    L --> C("`LAYER 3 - PROTOCOL
+**DevTools overrides**
+User agent, Client Hints, timezone, locale, geo`")
+    C --> J("`LAYER 4 - RUNTIME
+**Page script**
+Evasion providers run before page scripts`")
+    J --> B("`LAYER 5 - INTERACTION
+**Behaviour**
+Humanized mouse curves and keyboard timing`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class N,L,C,B base
-    class J caution
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class N blue
+    class L teal
+    class C violet
+    class J orange
+    class B hero
 ```
 
 *Each layer has its own way to change what the site sees*

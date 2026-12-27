@@ -70,25 +70,25 @@ The vendors you meet most:
 Almost every vendor uses the same three steps:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#D97706", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFFBEB", "labelBoxBorderColor": "#D97706", "labelTextColor": "#78350F", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Your Site
         participant P as Your page
-    end
-    box rgba(100, 116, 139, 0.09)
-        participant W as Vendor widget
-    end
-    box rgba(206, 66, 43, 0.08)
         participant S as Your server
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Challenge Vendor
+        participant W as Vendor widget
         participant V as Vendor siteverify
     end
-    P->>W: loads the widget with the public site key
-    W->>W: runs its checks, maybe shows a puzzle
-    W-->>P: a short-lived token, written into the form
-    P->>S: submits the form with the token
-    S->>V: sends the token and the secret key
-    V-->>S: valid or not, with a score or reasons
+    rect rgb(248, 250, 252)
+        P->>W: loads the widget with the public site key
+        W->>W: runs its checks, maybe shows a puzzle
+        W-->>P: a short-lived token, written into the form
+        P->>S: submits the form with the token
+        S->>V: sends the token and the secret key
+        V-->>S: valid or not, with a score or reasons
+    end
 ```
 
 *The token is the proof. The browser never decides the result; only the vendor's

@@ -7,12 +7,12 @@ keywords: ["ide", "antigravity", "jetbrains", "rustrover", "neovim", "vscode", "
 
 <Visibility for="agents">
 
-Summary for AI exports: External IDE templates, the Neovim Lua helper, and the 5-command TypeScript Raycast extension live in the companion repository (`https://github.com/MustCodeAl/seleniumbase-rs-browser-extension`, `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`), not in core `seleniumbase-rs/contrib/`. For automatic MCP client registration across 46 AI clients, run `sbrs-mcp install <client>` (e.g. `antigravity`, `jetbrains`, `mcphub-nvim`, `vscode`, `zed`, `raycast`). For the official Antigravity/Claude/Codex plugin bundle, install from `plugins/seleniumbase-rs/` in `seleniumbase-rs`.
+Summary for AI exports: External IDE templates, the Neovim Lua helper, and the 5-command TypeScript Raycast extension live in the companion repository (`https://github.com/MustCodeAl/seleniumbase-rs-companion`, `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`), not in core `seleniumbase-rs/contrib/`. For automatic MCP client registration across 46 AI clients, run `sbrs-mcp install <client>` (e.g. `antigravity`, `jetbrains`, `mcphub-nvim`, `vscode`, `zed`, `raycast`). For the official Antigravity/Claude/Codex plugin bundle, install from `plugins/seleniumbase-rs/` in `seleniumbase-rs`.
 
 </Visibility>
 
 The `integrations/` directory of the
-[companion repository](https://github.com/MustCodeAl/seleniumbase-rs-browser-extension/tree/main/integrations)
+[companion repository](https://github.com/MustCodeAl/seleniumbase-rs-companion/tree/main/integrations)
 ships ready-to-use configurations and companion tools for **Antigravity**,
 **JetBrains / RustRover**, **Neovim (`mcphub.nvim`)**, **VS Code**, **Zed**, and
 **Raycast**, paired with automated registration via `sbrs-mcp install` (backed
@@ -209,8 +209,8 @@ interpolation.
 Requires Node.js 20+ and the Raycast desktop app:
 
 ```bash Terminal
-git clone https://github.com/MustCodeAl/seleniumbase-rs-browser-extension
-cd seleniumbase-rs-browser-extension/integrations/raycast
+git clone https://github.com/MustCodeAl/seleniumbase-rs-companion
+cd seleniumbase-rs-companion/integrations/raycast
 npm install
 npm run dev
 ```

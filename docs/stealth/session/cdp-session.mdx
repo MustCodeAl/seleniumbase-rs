@@ -70,20 +70,50 @@ Every `CdpFetch` also carries `egress: EgressReport` (`proxy`, `country`, `finge
 In short:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    A["fetch(url): load the URL"] --> B["detect, then MitigationPolicy"]
-    B -->|a real page| C["CdpFetch"]
-    B -->|a challenge| D["solve_challenge"]
-    D -->|load again with the clearance| A
-    B -->|repeated challenges| E["rotate_proxy, then rotate_fingerprint"]
+    A("`STEP 1
+**fetch(url)**
+Load target page`") --> B("`GATE
+**detect + MitigationPolicy**
+Classify response outcome`")
+    B -->|"a real page"| C("`DONE
+**CdpFetch**
+Return page content`")
+    B -->|"a challenge"| D("`MITIGATE
+**solve_challenge**
+Earn clearance token`")
+    D -->|"load again with clearance"| A
+    B -->|"repeated challenges"| E("`ROTATE
+**rotate_proxy + rotate_fingerprint**
+Fresh egress and identity`")
     E --> A
-    B -->|"a rate limit, or a block with no egress to change to"| F["cooldown for the site"]
-    B -->|the attempts run out| G["SessionError::Unsolved or SessionError::GaveUp"]
+    B -->|"rate limit or no egress left"| F("`BACKOFF
+**Cooldown**
+Pause requests for site`")
+    B -->|"attempts exhausted"| G("`ERROR
+**SessionError**
+Unsolved or GaveUp`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class A,B,C,E,F base
-    class D,G caution
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class A blue
+    class B orange
+    class C heroOk
+    class D amber
+    class E violet
+    class F slate
+    class G rose
+    linkStyle 1 stroke:#059669,stroke-width:2px,color:#065F46
+    linkStyle 2 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 3 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 4 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+    linkStyle 7 stroke:#E11D48,stroke-width:2px,color:#9F1239
 ```
 
 *One fetch, and where each answer leads*

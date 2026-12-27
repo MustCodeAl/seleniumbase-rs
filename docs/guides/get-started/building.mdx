@@ -123,7 +123,7 @@ workspace layout, the checks, the real-Chrome tests and build problems), see
 - **Default (`seleniumbase-rs`, `default = ["webdriver"]`)**: enables both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) via `use seleniumbase_rs::prelude::*;`.
 - **Lean Pure CDP (`seleniumbase-rs-cdp` or `default-features = false`)**: Pure CDP (`sb_cdp`) and Layer 0 `undetected` with zero `thirtyfour` or driver downloaders.
 - **Stealth (`seleniumbase-rs-stealth`)**: single dependency re-exporting `seleniumbase_rs` alongside `identity`, `client`, `network`, and `session` (`default = ["session", "webdriver"]`, `default-features = false, features = ["session"]` for Pure CDP only, `features = ["network"]` for BoringSSL TLS/HTTP2, `features = ["http3"]` for HTTP/3).
-- **Plugins**: enable built-in plugins via `features = ["plugin-shield", ...]` or `plugins-builtin` on `seleniumbase-rs`, or add standalone crates from `seleniumbase-rs-plugins` using the exact `rev` pinned in `Cargo.toml` (`5fe5328d10f76bf7ba64266ad121af25efd8e0d9`).
+- **Plugins**: enable built-in plugins via `features = ["plugin-shield", ...]` or `plugins-builtin` on `seleniumbase-rs`, or add standalone crates from `seleniumbase-rs-plugins` using the exact `rev` pinned in `Cargo.toml` (`cce4aac34f22debfaf60f5ce69bf466cf8e01f6d`).
 
 <Visibility for="agents">
 
@@ -135,7 +135,7 @@ Summary for AI exports (v0.18.1): install Rust 1.100 (rustup), a C compiler and 
 | Property | Current value |
 | --- | --- |
 | Workspace version | `0.18.1` |
-| Rust edition / MSRV | Edition `2024`, Rust `1.100` |
+| Rust edition / MSRV | Edition `2024`, Rust `1.101` |
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
 | Workspace crates (5) | `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`), `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`) |
@@ -588,7 +588,6 @@ package `seleniumbase-rs-cli` turns `pdf`, `mcp-server`, `mcp-client`, and
 | `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
 | `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
 | `profiling` | `dep:quantum-pulse` | Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`. Off by default: zero dependencies and zero runtime cost when disabled. |
-| `mcp-tokensave` | `mcp-server` | Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH. |
 {/* auto-sync:END feature-flags */}
 
 Combine them with `--features "mcp-server tui"`. OCR lives in [`seleniumbase-rs-plugin-ocr`](/plugins/community/ocr), cloud logging for GCS/Azure lives in [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging), and wire/fingerprint stealth lives in [`seleniumbase-rs-stealth`](/stealth/session/first-fetch).

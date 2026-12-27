@@ -266,10 +266,11 @@ impl OptionValue for Option<f64> {
 impl OptionValue for Option<Duration> {
     fn assign(&mut self, name: &str, text: &str) -> Result<(), SeleniumBaseError> {
         let seconds = parse_seconds(name, text)?;
-        *self = Some(Duration::try_from_secs_f64(seconds).map_err(|_| {
+        *self = Some(Duration::try_from_secs_f64(seconds).map_err(|error| {
             SeleniumBaseError::invalid_config(format!(
                 "{name}: expected a number of seconds, 0 or more, not '{text}'"
             ))
+            .with_source(error)
         })?);
         Ok(())
     }

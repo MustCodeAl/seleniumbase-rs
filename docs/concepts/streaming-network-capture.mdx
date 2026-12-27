@@ -15,26 +15,56 @@ Summary for AI exports (Zero-Copy Streaming Network Capture): How zero-copy stre
 Traditional browser automation frameworks record HTTP traffic by accumulating every request, response, header, and payload in an in-memory array until the recording session is stopped. In long-running web crawler runs or heavy asset-intensive single-page apps (SPAs), this buffering pattern easily consumes gigabytes of heap memory and triggers Out-Of-Memory (OOM) process crashes.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    subgraph Buffered["Traditional HAR Buffering (RAM Heavy)"]
-        Req1["Request 1"] --> Heap["In-Memory Vec of HarEntry"]
-        Req2["Request 2"] --> Heap
-        ReqN["Request 50,000+ (OOM crash)"] --> Heap
-        Heap -->|Flush on close| FileA["archive.har"]
+    subgraph Buffered["`**Traditional HAR Buffering (RAM Heavy)**`"]
+        Req1("`TRAFFIC
+**Request 1**`") --> Heap("`UNBOUNDED RAM
+**In-Memory Vec of HarEntry**
+Retains all payloads`")
+        Req2("`TRAFFIC
+**Request 2**`") --> Heap
+        ReqN("`FAILURE RISK
+**Request 50,000+**
+OOM crash`") --> Heap
+        Heap -->|"Flush on close"| FileA("`DISK
+**archive.har**
+Written only at end`")
     end
 
-    subgraph Streaming["Streaming Network Dumper (Zero-Copy)"]
-        StreamIn["Incoming CDP Network Events"] --> BufWriter["Tokio BufWriter (64 KB buffer)"]
-        BufWriter -->|Append line immediately| Disk["capture.jsonl / capture.har"]
-        BufWriter -->|Discard completed entry from RAM| GC["Freed Memory"]
+    subgraph Streaming["`**Streaming Network Dumper (Zero-Copy)**`"]
+        StreamIn("`LIVE STREAM
+**Incoming CDP Events**
+One entry at a time`") --> BufWriter("`BOUNDED BUFFER
+**Tokio BufWriter**
+64 KB fixed window`")
+        BufWriter -->|"Append line immediately"| Disk("`DISK OUTPUT
+**capture.jsonl / .har**
+Continuous flush`")
+        BufWriter -->|"Discard completed entry"| GC("`CONSTANT RAM
+**Freed Memory**
+Flat heap usage`")
     end
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class Req1,Heap,Req2,FileA,StreamIn,BufWriter,Disk,GC base
-    class ReqN caution
-    style Buffered fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style Streaming fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class Req1,Req2,FileA slate
+    class Heap amber
+    class ReqN rose
+    class StreamIn blue
+    class BufWriter teal
+    class Disk heroOk
+    class GC emerald
+    style Buffered fill:#FFFBF7,stroke:#D97706,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#92400E
+    style Streaming fill:#F0FDF4,stroke:#059669,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#065F46
+    linkStyle 2 stroke:#E11D48,stroke-width:2px
+    linkStyle 5 stroke:#059669,stroke-width:2px,color:#065F46
+    linkStyle 6 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
 ---

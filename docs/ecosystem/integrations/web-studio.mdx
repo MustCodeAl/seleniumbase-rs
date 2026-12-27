@@ -1,18 +1,18 @@
 ---
 title: "Web Studio (seleniumbase-rs-web)"
-description: "Run the standalone Actix Web 4 + Pure CDP v0.18.0 Web Studio for interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, web crawling, and multi-account sessions."
+description: "Run the standalone Actix Web 4 + Pure CDP v0.18.1 Web Studio for interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling."
 icon: "browser"
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Web Studio (seleniumbase-rs-web)): Run the standalone Actix Web 4 + Pure CDP v0.18.0 Web Studio for interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, web crawling, and multi-account sessions. Topics covered: Architecture & Tech Stack; UI Workbench Tabs; HTTP API Endpoints; Local Setup & Running; Pairing Web Studio with `sbrs-mcp`. Key APIs/items on this page: `html_to_markdown`, `serde_json`, `SB_WEB_HOST`, `SB_WEB_PORT`, `SB_WEB_ALLOW_LOCAL_URLS`. Ecosystem integration documented centrally in `seleniumbase-rs/docs/`. Commander Desktop (`apps/sbrs-desktop`) and official agent plugins (`plugins/seleniumbase-rs/`) live in core `seleniumbase-rs`; Manifest V3 browser extensions and IDE/Neovim/Raycast integrations (`integrations/`) live in `seleniumbase-rs-browser-extension` v0.1.3; Web Studio lives in `seleniumbase-rs-web`; Homebrew formulas live in `MustCodeAl/homebrew-tap`.
+Summary for AI exports (Web Studio (seleniumbase-rs-web)): Run the standalone Actix Web 4 + Pure CDP v0.18.1 Web Studio for interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling. Topics covered: Architecture & Tech Stack; UI Workbench Tabs; HTTP API Endpoints; Local Setup & Running; Pairing Web Studio with `sbrs-mcp`. Key APIs/items on this page: `html_to_markdown`, `serde_json`, `SB_WEB_HOST`, `SB_WEB_PORT`, `SB_WEB_ALLOW_LOCAL_URLS`. Ecosystem integration documented centrally in `seleniumbase-rs/docs/`. Commander Desktop (`apps/sbrs-desktop`) and official agent plugins (`plugins/seleniumbase-rs/`) live in core `seleniumbase-rs`; Manifest V3 browser extensions and IDE/Neovim/Raycast integrations (`integrations/`) live in `seleniumbase-rs-browser-extension` v0.1.3; Web Studio lives in `seleniumbase-rs-web` v0.18.1; Homebrew formulas live in `MustCodeAl/homebrew-tap`.
 
 </Visibility>
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
 
-**SeleniumBaseRust Web Studio** (`seleniumbase-rs-web`, `v0.18.0`) is a standalone Actix Web 4 API server and TypeScript web UI built on `seleniumbase-rs` (`v0.18.0`, Pure CDP + `test-util`) and `seleniumbase-rs-plugin-extractor` (`html_to_markdown`). It exposes an interactive browser workbench at `http://127.0.0.1:8080` for running actions, extracting Markdown and tables, converting scripts to Rust, crawling sites, inspecting BiDi/HAR traffic, and orchestrating multi-account login flows.
+**SeleniumBaseRust Web Studio** (`seleniumbase-rs-web`, `v0.18.1`) is a standalone Actix Web 4 API server and TypeScript web UI built on `seleniumbase-rs` (`v0.18.1`, Pure CDP + `cli`) and `seleniumbase-rs-plugin-extractor` (`html_to_markdown`). It exposes an interactive browser workbench at `http://127.0.0.1:8080` for running actions, extracting Markdown and tables, converting scripts to Rust, crawling sites, and inspecting BiDi/HAR traffic.
 
 <Note>
 Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) instead of the browser-hosted Actix Web studio? See [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui).
@@ -22,7 +22,7 @@ Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) inst
 
 ## Architecture & Tech Stack
 
-- **Backend**: Rust 2024 (`actix-web 4`, `actix-files 0.7`, `actix-cors 0.7`, `serde`/`serde_json`, `tsync 3.1.0`) wired directly to `seleniumbase-rs` (`v0.18.0`, features `["pure-cdp", "test-util"]`) and `seleniumbase-rs-plugin-extractor`.
+- **Backend**: Rust 2024 (`actix-web 4`, `actix-files 0.7`, `actix-cors 0.7`, `serde`/`serde_json`, `tsync 3.1.0`) wired directly to `seleniumbase-rs` (`cli` feature) and `seleniumbase-rs-plugin-extractor`.
 - **Frontend**: TypeScript (`5.6.3`) compiled into `./public/` (`index.html`, `app.js`, `style.css`) with generated request/response types kept in sync via `tsync`.
 - **Default Bind Address & Env Vars**: `http://127.0.0.1:8080`, configured via `SB_WEB_HOST` (default `127.0.0.1`), `SB_WEB_PORT` (default `8080`, `1..=65535`), and `SB_WEB_ALLOW_LOCAL_URLS` (`1`/`true`/`yes`/`on` to allow loopback/private/link-local target URLs; blocked by default for SSRF protection).
 
@@ -30,7 +30,7 @@ Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) inst
 
 ## UI Workbench Tabs
 
-The Web Studio SPA (`public/index.html` + `src/app.ts`) organizes workflows across six tabs:
+The Web Studio SPA (`public/index.html` + `src/app.ts`) organizes workflows across five tabs:
 
 | Tab | Purpose |
 | :--- | :--- |
@@ -39,13 +39,12 @@ The Web Studio SPA (`public/index.html` + `src/app.ts`) organizes workflows acro
 | **Code Converter** | Translate Playwright, Puppeteer, or Python SeleniumBase scripts into idiomatic Rust (`seleniumbase-rs`) via `POST /api/importer/convert` |
 | **Web Crawler** | Configure and kick off site crawls with depth and URL controls |
 | **BiDi & HAR Stream** | Inspect captured HAR traffic, network responses, and live browser telemetry |
-| **Multi-Account Sessions** | Run isolated multi-account login and session workflows concurrently |
 
 ---
 
 ## HTTP API Endpoints
 
-`src/main.rs` mounts static assets (`Files::new("/", "./public").index_file("index.html")`) alongside `src/handlers.rs::configure_api_routes`, exposing 14 API paths (15 method/route bindings):
+`src/main.rs` mounts static assets (`Files::new("/", "./public").index_file("index.html")`) alongside `src/handlers.rs::configure_api_routes`, exposing 13 API paths (14 method/route bindings):
 
 | Endpoint | Purpose |
 | :--- | :--- |
@@ -63,7 +62,6 @@ The Web Studio SPA (`public/index.html` + `src/app.ts`) organizes workflows acro
 | `POST /api/actions/screenshot` | Capture and return a page screenshot |
 | `POST /api/actions/solve-captcha` | Run captcha-assisted verification workflows |
 | `POST /api/crawler/start` | Start a crawl job over target URLs |
-| `POST /api/multi-login/run` | Execute multi-account login workflows |
 
 ---
 
@@ -108,7 +106,7 @@ Web Studio complements [MCP servers](/ecosystem/mcp/server) during interactive d
 
 ## See Also
 
-- [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui) — the in-repo Tauri 3 desktop runner (`apps/sbrs-desktop`), Commander TUI, and `gui` feature.
-- [MCP servers](/ecosystem/mcp/server) — Streamable HTTP and stdio MCP integration for AI coding clients.
-- [Pure CDP Engine](/guides/browser-engines/pure-cdp) — underlying driverless Chromium/Edge/Brave/Opera/Vivaldi engine powering Web Studio.
-- [Ecosystem overview](/ecosystem/overview) — companion repositories and tools.
+- [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui): the in-repo Tauri 3 desktop runner (`apps/sbrs-desktop`), Commander TUI, and `gui` feature.
+- [MCP servers](/ecosystem/mcp/server): Streamable HTTP and stdio MCP integration for AI coding clients.
+- [Pure CDP Engine](/guides/browser-engines/pure-cdp): underlying driverless Chromium/Edge/Brave/Opera/Vivaldi engine powering Web Studio.
+- [Ecosystem overview](/ecosystem/overview): companion repositories and tools.

@@ -37,23 +37,29 @@ mitmproxy, Charles, Proxyman, or `seleniumbase-rs-stealth`'s `MitmProxy`), two
 separate TLS handshakes occur:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#C53A23", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF7ED", "labelBoxBorderColor": "#C53A23", "labelTextColor": "#7C2D12", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(239, 246, 255) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(255, 247, 237) TLS Termination
         participant P as Intercepting Proxy
+    end
+    box rgb(240, 253, 250) Remote
         participant S as Origin Server
     end
-    B->>P: CONNECT example.com:443
-    P-->>B: 200 Connection Established
-    B->>P: TLS ClientHello (SNI example.com)
-    P->>P: Mint leaf cert for example.com signed by Proxy CA
-    P-->>B: Leaf cert + Proxy CA chain (verified against SPKI pin or policies.json)
-    P->>S: Upstream TLS ClientHello (SNI example.com)
-    S-->>P: Real origin certificate (verified by proxy)
-    B->>P: Encrypted HTTP request (decoded by proxy)
-    P->>S: Re-encrypted HTTP request
+    rect rgb(248, 250, 252)
+        B->>P: CONNECT example.com:443
+        P-->>B: 200 Connection Established
+        B->>P: TLS ClientHello (SNI example.com)
+        P->>P: Mint leaf cert for example.com signed by Proxy CA
+        P-->>B: Leaf cert + Proxy CA chain (verified against SPKI pin or policies.json)
+        P->>S: Upstream TLS ClientHello (SNI example.com)
+        S-->>P: Real origin certificate (verified by proxy)
+        B->>P: Encrypted HTTP request (decoded by proxy)
+        P->>S: Re-encrypted HTTP request
+    end
 ```
 
 The browser never sees the origin server's certificate—it only sees the leaf

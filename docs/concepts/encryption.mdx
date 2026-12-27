@@ -98,14 +98,26 @@ a small document that says "this public key belongs to this name", signed by a
 **certificate authority** (CA) that your device already trusts.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    R["Root CA<br/>in your device's trust store<br/>signs itself"] -->|signs| I["Intermediate CA"]
-    I -->|signs| L["Certificate for example.com<br/>name, public key, dates"]
+    R("`TRUST ANCHOR
+**Root CA**
+In your device trust store,
+self-signed`") -->|"signs"| I("`DELEGATED
+**Intermediate CA**
+Issues leaf certificates`")
+    I -->|"signs"| L("`LEAF CERT
+**example.com**
+Domain, public key, dates`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class R accent
-    class I,L base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class R hero
+    class I amber
+    class L emerald
+    linkStyle 0 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 1 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 *The chain of trust. The browser follows the signatures from the site's
@@ -123,21 +135,25 @@ is the **public key infrastructure** (PKI). Certificates are logged in public
 to agree on a secret key, checks who the server is and then encrypts everything.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#059669", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#ECFDF5", "labelBoxBorderColor": "#059669", "labelTextColor": "#064E3B", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant C as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(236, 253, 245) TLS Server
         participant S as Server
     end
-    C->>S: ClientHello with versions, ciphers, server name and a key share
-    S-->>C: ServerHello with its key share
-    S-->>C: Certificate chain and a signature
-    Note over C: Checks the chain, the name and the dates
-    S-->>C: Finished
-    C->>S: Finished
-    C->>S: Encrypted HTTP request
-    S-->>C: Encrypted HTTP response
+    rect rgb(248, 250, 252)
+        C->>S: ClientHello with versions, ciphers, server name and a key share
+        S-->>C: ServerHello with its key share
+        S-->>C: Certificate chain and a signature
+        Note over C: Checks the chain, the name and the dates
+        S-->>C: Finished
+        C->>S: Finished
+        C->>S: Encrypted HTTP request
+        S-->>C: Encrypted HTTP response
+    end
 ```
 
 *A simplified TLS 1.3 handshake.*

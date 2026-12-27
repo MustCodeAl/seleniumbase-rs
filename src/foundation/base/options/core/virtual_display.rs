@@ -108,8 +108,14 @@ impl FromStr for VirtualDisplay {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let invalid = || SeleniumBaseError::parse(text, "WIDTH,HEIGHT in pixels, above zero");
         let (width, height) = text.split_once(',').ok_or_else(invalid)?;
-        let width: u32 = width.trim().parse().map_err(|_| invalid())?;
-        let height: u32 = height.trim().parse().map_err(|_| invalid())?;
+        let width: u32 = width
+            .trim()
+            .parse()
+            .map_err(|error| invalid().with_source(error))?;
+        let height: u32 = height
+            .trim()
+            .parse()
+            .map_err(|error| invalid().with_source(error))?;
         if width == 0 || height == 0 {
             return Err(invalid());
         }

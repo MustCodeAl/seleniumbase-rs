@@ -2,6 +2,12 @@
 title: "Changelog"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Changelog): Release history for `seleniumbase-rs` (latest release: `v0.18.1`), generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. Versions follow Semantic Versioning and track upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver (`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes.
+
+</Visibility>
+
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
@@ -31,7 +37,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 
 
 ## All releases
 
-<Update label="2026-12-26" description="v0.18.1" tags={["New", "Fix"]}>
+<Update label="2026-12-26" description="v0.18.1" tags={["New", "Fix", "Breaking"]}>
 
 **Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.1) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.1.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.1.tar.gz)
 
@@ -45,12 +51,22 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 
   - Upgraded `src/utilities/importer/pyconv/` so all 28 `tests/golden/import_python/*.rs.golden` snapshots translate with zero fallback `TODO` comments, restored 11 offline test modules into `tests/offline/main.rs` plus `sb_cdp_chrome` in `tests/chrome/main.rs`, and added CLI blindspot unit tests.
 - **Crates.io packaging readiness, centralized Docs7 overhaul, and upgraded doc scripts (`Cargo.toml`, `README.md`, `SECURITY.md`, `deny.toml`, `crates/*/README.md`, `docs/`, `scripts/`, `tools/`, `llms.txt`, `context7.json`)**:
   - Added crate-level `README.md`, `LICENSE`, `docs.rs` metadata, package `exclude` lists, embedded CLI usage/man assets (`crates/cli/assets/`), `SECURITY.md`, and `deny.toml` workspace hygiene for standalone `cargo package` verification.
-  - Added 10 practical, human-readable Docs7 guides (`quick-reference`, `cookbook`, `offline-testing`, `network-and-api`, `error-handling`, `accessibility-and-vitals`, `media-coverage-and-passkeys`, `multi-browser-and-features`, `ci-and-scaling`, `security-testing`), expanded `faq.mdx` and `common-problems.mdx` (with real benchmark numbers and sync vs `.await?` vs `.await` compiler-error fixes), and achieved 100% `<Visibility for="agents">` hidden ground-truth coverage across all 295 active Docs7 pages.
+  - Added 9 practical, human-readable Docs7 guides (`quick-reference`, `cookbook`, `offline-testing`, `network-and-api`, `error-handling`, `accessibility-and-vitals`, `media-coverage-and-passkeys`, `ci-and-scaling`, `security-testing`), expanded `faq.mdx` and `common-problems.mdx` (with real benchmark numbers and sync vs `.await?` vs `.await` compiler-error fixes), and achieved 100% `<Visibility for="agents">` hidden ground-truth coverage across all active Docs7 pages.
   - Upgraded `scripts/sync_docs_metadata.py` (`--audit`, `faq-parity` auto-sync, `docs.json` nav/redirect checks, `SUMMARY.md` & `llms.txt` link checks, internal route validation, `context7.json` rule-length &lt;=255 validation, forbidden direct-import checks, and 100% `<Visibility for="agents">` coverage checks), fixed redirect-anchor preservation in `tools/docs7_changelog.py`, and added route/redirect checks in `tools/mdx-check/check.mjs`.
+- **CLI sibling crate upgrades (`crates/cli/`, `tools/diagrams/`)**:
+  - Added `sbrs completions mcp-schema`, `mcp-rmcp`, and `mcp-rust-sdk` backed by `usage-mcp-bridge v0.1.0` (`crates/cli/src/spec/fig.rs`, `crates/cli/src/sbrs_bin/handlers.rs`) alongside `usage-ide-completions v0.1.0`.
+  - Added `color-eyre` panic/backtrace reporting (`crates/cli/src/diagnostic.rs`), standalone token-efficient compact CLI report rendering (`crates/cli/src/compact.rs`), and `usage-rs` CLI parsing + SVG polish in `tools/diagrams`.
 
 ### Changed
 
+- **Upgraded `mcp-dock-lib-rs` to `v0.5.0`, `seleniumbase-rs-plugins` to `v0.17.0`, and Rust toolchain to `1.101`**:
+  - Migrated `crates/cli/src/mcp_install/` to `mcp-dock-lib-rs v0.5.0` (`InstallPlan`, `DockAction`, `execute`, `ReportMode`, `RunError`, `NoRunner`, `storage::atomic::canonicalize_or_warn`, pinned to `f5f709d` until published on crates.io).
+  - Updated `seleniumbase-rs-plugin*` pins to `v0.17.0` (`cce4aac3`, folding `crx` extension loading into `browser` with `plugin-crx` aliasing `plugin-browser`), bumped MSRV/CI/Docker/mise to Rust `1.101`, and resolved Rust 1.101 Clippy diagnostics.
 - **Moved external IDE, Neovim, and Raycast integrations to `seleniumbase-rs-companion` (`integrations/`)**: Relocated `contrib/{antigravity,jetbrains,neovim,raycast,vscode,zed}` into `seleniumbase-rs-browser-extension` (`v0.1.3`) while keeping centralized documentation (`docs/ecosystem/integrations/ide-integrations.mdx`) and CLI helpers (`contrib/{mise,tldr}/`) in `seleniumbase-rs`.
+
+### Removed
+
+- **Redundant multi-login / multi-browser examples and guides (`examples/workflows/multi_login.rs`, `examples/workflows/multi_browser.rs`, `docs/guides/configure-runs/browser-profiles.mdx`, `docs/guides/configure-runs/multi-browser-and-features.mdx`)**: Removed the duplicate workflow examples and configure-runs guides so isolated multi-profile management lives strictly as the `tauri-profile-manager` example in `tauri-plugin-sbrs-automation` (with permanent Docs7 redirects in `docs/docs.json`).
 
 ### Fixed
 

@@ -48,7 +48,7 @@ enum XPathRoot {
 }
 
 /// Reads one CSS selector list from a string using an arena for intermediate predicates.
-struct CssParser<'a, A: Allocator + Copy> {
+struct CssParser<'a, A: Allocator> {
     chars: std::iter::Peekable<std::str::Chars<'a>>,
     root: XPathRoot,
     source: &'a str,

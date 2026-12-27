@@ -1,7 +1,7 @@
 //! `sbrs-mcp upgrade`: rewrites the entries the MCP clients hold to this program, then says how
 //! to upgrade the program itself and, with `--run`, does it.
 //!
-//! The entries are rewritten through the editors `install` uses (`mcp_dock_lib_rs::perform` with
+//! The entries are rewritten through the editors `install` uses (`mcp_dock_lib_rs::execute` with
 //! a forced install of the entry `install` would write today). The program is upgraded by the tool
 //! that installed it: Homebrew, `cargo install`, or by hand from a release archive. The command to
 //! run goes through the [`Runner`](mcp_dock_lib_rs::Runner) of the [`Env`], so a test sees the
@@ -10,10 +10,9 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use mcp_dock_lib_rs::external::Cmd;
 use mcp_dock_lib_rs::{
-    Client, ClientReport, Env, Job, Problem, Scope, Task, check_name, exit_code, parse_clients,
-    perform, print_reports, registered,
+    Client, ClientReport, Cmd, DockAction, Env, InstallPlan, Problem, ReportMode, Scope,
+    check_name, execute, exit_code, parse_clients, print_reports, registered,
 };
 
 use super::entry::{Entry, LaunchSpec, Only, PlanInput, names, plan};
@@ -103,7 +102,12 @@ pub fn upgrade(
             name = request.name
         );
     }
-    print_reports(&reports, request.dry_run, out, err);
+    let mode = if request.dry_run {
+        ReportMode::DryRun
+    } else {
+        ReportMode::Applied
+    };
+    print_reports(&reports, mode, out, err);
     exit_code(&reports).max(upgrade_program(env, request, out, err))
 }
 
@@ -127,7 +131,7 @@ fn rewrite_entries(
             let Some(path) = path.filter(|path| path.exists()) else {
                 continue;
             };
-            let job = Job {
+            let job = InstallPlan {
                 env,
                 scope,
                 dry_run: request.dry_run,
@@ -150,11 +154,11 @@ fn rewrite_entries(
                         })
                         .collect();
                     if !entries.is_empty() {
-                        let task = Task::Install {
+                        let task = DockAction::Install {
                             entries: &entries,
                             force: true,
                         };
-                        reports.push(perform(&job, *client, &task));
+                        reports.push(execute(&job, *client, &task));
                     }
                 }
             }

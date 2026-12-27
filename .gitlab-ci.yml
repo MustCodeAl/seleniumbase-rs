@@ -26,7 +26,7 @@
 #   release:windows    the `.zip` for Windows x86_64 on a hosted Windows runner
 #   kani               scheduled or MANUAL: the Kani proof harnesses
 #   fuzz               scheduled or MANUAL: every cargo-fuzz target in fuzz/ for FUZZ_SECONDS each
-#   bench              scheduled or MANUAL: multi-engine headless + headed benchmarks (Rust, Python 3.14, Node LTS) + doc sync artifacts
+#   bench              scheduled or MANUAL: multi-engine headless + headed benchmarks (Rust, Python 3.15, Node LTS) + doc sync artifacts
 #   diagrams           scheduled or MANUAL: native Rust Mermaid diagram validation (tools/diagrams)
 #   release:github     attaches release artifacts to the GitHub release on tags (with GH_PAT) or web
 #
@@ -104,7 +104,7 @@ variables:
   # the languages that analyzer has always covered (here the JavaScript, Python, TypeScript and
   # Ruby ones).
   GITLAB_ADVANCED_SAST_ENABLED: "true"
-  RUST_VERSION: "1.100"
+  RUST_VERSION: "1.101"
   CLI_PACKAGE: "seleniumbase-rs-cli"
   # The feature set of "Build and check" in CLAUDE.md and CONTRIBUTING.md.
   FEATURES: "mcp-server test-util testing bdd"
@@ -124,7 +124,7 @@ variables:
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
   MBX_VERSION: "v2.1.0"
   # The MustCodeAl/unsloppy release tag installed and cached for the static verification job.
-  UNSLOPPY_VERSION: "v0.6.0"
+  UNSLOPPY_VERSION: "v0.8.0"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -569,7 +569,7 @@ fuzz:
       - fuzz/artifacts/
 
 # Runs the multi-engine headless and headed (under `xvfb-run -a`) Rust (`cdp_latency`,
-# `webdriver_latency`, `playwright_latency`, `cpu`, `cdp_profile`, `alloc`), Python 3.14
+# `webdriver_latency`, `playwright_latency`, `cpu`, `cdp_profile`, `alloc`), Python 3.15
 # (`seleniumbase`, `playwright`, `selenium`), and Node LTS (`playwright`, `puppeteer`,
 # `selenium-webdriver`) benchmark harnesses on GitLab's Linux runners, renders updated Markdown
 # tables via `scripts/update_benchmarks_doc.py`, saves `bench_output/` artifacts +
@@ -650,7 +650,7 @@ bench:
         xvfb-run -a -s "-screen 0 1920x1080x24" \
         mise exec -- cargo bench -p seleniumbase-rs-playwright --bench playwright_latency -- --headed 2>&1 | tee bench_output/rust-playwright-headed.txt || true
 
-      # Python 3.14 headless + headed benchmarks (SeleniumBase, Playwright, Selenium).
+      # Python 3.15 headless + headed benchmarks (SeleniumBase, Playwright, Selenium).
       (
         mise exec -- python3 -m venv /tmp/sb-py-bench
         /tmp/sb-py-bench/bin/pip install --quiet --upgrade pip

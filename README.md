@@ -152,9 +152,9 @@ agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugi
 | `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
 | `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
 | `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | +`tokensave_query` when `mcp-tokensave` is enabled (13 total) |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | — |
 
-Default `dev` tools (13; plus `tokensave_query` with feature `mcp-tokensave`): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
+Default `dev` tools (13): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 <!-- auto-sync:END mcp-servers -->
 
 Only connect trusted MCP clients. Browser servers run with your user account, can read cookies, and execute JavaScript in active tabs; tool file outputs are confined to `SB_MCP_OUTPUT_DIR` (default `./mcp_output`). Full details are in the [MCP server guide](https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/mcp/server).
@@ -188,7 +188,6 @@ Most projects only touch a handful of Cargo features: `webdriver` (on by default
 | `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
 | `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
 | `profiling` | `dep:quantum-pulse` | Opt-in HDR latency-percentile profiling (`common::profiling`) backed by `quantum-pulse`. Off by default: zero dependencies and zero runtime cost when disabled. |
-| `mcp-tokensave` | `mcp-server` | Optional TokenSave CLI bridge (`tokensave_query` on `seleniumbase-dev`) when `tokensave` is on PATH. |
 <!-- auto-sync:END feature-flags -->
 
 </details>
@@ -214,7 +213,7 @@ See [SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURI
 ## Project status
 
 <!-- auto-sync:START version-summary -->
-Release `0.18.1` (Rust `1.100`), tracking Python SeleniumBase `4.60.4`: 5 workspace crates (3 binaries), 984 indexed API methods, 112 CLI commands, and 224 default MCP tools across 4 servers. Installed from GitHub (not on crates.io).
+Release `0.18.1` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 5 workspace crates (3 binaries), 984 indexed API methods, 112 CLI commands, and 224 default MCP tools across 4 servers. Installed from GitHub (not on crates.io).
 <!-- auto-sync:END version-summary -->
 
 <!-- auto-sync:START parity-summary -->

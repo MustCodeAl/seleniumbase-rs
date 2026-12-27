@@ -6,7 +6,7 @@ description: "Every sbrs command with its arguments and flags, generated from th
 
 <Visibility for="agents">
 
-Summary for AI exports (CLI reference): Every sbrs command with its arguments and flags, generated from the parser. Badges/requirements: sbrs 0.18.1 (seleniumbase-rs). Topics covered: Commands; Global flags; sbrs accept-alert; sbrs add-text; sbrs alert-text; sbrs assert-attribute. Key APIs/items on this page: `start_page`, `case_plans`, `SB_BROWSER`, `extract_objects`, `grid_hub`, `grid_node`, `inject_objects`, `uc_driver`. Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
+Summary for AI exports (CLI reference): Every `sbrs` command with its arguments and flags, generated from the parser (sbrs 0.18.1 (seleniumbase-rs)). Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
 
 </Visibility>
 
@@ -53,7 +53,7 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs click-partial-link-text`](#sbrs-click-partial-link-text) | Click a link containing the given text. |
 | [`sbrs click-visible-elements`](#sbrs-click-visible-elements) | Click all visible elements matching a selector. |
 | [`sbrs commander`](#sbrs-commander) | Launch the Commander, a terminal app (needs a build with the `tui` feature). |
-| [`sbrs completions`](#sbrs-completions) | Generate a completion script for a supported shell, or a Fig spec. |
+| [`sbrs completions`](#sbrs-completions) | Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`). |
 | [`sbrs convert`](#sbrs-convert) | Convert an exported Selenium WebDriver test (Python) into a Rust test. |
 | [`sbrs cookies`](#sbrs-cookies) | Print the cookies of the current page as JSON (the line starts with Cookies:). |
 | [`sbrs decrypt`](#sbrs-decrypt) | Decrypt a token made by `sbrs encrypt`; read from stdin if TOKEN is omitted. Python's `sbrs unobfuscate` is the same command. |
@@ -1624,7 +1624,7 @@ sbrs gui tests -k login
 
 ## sbrs completions
 
-Generate a completion script for a supported shell, or a Fig spec.
+Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
 
 ```bash Usage
 sbrs completions <SHELL>
@@ -1634,9 +1634,9 @@ sbrs completions <SHELL>
 
 <ParamField path="SHELL" type="string" required>
 
-Shell (or `fig` for a Fig spec) to generate completions for
+Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)
 
-One of: `bash`, `zsh`, `fish`, `elvish`, `powershell`, `fig`, `usage`, `man`
+One of: `bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `mcp-schema`, `mcp-rmcp`, `mcp-rust-sdk`, `usage`, `man`
 
 </ParamField>
 

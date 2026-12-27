@@ -144,12 +144,14 @@ mod seconds {
         deserializer: D,
     ) -> Result<Option<Duration>, D::Error> {
         Option::<f64>::deserialize(deserializer)?
-            .map(|seconds| {
-                Duration::try_from_secs_f64(seconds).map_err(|_| {
-                    D::Error::custom(format!(
+            .map(|seconds| match Duration::try_from_secs_f64(seconds) {
+                Ok(duration) => Ok(duration),
+                Err(error) => {
+                    tracing::debug!(%error, seconds, "invalid duration in RunSettings");
+                    Err(D::Error::custom(format!(
                         "expected a number of seconds, 0 or more, not {seconds}"
-                    ))
-                })
+                    )))
+                }
             })
             .transpose()
     }
@@ -672,6 +674,16 @@ fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
     })
 }
 
+/// Whether [`check_page_structure`] compares against the existing baseline or overwrites it.
+#[cfg(feature = "webdriver")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BaselineAction {
+    /// Compare against the stored baseline (saving one if missing).
+    Compare,
+    /// Overwrite the stored baseline with the current page structure.
+    Reset,
+}
+
 /// Saves the structure of the page in `dir` as the baseline, or compares it
 /// with the baseline that is there.
 ///
@@ -685,11 +697,13 @@ pub(crate) fn check_page_structure(
     url: &str,
     html: &str,
     png: &[u8],
-    reset: bool,
+    action: BaselineAction,
     level: u8,
 ) -> Result<(), SeleniumBaseError> {
     let current = tag_levels(html)?;
-    if reset || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file()) {
+    if action == BaselineAction::Reset
+        || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file())
+    {
         std::fs::create_dir_all(dir).map_err(|e| {
             SeleniumBaseError::invalid_config(format!(
                 "failed to create the baseline folder: {e:#}"

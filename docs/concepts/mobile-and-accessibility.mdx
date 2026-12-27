@@ -162,16 +162,34 @@ page, and the browser answers from the **accessibility tree**.
 ## The accessibility tree
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["HTML and CSS<br/>what the author wrote"] --> B["DOM<br/>tree of elements"]
-    B --> C["Accessibility tree<br/>role, name, state, value"]
-    C --> D["Platform accessibility API<br/>UI Automation, AX, AT-SPI"]
-    D --> E["Screen reader, magnifier,<br/>voice control, switch"]
+    A("`AUTHORED
+**HTML and CSS**
+Source markup`") --> B("`DOCUMENT
+**DOM**
+Tree of elements`")
+    B --> C("`SEMANTICS
+**Accessibility tree**
+Role, name, state, value`")
+    C --> D("`OS BRIDGE
+**Platform A11y API**
+UI Automation, AX, AT-SPI`")
+    D --> E("`ASSISTIVE TECH
+**User tools**
+Screen reader, magnifier,
+voice control, switch`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class A,B,C,E base
-    class D remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A slate
+    class B blue
+    class C teal
+    class D violet
+    class E heroOk
 ```
 
 *From markup to a screen reader. The browser does the middle steps.*

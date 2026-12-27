@@ -13,14 +13,14 @@
 # The crate's rust-version; the msrv CI job and the Dockerfile move with it.
 # clippy and rustfmt come from rust-toolchain.toml: a tool option such as
 # `components` here would make mise ask for trust (see the note below).
-rust = "1.100"
+rust = "1.101"
 # tools/parity scripts, run as `python3 -I`. The crate itself needs no Python.
-python = "3.14"
+python = "3.15.3"
 # `npx`, for the Docs7 preview (docs/guides/get-started/building.mdx).
 node = "lts"
-mdbook = "0.5"
-cargo-deny = "0.20"
-cargo-nextest = "0.9"
+mdbook = "latest"
+cargo-deny = "latest"
+cargo-nextest = "latest"
 
 # No [env], [monorepo]/monorepo_root, or [tool_alias] sections: mise asks people
 # to trust a config file that sets any of them, and that stops builds of this
@@ -38,7 +38,7 @@ run = "cargo fmt --all"
 
 [tasks.unsloppy]
 description = "Run unsloppy static checks across the workspace (non-compiling, fast)"
-run = "unsloppy check"
+run = "unsloppy check --verbose"
 
 [tasks.unsloppy-verbose]
 description = "Run unsloppy static checks with every finding expanded"
@@ -46,7 +46,7 @@ run = "unsloppy check --verbose"
 
 [tasks.unsloppy-changed]
 description = "Run strict unsloppy static checks on uncommitted git changes"
-run = "unsloppy check --changed --strict"
+run = "unsloppy check --changed --strict --verbose"
 
 [tasks.unsloppy-gate]
 description = "Run full unsloppy gate verification and emit .unsloppy/receipt.json"
@@ -93,10 +93,6 @@ if command -v cargo-audit >/dev/null 2>&1; then
 fi
 '''
 
-[tasks.tokensave-sync]
-description = "Refresh the local TokenSave code graph index"
-run = "tokensave sync ."
-
 [tasks.lint]
 description = "Clippy with warnings as errors, without and with the plugins and visual features"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
@@ -111,8 +107,8 @@ env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG
 run = [
   "cargo clippy -p seleniumbase-rs --no-default-features -- -D warnings",
   "cargo clippy -p seleniumbase-rs-cdp --all-targets -- -D warnings",
-  'cargo clippy --all-targets --features "mcp-server mcp-tokensave test-util testing bdd profiling" -- -D warnings',
-  'cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server mcp-tokensave test-util testing bdd allure tui plugins turso profiling" -- -D warnings',
+  'cargo clippy --all-targets --features "mcp-server test-util testing bdd profiling" -- -D warnings',
+  'cargo clippy -p seleniumbase-rs --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso profiling" -- -D warnings',
   "cargo clippy -p seleniumbase-rs-playwright --all-targets -- -D warnings",
   "cargo check --all-targets --features gui,tui",
 ]
@@ -123,8 +119,8 @@ env = { CARGO_BUILD_JOBS = "2", CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG
 run = [
   "cargo doc -p seleniumbase-rs --no-deps --no-default-features",
   "cargo doc -p seleniumbase-rs-cdp --no-deps",
-  'cargo doc --no-deps --features "mcp-server mcp-tokensave test-util testing bdd profiling"',
-  'cargo doc --no-deps --features "mcp-server mcp-tokensave test-util testing bdd allure tui plugins turso gui visual pdf s3 profiling"',
+  'cargo doc --no-deps --features "mcp-server test-util testing bdd profiling"',
+  'cargo doc --no-deps --features "mcp-server test-util testing bdd allure tui plugins turso gui visual pdf s3 profiling"',
 ]
 
 [tasks.diagrams]
@@ -232,10 +228,9 @@ description = "Dependency licences, advisories and sources"
 run = "cargo deny --workspace check"
 
 [tasks.deps-hygiene]
-description = "Check advisories (cargo-audit), unused dependencies (cargo-machete), and outdated dependencies (report-only; cargo-shear/deny run inside unsloppy-gate)"
+description = "Check advisories (cargo-audit) and outdated dependencies (report-only; cargo-shear/deny run inside unsloppy-gate)"
 run = [
   "cargo audit",
-  "cargo machete",
   "cargo outdated --workspace --exit-code 0 || true",
 ]
 

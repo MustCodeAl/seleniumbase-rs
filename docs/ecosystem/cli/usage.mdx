@@ -55,7 +55,7 @@ The binary is built by the workspace package `seleniumbase-rs-cli` (`crates/cli`
 the library `seleniumbase-rs` at the repository root carries no command-line code.
 To install it: `cargo install --path crates/cli`.
 
-`mise.toml` and the `Makefile` provide common shortcuts such as `mise run lint`,
+`mise.toml` provides common shortcuts such as `mise run lint`,
 `mise run test-all`, `mise run docs`, and `mise run completions` (`mise tasks ls`
 lists them all).
 
@@ -1367,6 +1367,7 @@ Nested `@include.args` references resolve relative to the file containing them; 
 
 `completions/sbrs.usage.kdl` (and `sbrs __usage_spec__`) exposes the full static CLI spec for [`usage`](https://usage.jdx.dev) tooling:
 
+- **`sbrs completions mcp-schema` / `mcp-rmcp` / `mcp-rust-sdk`** (powered by `usage-mcp-bridge`): emits the JSON MCP tool catalog or generated `rmcp` / `rust-mcp-sdk` server modules directly from the `sbrs` CLI spec.
 - **`usage mcp -f completions/sbrs.usage.kdl`** (`mise run cli:mcp`): serves every `sbrs` command, flag, and exit behavior to MCP agents.
 - **`usage diff`**: compares two specs to detect breaking CLI flag or argument changes across revisions.
 - **`usage g ts` / `usage g py`**: generates typed TypeScript or Python wrapper SDKs from the exported KDL spec.

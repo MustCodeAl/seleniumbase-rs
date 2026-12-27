@@ -111,13 +111,15 @@ impl LoopbackPool {
         body: &Body<'_>,
         timeout: Duration,
     ) -> WebDriverResult<http::Response<Bytes>> {
-        tokio::time::timeout(timeout, self.send_inner(method, target, headers, body))
-            .await
-            .map_err(|_| {
-                WebDriverError::Timeout(format!(
+        match tokio::time::timeout(timeout, self.send_inner(method, target, headers, body)).await {
+            Ok(result) => result,
+            Err(elapsed) => {
+                tracing::debug!(%elapsed, ?timeout, "WebDriver loopback HTTP request timed out");
+                Err(WebDriverError::Timeout(format!(
                     "WebDriver HTTP request timed out after {timeout:?}"
-                ))
-            })?
+                )))
+            }
+        }
     }
 
     async fn send_inner(

@@ -7,13 +7,13 @@ Start here if you are an AI agent working in the repository or using the crate.
 <!-- auto-sync:START llms-metadata -->
 ## Synced project metadata
 
-- **Version & toolchain:** `v0.18.1` · Rust edition `2024` · MSRV `Rust 1.100` · License `MIT`.
+- **Version & toolchain:** `v0.18.1` · Rust edition `2024` · MSRV `Rust 1.101` · License `MIT`.
 - **Workspace crates (5):** `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`) [bins: sbrs, sbrs-mcp, sbrs-dev], `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`).
-- **Cargo features (34 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `s3`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`, `mcp-tokensave`.
+- **Cargo features (33 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `s3`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`.
 - **Public API index (`api_index.json`):** `984` methods (`BaseCase`: `735`, Pure CDP: `249` across `Page` `119`, `Locator` `69`, `Browser` `52`, `BrowserContext` `9`).
 - **Upstream parity (`SeleniumBase 4.60.4`, synced `2026-12-21`):** `1116` implemented, `208` composed, `53` not-applicable, `0` planned (`1377` total).
 - **CLI (`sbrs`):** `112` top-level commands in `completions/sbrs.usage.kdl`.
-- **MCP servers (`sbrs-mcp`):** `cdp` (53), `driver` (44), `sb` (114), `dev` (13) (`224` total default tools; `dev` adds `tokensave_query` under `mcp-tokensave`, `cdp` adds `wait_for_email` when `plugin-imap` is configured).
+- **MCP servers (`sbrs-mcp`):** `cdp` (53), `driver` (44), `sb` (114), `dev` (13) (`224` total default tools; `cdp` adds `wait_for_email` when `plugin-imap` is configured).
 <!-- auto-sync:END llms-metadata -->
 
 ## Critical API facts (do not guess)
@@ -50,7 +50,6 @@ Start here if you are an AI agent working in the repository or using the crate.
 - [docs/guides/write-tests/error-handling.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/write-tests/error-handling.mdx): matching `ErrorKind` and `ErrorRemediation`, attaching `sb_context`, `sbrs` exit codes, and `error-backtrace`.
 - [docs/guides/special-pages/accessibility-and-vitals.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/special-pages/accessibility-and-vitals.mdx): WCAG `axe-core` 4.14.1 audits, Core Web Vitals budgets (LCP/CLS/INP), and security header/cookie assertions.
 - [docs/guides/special-pages/media-coverage-and-passkeys.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/special-pages/media-coverage-and-passkeys.mdx): MSSIM `VisualBaseline` snapshots, `VideoRecorder` screencasts, `JsCoverageRecorder` LCOV, `VirtualAuthenticator` passkeys, and `VirtualClock`.
-- [docs/guides/configure-runs/multi-browser-and-features.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/configure-runs/multi-browser-and-features.mdx): browser engine matrix across Chrome/Edge/Brave/Opera/Vivaldi/Firefox/Safari and minimal Cargo feature recipes.
 - [docs/guides/production/ci-and-scaling.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/production/ci-and-scaling.mdx): `BrowserPool` sizing, `SB_*` runtime environment variables, and GitHub Actions / GitLab CI templates.
 - [docs/guides/production/security-testing.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/production/security-testing.mdx): HTTP header and cookie security assertions, Burp/ZAP/mitmproxy SPKI CA pinning, HAR export, and passive OWASP Top 10 auditing with SARIF output.
 - [docs/guides/write-tests/best-practices.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/write-tests/best-practices.mdx): habits and rules for browser tests that do not flake, in terms of this crate's API (the rules are also in AGENTS.md).

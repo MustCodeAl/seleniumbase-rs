@@ -34,16 +34,36 @@ source tree and writes out files the browser can run, tuned for download size
 and speed.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    S["Source<br/>TypeScript, JSX, CSS,<br/>hundreds of modules"] --> B["Build tool<br/>transpile, bundle,<br/>minify, hash"]
-    B --> O["Output<br/>a few JS and CSS files<br/>with hashed names"]
-    O --> W["Web server or CDN"]
-    W --> R["Browser"]
+    S("`STEP 1
+**Source**
+TypeScript, JSX, CSS,
+hundreds of modules`") --> B("`STEP 2
+**Build tool**
+Transpile, bundle,
+minify, hash`")
+    B --> O("`STEP 3
+**Hashed output**
+A few JS and CSS files
+with content hashes`")
+    O --> W("`DELIVERY
+**Web server / CDN**
+Edge-cached assets`")
+    W --> R("`CLIENT
+**Browser**
+Parses and executes`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class S,B,O base
-    class W,R remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroBlue fill:#1D4ED8,stroke:#1E40AF,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class S slate
+    class B violet
+    class O amber
+    class W teal
+    class R heroBlue
 ```
 
 *What a build does. The browser never sees the source tree.*
@@ -150,21 +170,27 @@ usual marker: the checkout page's code only downloads when someone opens
 checkout.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) User
         participant U as Visitor
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Client
         participant B as Browser
+    end
+    box rgb(240, 253, 250) Origin
         participant S as Server
     end
-    U->>B: open the home page
-    B->>S: GET main.4be1.js
-    S-->>B: the shared code
-    U->>B: click Checkout
-    B->>S: GET checkout.9d20.js
-    S-->>B: code for that page only
-    B->>B: run it, then show the page
+    rect rgb(248, 250, 252)
+        U->>B: open the home page
+        B->>S: GET main.4be1.js
+        S-->>B: the shared code
+        U->>B: click Checkout
+        B->>S: GET checkout.9d20.js
+        S-->>B: code for that page only
+        B->>B: run it, then show the page
+    end
 ```
 
 *A chunk loads when the visitor needs it, not at the start.*
@@ -275,26 +301,32 @@ If nothing changed, the server answers `304 Not Modified` with no body, which is
 tiny. Otherwise it answers `200` with the new file.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Runtime
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(236, 253, 245) Local Store
         participant C as Browser cache
+    end
+    box rgb(239, 246, 255) Origin
         participant S as Server
     end
-    B->>C: Need /app.js
-    C-->>B: Nothing stored
-    B->>S: GET /app.js
-    S-->>B: 200, max-age=60, ETag abc
-    Note over B,C: Stored with its ETag
-    B->>C: Need /app.js again, 10 s later
-    C-->>B: Fresh, used without any request
-    B->>C: Need /app.js again, 5 min later
-    C-->>B: Stale, has ETag abc
-    B->>S: GET /app.js with If-None-Match abc
-    S-->>B: 304 Not Modified, no body
-    Note over B,C: Cached copy is fresh again
+    rect rgb(248, 250, 252)
+        B->>C: Need /app.js
+        C-->>B: Nothing stored
+        B->>S: GET /app.js
+        S-->>B: 200, max-age=60, ETag abc
+        Note over B,C: Stored with its ETag
+        B->>C: Need /app.js again, 10 s later
+        C-->>B: Fresh, used without any request
+        B->>C: Need /app.js again, 5 min later
+        C-->>B: Stale, has ETag abc
+        B->>S: GET /app.js with If-None-Match abc
+        S-->>B: 304 Not Modified, no body
+        Note over B,C: Cached copy is fresh again
+    end
 ```
 
 *One file over time: fetched, reused, then revalidated.*

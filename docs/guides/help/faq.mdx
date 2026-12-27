@@ -7,7 +7,7 @@ keywords: ["faq", "questions", "async", "sync", "benchmarks", "crates.io", "brow
 
 <Visibility for="agents">
 
-Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.18.1`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.18.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-browser-extension` (`integrations/`).
+Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.18.1`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.18.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
 
 </Visibility>
 
@@ -31,7 +31,7 @@ To write test suites in code, yes. If you only want to run browser actions, insp
 
 <Accordion title="Which engine should I pick: Pure CDP or BaseCase (WebDriver)?" icon="route">
 
-Start with Pure CDP (`sb_cdp`) for new projects: it talks to Chromium directly over WebSocket, needs no `chromedriver` binary, and has the lowest per-action latency. Use `BaseCase` (WebDriver) when you need Selenium Grid, Safari, classic WebDriver tests, or an existing SeleniumBase-style suite. Both engines share five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and can even run together (`sb.pure_cdp_page()`). See [Choosing Browsers & Cargo Features](/guides/configure-runs/multi-browser-and-features).
+Start with Pure CDP (`sb_cdp`) for new projects: it talks to Chromium directly over WebSocket, needs no `chromedriver` binary, and has the lowest per-action latency. Use `BaseCase` (WebDriver) when you need Selenium Grid, Safari, classic WebDriver tests, or an existing SeleniumBase-style suite. Both engines share five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and can even run together (`sb.pure_cdp_page()`). See [Pure CDP](/guides/browser-engines/pure-cdp) and [Quick reference](/guides/get-started/quick-reference).
 
 </Accordion>
 
@@ -90,7 +90,7 @@ No. `seleniumbase-rs` re-exports them so your versions never conflict with the c
 
 <Accordion title="How do I keep compile times small if I only want Pure CDP?" icon="feather">
 
-Disable default features (`default-features = false`) on `seleniumbase-rs`, or depend on `seleniumbase-rs-cdp` (`crates/cdp`). That strips `thirtyfour` and the driver downloaders completely. See [Choosing Browsers & Cargo Features](/guides/configure-runs/multi-browser-and-features).
+Disable default features (`default-features = false`) on `seleniumbase-rs`, or depend on `seleniumbase-rs-cdp` (`crates/cdp`). That strips `thirtyfour` and the driver downloaders completely. See [Building & Cargo features](/guides/get-started/building).
 
 </Accordion>
 
@@ -162,7 +162,7 @@ Yes. Register `sbrs-mcp` (`--server cdp` for browser control, `--server dev` for
 
 <Accordion title="Where do the browser extension, Raycast extension, Neovim Lua plugin, and editor configs live?" icon="puzzle-piece">
 
-They live in the companion repository (`MustCodeAl/seleniumbase-rs-browser-extension`): Manifest V3 browser extensions for Chrome/Edge/Firefox at the root, and external integrations under `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`. All documentation stays centralized on this site under [Browser Extension](/ecosystem/integrations/browser-extension) and [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
+They live in the companion repository (`MustCodeAl/seleniumbase-rs-companion`): Manifest V3 browser extensions for Chrome/Edge/Firefox at the root, and external integrations under `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`. All documentation stays centralized on this site under [Browser Extension](/ecosystem/integrations/browser-extension) and [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
 
 </Accordion>
 

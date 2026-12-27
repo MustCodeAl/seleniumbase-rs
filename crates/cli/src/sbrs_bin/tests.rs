@@ -943,8 +943,10 @@ mod usage_spec_tests {
             r#"suggestions: ["chrome", "chromium", "edge","#,
             r#"isRequired: true,"#,
             r#"template: "filepaths","#,
-            r#"name: ["-h", "--help"],"#,
-            r#"name: ["-V", "--version"],"#,
+            r#"template: "folders","#,
+            r#"isPersistent: true,"#,
+            r#"name: ["-c", "--config"],"#,
+            r#"requiresSeparator: true,"#,
         ] {
             assert!(fig.contains(expected), "{expected} in:\n{fig}");
         }

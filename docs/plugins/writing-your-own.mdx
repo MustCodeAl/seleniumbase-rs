@@ -201,30 +201,36 @@ The set of plugins checks every plugin before anything starts. Then it calls the
 hooks in order, and each hook gets a handle to what exists at that point:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "loopTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Host Program
         participant App as Your program
         participant Set as PluginSet
+    end
+    box rgb(245, 243, 255) Extension
         participant Plugin as Your plugin
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Browser Runtime
         participant Browser as Browser
     end
-    App->>Set: launch, or attach, with the set
-    Set->>Plugin: requirements, metadata, packages (the check)
-    alt the program starts the browser
-        Set->>Plugin: before_launch(&mut LaunchSettings)
-        Set->>Browser: start with the changed settings
-    else the program attaches to a running browser
-        Set->>Browser: attach (before_launch does not run)
+    rect rgb(248, 250, 252)
+        App->>Set: launch, or attach, with the set
+        Set->>Plugin: requirements, metadata, packages (the check)
+        alt the program starts the browser
+            Set->>Plugin: before_launch(&mut LaunchSettings)
+            Set->>Browser: start with the changed settings
+        else the program attaches to a running browser
+            Set->>Browser: attach (before_launch does not run)
+        end
+        Set->>Plugin: on_browser(&dyn BrowserHandle)
+        loop every new tab or window
+            Set->>Browser: add the plugin's packages
+            Set->>Plugin: on_page_created(&dyn PageHandle)
+        end
+        App->>Set: close or quit
+        Set->>Plugin: on_close()
     end
-    Set->>Plugin: on_browser(&dyn BrowserHandle)
-    loop every new tab or window
-        Set->>Browser: add the plugin's packages
-        Set->>Plugin: on_page_created(&dyn PageHandle)
-    end
-    App->>Set: close or quit
-    Set->>Plugin: on_close()
 ```
 
 *The hooks of one browser, from start to close*
@@ -286,11 +292,11 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9" }
+seleniumbase-rs-plugin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d" }
 serde_json = "1"
 
 [dev-dependencies]
-seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "5fe5328d10f76bf7ba64266ad121af25efd8e0d9" }
+seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d" }
 ```
 
 The crate depends on the plugin API, and on `serde_json` because options and
@@ -300,7 +306,7 @@ DevTools parameters are JSON values. It never depends on seleniumbase-rs.
 
 Name the `rev` that your seleniumbase-rs pins: the `rev` of
 `seleniumbase-rs-plugin` in its `Cargo.toml`, currently
-`5fe5328d10f76bf7ba64266ad121af25efd8e0d9`. Cargo counts a git repository under
+`cce4aac34f22debfaf60f5ce69bf466cf8e01f6d`. Cargo counts a git repository under
 two references as two crates, and then your `Plugin` is not the trait
 seleniumbase-rs calls. See [Cargo features](/plugins/selecting#cargo-features).
 

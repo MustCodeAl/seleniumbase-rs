@@ -8,25 +8,21 @@
 # Build it with `docker build -f docker/Dockerfile.verify -t seleniumbase-rs:verify-tools .`
 # and run the suites with `docker/verify-linux.sh`, which says how. Remove it with
 # `docker rmi seleniumbase-rs:verify-tools` when you are done.
-FROM rust:1.100-bookworm
+FROM rust:1.101-bookworm
 
-# chromium and chromium-driver: the real-browser tests. ca-certificates: the registry downloads.
+# chromium and chromium-driver: the real-browser tests. ca-certificates: registry downloads.
+# xvfb and xauth: virtual display for the few tests that need a headed browser (`-e SBRS_XVFB=1`).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
     chromium-driver \
     ca-certificates \
+    xvfb \
+    xauth \
     && rm -rf /var/lib/apt/lists/*
 
 # clippy and rustfmt: the official image carries neither, and the lint and format checks of the
 # gate (`cargo clippy ... -D warnings`, `cargo fmt --all -- --check`) run in it too.
 RUN rustup component add clippy rustfmt
-
-# xvfb and xauth: a virtual display for the few tests that need a headed browser. Run those
-# with `-e SBRS_XVFB=1` (see docker/verify-linux.sh).
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    xvfb \
-    xauth \
-    && rm -rf /var/lib/apt/lists/*
 
 # The sources are mounted read-only at /src and copied to /work by the helper script. The
 # build output goes to a named volume at /target, so it survives between runs.
