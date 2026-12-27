@@ -3,9 +3,11 @@ title: "Tor Routing (shield Privacy Option)"
 sidebarTitle: "Tor (shield option)"
 ---
 
-<Badge color="blue">Feature: shield/tor (default on)</Badge>
+<Badge color="orange">Early</Badge> <Badge color="blue">Feature: shield/tor (default on)</Badge> <Badge color="gray" stroke>Alias: plugin-tor</Badge>
 
-Tor SOCKS5 routing and per-context circuit isolation are built directly into the [`shield` privacy plugin](/plugins/builtin/shield) (feature `tor`, enabled by default on `seleniumbase-rs-plugin-shield`). Enable it on `shield` with `tor = true` or `[plugins.shield.tor]`:
+Tor SOCKS5 routing and per-context circuit isolation are built directly into the [`shield` privacy plugin](/plugins/builtin/shield) (`seleniumbase-rs-plugin-shield` in `seleniumbase-rs-plugins` v0.17.0, feature `tor` enabled by default). In `seleniumbase-rs`, the `plugin-tor` Cargo feature aliases `plugin-shield`, and the built-in registry exposes both `shield` (with opt-in `shield.tor = true` / `[plugins.shield.tor]`) and the standalone `tor` plugin name (`seleniumbase_rs_plugin_shield::Tor`).
+
+Enable Tor inside `shield` (recommended, pairing privacy hardening with Tor routing):
 
 ```toml sbase_config.toml
 [plugins]
@@ -26,8 +28,6 @@ let shield = Shield::new(
 let plugins = PluginSet::strict().with(shield)?;
 Ok::<(), seleniumbase_rs_plugin::PluginError>(())
 ```
-
-<Badge color="orange">Early</Badge> <Badge color="blue">Feature: plugin-tor</Badge>
 
 Sends the traffic of the Chromium browser that seleniumbase-rs starts through a
 Tor daemon on your machine, so that the sites you test do not see the address of
@@ -50,7 +50,7 @@ what a proxy does not.
 
 <Visibility for="agents">
 
-Summary for AI exports: tor is a built-in privacy plugin (feature `plugin-tor`, name `tor`) that routes the Chromium browser seleniumbase-rs starts through a Tor SOCKS listener the operator runs. It never installs or starts Tor and talks to loopback addresses only. Options live in `[plugins.tor]`: `socks` (`127.0.0.1:9050`, loopback only), `control` (a loopback control port, needs `control_auth`), `control_auth` (`{ cookie_path = "..." }` or `{ password_env = "NAME" }`), `isolation` (`per-context`, the default, or `browser`) and `require_bootstrapped` (true). In `before_launch` it refuses a launch that already has a proxy, checks that Tor answers as a SOCKS5 proxy (and, with a control port, that it finished bootstrapping), starts a local forwarder, sets the proxy, a host-resolver rule so that no name resolves on this machine, no QUIC and the WebRTC policy `disable_non_proxied_udp`. The forwarder adds the isolation parameter that Chrome never sends, so each browser context has its own circuits. It works with the pure CDP engine and a launched Chromium browser only. It is not a way around bans, it has no new-identity call, and nothing has been run against a real Tor daemon from seleniumbase-rs yet.
+Summary for AI exports: Tor routing (`seleniumbase-rs-plugin-shield` in `seleniumbase-rs-plugins` v0.17.0, Cargo feature `plugin-shield` with alias `plugin-tor`) is available both as `[plugins.shield.tor]` / `shield.tor = true` on `shield` and as the standalone built-in plugin name `tor` (`seleniumbase_rs_plugin_shield::Tor`, configured under `[plugins.tor]`). It routes the Chromium browser seleniumbase-rs starts through a loopback Tor SOCKS listener the operator runs and never installs or starts Tor. Options (`[plugins.shield.tor]` or `[plugins.tor]`): `socks` (`127.0.0.1:9050`, loopback only), `control` (a loopback control port, needs `control_auth`), `control_auth` (`{ cookie_path = "..." }` or `{ password_env = "NAME" }`), `isolation` (`per-context`, the default, or `browser`) and `require_bootstrapped` (true). In `before_launch` it refuses a launch that already has a proxy, checks that Tor answers as a SOCKS5 proxy (and, with a control port, that it finished bootstrapping), starts a local forwarder, sets the proxy, a host-resolver rule so that no name resolves on this machine, no QUIC and the WebRTC policy `disable_non_proxied_udp`. The forwarder adds the isolation parameter that Chrome never sends, so each browser context has its own circuits. It works with the pure CDP engine and a launched Chromium browser only. It is not a way around bans, it has no new-identity call, and nothing has been run against a real Tor daemon from seleniumbase-rs yet.
 
 </Visibility>
 
@@ -155,7 +155,7 @@ At most 128 contexts may be alive at once, and contexts are made one at a time.
 
 ## Options
 
-`[plugins.tor]` in a settings file. An option that is not listed is an error, so
+`[plugins.shield.tor]` (when enabling `shield`) or `[plugins.tor]` (when enabling the standalone `tor` plugin) in a settings file. An option that is not listed is an error, so
 a typo cannot turn a protection off without a word.
 
 <ParamField body="socks" type="string" default="127.0.0.1:9050">
