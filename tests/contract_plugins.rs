@@ -42,11 +42,11 @@ mod imports {
             Configurable, ContextHandle, ContextId, ContextSettings, Descriptor, Enforcement,
             Engine, ExtensionWorker, HostInfo, HostKind, LaunchContext, LaunchSettings,
             LoadedExtension, Metadata, NavDecision, NavOrigin, NavOutcome, Navigation, NetRule,
-            NetworkInterest, NoPrompt, Outcome, Package, PageHandle, PageId, PathScope, Phase,
-            Plugin, PluginError, PluginSet, PluginSpec, ProfileView, Prompt, ProtocolEvent,
-            Registry, RequestDecision, RequestFilter, RequestView, Requirements, ResourceKind,
-            ResponseView, Result, Seals, Sink, Task, TaskContext, TestInfo, TestOutcome,
-            TestVerdict, Timer, WebRtcPolicy, async_trait,
+            NetworkInterest, NoPrompt, OptionSpec, OptionType, Outcome, Package, PageHandle,
+            PageId, PathScope, Phase, Plugin, PluginError, PluginSet, PluginSpec, ProfileView,
+            Prompt, ProtocolEvent, RawKind, Registry, RequestDecision, RequestFilter, RequestView,
+            Requirements, ResourceKind, ResponseView, Result, Risk, Seals, Sink, Task, TaskContext,
+            TestInfo, TestOutcome, TestVerdict, Timer, WebRtcPolicy, async_trait,
         };
     };
 
@@ -64,11 +64,14 @@ mod imports {
         let _ = seleniumbase_rs_plugin::WebRtcPolicy::DefaultPublicInterfaceOnly;
         let _ = seleniumbase_rs_plugin::Capability::Cdp("Network".into());
         let _ = seleniumbase_rs_plugin::Capability::NetObserve;
+        let _ = seleniumbase_rs_plugin::Capability::Raw(seleniumbase_rs_plugin::RawKind::Cdp);
+        let _ = seleniumbase_rs_plugin::Capability::Task;
         let _ = seleniumbase_rs_plugin::Capability::TestHooks;
         let _ = seleniumbase_rs_plugin::ContextSettings::new();
         let _ = seleniumbase_rs_plugin::PluginSet::new();
         let _ = seleniumbase_rs_plugin::Metadata::new(seleniumbase_rs_plugin::Category::Core);
-        let _ = seleniumbase_rs_plugin::PluginError::other("a failure");
+        let err = seleniumbase_rs_plugin::PluginError::other("a failure");
+        let _ = matches!(err, seleniumbase_rs_plugin::PluginError::Unsupported { .. });
         let _ = seleniumbase_rs_plugin::PluginError::unsupported("a thing");
         let _: Option<std::sync::Arc<dyn seleniumbase_rs_plugin::Plugin>> =
             seleniumbase_rs_plugin::Plugin::per_launch(plugin);
@@ -88,6 +91,7 @@ mod imports {
     #[cfg(feature = "plugin-shield")]
     fn the_builtin_registry() {
         let _: fn() -> seleniumbase_rs_plugin::Registry = seleniumbase_rs_plugins_builtin::registry;
+        let _: Option<seleniumbase_rs_plugins_builtin::shield::Tor> = None;
     }
 }
 
@@ -228,7 +232,7 @@ mod a_plugin_as_the_host_sees_it {
     #[test]
     fn a_registry_builds_a_plugin_from_its_descriptor() {
         let registry = Registry::new()
-            .with(Descriptor::of::<Dummy>())
+            .with(seleniumbase_rs_plugin::Descriptor::of::<Dummy>())
             .with(Descriptor::of::<Worker>());
         let _: Registry = registry;
         let refused = Dummy::configure(&json!({ "other": 1 }))
