@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.100`, MIT, not on crates.io). Humans want `CONTRIBUTING.md`; `CLAUDE.md` holds the longer module map.
+Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.101`, MIT, not on crates.io). Humans want `CONTRIBUTING.md`; `CLAUDE.md` holds the longer module map.
 
 ## What this is
 

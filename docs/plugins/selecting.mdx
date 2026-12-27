@@ -25,7 +25,7 @@ a plugin; a build with it reads them and leaves the selection to the program.
 
 <Visibility for="agents">
 
-Summary for AI exports: the official plugins (`shield`, `block-resources`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`, `imap`, and `tor` via `shield.tor`) are turned on by name, with no code. On the command line, `--plugin NAME` and `--plugin-opt NAME.KEY=VALUE` are global options, so they go before the command or after it, and both repeat (`sbrs --plugin shield open https://example.com`); `VALUE` is a TOML value, so `'shield.level="strict"'` is quoted. Other sources are `SB_PLUGINS=shield,block-resources` and `enable = [...]` in the `[plugins]` table of `sbase_config.toml`. Precedence, highest first: the command line, `SB_PLUGINS`, the settings file. In Rust, turn on the feature (`plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor` or `plugins-builtin`) and use `plugins_named` or `plugin_selection`. A wrong name or option stops the run before a browser starts, with exit status 2. `sbrs plugin list` and `sbrs plugin info NAME` show the plugins and what they may do.
+Summary for AI exports: the 12 official built-in registry plugins (`shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser` with built-in CRX/ZIP/MV3 extension loading, `json-capture`, `proxy-health`, `response-cache`, `tor` from `shield`, `block-resources`, and `imap`; `seleniumbase-rs-plugins` v0.17.0) are turned on by name, with no code. On the command line, `--plugin NAME` and `--plugin-opt NAME.KEY=VALUE` are global options, so they go before the command or after it, and both repeat (`sbrs --plugin shield open https://example.com`); `VALUE` is a TOML value, so `'shield.level="strict"'` is quoted. Other sources are `SB_PLUGINS=shield,block-resources` and `enable = [...]` in the `[plugins]` table of `sbase_config.toml`. Precedence, highest first: the command line, `SB_PLUGINS`, the settings file. In Rust, turn on the feature (`plugin-shield`, `plugin-block-resources`, `plugin-browser`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, aliases `plugin-crx` -> `plugin-browser` and `plugin-tor` -> `plugin-shield`, or `plugins-builtin`) and use `plugins_named` or `plugin_selection`. A wrong name or option stops the run before a browser starts, with exit status 2. `sbrs plugin list` and `sbrs plugin info NAME` show the plugins and what they may do.
 
 </Visibility>
 
@@ -51,12 +51,12 @@ Summary for AI exports: the official plugins (`shield`, `block-resources`, `crx`
 | `plugins` | The plugin API (`seleniumbase_rs::plugin_api`) and the hooks of both engines. No plugin of its own |
 | `plugin-shield` | `plugins`, and the [shield](/plugins/builtin/shield) plugin |
 | `plugin-block-resources` | `plugins`, and the [block-resources](/plugins/community/block-resources) plugin |
-| `plugin-crx` | `plugins`, and the [crx](/plugins/builtin/crx) plugin |
+| `plugin-crx` | Alias for `plugin-browser`: enables [browser](/plugins/builtin/browser) with built-in [Chromium extension loading](/plugins/builtin/crx) (`crx` feature enabled by default) |
 | `plugin-fetcher` | `plugins`, and the [fetcher](/plugins/builtin/fetcher) plugin: fetch rules and response records, and a fetch task; Chromium on the pure CDP engine |
 | `plugin-extractor` | `plugins`, and the [extractor](/plugins/builtin/extractor) plugin: find and extract structured data from pages, as a task; Chromium on the pure CDP engine |
 | `plugin-batcher` | `plugins`, and the [batcher](/plugins/builtin/batcher) plugin: a task that runs many jobs with bounded concurrency, retries and a resume file; Chromium on the pure CDP engine |
 | `plugin-crawler` | `plugins`, and the [crawler](/plugins/builtin/crawler) plugin: a task that follows a site's links and reports broken pages and console errors; Chromium on the pure CDP engine |
-| `plugin-browser` | `plugins`, and the [browser](/plugins/builtin/browser) plugin: containerized persistent browser sessions (cookies, Web Storage, open tabs, TTL expiry, geolocation, IP auto-rotation) |
+| `plugin-browser` | `plugins`, and the [browser](/plugins/builtin/browser) plugin: containerized persistent browser sessions (cookies, Web Storage, open tabs, TTL expiry, geolocation, IP auto-rotation) plus built-in [Chromium extension loading](/plugins/builtin/crx) |
 | `plugin-json-capture` | `plugins`, and the [json-capture](/plugins/builtin/json-capture) plugin: captures matching JSON API responses, streams to a `Sink`, and supports replay stubbing; pure CDP engine |
 | `plugin-proxy-health` | `plugins`, and the [proxy-health](/plugins/builtin/proxy-health) plugin: tracks per-proxy health, applies exponential cooldowns, and swaps proxies per profile; pure CDP engine |
 | `plugin-response-cache` | `plugins`, and the [response-cache](/plugins/builtin/response-cache) plugin: persistent disk-backed response cache and URL deduplicator; pure CDP engine |
@@ -72,7 +72,7 @@ built-in plugins.
 
 <Note>
 
-[crx](/plugins/builtin/crx) is the single Chromium extension loader (`.crx`, `.zip`, and unpacked MV3 folders) with `host.fs.write:temp` capability, while [browser](/plugins/builtin/browser) provides containerized persistent browser sessions (`session`, `save_on_close`, `session_dir`, `interactive`, `pause_message`). Because `crx` and `imap` / `tor` declare host capabilities (`host.fs.write:temp`, `host.net`), a project `sbase_config.toml` cannot enable them alone without `--plugin` or `SB_PLUGINS`.
+[browser](/plugins/builtin/browser) combines containerized persistent browser sessions (`session`, `save_on_close`, `session_dir`, `interactive`, `pause_message`) with built-in [Chromium extension loading](/plugins/builtin/crx) (`.crx`, `.zip`, unpacked MV3 folders via `[plugins.browser.crx]` or flat `extension_zip`/`extension_dir`). Because `browser` (when unpacking extensions or persisting profiles), `imap`, and `tor` declare host capabilities (`host.fs.*`, `host.net`), a project `sbase_config.toml` cannot enable them alone without `--plugin` or `SB_PLUGINS`.
 
 </Note>
 
@@ -261,11 +261,10 @@ sbrs::invalid_config
 `--plugin NAME`, `SB_PLUGINS` and a file named with `--config` count as the
 person choosing. The other powers a plugin can declare (`launch.args`,
 `launch.network`, `launch.extensions`, `page.script`, `cdp:*`) are not held back:
-the settings file can already set an extension folder itself. Of the plugins
-that load extensions, `crx` declares one: `host.fs.write:temp`, to unpack an
-extension into the temporary folder, and `browser` declares it too. So a settings
-file in the current folder cannot turn `crx` or `browser` on by itself; name it
-with `--plugin crx` or `SB_PLUGINS=crx` (`browser` likewise). A settings file of
+the settings file can already set an extension folder itself. For example, `browser` declares `host.fs.write:temp` when unpacking extensions
+into a temporary folder (and `host.fs.*` when persisting sessions), so a
+settings file in the current folder cannot turn `browser` on with those options
+by itself; name it with `--plugin browser` or `SB_PLUGINS=browser`. A settings file of
 the person (in their home folder), which would be trusted like `--config`, is
 not built yet.
 
@@ -274,7 +273,7 @@ file in the folder cannot switch one on unseen:
 
 ```text
 INFO plugin enabled plugin=shield source="the settings file in the current folder"
-INFO plugin enabled plugin=crx source="--plugin"
+INFO plugin enabled plugin=browser source="--plugin"
 ```
 
 ### sbrs plugin list and sbrs plugin info
@@ -283,15 +282,17 @@ INFO plugin enabled plugin=crx source="--plugin"
 $ sbrs plugin list
 NAME             CATEGORY     ENABLED  SUMMARY
 shield           privacy      no       Turns off browser telemetry, WebRTC address leaks and third-party cookies; keeps no profile (clear_between_tests and sweep_stale_profiles are not active yet)
-block-resources  core         no       Stops pages from loading images, fonts, media or URLs you name
-crx              extension    no       Loads .crx extension files into the browser it starts
 fetcher          core         no       Sets, blocks and records requests, and fetches URLs through the browser
 extractor        core         no       Finds structured data on a page (JSON-LD, tables, cards, selectors) and extracts it as JSON
 batcher          environment  no       Runs another plugin's jobs over a list of inputs with bounded concurrency, retries and a resume file
 crawler          testing      no       Crawls a site you may test from its links and reports broken pages and console errors
-browser          extension    no       Loads extensions from .zip and .crx files and unpacked folders into the browser it starts
-imap             testing      no       Waits for an email over IMAP and extracts its one-time code or link
+browser          environment  no       Containerized persistent browser sessions with cookies, storage, geolocation, proxy rotation, and Chromium extension loading
+json-capture     core         no       Captures matching JSON API responses, streams to a Sink, and supports replay stubbing
+proxy-health     network      no       Tracks per-proxy health and cooldowns, and swaps healthy proxies onto profiles
+response-cache   core         no       Persistent disk-backed response cache and URL deduplication keyed by normalized URL and buckets
 tor              privacy      no       Routes the browser through a local Tor daemon, with circuits of their own for each browser context; names are resolved by Tor, never on this machine
+block-resources  core         no       Stops pages from loading images, fonts, media or URLs you name
+imap             testing      no       Waits for an email over IMAP and extracts its one-time code or link
 
 Turn one on with --plugin NAME, SB_PLUGINS, or `enable` in the [plugins] table of the settings file. `sbrs plugin info NAME` shows what a plugin may do.
 ```

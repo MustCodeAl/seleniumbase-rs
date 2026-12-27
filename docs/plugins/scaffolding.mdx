@@ -113,7 +113,7 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 <Visibility for="agents">
 
-Summary for AI exports (Plugin Scaffolding): Generate a ready-to-build plugin crate with sbrs-dev plugin new, the Rust plugin_scaffold API, or the dev MCP server. Topics covered: CLI command (`sbrs-dev plugin new`); Generated directory structure; Programmatic Rust API; MCP `dev` server tool (`scaffold_plugin`). Key APIs/items on this page: `seleniumbase_rs::cli::plugin_scaffold`, `Plugin`, `before_launch`, `on_browser`, `on_page_created`, `on_close`, `scaffold_plugin`, `PascalCase`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Plugin Scaffolding): Generate a ready-to-build plugin crate with sbrs-dev plugin new, the Rust plugin_scaffold API, or the dev MCP server. Topics covered: CLI command (`sbrs-dev plugin new`); Generated directory structure; Programmatic Rust API; MCP `dev` server tool (`scaffold_plugin`). Key APIs/items on this page: `seleniumbase_rs::cli::plugin_scaffold`, `Plugin`, `before_launch`, `on_browser`, `on_page_created`, `on_close`, `scaffold_plugin`, `PascalCase`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -196,7 +196,7 @@ sbrs plugin new link-auditor \
 Include GitHub Actions, GitLab CI, Docker Compose, or `mise` task runners at creation time:
 
 ```bash Terminal
-# GitHub Actions (.github/workflows/ci.yml with Rust 1.100.0, rustfmt, clippy, cargo test)
+# GitHub Actions (.github/workflows/ci.yml with Rust 1.101.0, rustfmt, clippy, cargo test)
 sbrs plugin new session-guard --dev-env github-actions
 
 # GitLab CI (.gitlab-ci.yml using rust:1.100-bookworm)
@@ -252,7 +252,7 @@ sbrs-dev plugin new table-parser --ai-agent codex --ide vscode
     <LayoutFile name=".gitlab-ci.yml" note="optional: generated when --dev-env gitlab-ci" />
     <LayoutDir name=".github" note="optional: generated when --dev-env github-actions">
       <LayoutDir name="workflows" open>
-        <LayoutFile name="ci.yml" note="fmt, clippy (-D warnings), and cargo test on Rust 1.100.0" />
+        <LayoutFile name="ci.yml" note="fmt, clippy (-D warnings), and cargo test on Rust 1.101.0" />
       </LayoutDir>
     </LayoutDir>
     <LayoutFile name="AGENTS.md" note="optional: --ai-agent gemini or antigravity (or .cursorrules / CLAUDE.md / COPILOT.md)" />

@@ -24,7 +24,7 @@ from your app's Rust code, read
 
 <Visibility for="agents">
 
-Summary for AI exports: this applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the plugin's `cdp` Cargo feature, call `CdpStealthConfig::default()` and `unsafe { config.apply_env() }` before any thread or runtime start (CEF: pass the returned arguments to CEF), read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.100), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on the `WebviewWindowBuilder`, send the overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
+Summary for AI exports: this applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the plugin's `cdp` Cargo feature, call `CdpStealthConfig::default()` and `unsafe { config.apply_env() }` before any thread or runtime start (CEF: pass the returned arguments to CEF), read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.101), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on the `WebviewWindowBuilder`, send the overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
 
 </Visibility>
 
@@ -259,7 +259,7 @@ tauri-plugin-sbrs-automation = { git = "https://github.com/MustCodeAl/tauri-plug
 The feature brings `seleniumbase-rs` and [`seleniumbase-rs-stealth`](/stealth/api/client/migration)
 (`default-features = false, features = ["client"]`, pure Rust, zero BoringSSL) over plain git URLs and re-exports `Fingerprint`,
 `OsType`, `StealthPlan`, `Browser`, and `Page` from `tauri_plugin_sbrs_automation::stealth`.
-Rust 1.100 is the minimum version. If your app also depends on `seleniumbase-rs`
+Rust 1.101 is the minimum version. If your app also depends on `seleniumbase-rs`
 or `seleniumbase-rs-stealth`, use the same plain git URLs so Cargo resolves one
 shared copy of every type.
 

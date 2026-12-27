@@ -3,7 +3,9 @@
 # -----------------------------------------------------------------------------
 # Build stage
 # -----------------------------------------------------------------------------
-FROM rust:1.101-bookworm AS builder
+FROM rust:bookworm AS builder
+
+RUN rustup toolchain install 1.101 --profile minimal && rustup default 1.101
 
 WORKDIR /usr/src/seleniumbase-rs
 

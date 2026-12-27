@@ -6,7 +6,7 @@ description: "Reference for the host side of the plugin API in seleniumbase-rs: 
 
 <Visibility for="agents">
 
-Summary for AI exports (The seleniumbase-rs Host): Reference for the host side of the plugin API in seleniumbase-rs: the plugins features, the plugin_api and builtin_plugins re-exports, the launch builders of both engines, Browser::connect_with_plugins, plugin_host::builtin_registry, build and build_with, the request guard, and ErrorKind::Plugin. Badges/requirements: Feature: plugins, features. Topics covered: Cargo features; plugin_api; builtin_plugins; LaunchOptionsBuilder::plugins; LaunchOptionsBuilder::plugins_named; LaunchOptionsBuilder::plugin_selection. Key APIs/items on this page: `LaunchContext`, `LaunchSettings`, `plugin_api`, `plugin_host`, `wait_for_email`, `seleniumbase_rs::plugin_api`, `seleniumbase_rs::plugin_api::PluginSet`, `seleniumbase_rs_plugin::PluginSet`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (The seleniumbase-rs Host): Reference for the host side of the plugin API in seleniumbase-rs: the plugins features, the plugin_api and builtin_plugins re-exports, the launch builders of both engines, Browser::connect_with_plugins, plugin_host::builtin_registry, build and build_with, the request guard, and ErrorKind::Plugin. Badges/requirements: Feature: plugins, features. Topics covered: Cargo features; plugin_api; builtin_plugins; LaunchOptionsBuilder::plugins; LaunchOptionsBuilder::plugins_named; LaunchOptionsBuilder::plugin_selection. Key APIs/items on this page: `LaunchContext`, `LaunchSettings`, `plugin_api`, `plugin_host`, `wait_for_email`, `seleniumbase_rs::plugin_api`, `seleniumbase_rs::plugin_api::PluginSet`, `seleniumbase_rs_plugin::PluginSet`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -122,8 +122,8 @@ plugin error: options were given for `shield`, which is not in `enable` ([plugin
 |---|---|
 | `plugins` | The optional dependency `seleniumbase-rs-plugin`: `plugin_api`, `plugin_host`, the launch-builder methods and the hooks of both engines. No plugin of its own |
 | `plugin-shield` | `plugins`, and `seleniumbase-rs-plugins-builtin/shield` |
-| `plugin-block-resources` | `plugins`, and `seleniumbase-rs-plugins-builtin/block-resources` |
-| `plugin-crx` | `plugins`, and `seleniumbase-rs-plugins-builtin/crx` |
+| `plugin-block-resources` | `plugins`, and `seleniumbase-rs-plugin-block-resources` |
+| `plugin-crx` | Alias for `plugin-browser` (Chromium extension loading is built into `seleniumbase-rs-plugin-browser/crx`, enabled by default) |
 | `plugin-fetcher` | `plugins`, and `seleniumbase-rs-plugins-builtin/fetcher` |
 | `plugin-extractor` | `plugins`, and `seleniumbase-rs-plugins-builtin/extractor` |
 | `plugin-batcher` | `plugins`, and `seleniumbase-rs-plugins-builtin/batcher` |
@@ -142,7 +142,7 @@ plugins stay off by default. The command-line package
 `seleniumbase-rs-cli` has `plugins-builtin` among its defaults and passes
 `plugins` and each `plugin-*` through. All plugin dependencies come from
 `https://github.com/MustCodeAl/seleniumbase-rs-plugins` at
-`rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d"` (version `0.15.0`).
+`rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d"` (version `0.17.0`).
 
 ## plugin_api
 
@@ -168,10 +168,10 @@ with `seleniumbase_rs::plugins`, the test-reporting plugins.
 pub use seleniumbase_rs_plugins_builtin as builtin_plugins;
 ```
 
-The crate `seleniumbase-rs-plugins-builtin`: its `registry()` (the built-in
-plugins whose feature is on, in the order `shield`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`),
+The crate `seleniumbase-rs-plugins-builtin`: its `registry()` (the 9 built-in
+plugins whose feature is on, in the order `shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`),
 a module per plugin with that plugin's own types (`shield`,
-`crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json_capture`, `proxy_health`, `response_cache`), and re-exports of `Descriptor`, `PluginSpec` and `Registry`. Most
+`fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json_capture`, `proxy_health`, `response_cache`), and re-exports of `Descriptor`, `PluginSpec` and `Registry`. (`plugin_host::builtin_registry()` additionally registers `shield::Tor`, `block-resources`, and `imap` when their features are enabled, for 12 total built-in names.) Most
 programs enable the built-in plugins by name instead. The `wasm` plugin host is
 not in it: it needs the path of a module, so it is added with
 `PluginSet::with`.

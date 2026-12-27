@@ -4,11 +4,11 @@ sidebarTitle: "owasp"
 description: "Defensive OWASP Top 10:2021 passive security auditor and OWASP PTK integration plugin inspecting HTTP headers, CSP, CORS, cookies, JWTs, DOM sinks, and client-side library versions with SARIF output."
 ---
 
-<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge> <Badge color="blue">v0.16.1</Badge>
+<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge> <Badge color="blue">v0.17.0</Badge>
 
 <Visibility for="agents">
 
-Summary for AI exports: `seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in `seleniumbase-rs-plugins` v0.16.1) is a passive, read-only OWASP Top 10:2021 + OWASP PTK security auditor (no fuzzing, no request mutation). Auditors: `audit_headers` / `audit_headers_map` (`HeaderAuditContext`), `audit_cookies` / `audit_set_cookie`, `audit_jwt` / `decode_jwt` / `find_jwts_in_text`, `audit_dom`, `audit_exposure` (`ExposureAuditContext`), `audit_forms`, `audit_sca`, and `PtkEngine` / `PtkModuleCatalog` / `PtkRuleMatcher` / `PtkExtensionConfig`. Sync APIs accept both `bool` and semantic enums (`ResourceRole`, `DeduplicationMode`, `CheckToggle`). Export SARIF 2.1.0 with `report.to_sarif()` and gate CI with `OwaspConfig::fail_on(Severity)` / `report.exceeds_threshold(Severity)`.
+Summary for AI exports: `seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in `seleniumbase-rs-plugins` v0.17.0) is a passive, read-only OWASP Top 10:2021 + OWASP PTK security auditor (no fuzzing, no request mutation). Auditors: `audit_headers` / `audit_headers_map` (`HeaderAuditContext`), `audit_cookies` / `audit_set_cookie`, `audit_jwt` / `decode_jwt` / `find_jwts_in_text`, `audit_dom`, `audit_exposure` (`ExposureAuditContext`), `audit_forms`, `audit_sca`, and `PtkEngine` / `PtkModuleCatalog` / `PtkRuleMatcher` / `PtkExtensionConfig`. Sync APIs accept both `bool` and semantic enums (`ResourceRole`, `DeduplicationMode`, `CheckToggle`). Export SARIF 2.1.0 with `report.to_sarif()` and gate CI with `OwaspConfig::fail_on(Severity)` / `report.exceeds_threshold(Severity)`.
 
 </Visibility>
 
