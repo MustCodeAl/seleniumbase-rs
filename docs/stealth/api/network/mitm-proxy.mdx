@@ -4,6 +4,12 @@ sidebarTitle: "MITM proxy"
 description: "MitmProxy: a loopback proxy that replays Chromium or Firefox requests with the measured handshake."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::mitm): MitmProxy: a loopback proxy that replays Chromium or Firefox requests with the measured handshake. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `MitmOptions`; `MitmError`; `MitmStats`; `MitmProxy`; Related. Key APIs/items on this page: `MitmProxy`, `configure_launch`, `BiDi`, `FirefoxMitmPolicy`, `MitmOptions::http3_mode`, `PROXY_USER`, `PRIME_HOST`, `MitmProxy::prime_url`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `MitmProxy` binds on loopback, ends the browser's TLS with a leaf of an in-memory CA, and replays each request through the impersonating client (supporting Chromium-family launches via `configure_launch`, Firefox WebDriver/`BiDi` via `FirefoxMitmPolicy` + `network.continueWithAuth`, and optional upstream HTTP/3 via `MitmOptions::http3_mode`). It requires a random proxy token, refuses destinations it will not intercept, and never tunnels blind.

@@ -36,13 +36,13 @@ Summary for AI exports: `BaseCase` methods are grouped as lifecycle, navigation,
 ## Indexed API overview
 
 {/* auto-sync:START api-index-summary */}
-Current build index (`src/mcp/dev/api_index.json`): **973** public methods indexed for `find_api`, alongside **1377** tracked upstream SeleniumBase `4.60.4` entries (1114 implemented, 208 composed, 55 not-applicable, 0 planned).
+Current build index (`src/mcp/dev/api_index.json`): **984** public methods indexed for `find_api`, alongside **1377** tracked upstream SeleniumBase `4.60.4` entries (1116 implemented, 208 composed, 53 not-applicable, 0 planned).
 
 | Type | Engine | Indexed public methods |
 | --- | --- | ---: |
-| `BaseCase` | WebDriver (`BaseCase`) | 727 |
-| `Page` | Pure CDP (`sb_cdp::Page`) | 117 |
-| `Locator` | Pure CDP (`sb_cdp::Locator`) | 68 |
+| `BaseCase` | WebDriver (`BaseCase`) | 735 |
+| `Page` | Pure CDP (`sb_cdp::Page`) | 119 |
+| `Locator` | Pure CDP (`sb_cdp::Locator`) | 69 |
 | `Browser` | Pure CDP (`sb_cdp::Browser`) | 52 |
 | `BrowserContext` | Pure CDP (`sb_cdp::BrowserContext`) | 9 |
 {/* auto-sync:END api-index-summary */}
@@ -101,10 +101,16 @@ A `selector` string picks its own lookup strategy, as SeleniumBase does:
 The prefixes are case-sensitive (`LINK=Home` is CSS). More in the
 [Selectors guide](/guides/write-tests/selectors).
 
-### What methods return
+### What methods return (and sync vs. async)
 
-Almost every method returns `seleniumbase_rs::Result<T>`, so a test ends each
-call with `?` (`sleep` is an exception: it cannot fail).
+On `BaseCase`, **every browser interaction, navigation, query, wait, assertion, and teardown method is `async` and returns `seleniumbase_rs::Result<T>`**, so call it with `.await?`. Only local config/state inspectors and offline PDF parsers are synchronous, and `sleep` is infallible async:
+
+| Call pattern | Examples | Why |
+|---|---|---|
+| `sb.method(...).await?` *(fallible async, 98% of `BaseCase`)* | `BaseCase::new(cfg).await?`, `sb.open(url).await?`, `sb.click(sel).await?`, `sb.text(sel).await?`, `sb.assert_text(t, sel).await?`, `sb.emulate_media(opts).await?`, `sb.grant_permissions_for(origin, perms).await?`, `sb.js_errors().await?`, `sb.quit().await?` | Sends WebDriver, BiDi, or CDP commands over I/O |
+| `sb.sleep(seconds).await` *(infallible async, no `?`)* | `sb.sleep(0.5).await;` | Sleeps on the Tokio timer and cannot fail |
+| `sb.method()` *(sync, no `.await`)* | `BaseCase::without_session(cfg)`, `sb.is_headless()`, `sb.is_headed()`, `sb.browser_name()`, `sb.is_recorder_mode()`, `sb.is_reuse_session()`, `sb.is_uc_mode_active()`, `sb.is_cdp_mode_active()`, `sb.timeout_secs()`, `sb.api()` | Reads in-memory `BrowserConfig` / session flags |
+| `sb.method(path)?` *(sync fallible, no `.await`)* | `sb.pdf_text(path)?`, `sb.assert_pdf_text(path, expected)?` *(feature `pdf`)* | Parses a local PDF file on disk |
 
 | Kind of method | Returns |
 |---|---|
@@ -129,10 +135,15 @@ node its methods fail with `StaleElement`, which names the selector it was
 found by. For a `thirtyfour` call it has no method for,
 `element.as_webdriver_element()` gives the raw `drivers::WebElement`.
 
-```rust
-let row = sb.find_element("#cart .row").await?;
-println!("{}", row.text().await?);
-row.find(".remove").await?.click().await?;
+```rust,no_run
+use seleniumbase_rs::{BaseCase, Result};
+
+async fn remove_first_cart_row(sb: &mut BaseCase) -> Result<()> {
+    let row = sb.find_element("#cart .row").await?;
+    println!("{}", row.text().await?);
+    row.find(".remove").await?.click().await?;
+    Ok(())
+}
 ```
 
 Keep the selector instead when you can: the `BaseCase` methods look the element

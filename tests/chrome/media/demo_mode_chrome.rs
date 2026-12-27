@@ -20,7 +20,7 @@
 
 #![cfg(feature = "test-util")]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::api::run_settings::RunSettings;
 use seleniumbase_rs::{BaseCase, BrowserConfig};
@@ -56,6 +56,10 @@ async fn watched_case(settings: RunSettings) -> BaseCase {
     sb
 }
 
+fn elapsed_since(started: jiff::Timestamp) -> Duration {
+    Duration::try_from(jiff::Timestamp::now().duration_since(started)).unwrap_or(Duration::ZERO)
+}
+
 async fn run_script(sb: &BaseCase, script: &str) -> serde_json::Value {
     sb.execute_script(script).await.expect("run the script")
 }
@@ -68,13 +72,17 @@ async fn a_highlight_blocks_for_its_loops_and_puts_the_box_shadow_back() {
     let mut sb = watched_case(RunSettings::default()).await;
     let before = run_script(&sb, "return document.querySelector('#p').style.boxShadow;").await;
 
-    let started = Instant::now();
-    sb.highlight("#p").loops(2).await.expect("highlight");
-    let took = started.elapsed();
+    let started = jiff::Timestamp::now();
+    tokio::time::timeout(Duration::from_millis(2500), async {
+        sb.highlight("#p").loops(2).await
+    })
+    .await
+    .expect("too slow: highlight did not finish within 2500 ms")
+    .expect("highlight");
+    let took = elapsed_since(started);
 
     // Two loops of about 0.2 s, plus the scroll check and the 65 ms settle.
     assert!(took >= Duration::from_millis(350), "too fast: {took:?}");
-    assert!(took < Duration::from_millis(2500), "too slow: {took:?}");
     let after = run_script(&sb, "return document.querySelector('#p').style.boxShadow;").await;
     assert_eq!(before, after, "the page's own box shadow is back");
     sb.quit().await.expect("quit");
@@ -86,19 +94,19 @@ async fn a_highlight_blocks_for_its_loops_and_puts_the_box_shadow_back() {
 async fn highlight_elements_stops_at_the_limit() {
     let _lock = BROWSER_LOCK.lock().await;
     let mut sb = watched_case(RunSettings::default()).await;
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     sb.highlight_elements("li")
         .loops(1)
         .limit(2)
         .await
         .expect("highlight");
-    let two = started.elapsed();
-    let started = Instant::now();
+    let two = elapsed_since(started);
+    let started = jiff::Timestamp::now();
     sb.highlight_elements("li")
         .loops(1)
         .await
         .expect("highlight");
-    let three = started.elapsed();
+    let three = elapsed_since(started);
     assert!(
         three > two,
         "all three take longer than two: {two:?} {three:?}"
@@ -119,10 +127,12 @@ async fn a_flash_adds_its_dot_and_takes_it_away() {
         .expect("flash");
     let dots = "return document.querySelectorAll('[id^=flash-]').length;";
     assert_eq!(run_script(&sb, dots).await, 1, "the dot is there");
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < deadline && run_script(&sb, dots).await != 0 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let _ = tokio::time::timeout(Duration::from_secs(2), async {
+        while run_script(&sb, dots).await != 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     assert_eq!(run_script(&sb, dots).await, 0, "and gone");
     sb.quit().await.expect("quit");
 }
@@ -139,9 +149,9 @@ async fn demo_mode_animates_before_the_click_and_pauses_after_it() {
             .build(),
     )
     .await;
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     sb.click("#b").await.expect("click");
-    let took = started.elapsed();
+    let took = elapsed_since(started);
     // Four loops of about 0.2 s, then 1/3.4 of 340 ms (the page did not change).
     assert!(took >= Duration::from_millis(800), "too fast: {took:?}");
     assert_eq!(
@@ -163,14 +173,14 @@ async fn a_passed_assertion_shows_a_messenger_success_message_in_demo_mode() {
             .build(),
     )
     .await;
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     sb.assert_text("hello", "#p")
         .await
         .expect("the text is there");
+    let waited = elapsed_since(started);
     assert!(
-        started.elapsed() >= Duration::from_millis(600),
-        "it waits for the message: {:?}",
-        started.elapsed()
+        waited >= Duration::from_millis(600),
+        "it waits for the message: {waited:?}"
     );
     assert_eq!(
         run_script(&sb, "return typeof window.Messenger;").await,

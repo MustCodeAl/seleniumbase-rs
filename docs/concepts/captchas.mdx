@@ -4,6 +4,12 @@ sidebarTitle: "CAPTCHAs"
 description: "What CAPTCHAs are and why sites use them: text and image challenges, reCAPTCHA v2 and v3, hCaptcha, Cloudflare Turnstile and challenge pages, how bot-management scoring works, accessibility concerns, how testing teams handle them legitimately, and what the CAPTCHA support of seleniumbase-rs does and does not do."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How CAPTCHAs work): What CAPTCHAs are and why sites use them: text and image challenges, reCAPTCHA v2 and v3, hCaptcha, Cloudflare Turnstile and challenge pages, how bot-management scoring works, accessibility concerns, how testing teams handle them legitimately, and what the CAPTCHA support of seleniumbase-rs does and does not do. Topics covered: What a CAPTCHA is for; The kinds; How the pieces fit; Bot-management scoring in general terms; Accessibility and privacy; Testing a page that has a CAPTCHA. Key APIs/items on this page: `solve_captcha`, `Page::solve_captcha()`, `BaseCase::solve_captcha()`, `Captcha`, `SolveOptions::interstitial_timeout`, `SeleniumBaseError::WaitTimeout`, `Page::mouse()`, `cf_clearance`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a CAPTCHA is a test that a site gives a visitor to tell people from
@@ -64,25 +70,25 @@ The vendors you meet most:
 Almost every vendor uses the same three steps:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#D97706", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFFBEB", "labelBoxBorderColor": "#D97706", "labelTextColor": "#78350F", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Your Site
         participant P as Your page
-    end
-    box rgba(100, 116, 139, 0.09)
-        participant W as Vendor widget
-    end
-    box rgba(206, 66, 43, 0.08)
         participant S as Your server
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Challenge Vendor
+        participant W as Vendor widget
         participant V as Vendor siteverify
     end
-    P->>W: loads the widget with the public site key
-    W->>W: runs its checks, maybe shows a puzzle
-    W-->>P: a short-lived token, written into the form
-    P->>S: submits the form with the token
-    S->>V: sends the token and the secret key
-    V-->>S: valid or not, with a score or reasons
+    rect rgb(248, 250, 252)
+        P->>W: loads the widget with the public site key
+        W->>W: runs its checks, maybe shows a puzzle
+        W-->>P: a short-lived token, written into the form
+        P->>S: submits the form with the token
+        S->>V: sends the token and the secret key
+        V-->>S: valid or not, with a score or reasons
+    end
 ```
 
 *The token is the proof. The browser never decides the result; only the vendor's

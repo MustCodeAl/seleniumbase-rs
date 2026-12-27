@@ -1,0 +1,178 @@
+---
+title: "Security & Passive OWASP Auditing"
+sidebarTitle: "Security auditing"
+description: "Defensive browser security testing with seleniumbase-rs: built-in HTTP header and cookie policies, intercepting proxy presets with SPKI CA pinning, HAR export to Burp/Postman/cURL, and passive OWASP Top 10 auditing with SARIF output."
+keywords: ["security", "owasp", "csp", "hsts", "cookies", "sarif", "burp", "zap", "mitmproxy", "spki", "har"]
+---
+
+`seleniumbase-rs` and its plugin ecosystem include defensive security verification tools for web applications you own or have explicit written authorization to test. All built-in assertions and the `seleniumbase-rs-plugin-owasp` auditor are passive: they inspect the HTTP responses, cookies, JWT structures, and DOM snapshots your tests already load without sending exploit payloads or fuzzing forms.
+
+<Visibility for="agents">
+
+Security testing quick facts (v0.18.0):
+- Both `sb_cdp::Page` and `BaseCase` provide `assert_security_headers(&SecurityHeaderPolicy)` and `assert_cookie_security(&CookieSecurityPolicy)` (both `.await?`).
+- Route traffic through local intercepting proxies with `ProxyPreset::Burp` (`127.0.0.1:8080`), `ProxyPreset::Zap` (`127.0.0.1:8081`), `ProxyPreset::Mitmproxy` (`127.0.0.1:8080`), `ProxyPreset::Charles` (`127.0.0.1:8888`), or `ProxyPreset::Proxyman` (`127.0.0.1:9090`). Pin your proxy's root CA with `TlsSettings::new().with_ca_cert(pem_path)` or `.with_trusted_ca_spki(base64_sha256)` instead of disabling TLS verification globally.
+- Export captured `Har` logs to `HarExportFormat::BurpXml`, `HarExportFormat::Postman`, `HarExportFormat::Curl`, or Netscape `cookies.txt` (`sbrs har convert --from capture.har --format burp-xml --out burp.xml`).
+- For passive OWASP Top 10:2021 + recon exposure + declarative PTK `modules.json` auditing and SARIF v2.1.0 CI reports, attach `seleniumbase-rs-plugin-owasp` (`OwaspPlugin`, `OwaspConfig::fail_on(Severity)`, `audit_headers`, `audit_cookies`, `audit_jwt`, `audit_dom`, `audit_exposure`, `audit_forms`, `audit_sca`).
+
+</Visibility>
+
+## 1. Assert HTTP security headers and cookie flags in any test
+
+You do not need an external plugin to catch missing `Content-Security-Policy`, `Strict-Transport-Security`, clickjacking protection, or session cookies missing `Secure` and `HttpOnly`. Both `sb_cdp::Page` and `BaseCase` provide `assert_security_headers` and `assert_cookie_security`.
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{CookieSecurityPolicy, LaunchOptions, SecurityHeaderPolicy};
+use seleniumbase_rs::{run_cdp_test, tokio, Result, SameSite};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let opts = LaunchOptions::builder().headless(true).build()?;
+
+    run_cdp_test(opts, async |page| {
+        page.goto("https://app.example.com/login").await?;
+
+        // `SecurityHeaderPolicy::strict()` requires CSP, HSTS, X-Frame-Options,
+        // X-Content-Type-Options: nosniff, Referrer-Policy, and Permissions-Policy.
+        // Use `SecurityHeaderPolicy::baseline()` when HSTS or Permissions-Policy is handled upstream.
+        let header_policy = SecurityHeaderPolicy::strict()
+            .require_header("cross-origin-opener-policy", "same-origin");
+        page.assert_security_headers(&header_policy).await?;
+
+        // Audit every cookie currently stored in the browser jar, ignoring non-sensitive UI prefs.
+        let cookie_policy = CookieSecurityPolicy::strict()
+            .allowed_same_site([SameSite::Strict, SameSite::Lax])
+            .ignore_cookie("ui_theme");
+        page.assert_cookie_security(&cookie_policy).await?;
+
+        Ok(())
+    })
+    .await
+}
+```
+
+## 2. Route through Burp Suite, OWASP ZAP, or mitmproxy with CA pinning
+
+Turning on `acceptInsecureCerts` (`TlsSettings::allow_insecure_certs`) blinds Chromium to every broken or spoofed certificate on the internet during a test run. When routing through a local intercepting proxy, pin the proxy's root CA certificate by SPKI SHA-256 hash instead so Chromium trusts your proxy CA and still validates certificate chains cleanly.
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs::{tokio, ProxyPreset, Result, TlsSettings};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    // Trust only our local Burp/mitmproxy root CA PEM and route traffic to 127.0.0.1:8080.
+    // ProxyPreset automatically configures Chromium's `<-loopback>` override so localhost targets are still proxied.
+    let tls = TlsSettings::new().with_ca_cert("certs/burp-root-ca.pem");
+    let opts = LaunchOptions::builder()
+        .headless(true)
+        .proxy_preset(ProxyPreset::Burp)
+        .tls(tls)
+        .build()?;
+
+    let browser = Browser::launch(opts).await?;
+    let page = browser.default_page().await?;
+    page.goto("https://staging.example.com").await?;
+    browser.close().await?;
+    Ok(())
+}
+```
+
+Available `ProxyPreset` defaults:
+
+| Preset | Default address | Notes |
+| --- | --- | --- |
+| `ProxyPreset::Burp` | `http://127.0.0.1:8080` | Includes Chromium `<-loopback>` bypass override for local apps. |
+| `ProxyPreset::Zap` | `http://127.0.0.1:8081` | Matches OWASP ZAP proxy listener conventions. |
+| `ProxyPreset::Mitmproxy` | `http://127.0.0.1:8080` | Pairs with `~/.mitmproxy/mitmproxy-ca-cert.pem`. |
+| `ProxyPreset::Charles` | `http://127.0.0.1:8888` | Charles Web Debugging Proxy default port. |
+| `ProxyPreset::Proxyman` | `http://127.0.0.1:9090` | Proxyman local listener default port. |
+
+## 3. Capture HAR traffic and export to Burp XML, Postman, or cURL
+
+Record authenticated multi-step browser flows (including cross-origin iframes) into a HAR 1.2 archive, then convert the capture for manual security review or API replay tools.
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::{HarExportFormat, HarOptions, Page};
+use seleniumbase_rs::Result;
+
+async fn capture_checkout_for_review(page: &Page) -> Result<()> {
+    let recorder = page
+        .start_har_with(HarOptions::new().content(true).max_content_bytes(256 * 1024))
+        .await?;
+
+    page.goto("https://staging.example.com/checkout").await?;
+    page.locator("#apply-coupon").click().await?;
+
+    let har = recorder.finish().await?;
+    har.save("latest_logs/checkout.har")?;
+    har.export_to_file("latest_logs/checkout-burp.xml", HarExportFormat::BurpXml)?;
+    har.export_to_file("latest_logs/checkout.postman.json", HarExportFormat::Postman)?;
+    Ok(())
+}
+```
+
+You can also convert an existing `.har` file from the terminal without writing Rust code:
+
+```bash Terminal
+sbrs har convert --from latest_logs/checkout.har --format burp-xml --out latest_logs/checkout-burp.xml
+sbrs har convert --from latest_logs/checkout.har --format curl --out latest_logs/replay.sh
+```
+
+<Warning>
+
+HAR files with `content(true)` and cookies contain live session tokens and response payloads. Store them under `latest_logs/` (git-ignored) and scrub credentials before sharing archives.
+
+</Warning>
+
+## 4. Passive OWASP Top 10 & recon auditing (`seleniumbase-rs-plugin-owasp`)
+
+For deeper continuous security checks in CI, [`seleniumbase-rs-plugin-owasp`](/plugins/community/owasp) observes every response and DOM snapshot passively during your E2E suite and emits structured findings mapped to OWASP Top 10:2021 categories and CWE IDs.
+
+What it checks passively:
+
+- **HTTP headers & CSP AST (`audit_headers`)**: full `Content-Security-Policy` directive/source parsing (`unsafe-inline`, `unsafe-eval`, wildcard hosts, missing `frame-ancestors` or `object-src`), HSTS `max-age`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP/COEP/CORP, permissive CORS (`Access-Control-Allow-Origin: *` or credentialed origin reflection), missing `Cache-Control: no-store` on authenticated responses, and unvalidated external 3xx `Location` redirects.
+- **Cookies & JWTs (`audit_cookies`, `audit_jwt`)**: `__Host-` and `__Secure-` prefix invariants, missing `Secure`/`HttpOnly`/`SameSite`, `alg: "none"`, untrusted `jku`/`x5u` header URLs, non-expiring tokens, and sensitive claims in JWT payloads.
+- **DOM & storage hardening (`audit_dom`, `audit_forms`, `audit_sca`)**: mixed content, third-party scripts without Subresource Integrity (`integrity`), unsafe `target="_blank"`, executable `javascript:` or `data:text/html` URIs, weak `<iframe>` `sandbox` combinations (`allow-scripts` + `allow-same-origin`), `ws://` WebSockets on HTTPS pages, tokens leaked in `localStorage`/`sessionStorage`, `POST` forms without CSRF fields, and outdated client-side JS libraries.
+- **Recon & exposure surface (`audit_exposure`)**: exposed dotfiles and debug routes (`/.env`, `/.git/config`, `/actuator`, `/phpinfo.php`, `/swagger.json`, `/openapi.json`) with SPA HTML fallback suppression, GraphQL `__schema` introspection payloads, `SourceMap` headers/trailers, internal RFC-1918 or cloud-metadata (`169.254.169.254`) leaks in headers, SQL/framework stack traces, and redacted high-confidence secrets in response bodies.
+- **OWASP PTK rules & SARIF v2.1.0 (`PtkModuleCatalog`, `OwaspAuditReport::to_sarif`)**: evaluates declarative passive `modules.json` regex/header rules against observed traffic and exports SARIF 2.1.0 JSON for GitHub Code Scanning.
+
+```rust,ignore
+use seleniumbase_rs::plugin_api::{Capability, PluginSet};
+use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};
+use seleniumbase_rs_plugin_owasp::{OwaspConfig, OwaspPlugin, Severity};
+
+async fn run_security_gate() -> Result<(), Box<dyn std::error::Error>> {
+    let config = OwaspConfig::new()
+        .observe_urls(["https://staging.example.com/*"])
+        .fail_on(Severity::High);
+    let owasp = OwaspPlugin::new(config)?;
+
+    // Grant NetBodies when you want passive response-body secret, stack-trace,
+    // and GraphQL introspection checks in addition to header/DOM/cookie checks.
+    let plugins = PluginSet::strict().with_grants(owasp, [Capability::NetBodies])?;
+    let opts = LaunchOptions::builder()
+        .headless(true)
+        .plugins(plugins)
+        .build()?;
+
+    let browser = Browser::launch(opts).await?;
+    let page = browser.default_page().await?;
+    page.goto("https://staging.example.com/").await?;
+    browser.close().await?;
+    Ok(())
+}
+```
+
+## 5. Handing authenticated sessions to ZAP or Burp active scanners
+
+When an authorized staging environment also runs active DAST scans in a dedicated security pipeline, use the community bridge plugins to seed the scanner with the authenticated browser state collected by `seleniumbase-rs`:
+
+- [`zap` plugin](/plugins/community/zap): pushes discovered URLs and authenticated session cookies to an OWASP ZAP daemon API and polls spider or active-scan status.
+- [`burp` plugin](/plugins/community/burp): forwards captured requests and scope definitions to a Burp Suite Professional or Enterprise REST endpoint.
+
+## Related guides
+
+- [owasp Plugin Reference](/plugins/community/owasp) for standalone library calls (`audit_headers`, `audit_dom`, `audit_exposure`, `OwaspAuditReport::to_sarif`).
+- [Why Rust: Security](/why-rust/security) for how `seleniumbase-rs` handles driver downloads, secret redaction, confined file paths, and zero-`unsafe` library guarantees.
+- [Pure CDP: Page](/api/pure-cdp/page#security-headers-and-cookies-await) for the complete `SecurityHeaderPolicy` and `CookieSecurityPolicy` builder APIs.

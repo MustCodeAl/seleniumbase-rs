@@ -135,61 +135,128 @@ pub async fn launch_chromedriver() -> Result<DriverProcess, SeleniumBaseError> {
     launch_chromedriver_at(&binary, None).await
 }
 
-/// Launch the chromedriver at `binary` on a free port, with the repairs of
-/// [`launch_chromedriver`].
+/// Launch the chromedriver at `binary` on the port configured by
+/// `SB_CHROMEDRIVER_PORT` (or an ephemeral free port when `0` or unset), with
+/// the repairs of [`launch_chromedriver`].
 ///
 /// `display` is the X display (such as `:99`) that the browser the driver starts
 /// opens its window on; `None` leaves the environment as it is.
 ///
 /// # Errors
 ///
-/// Returns [`ErrorKind::BrowserLaunch`] or
-/// [`ErrorKind::Io`] if allocating a port, repairing the
-/// binary, or spawning `chromedriver` fails.
+/// Returns [`ErrorKind::InvalidConfig`] if an explicit `SB_CHROMEDRIVER_PORT`
+/// is already in use, or [`ErrorKind::BrowserLaunch`] / [`ErrorKind::Io`] if
+/// allocating a port, repairing the binary, or spawning `chromedriver` fails.
 pub async fn launch_chromedriver_at(
     binary: &Path,
     display: Option<&str>,
 ) -> Result<DriverProcess, SeleniumBaseError> {
-    let port = find_free_port()?;
-    let url = format!("http://127.0.0.1:{port}");
-
-    let binary_str = binary.display().to_string();
+    let preferred_port = crate::config::RuntimeConfig::from_env_lenient()
+        .0
+        .chromedriver_port;
+    let binary_buf = binary.to_path_buf();
+    let display_owned = display.map(str::to_owned);
     let guard = OrphanGuard::start();
     let group = guard.process_group();
-    let make_config = || {
-        let binary = binary.to_path_buf();
-        let display = display.map(str::to_owned);
-        (binary, move |command: &mut std::process::Command| {
-            command
-                .arg(format!("--port={port}"))
-                .arg("--disable-dev-shm-usage")
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null());
-            if let Some(display) = &display {
-                command.env("DISPLAY", display);
-            }
+    let (child, port) = tokio::task::spawn_blocking(move || {
+        launch_chromedriver_with_group(
+            &binary_buf,
+            preferred_port,
+            display_owned.as_deref(),
+            Some(group),
+        )
+    })
+    .await
+    .map_err(|error| {
+        SeleniumBaseError::new(
+            ErrorKind::BrowserLaunch {
+                binary: binary.display().to_string(),
+                reason: "chromedriver launch task failed".to_owned(),
+            },
+            error,
+        )
+    })??;
+
+    let pid = child.id();
+    Ok(DriverProcess {
+        url: format!("http://127.0.0.1:{port}"),
+        child: Some(child),
+        pid,
+        _guard: guard,
+    })
+}
+
+/// Launch the chromedriver at `binary` on `preferred_port` (`0` selects an
+/// ephemeral free port), waiting until it accepts connections on `127.0.0.1`.
+///
+/// `display` sets the `DISPLAY` environment variable (such as `:99`) inherited
+/// by the driver and any browser window it starts; `None` leaves `DISPLAY`
+/// unchanged. Permission, Gatekeeper quarantine, and macOS code-signature
+/// repairs apply automatically as in [`launch_chromedriver`].
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`] when `preferred_port` is non-zero and
+/// already in use on `127.0.0.1`, or [`ErrorKind::BrowserLaunch`] /
+/// [`ErrorKind::Io`] when port discovery, binary repair, or starting
+/// `chromedriver` fails.
+pub fn launch_chromedriver_at_port(
+    binary: &Path,
+    preferred_port: u16,
+    display: Option<&str>,
+) -> Result<(Child, u16), SeleniumBaseError> {
+    launch_chromedriver_with_group(binary, preferred_port, display, None)
+}
+
+fn resolve_chromedriver_port(preferred_port: u16) -> Result<u16, SeleniumBaseError> {
+    if preferred_port == 0 {
+        find_free_port()
+    } else {
+        choose_debug_port(
+            preferred_port,
+            DebugPortFallback::ExactOnly,
+            port_is_free,
+            find_free_port,
+        )
+    }
+}
+
+fn launch_chromedriver_with_group(
+    binary: &Path,
+    preferred_port: u16,
+    display: Option<&str>,
+    group: Option<crate::common::orphan_guard::ProcessGroup>,
+) -> Result<(Child, u16), SeleniumBaseError> {
+    let port = resolve_chromedriver_port(preferred_port)?;
+    let binary_str = binary.display().to_string();
+    let configure = |command: &mut std::process::Command| {
+        command
+            .arg(format!("--port={port}"))
+            .arg("--disable-dev-shm-usage")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        if let Some(display) = display {
+            command.env("DISPLAY", display);
+        }
+        if let Some(group) = group {
             group.enroll(command);
-        })
+        }
     };
-    let (spawn_path, configure) = make_config();
-    let mut child = spawn_repairing_async(spawn_path, configure)
-        .await
-        .inspect_err(|err| {
+    let mut child =
+        crate::base::driver_access::spawn_repairing(binary, configure).inspect_err(|err| {
             err.log_in_context("launch_chromedriver");
         })?;
 
     let mut repaired = false;
     loop {
-        let ready_rx = child.stdout.take().map(watch_chromedriver_stdout);
-        match wait_for_chromedriver_ready(
+        let mut ready_rx = child.stdout.take().map(watch_chromedriver_stdout);
+        match wait_for_chromedriver_ready_blocking(
             port,
             Duration::from_secs(15),
             &binary_str,
             &mut child,
-            ready_rx,
-        )
-        .await?
-        {
+            &mut ready_rx,
+        )? {
             Waited::Ready => break,
             Waited::Exited(status)
                 if cfg!(target_os = "macos") && !repaired && killed_by_the_system(status) =>
@@ -197,9 +264,8 @@ pub async fn launch_chromedriver_at(
                 // macOS kills a driver whose signature or quarantine flag it
                 // rejects. Fix the file and start it once more.
                 repaired = true;
-                make_runnable_async(binary.to_path_buf(), CodeSignature::Resign).await?;
-                let (spawn_path, configure) = make_config();
-                child = spawn_repairing_async(spawn_path, configure).await?;
+                crate::base::driver_access::make_runnable(binary, CodeSignature::Resign)?;
+                child = crate::base::driver_access::spawn_repairing(binary, configure)?;
             }
             Waited::Exited(status) => {
                 let err = SeleniumBaseError::browser_launch(
@@ -212,15 +278,56 @@ pub async fn launch_chromedriver_at(
         }
     }
 
-    Ok({
-        let pid = child.id();
-        DriverProcess {
-            url,
-            child: Some(child),
-            pid,
-            _guard: guard,
+    Ok((child, port))
+}
+
+fn wait_for_chromedriver_ready_blocking(
+    port: u16,
+    timeout: Duration,
+    binary: &str,
+    child: &mut Child,
+    ready_rx: &mut Option<oneshot::Receiver<()>>,
+) -> Result<Waited, SeleniumBaseError> {
+    let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    let started = Instant::now();
+    let deadline = started + timeout;
+    loop {
+        if let Some(rx) = ready_rx.as_mut() {
+            match rx.try_recv() {
+                Ok(()) | Err(oneshot::error::TryRecvError::Closed) => *ready_rx = None,
+                Err(oneshot::error::TryRecvError::Empty) => {}
+            }
         }
-    })
+        if std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(50)).is_ok() {
+            return Ok(Waited::Ready);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Ok(Waited::Exited(status));
+        }
+        if Instant::now() >= deadline {
+            reap_child_blocking(child);
+            let err = SeleniumBaseError::browser_launch(
+                binary.to_owned(),
+                format!("the driver did not accept connections on {addr} within {timeout:?}"),
+            );
+            err.log_in_context("wait_for_chromedriver_ready");
+            return Err(err);
+        }
+        let elapsed = started.elapsed();
+        let step = if elapsed < Duration::from_millis(10) {
+            Duration::from_micros(500)
+        } else if elapsed < Duration::from_millis(50) {
+            Duration::from_millis(2)
+        } else {
+            Duration::from_millis(5)
+        };
+        std::thread::sleep(step);
+    }
+}
+
+fn reap_child_blocking(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// How waiting for the driver's port ended.
@@ -262,9 +369,20 @@ pub(crate) fn port_is_free(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
+/// Whether [`choose_debug_port`] may fall back to an ephemeral port when the
+/// requested port is already bound.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DebugPortFallback {
+    /// Fail with `InvalidConfig` if the requested port is busy.
+    ExactOnly,
+    /// Pick any available ephemeral port if the requested port is busy.
+    AllowEphemeral,
+}
+
 /// The port Chrome's remote debugger takes: `port` when `is_free` says it is
-/// free; otherwise, when `any_port` (the default port was asked for, not a
-/// named one), the port `pick` gives; otherwise an error.
+/// free; otherwise, when `fallback` is [`DebugPortFallback::AllowEphemeral`]
+/// (the default port was asked for, not a named one), the port `pick` gives;
+/// otherwise an error.
 ///
 /// # Errors
 ///
@@ -272,14 +390,14 @@ pub(crate) fn port_is_free(port: u16) -> bool {
 /// or the error of `pick`.
 pub(crate) fn choose_debug_port(
     port: u16,
-    any_port: bool,
+    fallback: DebugPortFallback,
     is_free: impl Fn(u16) -> bool,
     pick: impl FnOnce() -> Result<u16, SeleniumBaseError>,
 ) -> Result<u16, SeleniumBaseError> {
     if is_free(port) {
         return Ok(port);
     }
-    if !any_port {
+    if fallback == DebugPortFallback::ExactOnly {
         return Err(SeleniumBaseError::invalid_config(format!(
             "port {port} is already in use"
         )));
@@ -332,56 +450,6 @@ fn watch_chromedriver_stdout(stdout: ChildStdout) -> oneshot::Receiver<()> {
         }
     });
     rx
-}
-
-/// Races `chromedriver`'s instant `stdout` ready banner against TCP port
-/// polling so local launches wake immediately when `chromedriver` binds.
-async fn wait_for_chromedriver_ready(
-    port: u16,
-    timeout: Duration,
-    binary: &str,
-    child: &mut Child,
-    mut ready_rx: Option<oneshot::Receiver<()>>,
-) -> Result<Waited, SeleniumBaseError> {
-    let addr = SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
-    let deadline = Instant::now() + timeout;
-    let mut poll_tick = tokio::time::interval(Duration::from_millis(2));
-    poll_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    poll_tick.tick().await;
-    loop {
-        if let Some(rx) = ready_rx.as_mut() {
-            match rx.try_recv() {
-                Ok(()) | Err(oneshot::error::TryRecvError::Closed) => ready_rx = None,
-                Err(oneshot::error::TryRecvError::Empty) => {}
-            }
-        }
-        if tokio::net::TcpStream::connect(addr).await.is_ok() {
-            return Ok(Waited::Ready);
-        }
-        if let Ok(Some(status)) = child.try_wait() {
-            return Ok(Waited::Exited(status));
-        }
-        if Instant::now() >= deadline {
-            let err = SeleniumBaseError::browser_launch(
-                binary.to_owned(),
-                format!("the driver did not accept connections on {addr} within {timeout:?}"),
-            );
-            err.log_in_context("wait_for_chromedriver_ready");
-            return Err(err);
-        }
-        if let Some(rx) = ready_rx.as_mut() {
-            tokio::select! {
-                biased;
-                _ = rx => {
-                    // Wake immediately and confirm the TCP socket accepts before returning.
-                    ready_rx = None;
-                }
-                _ = poll_tick.tick() => {}
-            }
-        } else {
-            poll_tick.tick().await;
-        }
-    }
 }
 
 /// Poll the port until the driver accepts a TCP connection, its process ends,
@@ -919,7 +987,16 @@ pub async fn launch_driver_for(
                 browser,
                 proxy,
             } => {
-                let program = browser.or_else(find_system_chrome);
+                let program = match browser {
+                    Some(path) => Some(path),
+                    None => match tokio::task::spawn_blocking(find_system_chrome).await {
+                        Ok(found) => found,
+                        Err(error) => {
+                            tracing::warn!(%error, "blocking system chrome lookup task failed");
+                            None
+                        }
+                    },
+                };
                 let major = match &program {
                     Some(program) => binary_major_for(program, config.browser.kind).await,
                     None => None,
@@ -1277,18 +1354,24 @@ mod driver_program_tests {
     fn the_remote_debugger_keeps_a_free_port_and_moves_only_the_default_one() {
         // A free port is kept, whoever asked for it.
         assert_eq!(
-            choose_debug_port(9222, false, |_| true, || Ok(1)).unwrap(),
+            choose_debug_port(9222, DebugPortFallback::ExactOnly, |_| true, || Ok(1)).unwrap(),
             9222
         );
         // The default port gives way to another.
         assert_eq!(
-            choose_debug_port(9222, true, |_| false, || Ok(40000)).unwrap(),
+            choose_debug_port(
+                9222,
+                DebugPortFallback::AllowEphemeral,
+                |_| false,
+                || Ok(40000)
+            )
+            .unwrap(),
             40000
         );
         // A named port that is busy is an error, and nothing else is asked.
         let error = choose_debug_port(
             9333,
-            false,
+            DebugPortFallback::ExactOnly,
             |_| false,
             || panic!("no other port may be picked"),
         )
@@ -1486,6 +1569,44 @@ mod driver_program_tests {
                 .needs_patch()
                 .expect("inspect untouched geckodriver"),
             "geckodriver must never be patched by ChromedriverPatcher"
+        );
+    }
+
+    #[test]
+    fn launch_chromedriver_at_port_rejects_busy_explicit_port() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let busy_port = listener.local_addr().unwrap().port();
+        let err =
+            launch_chromedriver_at_port(Path::new("/nonexistent/chromedriver"), busy_port, None)
+                .unwrap_err();
+        assert!(
+            matches!(err.kind(), ErrorKind::InvalidConfig(_)),
+            "expected ErrorKind::InvalidConfig for busy explicit port, got {err:?}"
+        );
+        assert!(
+            err.to_string()
+                .contains(&format!("port {busy_port} is already in use")),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn launch_chromedriver_at_port_zero_picks_ephemeral_port() {
+        let chosen = resolve_chromedriver_port(0).expect("ephemeral port should resolve");
+        assert_ne!(chosen, 0, "ephemeral port must be non-zero");
+
+        // With `preferred_port == 0`, port resolution succeeds and launch reaches
+        // binary spawn (returning BrowserLaunch for a missing path rather than
+        // InvalidConfig).
+        let err = launch_chromedriver_at_port(
+            Path::new("/nonexistent/chromedriver-port-zero-test"),
+            0,
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err.kind(), ErrorKind::BrowserLaunch { .. }),
+            "expected ErrorKind::BrowserLaunch after ephemeral port allocation, got {err:?}"
         );
     }
 }

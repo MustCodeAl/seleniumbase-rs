@@ -5,11 +5,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mcp_dock_lib_rs::fsx::backup_path;
-use mcp_dock_lib_rs::{Client, LaunchSpec, Scope};
+use mcp_dock_lib_rs::{Client, LaunchSpec, Scope, backup_path, registered};
 use serde_json::{Map, Value};
 
-use super::{Outcome, Sandbox, read};
+use super::{Outcome, Sandbox, encode_entry, read};
 use crate::mcp_install::repair::{Finding, Issue, RepairRequest, examine, repair};
 
 /// Makes a file that stands for a program; `executable` sets its mode bits on Unix.
@@ -46,7 +45,7 @@ pub(super) fn config(client: Client, entries: &[(&str, LaunchSpec)]) -> String {
     let layout = client.layout().unwrap();
     let servers: Map<String, Value> = entries
         .iter()
-        .map(|(name, spec)| ((*name).to_owned(), layout.entry(spec)))
+        .map(|(name, spec)| ((*name).to_owned(), encode_entry(&layout, spec)))
         .collect();
     let mut root = Map::new();
     root.insert(layout.key.to_owned(), Value::Object(servers));
@@ -565,8 +564,7 @@ fn an_unreadable_config_does_not_stop_the_others_from_being_repaired() {
     let outcome = run(&sb, &request(&exe));
 
     assert_eq!(outcome.code, 2, "the unreadable one is left broken");
-    let entries =
-        mcp_dock_lib_rs::jsonfile::read_existing(&zed, &Client::Zed.layout().unwrap()).unwrap();
+    let entries = registered(&sb.env, Client::Zed, Scope::User).unwrap();
     assert_eq!(
         entries["seleniumbase"].as_ref().unwrap().command,
         exe.to_str().unwrap()

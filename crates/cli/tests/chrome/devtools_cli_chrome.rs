@@ -14,9 +14,13 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    Arc,
+    mpsc::{self, Receiver},
+};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -30,18 +34,38 @@ const STOP: Duration = Duration::from_secs(30);
 /// still ends it, and with it the browser, instead of leaving both running.
 struct Running(Child);
 
+/// Waits for `child` to exit within `limit`; kills it with `SIGKILL` and returns `None` otherwise.
+fn wait_exit_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
+    let pid = child.id().to_string();
+    let (done_tx, done_rx) = mpsc::channel();
+    let timed_out = Arc::new(AtomicBool::new(false));
+    let watchdog_flag = Arc::clone(&timed_out);
+    let watchdog = thread::spawn(move || {
+        if matches!(
+            done_rx.recv_timeout(limit),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ) {
+            watchdog_flag.store(true, Ordering::SeqCst);
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        }
+    });
+    let status = child.wait().ok();
+    let _ = done_tx.send(());
+    let _ = watchdog.join();
+    if timed_out.load(Ordering::SeqCst) {
+        None
+    } else {
+        status
+    }
+}
+
 impl Drop for Running {
     fn drop(&mut self) {
         if matches!(self.0.try_wait(), Ok(None)) {
             let _ = Command::new("kill")
                 .args(["-INT", &self.0.id().to_string()])
                 .status();
-            let deadline = Instant::now() + STOP;
-            while matches!(self.0.try_wait(), Ok(None)) && Instant::now() < deadline {
-                thread::sleep(Duration::from_millis(100));
-            }
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            let _ = wait_exit_within(&mut self.0, STOP);
         }
     }
 }
@@ -126,35 +150,30 @@ fn stop(running: &mut Running, signal: &str) -> ExitStatus {
         .status()
         .expect("kill runs");
     assert!(killed.success(), "kill {signal} failed");
-    let deadline = Instant::now() + STOP;
-    loop {
-        if let Some(status) = child.try_wait().expect("the status is readable") {
-            return status;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "sbrs devtools did not end within {STOP:?} of {signal}"
-        );
-        thread::sleep(Duration::from_millis(100));
-    }
+    wait_exit_within(child, STOP)
+        .unwrap_or_else(|| panic!("sbrs devtools did not end within {STOP:?} of {signal}"))
 }
 
 /// Waits until nothing answers on `port` any more: Chrome has gone.
-fn assert_endpoint_closes(port: u16) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while http_get(port, "/json/version").is_ok() {
-        assert!(
-            Instant::now() < deadline,
-            "the DevTools endpoint on {port} still answers: the browser was left running"
-        );
-        thread::sleep(Duration::from_millis(200));
-    }
+async fn assert_endpoint_closes(port: u16) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while tokio::task::spawn_blocking(move || http_get(port, "/json/version").is_ok())
+            .await
+            .unwrap_or(false)
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!("the DevTools endpoint on {port} still answers: the browser was left running")
+    });
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "needs Chrome; run with --ignored --test-threads=1"]
 #[serial_test::serial(chrome)]
-fn the_json_endpoint_answers_version_and_ctrl_c_closes_chrome_with_status_0() {
+async fn the_json_endpoint_answers_version_and_ctrl_c_closes_chrome_with_status_0() {
     let (mut child, lines) = start(&["--headless", "--port", "0", "--json"]);
     let printed: Value = serde_json::from_str(&next_line(&lines)).expect("one line of JSON");
     println!("sbrs devtools --json printed: {printed}");
@@ -192,13 +211,13 @@ fn the_json_endpoint_answers_version_and_ctrl_c_closes_chrome_with_status_0() {
         status.success(),
         "Ctrl-C ends sbrs devtools with 0, got {status}"
     );
-    assert_endpoint_closes(port);
+    assert_endpoint_closes(port).await;
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "needs Chrome; run with --ignored --test-threads=1"]
 #[serial_test::serial(chrome)]
-fn the_text_output_names_the_fixed_port_and_sigterm_closes_chrome() {
+async fn the_text_output_names_the_fixed_port_and_sigterm_closes_chrome() {
     // A port that is free now, so the fixed-port path is the one tested.
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
@@ -235,7 +254,7 @@ fn the_text_output_names_the_fixed_port_and_sigterm_closes_chrome() {
         status.success(),
         "SIGTERM ends sbrs devtools with 0, got {status}"
     );
-    assert_endpoint_closes(port);
+    assert_endpoint_closes(port).await;
 }
 
 /// Needs no browser: the port is checked before Chrome is looked for.

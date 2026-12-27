@@ -15,7 +15,7 @@ puppeteer-extra plugins do for Puppeteer. The design is
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.0): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in plugins wired via `seleniumbase-rs` features are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`), `block-resources`, `crx` (the single Chromium extension loader for `.crx`, `.zip`, and unpacked MV3 folders), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, and referrer rules), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor`, `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`), `json-capture`, `proxy-health`, `response-cache`, and `imap`. Standalone community/workspace plugins (`checkout`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.15.0, including `LaunchSettings::trusted_ca_spkis` and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
+Summary for AI exports (v0.18.1): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in plugins wired via `seleniumbase-rs` features are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`), `block-resources`, `crx` (the single Chromium extension loader for `.crx`, `.zip`, and unpacked MV3 folders), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, and referrer rules), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor`, `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`), `json-capture`, `proxy-health`, `response-cache`, and `imap`. Standalone community/workspace plugins (`checkout`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.15.0, including `LaunchSettings::trusted_ca_spkis` and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
 
 </Visibility>
 
@@ -58,7 +58,7 @@ yourself to use it in code; the plugins are also examples of how to write one.
 **Community plugins** (standalone crates in the same repository, see [Community plugins](/plugins/community/overview)): [`block-resources`](/plugins/community/block-resources), [`checkout`](/plugins/community/checkout), [`imap`](/plugins/community/imap), [`antibot-detector`](/plugins/community/antibot-detector), [`behavior-dataset`](/plugins/community/behavior-dataset), [`burp`](/plugins/community/burp), [`cloud-logging`](/plugins/community/cloud-logging), [`langchain`](/plugins/community/langchain), [`ocr`](/plugins/community/ocr), [`owasp`](/plugins/community/owasp), [`visual-cloud`](/plugins/community/visual-cloud), and [`zap`](/plugins/community/zap).
 
 {/* auto-sync:START plugin-inventory */}
-- **Pinned `seleniumbase-rs-plugins` revision**: `5fe5328d10f76bf7ba64266ad121af25efd8e0d9`
+- **Pinned `seleniumbase-rs-plugins` revision**: `cce4aac34f22debfaf60f5ce69bf466cf8e01f6d`
 - **Built-in plugin features (`Cargo.toml`)**: `plugin-batcher`, `plugin-block-resources`, `plugin-browser`, `plugin-crawler`, `plugin-crx`, `plugin-extractor`, `plugin-fetcher`, `plugin-imap`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-shield`, `plugin-tor`
 {/* auto-sync:END plugin-inventory */}
 
@@ -69,60 +69,60 @@ for each built-in plugin.
 <CodeGroup>
 
 ```bash shield
-cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash block-resources
-cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash crx
-cargo add seleniumbase-rs-plugin-crx --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-crx --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash fetcher
-cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash extractor
-cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash batcher
-cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash crawler
-cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash browser
-cargo add seleniumbase-rs-plugin-browser --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-browser --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash json-capture
-cargo add seleniumbase-rs-plugin-json-capture --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-json-capture --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash proxy-health
-cargo add seleniumbase-rs-plugin-proxy-health --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-proxy-health --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash response-cache
-cargo add seleniumbase-rs-plugin-response-cache --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-response-cache --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash imap
-cargo add seleniumbase-rs-plugin-imap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+cargo add seleniumbase-rs-plugin-imap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash community crates
 cargo add seleniumbase-rs-plugin-checkout antibot-detector seleniumbase-rs-plugin-owasp seleniumbase-rs-plugin-zap seleniumbase-rs-plugin-burp \
-  --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9
+  --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
 ```
 
 ```bash wasm (framework feature)
-cargo add seleniumbase-rs-plugin --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 5fe5328d10f76bf7ba64266ad121af25efd8e0d9 --features wasm
+cargo add seleniumbase-rs-plugin --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d --features wasm
 ```
 
 </CodeGroup>
@@ -304,16 +304,33 @@ network, browser contexts, DevTools events, test lifecycle events, and tasks
 run by name; see [More hooks](/plugins/guide#more-hooks).
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["before_launch<br/>(change the start-up settings)"] --> B["browser starts"]
-    B --> C["on_browser<br/>(browser-level commands)"]
-    C --> D["for every tab:<br/>packages, then on_page_created"]
-    D --> E["on_close<br/>(once per launch)"]
+    A("`STEP 1
+**before_launch**
+Adjust start-up settings`") --> B("`STEP 2
+**Browser starts**
+Spawns or attaches`")
+    B --> C("`STEP 3
+**on_browser**
+Browser-level commands`")
+    C --> D("`STEP 4
+**Per tab**
+packages, then on_page_created`")
+    D --> E("`DONE
+**on_close**
+Runs once per launch`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class A,D,E base
-    class B,C remote
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A orange
+    class B blue
+    class C teal
+    class D violet
+    class E hero
 ```
 
 *The hooks, in the order they run*

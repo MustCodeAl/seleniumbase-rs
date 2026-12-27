@@ -4,6 +4,12 @@ sidebarTitle: "Containers and deployment"
 description: "How code gets from an editor to users, for beginners: Git basics, continuous integration and delivery with GitHub Actions as the example, containers compared with virtual machines, images, layers and registries, Dockerfiles, Compose, a little Kubernetes, environments, rolling, blue-green and canary deployments, the problems browsers meet in containers, Selenium Grid images, where browser tests run in CI, and the Dockerfile, CI and release steps of seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Containers, CI/CD and deployment): How code gets from an editor to users, for beginners: Git basics, continuous integration and delivery with GitHub Actions as the example, containers compared with virtual machines, images, layers and registries, Dockerfiles, Compose, a little Kubernetes, environments, rolling, blue-green and canary deployments, the problems browsers meet in containers, Selenium Grid images, where browser tests run in CI, and the Dockerfile, CI and release steps of seleniumbase-rs. Topics covered: Git in five ideas; Continuous integration; Containers and virtual machines; Images, layers and registries; The Dockerfile; Compose: several containers together. Key APIs/items on this page: `pull_request`, `depends_on`, `Dockerfile`, `downloaded_drivers`, `utilities::selenium_grid`, `GridUrl`, `GridStatus`, `wait_until_ready`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** Git records every change to the code. A CI system (continuous
@@ -33,22 +39,32 @@ many people change it at once.
   top of a newer base.
 - A **remote** is a copy of the repository on another machine, usually called
   `origin`. You **fetch** to learn what is new, and **push** to publish.
-- A **tag** is a permanent name for one commit, such as `v0.18.0`. Releases are
+- A **tag** is a permanent name for one commit, such as `v0.18.1`. Releases are
   tags.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 44, "padding": 14}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A((a)) --> B((b)) --> C((c))
-    C --> M((merge))
-    B --> F1((f1)) --> F2((f2)) --> M
-    M --> T["tag v1.0"]
-    classDef note fill:none,stroke:none
-    class T note
+    A(("`**a**`")) --> B(("`**b**`")) --> C(("`**c**`"))
+    C --> M(("`**merge**`"))
+    B --> F1(("`**f1**`")) --> F2(("`**f2**`")) --> M
+    M --> T("`RELEASE TAG
+**tag v1.0**`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class A accent
-    class B,C,M,F1,F2 base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.75px
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:2px
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A hero
+    class B,C blue
+    class F1,F2 violet
+    class M teal
+    class T heroOk
+    linkStyle 3 stroke:#7C3AED,stroke-width:2px
+    linkStyle 4 stroke:#7C3AED,stroke-width:2px
+    linkStyle 5 stroke:#7C3AED,stroke-width:2px
+    linkStyle 6 stroke:#059669,stroke-width:2px
 ```
 
 *Two lines of work, `main` along the top and a feature branch below, joined by a
@@ -85,21 +101,39 @@ to release; **continuous deployment** goes further and releases every passing
 change by itself.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 38, "padding": 14}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    P["Push or pull request"] --> L["Lint and format"]
-    L --> U["Unit tests"]
-    U --> B["Build artifact"]
-    B --> E["Browser tests"]
-    E --> S["Deploy to staging"]
-    S --> K["Smoke test"]
-    K --> R["Release to production"]
+    P("`TRIGGER
+**Push or PR**`") --> L("`STEP 1
+**Lint + fmt**`")
+    L --> U("`STEP 2
+**Unit tests**`")
+    U --> B("`STEP 3
+**Build**`")
+    B --> E("`GATE
+**Browser tests**`")
+    E --> S("`STAGE
+**Staging**`")
+    S --> K("`VERIFY
+**Smoke test**`")
+    K --> R("`DONE
+**Production**`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    classDef ok fill:#052E16,stroke:#22C55E,color:#DCFCE7,stroke-width:1.5px
-    class P,L,U,B,S base
-    class E remote
-    class K,R ok
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class P slate
+    class L,U blue
+    class B teal
+    class E orange
+    class S violet
+    class K emerald
+    class R heroOk
+    linkStyle 6 stroke:#059669,stroke-width:2px
 ```
 
 *A typical pipeline. Each stage must pass before the next starts.*
@@ -152,27 +186,43 @@ with two features, **namespaces** (what the process can see) and **cgroups**
 (how much CPU and memory it may use).
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    subgraph VM["Virtual machines"]
+    subgraph VM["`**Virtual Machines**`"]
         direction TB
-        a1["App A"] --> g1["Guest OS and kernel"]
-        a2["App B"] --> g2["Guest OS and kernel"]
-        g1 --> h["Hypervisor"]
+        a1("`WORKLOAD
+**App A**`") --> g1("`ISOLATED OS
+**Guest OS + kernel**`")
+        a2("`WORKLOAD
+**App B**`") --> g2("`ISOLATED OS
+**Guest OS + kernel**`")
+        g1 --> h("`LAYER
+**Hypervisor**`")
         g2 --> h
     end
-    subgraph CT["Containers"]
+    subgraph CT["`**Containers**`"]
         direction TB
-        b1["App A and its libraries"] --> k["Container engine"]
-        b2["App B and its libraries"] --> k
-        k --> os["Host kernel"]
+        b1("`WORKLOAD
+**App A + libs**`") --> k("`RUNTIME
+**Container engine**`")
+        b2("`WORKLOAD
+**App B + libs**`") --> k
+        k --> os("`SHARED HOST
+**Host kernel**`")
     end
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class a1 accent
-    class g1,a2,g2,h,b1,k,b2,os base
-    style VM fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style CT fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class a1,a2 blue
+    class g1,g2 amber
+    class h slate
+    class b1,b2 teal
+    class k,os hero
+    style VM fill:#F8FAFC,stroke:#64748B,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#334155
+    style CT fill:#FFFBF7,stroke:#C53A23,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#991B1B
 ```
 
 *Virtual machines carry a kernel each. Containers share the host's kernel.*
@@ -352,16 +402,29 @@ shape:
   Grid: tests talk to the hub, and the hub hands each new session to a node.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    T["Test runner"] -- "WebDriver, port 4444" --> H["Hub"]
-    H --> N1["Node: Chrome"]
-    H --> N2["Node: Chrome"]
-    H --> N3["Node: Firefox"]
+    T("`CLIENT
+**Test runner**
+Remote WebDriver calls`") -->|"WebDriver, port 4444"| H("`ROUTER
+**Grid Hub**
+Dispatches sessions`")
+    H --> N1("`WORKER 1
+**Node: Chrome**`")
+    H --> N2("`WORKER 2
+**Node: Chrome**`")
+    H --> N3("`WORKER 3
+**Node: Firefox**`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class T,H base
-    class N1,N2,N3 remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class T slate
+    class H hero
+    class N1,N2 blue
+    class N3 orange
+    linkStyle 0 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 *A test asks the hub for a browser and gets one from a free node.*

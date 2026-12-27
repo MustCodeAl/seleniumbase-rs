@@ -391,18 +391,13 @@ Graceful shutdown timeout.
 
 <ParamField body="SB_CHROMEDRIVER_PORT" type="integer" default="0">
 
-<Badge color="gray">Not read yet</Badge>
-
-Parsed into `RuntimeConfig::chromedriver_port`; nothing in the crate reads it yet.
+Loopback port used when the launcher starts a local `chromedriver` (`RuntimeConfig::chromedriver_port`). `0` picks an ephemeral free port on `127.0.0.1`; an explicit non-zero port returns `ErrorKind::InvalidConfig` if that port is already bound.
 
 </ParamField>
 
-<ParamField body="SB_IMPLICIT_WAIT_SECS" type="integer" default="30">
+<ParamField body="SB_IMPLICIT_WAIT_SECS" type="integer" default="0 (when unset)">
 
-<Badge color="gray">Not read yet</Badge>
-
-Parsed into `RuntimeConfig::implicit_wait`; nothing in the crate reads it yet. For
-the default wait of a test, use `SB_TIMEOUT` or `BaseCase::set_timeout`.
+W3C WebDriver implicit wait timeout, in seconds, applied when connecting a new browser session. When unset or blank, WebDriver keeps its `0s` default so `is_element_present` does not block (`RuntimeConfig::default().implicit_wait` remains `30s` on the struct). For the explicit retry timeout of a test, use `SB_TIMEOUT` or `BaseCase::set_timeout`.
 
 </ParamField>
 

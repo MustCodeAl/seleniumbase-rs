@@ -67,7 +67,8 @@ pub(crate) async fn import_script(
     Ok(())
 }
 
-/// What `sbrs completions` writes: a shell's completion script, a Fig spec, the usage spec or the man page.
+/// What `sbrs completions` writes: a shell script, IDE-style completion spec (`usage-ide-completions`),
+/// MCP tool catalog or server codegen (`usage-mcp-bridge`), the usage KDL spec, or the man page.
 #[derive(Clone, Copy, Debug, usage::ValueEnum)]
 pub(crate) enum CompletionFormat {
     Bash,
@@ -75,9 +76,33 @@ pub(crate) enum CompletionFormat {
     Fish,
     Elvish,
     Powershell,
-    /// A Fig completion spec (TypeScript), the format of the withfig/autocomplete
-    /// repository that Warp's built-in completions, inshellisense and Amazon Q use.
+    /// Warp Terminal TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`).
+    Warp,
+    /// Microsoft Inshellisense TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`).
+    Inshellisense,
+    /// Microsoft Inshellisense JSON completion spec (`withfig/autocomplete` `Fig.Spec`).
+    #[usage(name = "inshellisense-json")]
+    InshellisenseJson,
+    /// Carapace multi-shell YAML completion spec (`carapace-spec`).
+    Carapace,
+    /// Nushell typed `export extern` completion module.
+    #[usage(visible_alias = "nu")]
+    Nushell,
+    /// Warp Terminal Workflows YAML (`~/.warp/workflows/sbrs.yaml`).
+    #[usage(name = "warp-workflows")]
+    WarpWorkflows,
+    /// Open-source `withfig/autocomplete` (`Fig.Spec`) TypeScript completion module
+    /// (consumed by Warp Terminal and Microsoft Inshellisense).
     Fig,
+    /// JSON MCP tool descriptor catalog generated via `usage-mcp-bridge`.
+    #[usage(name = "mcp-schema")]
+    McpSchema,
+    /// Generated `rmcp` MCP server Rust module via `usage-mcp-bridge`.
+    #[usage(name = "mcp-rmcp")]
+    McpRmcp,
+    /// Generated `rust-mcp-sdk` MCP server Rust module via `usage-mcp-bridge`.
+    #[usage(name = "mcp-rust-sdk")]
+    McpRustSdk,
     /// A usage spec (KDL) for jdx/usage and mise, which turn it into completions,
     /// Markdown and man pages.
     Usage,
@@ -87,13 +112,13 @@ pub(crate) enum CompletionFormat {
 }
 
 /// The usage spec, generated from the declarations above by a test in this file.
-pub(crate) const USAGE_SPEC: &str = include_str!("../../../../completions/sbrs.usage.kdl");
+pub(crate) const USAGE_SPEC: &str = include_str!("../../assets/sbrs.usage.kdl");
 
 /// The man page of `sbrs`, which usage writes from the usage spec: a test keeps the file current.
-pub(crate) const MAN_PAGE: &str = include_str!("../../../../man/man1/sbrs.1");
+pub(crate) const MAN_PAGE: &str = include_str!("../../assets/sbrs.1");
 
 impl CompletionFormat {
-    /// The shell this format is for, or `None` for the Fig and usage specs.
+    /// The shell this format is for, or `None` for IDE-style, usage, and man outputs.
     pub(crate) fn shell(self) -> Option<usage::complete::Shell> {
         use usage::complete::Shell;
         match self {
@@ -102,7 +127,42 @@ impl CompletionFormat {
             Self::Fish => Some(Shell::Fish),
             Self::Elvish => Some(Shell::Elvish),
             Self::Powershell => Some(Shell::PowerShell),
-            Self::Fig | Self::Usage | Self::Man => None,
+            Self::Warp
+            | Self::Inshellisense
+            | Self::InshellisenseJson
+            | Self::Carapace
+            | Self::Nushell
+            | Self::WarpWorkflows
+            | Self::Fig
+            | Self::McpSchema
+            | Self::McpRmcp
+            | Self::McpRustSdk
+            | Self::Usage
+            | Self::Man => None,
+        }
+    }
+
+    /// Maps IDE-style terminal targets to [`usage_ide_completions::IdeTarget`].
+    pub(crate) fn ide_target(self) -> Option<usage_ide_completions::IdeTarget> {
+        use usage_ide_completions::IdeTarget;
+        match self {
+            Self::Warp => Some(IdeTarget::Warp),
+            Self::Inshellisense => Some(IdeTarget::Inshellisense),
+            Self::InshellisenseJson => Some(IdeTarget::InshellisenseJson),
+            Self::Carapace => Some(IdeTarget::Carapace),
+            Self::Nushell => Some(IdeTarget::Nushell),
+            Self::WarpWorkflows => Some(IdeTarget::WarpWorkflows),
+            Self::Bash
+            | Self::Zsh
+            | Self::Fish
+            | Self::Elvish
+            | Self::Powershell
+            | Self::Fig
+            | Self::McpSchema
+            | Self::McpRmcp
+            | Self::McpRustSdk
+            | Self::Usage
+            | Self::Man => None,
         }
     }
 }
@@ -747,11 +807,19 @@ pub(crate) async fn try_run_offline_command(
     }
     match &args.command {
         Commands::Completions { shell } => {
-            let completion = match (shell, shell.shell()) {
-                (_, Some(shell)) => Cli::completion_script(shell),
-                (CompletionFormat::Usage, None) => USAGE_SPEC.to_owned(),
-                (CompletionFormat::Man, None) => MAN_PAGE.to_owned(),
-                (_, None) => fig::spec(Cli::spec()),
+            let completion = if let Some(shell_target) = shell.shell() {
+                Cli::completion_script(shell_target)
+            } else if let Some(ide_target) = shell.ide_target() {
+                fig::render_target(Cli::spec(), ide_target)
+            } else {
+                match shell {
+                    CompletionFormat::McpSchema => fig::render_mcp_schema(Cli::spec())?,
+                    CompletionFormat::McpRmcp => fig::render_mcp_rmcp(Cli::spec())?,
+                    CompletionFormat::McpRustSdk => fig::render_mcp_rust_sdk(Cli::spec())?,
+                    CompletionFormat::Usage => USAGE_SPEC.to_owned(),
+                    CompletionFormat::Man => MAN_PAGE.to_owned(),
+                    _ => fig::spec(Cli::spec()),
+                }
             };
             std::io::stdout().write_all(completion.as_bytes())?;
         }
@@ -1353,17 +1421,30 @@ pub(crate) async fn try_run_page_element_action(
             sb.hover_and_click(hover_css, click_css).await?;
             println!("Hovered '{hover_css}' and clicked '{click_css}'");
         }
-        Commands::SelectOption { css, text, value } => {
-            if let Some(option_text) = text.as_deref() {
+        Commands::SelectOption { css, text, value } => match (text.as_deref(), value.as_deref()) {
+            (Some(option_text), None) => {
                 sb.select_option_by_text(css, option_text).await?;
                 println!("Selected option by text '{option_text}' on '{css}'");
-            } else if let Some(option_value) = value.as_deref() {
+            }
+            (None, Some(option_value)) => {
                 sb.select_option_by_value(css, option_value).await?;
                 println!("Selected option by value '{option_value}' on '{css}'");
-            } else {
-                println!("Must provide either --text or --value for SelectOption");
             }
-        }
+            (Some(_), Some(_)) => {
+                return Err(ArgumentError::new(
+                    "select-option",
+                    "pass either --text or --value, not both",
+                )
+                .into());
+            }
+            (None, None) => {
+                return Err(ArgumentError::new(
+                    "select-option",
+                    "pass either --text or --value to select an option",
+                )
+                .into());
+            }
+        },
         Commands::DragAndDrop {
             source_css,
             target_css,

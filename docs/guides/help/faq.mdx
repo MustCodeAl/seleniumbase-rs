@@ -1,9 +1,17 @@
 ---
 title: "FAQ"
 sidebarTitle: "FAQ"
+description: "Direct answers to common questions about seleniumbase-rs: sync vs async syntax, Python parity, benchmarks, Cargo features, supported browsers, offline testing, stealth, plugins, and crates.io status."
+keywords: ["faq", "questions", "async", "sync", "benchmarks", "crates.io", "browsers", "stealth", "plugins", "parity"]
 ---
 
-Short answers, with a pointer to the page that has the detail. A problem that shows an error message is on [Troubleshooting](/guides/help/common-problems).
+<Visibility for="agents">
+
+Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.18.1`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.18.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
+
+</Visibility>
+
+Short, direct answers with links to the pages that carry the full examples. If you are looking at a specific error message, start on [Troubleshooting](/guides/help/common-problems).
 
 ## Choosing and getting started
 
@@ -11,153 +19,174 @@ Short answers, with a pointer to the page that has the detail. A problem that sh
 
 <Accordion title="Is this the same as Python SeleniumBase?" icon="code-compare">
 
-It is a Rust port of it (tracking 4.60.4) and of its MCP server. Every upstream
-API has a recorded status in [the parity table](/why-rust/parity). It also adds things
-Python does not have; see [Why Rust?](/why-rust/overview).
+It is a Rust port of Python SeleniumBase 4.60.4 and its MCP server. Every upstream API has a recorded status in [the parity table](/why-rust/parity). It also adds Rust-native capabilities Python does not ship, including a standalone Pure CDP facade (`seleniumbase-rs-cdp`), `BrowserPool`, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `axe-core` WCAG audits, and typed `ErrorRemediation`. See [Why Rust?](/why-rust/overview).
 
 </Accordion>
 
-<Accordion title="Do I need Rust to use it?" icon="code">
+<Accordion title="Do I need to know Rust to use it?" icon="code">
 
-To write tests in Rust, yes. The `sbrs` CLI and the MCP server are single
-binaries you can use without writing Rust; `sbrs` can also convert Python
-SeleniumBase scripts.
+To write test suites in code, yes. If you only want to run browser actions, inspect pages, convert Python/Playwright/Puppeteer scripts, or give an AI coding agent a browser, install the single binaries (`sbrs` and `sbrs-mcp`) via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, or a GitHub release archive.
 
 </Accordion>
 
-<Accordion title="Which engine should I use?" icon="route">
+<Accordion title="Which engine should I pick: Pure CDP or BaseCase (WebDriver)?" icon="route">
 
-Start with the pure CDP engine (`sb_cdp`): it drives Chrome directly, so there is
-no chromedriver to match. Use the WebDriver engine (`BaseCase`) for Selenium Grid,
-Firefox, or an existing SeleniumBase-style suite. See
-[Performance](/why-rust/performance#choosing-the-engine).
+Start with Pure CDP (`sb_cdp`) for new projects: it talks to Chromium directly over WebSocket, needs no `chromedriver` binary, and has the lowest per-action latency. Use `BaseCase` (WebDriver) when you need Selenium Grid, Safari, classic WebDriver tests, or an existing SeleniumBase-style suite. Both engines share five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and can even run together (`sb.pure_cdp_page()`). See [Pure CDP](/guides/browser-engines/pure-cdp) and [Quick reference](/guides/get-started/quick-reference).
 
 </Accordion>
 
-<Accordion title="Is it on crates.io?" icon="cube">
+<Accordion title="Is seleniumbase-rs on crates.io?" icon="cube">
 
-No. Build it from the repository ([Building](/guides/get-started/building)) or add it as a git
-dependency.
-
-</Accordion>
-
-<Accordion title="Does it run on Windows and Linux?" icon="desktop">
-
-CI builds and tests on Linux, macOS and Windows. Development happens on macOS.
-See [Operating systems](/guides/get-started/building#operating-systems).
+Not yet. Add it as a pinned git tag dependency (`seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }`) or build from source ([Building](/guides/get-started/building)). Every workspace crate already has standalone packaging metadata prepared for a future crates.io release.
 
 </Accordion>
 
-<Accordion title="How does it compare with Playwright, Selenium or Puppeteer?" icon="scale-balanced">
+<Accordion title="What Rust version and system tools are required?" icon="wrench">
 
-See [How it compares](/why-rust/comparison).
+Rust `1.100` or newer (edition 2024), a system C toolchain (`cc` / Xcode Command Line Tools / MSVC for `ring` and native crypto crates), and a Chromium-based browser (or Firefox/Safari for WebDriver). For Linux containers, see [Docker](/guides/production/docker).
+
+</Accordion>
+
+<Accordion title="Does it run on Windows, macOS, and Linux?" icon="desktop">
+
+Yes. CI builds and runs tests on Linux, macOS, and Windows. See [Operating systems](/guides/get-started/building#operating-systems) for platform details and Safari/Edge notes.
+
+</Accordion>
+
+<Accordion title="How does it compare with Playwright, Selenium, or Puppeteer?" icon="scale-balanced">
+
+See [How it compares](/why-rust/comparison) for a feature-by-feature breakdown and [Benchmarks](/why-rust/benchmarks) for measured latency and memory comparisons.
 
 </Accordion>
 
 </AccordionGroup>
 
-## Using it
+## Writing Rust tests (sync vs async, imports, features)
 
 <AccordionGroup>
 
-<Accordion title="Is it faster than Python SeleniumBase?" icon="gauge-high">
+<Accordion title="How do I know which methods are sync, .await?, or bare .await?" icon="bolt">
 
-Not for end-to-end tests: Chrome, the network and the page dominate. It has low
-overhead of its own ([Benchmarks](/why-rust/benchmarks)), but there is no measured
-comparison with Python. See [Performance](/why-rust/performance).
+The rule follows the socket boundary:
+- **Sync (no `.await`)**: builders (`LaunchOptions::builder`, `BrowserConfig::builder`), lazy `Page` handles (`page.locator`, `loc.first`, `loc.strict`, `page.expect`, `page.cookies`, `page.api`, `page.clock`), local session inspectors (`sb.is_headless`, `sb.timeout`), and `ApiResponse` readers.
+- **Fallible async (`.await?`)**: every call that launches a browser, navigates, reads or mutates the DOM, runs JS, intercepts traffic, or runs a retrying assertion.
+- **Infallible async (`.await`, no `?`)**: `sb.sleep(secs).await`, `lease.release().await`, `pool.stats().await`, `pool.close().await`, and `events.next().await`.
 
-</Accordion>
-
-<Accordion title="A test fails with a wait timeout. What now?" icon="clock">
-
-Read the hint in the error: it names the selector and a likely mistake. Use
-`wait_for_element_visible`/`wait_for_text` instead of sleeps. In an AI-agent
-session, `diagnose_selector` and `inspect_page` show what the page really has.
-See [Reliability](/why-rust/reliability).
+See the one-page [Cheat sheet](/guides/get-started/quick-reference) and [Async Rust & concurrency](/guides/write-tests/async-rust).
 
 </Accordion>
 
-<Accordion title="Why does sbrs exit with different statuses?" icon="terminal">
+<Accordion title="Why do get_text(), get_title(), and get_attribute() fail to compile?" icon="spell-check">
 
-The exit status follows the error's category (a bad selector differs from a
-missing browser), so a CI script can tell them apart.
+Rust idioms drop the `get_` prefix. Use `text()`, `title()`, `url()` (on `sb_cdp::Page`) or `current_url()` (on `BaseCase`), `attribute(name)`, `html()`, `cookies()`, and `window_size()`. See [Quick Reference](/guides/get-started/quick-reference) and [the parity table](/why-rust/parity).
 
 </Accordion>
 
-<Accordion title="Can an AI agent write my tests?" icon="robot">
+<Accordion title="Do I need to add tokio, serde_json, rstest, or thirtyfour to my Cargo.toml?" icon="box">
 
-Yes, with the MCP servers and `export_session_as_test`; the result is a draft you
-review. See [Vibe coding](/ecosystem/mcp/vibe-coding).
+No. `seleniumbase-rs` re-exports them so your versions never conflict with the crate: use `seleniumbase_rs::tokio`, `seleniumbase_rs::json::{json, Value}`, `seleniumbase_rs::drivers`, and `seleniumbase_rs::testing::{fixture, rstest, sb, Sb, sb_cdp, SbCdp}`. Start most files with `use seleniumbase_rs::prelude::*;`.
+
+</Accordion>
+
+<Accordion title="How do I keep compile times small if I only want Pure CDP?" icon="feather">
+
+Disable default features (`default-features = false`) on `seleniumbase-rs`, or depend on `seleniumbase-rs-cdp` (`crates/cdp`). That strips `thirtyfour` and the driver downloaders completely. See [Building & Cargo features](/guides/get-started/building).
+
+</Accordion>
+
+<Accordion title="Can I test my helper code without launching a real Chrome binary?" icon="flask">
+
+Yes. Enable the `test-util` feature and use `Browser::new_mocked` (Pure CDP) or `MockBidiServer` (Firefox BiDi), or replay recorded fixtures with `HarReplayer`. See [Offline & Mocked Testing](/guides/write-tests/offline-testing).
+
+</Accordion>
+
+<Accordion title="How should I handle retries, timeouts, and error matching?" icon="life-ring">
+
+Match on `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediation`: `Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal`) instead of parsing error text. Use `wait_for_element_visible`, `Locator::expect()`, or `sb.assert_text` instead of `sleep`. See [Error Handling, Hints & Recovery](/guides/write-tests/error-handling).
 
 </Accordion>
 
 </AccordionGroup>
 
-## Browsers and drivers
+## Performance and benchmarks
+
+<AccordionGroup>
+
+<Accordion title="Is it actually faster than Python SeleniumBase?" icon="gauge-high">
+
+Yes, both on driving overhead and memory. On a 2-vCPU Linux container against Python `seleniumbase 4.60.3` (`SB` WebDriver) over a local loopback page, Rust `sb_cdp` measured **0.34 ms** vs **69.3 ms** for locator counts (**207x faster**), **0.34 ms** vs **43.2 ms** for reading text (**128x faster**), **1.58 ms** vs **117.0 ms** for form fills (**74x faster**), **1.62 ms** vs **68.8 ms** for clicks (**42x faster**), and **8.7 MiB** vs **75.4 MiB** driving-process RAM (**8.7x less RAM**). On an 8-core Apple M1 desktop, Pure CDP hits **0.09 ms** locator counts and **0.34 ms** clicks. On real internet pages, network latency and browser rendering still dominate total wall time, while lower driver RAM lets you run more parallel browsers per CI node. See [Benchmarks](/why-rust/benchmarks) and [Performance](/why-rust/performance).
+
+</Accordion>
+
+<Accordion title="How do I scale parallel browser tests in CI without running out of RAM?" icon="server">
+
+Use `BrowserPool` (`PoolOptions::builder().max_browsers(n)`) to reuse browser processes with isolated incognito contexts per test, cap `--test-threads` in `cargo nextest`, and run with `SB_NO_SANDBOX=1` in containers. See [Browser Pools, Runtime Env & CI Pipelines](/guides/production/ci-and-scaling).
+
+</Accordion>
+
+</AccordionGroup>
+
+## Browsers, drivers, CLI, and AI agents
 
 <AccordionGroup>
 
 <Accordion title='"chromedriver keeps crashing" or "session not created".' icon="triangle-exclamation">
 
-The chromedriver and Chrome major versions differ. Run `sbrs doctor`, then
-`sbrs install chromedriver`. The pure CDP engine avoids the problem. See
-[Troubleshooting](/guides/help/common-problems).
+Your `chromedriver` and Chrome major versions do not match. Run `sbrs doctor`, then `sbrs install chromedriver`. Switching to Pure CDP (`sb_cdp`) avoids driver binaries altogether. See [Troubleshooting](/guides/help/common-problems).
 
 </Accordion>
 
-<Accordion title="Can it drive Firefox or Safari?" icon="globe">
+<Accordion title="Which browsers are supported besides Chrome?" icon="globe">
 
-Firefox works through the WebDriver engine (`geckodriver` with typed Firefox
-preferences and BiDi fallbacks) as well as driverless `firefox_bidi::FirefoxBidiBrowser`.
-Safari launch options work through the WebDriver engine (`safaridriver`), and
-`Opera` runs via `chromedriver` (matching `Vivaldi`/`Opera` Chromium majors).
-The pure CDP engine supports Chromium-family browsers via
-`LaunchOptionsBuilder::browser(Browser)` (`Chrome`, `Chromium`, `Edge`, `Brave`,
-`Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`). For
-Playwright-style sidecar automation over an existing CDP browser, use the
-separate [`seleniumbase-rs-playwright`](/guides/browser-engines/playwright-mode) crate.
+Pure CDP launches `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly via `LaunchOptions::builder().browser(Browser::...)`. Firefox works both driverless (`firefox_bidi::FirefoxBidiBrowser`) and via WebDriver (`geckodriver` with BiDi fallbacks). Safari works on macOS via WebDriver (`safaridriver`). For Playwright-style sidecar automation over an existing CDP browser, add the [`seleniumbase-rs-playwright`](/guides/browser-engines/playwright-mode) crate.
 
 </Accordion>
 
 <Accordion title="Does it work headless?" icon="eye-slash">
 
-Yes, and use it in containers and CI. How you turn it on depends on the entry
-point: `BrowserConfig::default()` is already headless, `sbrs` and code that loads
-`Settings` read `SB_HEADLESS=true`, and the pure CDP engine is headless on Linux
-by default (`LaunchOptionsBuilder::headless(true)` anywhere). See
-[Headless and headed browsers](/guides/configure-runs/headless).
+Yes. `BrowserConfig::default()` is already headless, `sbrs` and `Settings` read `SB_HEADLESS=true`, and Pure CDP defaults to headless on Linux (call `LaunchOptions::builder().headless(true)` to force headless on macOS or Windows). See [Headless and headed browsers](/guides/configure-runs/headless).
+
+</Accordion>
+
+<Accordion title="Why does sbrs exit with different non-zero codes?" icon="terminal">
+
+Exit codes map directly to `SeleniumBaseError::exit_code()` (`1` assertion failed, `2` bad input/selector/config, `3` missing element or timeout, `4` browser/driver error, `5` network/CAPTCHA, `6` file/DB I/O, `7` MCP error, `130`/`143` signal). CI scripts can retry infrastructure failures (`4`/`5`) without retrying broken selectors (`2`).
+
+</Accordion>
+
+<Accordion title="Can an AI agent drive the browser or write my tests?" icon="robot">
+
+Yes. Register `sbrs-mcp` (`--server cdp` for browser control, `--server dev` for API search, scaffolding, and diagnostics) across 46 supported AI clients with `sbrs-mcp install <client>`, or install the official plugin bundle from `plugins/seleniumbase-rs/`. Use `export_session_as_test` to turn an interactive session into a Rust test draft. See [MCP Servers](/ecosystem/mcp/server) and [Vibe coding](/ecosystem/mcp/vibe-coding).
+
+</Accordion>
+
+<Accordion title="Where do the browser extension, Raycast extension, Neovim Lua plugin, and editor configs live?" icon="puzzle-piece">
+
+They live in the companion repository (`MustCodeAl/seleniumbase-rs-companion`): Manifest V3 browser extensions for Chrome/Edge/Firefox at the root, and external integrations under `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`. All documentation stays centralized on this site under [Browser Extension](/ecosystem/integrations/browser-extension) and [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
 
 </Accordion>
 
 </AccordionGroup>
 
-## Stealth and scraping
+## Stealth, security auditing, and plugins
 
 <AccordionGroup>
 
 <Accordion title="Does it get past bot detection?" icon="user-secret">
 
-It reduces the obvious signs (no webdriver markers in the pure CDP engine,
-coherent fingerprints, human-paced input), but there is no guarantee against any
-particular service, and the randomised identities have not been tested against
-live detection.
+Pure CDP removes `chromedriver` markers, and Layer 0 in core provides binary patching, WebRTC shielding, and humanized input. Full coherent fingerprints, 42-surface JS/CDP masking, 32 evasion providers, and TLS (JA3/JA4) + HTTP/2 + HTTP/3 wire impersonation across 14 measured browser profiles live in the companion [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth) crate (`identity`, `client`, `network`, `session`). No anti-detection tool guarantees passing every live bot detector; see [Stealth](/stealth/introduction) and [Stealth scraping](/stealth/session/overview).
 
-TLS (JA3/JA4) and HTTP/2 impersonation for one measured browser
-and system (across 14 measured profiles for Chrome, Edge, Brave, Opera, Firefox, and Safari), with an HTTP session, a proxy that applies it to
-a real Chrome, and a session that moves between the two, lives in the separate,
-experimental [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
-project. It was tested against local servers and a
-local Chrome, not live services.
+</Accordion>
 
-See [the stealth tutorial](/stealth/introduction) and
-[Stealth scraping](/stealth/session/overview).
+<Accordion title="Can I run passive OWASP security checks or route traffic through Burp/ZAP?" icon="shield-halved">
+
+Yes. Core ships `ProxyPreset` (`Burp`, `Zap`, `Mitmproxy`, `Charles`, `Proxyman`), scoped CA SPKI pinning (`TlsSettings`, `SB_TRUSTED_CA_SPKIS`), security header/cookie assertions, and HAR/Burp XML/Postman/curl export. The passive `seleniumbase-rs-plugin-owasp` crate in `seleniumbase-rs-plugins` audits headers, CSP, CORS, cookies, JWTs, DOM sinks, exposed routes/secrets, forms, client-side SCA libraries, and OWASP PTK rules with SARIF 2.1.0 output. See [Security & Passive OWASP Auditing](/guides/production/security-testing).
 
 </Accordion>
 
 <Accordion title="Is scraping with it allowed?" icon="gavel">
 
-That depends on the site's terms and the law where you are. The library does not
-make that decision for you.
+That depends on the target site's terms of service and applicable law in your jurisdiction. Only run security auditors and automation against systems you own or have explicit permission to test.
 
 </Accordion>
 
@@ -167,26 +196,25 @@ make that decision for you.
 
 <AccordionGroup>
 
-<Accordion title="How complete is the port?" icon="list-check">
+<Accordion title="How complete is the Python SeleniumBase port?" icon="list-check">
 
-Every upstream API has a status (1114 implemented, 208 composed, 55
-not-applicable, none planned), and most behaviour is tested against a mock or
-unit tests rather than a real browser.
+{/* auto-sync:START faq-parity */}
+Every upstream SeleniumBase `4.60.4` API has a tracked status in [the parity table](/why-rust/parity): **1116** implemented, **208** composed, **53** not-applicable, and **0** planned (**1377** total, synced `2026-12-21`).
+{/* auto-sync:END faq-parity */}
 
-An audit of the entries marked
-implemented found 26 that did less than the Python method, and a second audit of
-the composed and not-applicable entries found 34 more that said more than the
-Rust does; they were fixed or re-marked, and the `planned` ones are listed in
-[the parity table](/why-rust/parity).
+Most unit and integration tests run offline against mocked CDP/WebDriver servers, with real-Chrome suites kept as `#[ignore]`d tests (`mise run chrome`). See the root `README.md` for live build and parity summaries.
 
-The project README has a "Project status" section.
+</Accordion>
+
+<Accordion title="How do I migrate existing Python, Playwright, or Puppeteer tests?" icon="arrow-right-arrow-left">
+
+Run `sbrs import-python`, `sbrs import-playwright`, or `sbrs import-puppeteer` (or convert interactively in the browser companion extension's **Convert** tab). See [Migrate Python Tests](/guides/migrate/python), [Migrate Playwright Tests](/guides/migrate/playwright), and [Migrate Puppeteer Tests](/guides/migrate/puppeteer).
 
 </Accordion>
 
 <Accordion title="How do I contribute?" icon="code-pull-request">
 
-Read `CONTRIBUTING.md` and `CLAUDE.md`. Run the checks listed in
-[Building](/guides/get-started/building) before opening a pull request.
+Read `CONTRIBUTING.md`, `AGENTS.md`, and `CLAUDE.md`, then run `mise run gate` and `mise run check-docs` before opening a pull request. See [Contributing](/contributing/overview).
 
 </Accordion>
 

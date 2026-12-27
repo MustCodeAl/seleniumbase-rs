@@ -233,7 +233,7 @@ async fn a_settings_file_that_is_wrong_for_a_browser_does_not_stop_the_server() 
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("sbase_config.toml"),
-        "headless = \"maybe\"\n[plugins]\nenable = [\"extractor\"]\n",
+        "headless = \"maybe\"\n[plugins]\nenable = [\"json-capture\"]\n",
     )
     .unwrap();
 
@@ -245,7 +245,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("sbase_config.toml"),
-        "[plugins]\nenable = [\"extractor\"]\n",
+        "[plugins]\nenable = [\"json-capture\"]\n",
     )
     .unwrap();
 
@@ -258,7 +258,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
 
     let log = stderr(&output);
     assert!(
-        log.contains("extractor") && log.contains("the settings file in the current folder"),
+        log.contains("json-capture") && log.contains("the settings file in the current folder"),
         "{log}"
     );
     assert!(
@@ -427,7 +427,7 @@ fn a_mistake_in_the_plugin_options_stops_the_server_before_it_listens() {
     let unknown = refused(&[], &["--server", "cdp", "--plugin", "sheild"]);
     let message = stderr(&unknown);
     assert!(message.contains("`sheild`"), "{message}");
-    assert!(message.contains("known: shield, crx"), "{message}");
+    assert!(message.contains("known: shield, fetcher"), "{message}");
 
     let from_variable = refused(&[("SB_PLUGINS", "sheild")], &["--server", "cdp"]);
     assert!(stderr(&from_variable).contains("`sheild`"));

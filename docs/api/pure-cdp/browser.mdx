@@ -4,9 +4,15 @@ sidebarTitle: "Browser"
 description: "Launch or attach to Chrome, open tabs and contexts, and close the browser."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Pure CDP: Browser): Launch or attach to Chrome, open tabs and contexts, and close the browser. Topics covered: Launch and attach; Address of the browser; Tabs; Permissions and downloads; Contexts; LaunchOptionsBuilder. Key APIs/items on this page: `Browser`, `BrowserContext`, `seleniumbase_rs::sb_cdp`, `Browser::launch`, `Browser::connect`, `LaunchOptions`, `LaunchOptions::builder()`, `InvalidConfig`. Crate: `seleniumbase-rs` (`sb_cdp`) or standalone `seleniumbase-rs-cdp` (`use seleniumbase_rs::prelude::*;`). Sync (no `.await`): builders (`LaunchOptions::builder`, `PoolOptions::builder`), lazy handles (`page.locator`, `loc.first`, `loc.nth`, `loc.strict`, `page.expect`, `page.cookies`, `page.window`, `page.emulation`, `page.api`, `page.clock`), and `ApiResponse`. Fallible async (`.await?`): browser/tab/DOM/network/assertion actions. Infallible async (bare `.await`, no `?`): `lease.release()`, `pool.stats()`, `pool.close()`, `events.next()`. Zero `get_*` getters exist.
+
+</Visibility>
+
 <Note>
 
-Methods are listed as `name(arguments)`, called on a `Browser` unless the heading names another type. End an async call with `.await?`. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page). The nesting of `Browser`, `Page` and `Locator` is on [Pure CDP](/api/pure-cdp/overview).
+Each row below shows the exact call form on `Browser` (or `BrowserContext`), so you can see immediately which calls need `.await?` and which are synchronous getters or builders. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page).
 
 </Note>
 
@@ -20,45 +26,49 @@ The built `LaunchOptions` keeps the settings it was made from, so one of them ca
 
 ## Launch and attach
 
-| Method | Description |
-|--------|-------------|
-| `launch(options)` | Starts Chrome from `LaunchOptions` and returns the `Browser`. |
-| `connect(host, port)` | Attaches to a browser already listening on `host` and `port`. |
-| `connect_with_plugins(host, port, plugins)` | Attaches, and runs the given `PluginSet`. Feature `plugins`. A launch-only plugin refuses. `close` leaves the other process running. |
-| `over_channel(transport)` | Drives an embedded webview through a `CdpTransport` the app implements. Returns the browser and a `CdpInbox`. There is no debugging port, and this browser cannot open further tabs or windows. |
-| `close()` | Closes the browser. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `Browser::launch(options).await?` | `Browser` | Starts Chrome (or another configured Chromium binary) from `LaunchOptions`. |
+| `Browser::connect(host, port).await?` | `Browser` | Attaches to a browser already listening on `host` and `port`. |
+| `Browser::connect_with_plugins(host, port, plugins).await?` | `Browser` | Attaches and runs the given `PluginSet` (feature `plugins`). Launch-only plugins return an error; `close` detaches without killing the external process. |
+| `Browser::over_channel(transport)` *(sync)* | `(Browser, CdpInbox)` | Drives an embedded webview over an app-supplied `CdpTransport` without a debugging port. |
+| `browser.close().await?` | `()` | Shuts down a launched browser, or detaches cleanly from an attached one. |
 
-With the `test-util` feature, `new_mocked()` returns `(Browser, MockCtrl)` and `launch_mocked(options, mock)` runs launch against that scripted transport, so tests need no Chrome.
+With the `test-util` feature, `Browser::new_mocked()` *(sync)* returns `(Browser, MockCtrl)` and `Browser::launch_mocked(options, mock).await?` runs launch against that scripted transport without starting Chrome.
 
 ## Address of the browser
 
-| Method | Description |
-|--------|-------------|
-| `debugging_host()` | Host the DevTools endpoint is on. |
-| `debugging_port()` | Port the DevTools endpoint is on. |
-| `devtools_port()` | Alias for `debugging_port()`: port of the DevTools HTTP/WebSocket endpoint. |
-| `http_url()` | HTTP URL of the endpoint, such as `http://127.0.0.1:9222`. |
-| `websocket_url()` | WebSocket URL of the browser target. |
-| `devtools_endpoint()` | The endpoint as a `DevToolsEndpoint`. |
-| `is_connected()` | Whether the connection is still up. |
-| `extension_ids()` | Ids of extensions this launch loaded. |
-| `events()` | An `Events` handle for browser-level DevTools events. |
-| `execute(method, params)` | Sends one DevTools command. `params` is a JSON `Value`. Returns the result `Value`. |
+Every endpoint/status getter below is **synchronous** except `execute`, which sends a live CDP message over the socket.
+
+| Call | Returns | Description |
+|------|---------|-------------|
+| `browser.debugging_host()` *(sync)* | `&str` | Host the DevTools endpoint listens on. |
+| `browser.debugging_port()` *(sync)* | `u16` | Port the DevTools endpoint listens on. |
+| `browser.devtools_port()` *(sync)* | `u16` | Alias for `debugging_port()`. |
+| `browser.http_url()` *(sync)* | `String` | HTTP URL of the endpoint, such as `http://127.0.0.1:9222`. |
+| `browser.websocket_url()` *(sync)* | `&str` | WebSocket URL of the browser target. |
+| `browser.devtools_endpoint()` *(sync)* | `DevToolsEndpoint` | Structured endpoint handle accepted by `PlaywrightSidecar::connect`. |
+| `browser.is_connected()` *(sync)* | `bool` | Whether the CDP WebSocket connection is still open. |
+| `browser.extension_ids()` *(sync)* | `&[String]` | IDs of unpacked extensions loaded during launch. |
+| `browser.events()` *(sync)* | `Events` | Stream handle for browser-level DevTools events (`events.next().await`). |
+| `browser.execute(method, params).await?` | `Value` | Sends one raw DevTools command (`params` is `serde_json::Value`). |
 
 ## Tabs
 
-| Method | Description |
-|--------|-------------|
-| `default_page()` | The first page, opening one if the browser has none. |
-| `newest_page()` | The most recently opened page. `SessionNotStarted` when no tab is open. |
-| `pages()` | Every open page, as `Page` handles. |
-| `list_pages()` | Every open tab as `PageInfo` (`id`, `url`, `title`), without attaching. |
-| `page(id)` | The page with this target id. |
-| `select_page(selector)` | The tab with this target id, or else the first whose URL contains `selector`. An empty selector is `InvalidConfig`. The title is not matched. |
-| `new_page()` | Opens a blank tab. |
-| `new_page_at(url)` | Opens a tab at `url`. |
-| `new_window()` | Opens a new window. |
-| `new_window_at(url)` | Opens a new window at `url`. |
+All tab-lookup and tab-creation methods communicate with Chrome and require `.await?`.
+
+| Call | Returns | Description |
+|------|---------|-------------|
+| `browser.default_page().await?` | `Page` | First open tab, opening a blank one if none exists. |
+| `browser.newest_page().await?` | `Page` | Most recently opened tab (`SessionNotStarted` when none is open). |
+| `browser.pages().await?` | `Vec<Page>` | Every open tab as an attached `Page` handle. |
+| `browser.list_pages().await?` | `Vec<PageInfo>` | Every open tab as `PageInfo` (`id`, `url`, `title`) without attaching. |
+| `browser.page(id).await?` | `Page` | Tab matching the given DevTools target ID. |
+| `browser.select_page(selector).await?` | `Page` | Tab matching target ID `selector`, or the first tab whose URL contains `selector`. |
+| `browser.new_page().await?` | `Page` | Opens a new blank tab. |
+| `browser.new_page_at(url).await?` | `Page` | Opens a new tab and navigates to `url`. |
+| `browser.new_window().await?` | `Page` | Opens a new browser window. |
+| `browser.new_window_at(url).await?` | `Page` | Opens a new browser window at `url`. |
 
 A `Page` from any of these waits 7 seconds for elements unless you call `with_timeout`.
 
@@ -66,52 +76,52 @@ A `Page` from any of these waits 7 seconds for elements unless you call `with_ti
 
 `Permission` is a non-exhaustive enum: `Geolocation`, `Notifications`, `Microphone`, `Camera`, `Clipboard`, `Midi`, `Sensors`, `BackgroundSync`, `BackgroundFetch`, `ClipboardSanitizedWrite`, `DisplayCapture`, `DurableStorage`, `IdleDetection`, `LocalFonts`, `MidiSysex`, `Nfc`, `PaymentHandler`, `PeriodicBackgroundSync`, `StorageAccess`, `TopLevelStorageAccess`, `WakeLockScreen`, `WakeLockSystem`, `WindowManagement`. `Permission::ALL` is those 23.
 
-| Method | Description |
-|--------|-------------|
-| `grant_permissions(permissions)` | Grants the listed permissions without a prompt. |
-| `grant_permissions_for(origin, permissions)` | Grants them for one origin. |
-| `grant_all_permissions()` | Grants `Permission::ALL`. |
-| `reset_permissions()` | Clears the grants. |
-| `set_download_dir(dir)` | Directory the browser saves downloads into. |
-| `download_dir()` | That directory, as a `PathBuf`. |
-| `intercept(rules)` | Starts a runtime `BrowserInterception` across all attached tabs (and newly opened / `target="_blank"` popups while `intercept_new_tabs()` is `true`). Per-tab `Page::intercept` rules layer on top. |
-| `intercept_new_tabs()` | Whether browser-wide interception rules automatically apply to newly opened popup tabs before navigation. |
-| `set_intercept_new_tabs(enabled)` | Turns automatic popup-tab browser-wide interception on or off at runtime. |
-| `add_init_script(source)` | Registers a browser-wide document init script on all open tabs and future tabs/popups (`Browser::remove_init_script(id)` removes it). |
-| `add_init_script_for_site(host, source)` | Registers a browser-wide init script guarded to `host` and its subdomains. |
-| `add_init_script_for_origin(origin, source)` | Registers a browser-wide init script guarded to `origin` (scheme, host, and port). |
-| `remove_init_script(id)` | Removes a browser-wide init script from open tabs and future tabs/popups. |
-| `set_color_scheme(scheme)` | Sets `prefers-color-scheme` emulation across all open tabs and future tabs/popups. |
-| `shield_webrtc()` | Turns on WebRTC relay-only shielding across all open tabs and future tabs/popups. |
-| `replay_har(har)` / `replay_har_with(har, options)` / `replay_har_file(path, options)` | Replays a HAR archive browser-wide via `Browser::intercept`, returning a `HarReplayer`. |
-| `export_policy()` | Snapshots launch + active runtime rules, fallback rules, `intercept_new_tabs`, init scripts, `color_scheme`, `shield_webrtc`, and `ad_block` into a JSON-serializable `BrowserPolicy`. |
-| `apply_policy(&policy)` | Applies a reusable `BrowserPolicy` (`init_scripts`, `color_scheme`, `shield_webrtc`, `intercept_rules`, `fallback_intercept_rules`) across open tabs and future tabs/popups. `FirefoxBidiBrowser::apply_policy(&policy)` and `BaseCase::bidi_apply_policy(&policy)` / `BrowserSession::bidi_apply_policy(&policy)` apply the same fields over WebDriver BiDi (`color_scheme` via a `matchMedia` preload script; intercepts via `network.addIntercept` + responder task). Safari's `safaridriver` exposes no CDP or BiDi backend, so policy application does not apply there. `permissions` and `download_dir` remain `BrowserContext` APIs rather than `BrowserPolicy` fields. |
+| Call | Description |
+|------|-------------|
+| `browser.grant_permissions(permissions).await?` | Grants the listed permissions without a prompt. |
+| `browser.grant_permissions_for(origin, permissions).await?` | Grants them for one origin. |
+| `browser.grant_all_permissions().await?` | Grants `Permission::ALL`. |
+| `browser.reset_permissions().await?` | Clears the grants. |
+| `browser.set_download_dir(dir).await?` | Sets the directory the browser saves downloads into. |
+| `browser.download_dir()` *(sync)* | Returns that directory as a `PathBuf`. |
+| `browser.intercept(rules).await?` | Starts a runtime `BrowserInterception` across all attached tabs (and newly opened / `target="_blank"` popups while `intercept_new_tabs()` is `true`). Per-tab `Page::intercept` rules layer on top. |
+| `browser.intercept_new_tabs()` *(sync)* | Returns `bool`: whether browser-wide interception rules automatically apply to newly opened popup tabs before navigation. |
+| `browser.set_intercept_new_tabs(enabled).await?` | Turns automatic popup-tab browser-wide interception on or off at runtime. |
+| `browser.add_init_script(source).await?` | Registers a browser-wide document init script on all open tabs and future tabs/popups (`browser.remove_init_script(id).await?` removes it). |
+| `browser.add_init_script_for_site(host, source).await?` | Registers a browser-wide init script guarded to `host` and its subdomains. |
+| `browser.add_init_script_for_origin(origin, source).await?` | Registers a browser-wide init script guarded to `origin` (scheme, host, and port). |
+| `browser.remove_init_script(id).await?` | Removes a browser-wide init script from open tabs and future tabs/popups. |
+| `browser.set_color_scheme(scheme).await?` | Sets `prefers-color-scheme` emulation across all open tabs and future tabs/popups. |
+| `browser.shield_webrtc().await?` | Turns on WebRTC relay-only shielding across all open tabs and future tabs/popups. |
+| `browser.replay_har(&har).await?` / `replay_har_with(&har, options).await?` / `replay_har_file(path, options).await?` | Replays a HAR archive browser-wide via `Browser::intercept`, returning a `HarReplayer`. |
+| `browser.export_policy()` *(sync)* | Snapshots launch + active runtime rules, fallback rules, `intercept_new_tabs`, init scripts, `color_scheme`, `shield_webrtc`, and `ad_block` into a JSON-serializable `BrowserPolicy`. |
+| `browser.apply_policy(&policy).await?` | Applies a reusable `BrowserPolicy` across open tabs and future tabs/popups. `FirefoxBidiBrowser::apply_policy(&policy).await?` and `BaseCase::bidi_apply_policy(&policy).await?` apply the same fields over WebDriver BiDi. |
 
 Per-tab downloads (`download_file`, `download_by_click`) are on [Network](/api/pure-cdp/network).
 
 ## Contexts
 
-`new_context()` creates an isolated `BrowserContext`. `new_context_with(options)` takes a `ContextOptions`.
+`browser.new_context().await?` creates an isolated `BrowserContext`. `browser.new_context_with(options).await?` takes a `ContextOptions`.
 
-| On `ContextOptions` | Description |
+| On `ContextOptions` *(all sync)* | Description |
 |--------|-------------|
-| `new()` | Empty options. |
-| `proxy(proxy)` | A `Proxy` for this context. |
-| `bypass(host)` | A host that skips that proxy. |
+| `ContextOptions::new()` | Empty options. |
+| `.proxy(proxy)` | Sets a `Proxy` for this context. |
+| `.bypass(host)` | Adds a host that skips that proxy. |
 
 | On `BrowserContext` | Description |
 |--------|-------------|
-| `id()` | The context id. |
-| `browser()` | The browser that owns it. |
-| `new_page()` | A blank page in this context. |
-| `new_page_at(url)` | A page at `url` in this context. |
-| `dispose()` | Closes the context. |
-| `grant_permissions(permissions)` | Grants permissions inside this context (`browserContextId`). |
-| `grant_permissions_for(origin, permissions)` | Grants permissions for `origin` inside this context. |
-| `reset_permissions()` | Resets permissions inside this context. |
-| `set_download_dir(dir)` | Sets the download directory for this context. |
+| `ctx.id()` *(sync)* | Returns `&str`: the browser context ID. |
+| `ctx.browser()` *(sync)* | Returns `&Browser`: the owning browser. |
+| `ctx.new_page().await?` | Opens a blank page in this context. |
+| `ctx.new_page_at(url).await?` | Opens a page at `url` in this context. |
+| `ctx.dispose().await?` | Closes the context and its pages. |
+| `ctx.grant_permissions(permissions).await?` | Grants permissions inside this context (`browserContextId`). |
+| `ctx.grant_permissions_for(origin, permissions).await?` | Grants permissions for `origin` inside this context. |
+| `ctx.reset_permissions().await?` | Resets permissions inside this context. |
+| `ctx.set_download_dir(dir).await?` | Sets the download directory for this context. |
 
-`Browser::context_route(id)` returns the `ContextRoute` (`proxy`, `bypass`) recorded for a context, if any.
+`browser.context_route(id)` *(sync)* returns `Option<ContextRoute>` (`proxy`, `bypass`) recorded for a context, if any.
 
 A pool of browsers and contexts is [Pool](/api/pure-cdp/pool).
 

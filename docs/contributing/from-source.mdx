@@ -131,7 +131,7 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.0): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
+Summary for AI exports (v0.18.1): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.100 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
 
 </Visibility>
 
@@ -300,7 +300,7 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
 <LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
-<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.100 with clippy and rustfmt" />
+<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
 <LayoutFile name="lib.rs" highlight note="the crate root and its public re-exports" />
 <LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario" />
@@ -321,12 +321,16 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
 <LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="crate overview for crates.io and docs.rs" />
 <LayoutDir name="src" open>
 <LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
 <LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="CLI crate overview for crates.io" />
 <LayoutDir name="src" open>
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
@@ -381,16 +385,10 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="contrib" note="files that are not part of the crate">
-<LayoutDir name="antigravity" note="Antigravity IDE rules, workflows, and MCP configuration templates" />
-<LayoutDir name="jetbrains" note="JetBrains IDE (RustRover, IntelliJ, WebStorm, PyCharm) MCP and run configurations" />
 <LayoutDir name="mise" note="mise plugins">
 <LayoutDir name="sbrs" note="vfox plugin that installs sbrs and sbrs-mcp release binaries" />
 </LayoutDir>
-<LayoutDir name="neovim" note="Neovim Lua plugin (sbrs.nvim) with Ex commands and mcphub integration" />
-<LayoutDir name="raycast" note="Raycast extension with quick browser, recorder, and MCP commands" />
 <LayoutDir name="tldr" note="draft tldr-pages entries for sbrs, kept to propose upstream" />
-<LayoutDir name="vscode" note="VS Code tasks, launch configs, and MCP settings templates" />
-<LayoutDir name="zed" note="Zed editor context_servers and tasks configuration templates" />
 </LayoutDir>
 <LayoutDir name="apps" note="desktop GUI applications">
 <LayoutDir name="sbrs-desktop" note="SeleniumBase Commander Desktop GUI built with Tauri 3" />
@@ -431,13 +429,13 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="workflows" note="the Warp workflows for sbrs" />
 </LayoutDir>
 <LayoutFile name="Dockerfile" note="the sbrs image; its skeleton step lists every target" />
-<LayoutFile name="Makefile" note="make targets" />
 <LayoutFile name="mise.toml" note="the tools and the tasks of the repository (mise tasks ls)" />
 <LayoutFile name="deny.toml" note="the cargo-deny policy" />
 <LayoutFile name="clippy.toml" note="clippy settings" />
 <LayoutFile name="rust-analyzer.toml" note="settings for rust-analyzer" />
 <LayoutFile name="book.toml" note="the mdBook configuration" />
 <LayoutFile name="README.md" />
+<LayoutFile name="SECURITY.md" note="security policy, threat model, and vulnerability reporting" />
 <LayoutFile name="CHANGELOG.md" note="what changed in each release" />
 <LayoutFile name="ROADMAP.md" note="what is done and what is missing" />
 <LayoutFile name="CLAUDE.md" note="the module map for coding assistants" />
@@ -754,26 +752,25 @@ builds every page as the Docs7 site does and fails on an undefined name in an
 expression, a relative `.md` link, a page without a title, and a page that is in
 no menu of `docs/docs.json`.
 
-## Make and mise
+## Task runner (`mise`)
 
-The repository has its everyday tasks in two runners: mise (`mise.toml`, all of
-them) and a Makefile for a machine without mise. Use whichever you have; neither
-is required, and mise is an optional extra like mbx. `mise tasks ls` lists every
-mise task and `mise run NAME` runs one. What follows the name goes to the task
-(`mise run contracts --check-build`); mise's own flags go before it (`mise run
---quiet NAME`).
+The repository keeps its everyday tasks in `mise.toml`. `mise` is an optional
+extra like `mbx`; every task wraps a plain `cargo`, `python3`, or `bun` command.
+`mise tasks ls` lists every task and `mise run NAME` runs one. What follows the
+name goes to the task (`mise run contracts --check-build`); mise's own flags go
+before it (`mise run --quiet NAME`).
 
-| Task | make | mise |
-|---|---|---|
-| Format check | `make fmt` | `mise run fmt` |
-| Tests | `make test` | `mise run test` |
-| The library alone | `make test-library` | `mise run test-library` |
-| Tests with the optional features | `make test-all` | `mise run test-all` |
-| Lint | `make lint` | `mise run lint` |
-| Build everything | `make build` | `mise run build` |
-| Every check in a row | `make all` | `mise run gate` |
-| Real-Chrome tests | - | `mise run chrome` |
-| The book | `make docs` | `mise run docs` |
+| Task | mise |
+|---|---|
+| Format check | `mise run fmt` |
+| Tests | `mise run test` |
+| The library alone | `mise run test-library` |
+| Tests with the optional features | `mise run test-all` |
+| Lint | `mise run lint` |
+| Build everything | `mise run build` |
+| Every check in a row | `mise run gate` |
+| Real-Chrome tests | `mise run chrome` |
+| The book | `mise run docs` |
 | Every docs page as Docs7 builds it (needs Bun) | - | `mise run mdx` |
 | The layout trees on the docs pages, written again from `tools/docs_layout_tree.py` | - | `mise run layout-tree` (`--check` changes nothing) |
 | `sbrs --help`, `--version` and `doctor` | `make smoke` | `mise run smoke` |

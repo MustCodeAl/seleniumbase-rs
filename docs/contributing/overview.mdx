@@ -235,7 +235,7 @@ checkout gets its own target and they share compiled work through its cache.
 <Info>
 
 With [mise](https://mise.jdx.dev), `mise install` sets up the tools below from
-`mise.toml` (Rust 1.100 with clippy and rustfmt, Python 3.14 for the parity
+`mise.toml` (Rust 1.101 with clippy and rustfmt, Python 3.15.3 for the parity
 scripts, Node for the Tauri example, mdBook and cargo-deny), and
 `mise run gate` runs the checks a change has to pass; `mise tasks ls` lists the
 rest (`chrome`, `docs`, `mdx`, `smoke`, `parity-docs`, `contracts`, ...). mise is
@@ -312,7 +312,7 @@ prompt that runs the checks, is in
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
 <LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
-<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.100 with clippy and rustfmt" />
+<LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
 <LayoutFile name="lib.rs" highlight note="the crate root and its public re-exports" />
 <LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario" />
@@ -333,12 +333,16 @@ prompt that runs the checks, is in
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
 <LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="crate overview for crates.io and docs.rs" />
 <LayoutDir name="src" open>
 <LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
 <LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
+<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="README.md" note="CLI crate overview for crates.io" />
 <LayoutDir name="src" open>
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
 <LayoutFile name="mcp_server.rs" highlight note="the sbrs-mcp server" />
@@ -393,16 +397,10 @@ prompt that runs the checks, is in
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="contrib" note="files that are not part of the crate">
-<LayoutDir name="antigravity" note="Antigravity IDE rules, workflows, and MCP configuration templates" />
-<LayoutDir name="jetbrains" note="JetBrains IDE (RustRover, IntelliJ, WebStorm, PyCharm) MCP and run configurations" />
 <LayoutDir name="mise" note="mise plugins">
 <LayoutDir name="sbrs" note="vfox plugin that installs sbrs and sbrs-mcp release binaries" />
 </LayoutDir>
-<LayoutDir name="neovim" note="Neovim Lua plugin (sbrs.nvim) with Ex commands and mcphub integration" />
-<LayoutDir name="raycast" note="Raycast extension with quick browser, recorder, and MCP commands" />
 <LayoutDir name="tldr" note="draft tldr-pages entries for sbrs, kept to propose upstream" />
-<LayoutDir name="vscode" note="VS Code tasks, launch configs, and MCP settings templates" />
-<LayoutDir name="zed" note="Zed editor context_servers and tasks configuration templates" />
 </LayoutDir>
 <LayoutDir name="apps" note="desktop GUI applications">
 <LayoutDir name="sbrs-desktop" note="SeleniumBase Commander Desktop GUI built with Tauri 3" />
@@ -443,13 +441,13 @@ prompt that runs the checks, is in
 <LayoutDir name="workflows" note="the Warp workflows for sbrs" />
 </LayoutDir>
 <LayoutFile name="Dockerfile" note="the sbrs image; its skeleton step lists every target" />
-<LayoutFile name="Makefile" note="make targets" />
 <LayoutFile name="mise.toml" note="the tools and the tasks of the repository (mise tasks ls)" />
 <LayoutFile name="deny.toml" note="the cargo-deny policy" />
 <LayoutFile name="clippy.toml" note="clippy settings" />
 <LayoutFile name="rust-analyzer.toml" note="settings for rust-analyzer" />
 <LayoutFile name="book.toml" note="the mdBook configuration" />
 <LayoutFile name="README.md" />
+<LayoutFile name="SECURITY.md" note="security policy, threat model, and vulnerability reporting" />
 <LayoutFile name="CHANGELOG.md" note="what changed in each release" />
 <LayoutFile name="ROADMAP.md" note="what is done and what is missing" />
 <LayoutFile name="CLAUDE.md" note="the module map for coding assistants" />
@@ -622,7 +620,7 @@ Do not widen the ignore list silently.
 
 </Warning>
 
-The crate declares `rust-version = "1.100"`, the newest stable release when it was
+The crate declares `rust-version = "1.101"`, the newest stable release when it was
 last raised, which the `msrv` CI job enforces with that exact toolchain. The
 floor is a choice to track current stable, not something the crate's own source
 needs, so when it moves, bump `rust-version`, the `msrv` job, and the
@@ -633,7 +631,7 @@ needs, so when it moves, bump `rust-version`, the `msrv` job, and the
 On macOS, if a test binary cannot load `libpython`, prefix the test commands with:
 
 ```bash
-DYLD_LIBRARY_PATH="$HOME/.local/share/mise/installs/python/3.14.6/lib" cargo test --features "mcp-server test-util testing bdd"
+DYLD_LIBRARY_PATH="$HOME/.local/share/mise/installs/python/3.15.3/lib" cargo test --features "mcp-server test-util testing bdd"
 ```
 
 </Tip>
@@ -1053,7 +1051,7 @@ Add a unit test for parsing and round-tripping.
 
 <Step title="Document it" icon="book">
 
-Update `docs/guides/configure-runs/browser-profiles.mdx`.
+Update `docs/stealth/identity/profiles.mdx`.
 
 </Step>
 

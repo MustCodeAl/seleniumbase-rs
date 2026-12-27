@@ -5,6 +5,12 @@ description: "OWASP ZAP local proxy, scoped CA SPKI trust, REST API client, and 
 keywords: ["zap", "owasp", "proxy", "security", "spki", "sarif", "plugin"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (zap Plugin): OWASP ZAP local proxy, scoped CA SPKI trust, REST API client, and SARIF/JSON/Markdown alert reporting plugin for seleniumbase-rs. Badges/requirements: Community plugin, no unsafe. Topics covered: Security & trust model; Install; Capabilities & components; Usage; CLI quickstart without the plugin crate. Key APIs/items on this page: `ZapClient`, `ZapReport`, `Capability::LaunchProxy`, `Capability::LaunchCertTrust`, `Risk::High`, `LaunchSettings::trusted_ca_spkis`, `ZapScanMode::PassiveOnly`, `ZapScanMode::ActiveOptIn`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
 `seleniumbase-rs-plugin-zap` (`plugins/community/zap` in

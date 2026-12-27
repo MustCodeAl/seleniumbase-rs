@@ -17,7 +17,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::utilities::grid_server::{
     GridLaunch, GridProcess, GridRecord, GridRole, RunState, StopOutcome,
@@ -67,9 +67,9 @@ fn stand_in_java(dir: &Path, release: &Path) -> PathBuf {
     let mut attempts = 0;
     let warmed = loop {
         match Command::new(&path).arg("--warm").status() {
-            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy && attempts < 20 => {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy && attempts < 1000 => {
                 attempts += 1;
-                thread::sleep(Duration::from_millis(50));
+                thread::yield_now();
             }
             other => break other.expect("the stand-in Java runs"),
         }
@@ -110,17 +110,17 @@ fn start(f: &Fixture) -> GridRecord {
 }
 
 /// Asks `ended` until it answers, or `None` if it never does.
-fn wait_for_ended(process: &GridProcess) -> Option<String> {
-    let deadline = Instant::now() + PATIENCE;
-    loop {
-        if let Some(note) = process.ended().expect("the record can be read") {
-            return Some(note);
+async fn wait_for_ended(process: &GridProcess) -> Option<String> {
+    tokio::time::timeout(PATIENCE, async {
+        loop {
+            if let Some(note) = process.ended().expect("the record can be read") {
+                return note;
+            }
+            tokio::task::yield_now().await;
         }
-        if Instant::now() >= deadline {
-            return None;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
+    })
+    .await
+    .ok()
 }
 
 /// Writes `record` as the record `process` looks for, as an earlier run would
@@ -176,8 +176,8 @@ fn a_grid_is_not_ended_while_it_runs_nor_after_it_was_stopped_on_purpose() {
     );
 }
 
-#[test]
-fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
+#[tokio::test]
+async fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
     for role in [GridRole::Hub, GridRole::Node] {
         let f = fixture(role);
         let record = start(&f);
@@ -185,6 +185,7 @@ fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
 
         fs::write(&f.release, b"").unwrap();
         let note = wait_for_ended(&f.process)
+            .await
             .unwrap_or_else(|| panic!("the {role:?} ended but `ended` never said so"));
 
         let name = role.as_str();
@@ -220,12 +221,12 @@ fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
     }
 }
 
-#[test]
-fn a_dead_grid_is_replaced_by_a_new_start_and_is_then_running_not_ended() {
+#[tokio::test]
+async fn a_dead_grid_is_replaced_by_a_new_start_and_is_then_running_not_ended() {
     let f = fixture(GridRole::Hub);
     let first = start(&f);
     fs::write(&f.release, b"").unwrap();
-    assert!(wait_for_ended(&f.process).is_some());
+    assert!(wait_for_ended(&f.process).await.is_some());
     fs::remove_file(&f.release).unwrap();
 
     let second = start(&f);

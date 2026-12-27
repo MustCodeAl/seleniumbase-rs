@@ -13,7 +13,7 @@
 //! cargo test --test edge_msedgedriver -- --ignored
 //! ```
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::browser::session::BrowserSession;
 use seleniumbase_rs::{Browser, BrowserConfig};
@@ -23,15 +23,14 @@ mod processes;
 
 /// Waits up to ten seconds for no process to match `pattern`, and returns what
 /// still does.
-fn gone(pattern: &str) -> Vec<u32> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let left = processes::matching(pattern);
-        if left.is_empty() || Instant::now() >= deadline {
-            return left;
+async fn gone(pattern: &str) -> Vec<u32> {
+    let _ = tokio::time::timeout(Duration::from_secs(10), async {
+        while !processes::matching(pattern).is_empty() {
+            tokio::task::yield_now().await;
         }
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    })
+    .await;
+    processes::matching(pattern)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -76,9 +75,10 @@ async fn an_edge_session_runs_on_an_msedgedriver_the_crate_starts() {
 
     session.quit().await.expect("the session quits");
 
-    let edge_left = gone(&marker);
+    let edge_left = gone(&marker).await;
     assert!(edge_left.is_empty(), "Edge is still running: {edge_left:?}");
     let drivers_left: Vec<u32> = gone("msedgedriver --port=")
+        .await
         .into_iter()
         .filter(|pid| !drivers_before.contains(pid))
         .collect();

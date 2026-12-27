@@ -69,6 +69,8 @@ struct Written<'src> {
     imports: BTreeSet<&'static str>,
     /// The cases of a parameterized test.
     cases: Option<Cases<'src>>,
+    /// Marked `@pytest.mark.expected_failure` or `@pytest.mark.xfail`.
+    expected_failure: bool,
 }
 
 /// Converts a Python SeleniumBase file; `test_name` names the test when the
@@ -91,6 +93,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
                 cdp: false,
                 imports: BTreeSet::new(),
                 cases: None,
+                expected_failure: false,
             };
             return Converted {
                 rust: render(None, test_name, &[], &[], &[written]),
@@ -144,6 +147,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
             cdp: unit.cdp,
             imports,
             cases: None,
+            expected_failure: unit.expected_failure,
         });
     }
     for (written, unit) in written.iter_mut().zip(found.units) {
@@ -156,6 +160,7 @@ pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
             cdp: false,
             imports: BTreeSet::new(),
             cases: None,
+            expected_failure: false,
         });
         diagnostics.push(ImportDiagnostic {
             line: 1,
@@ -205,6 +210,7 @@ pub(crate) fn render_lines(test_name: &str, lines: &[String]) -> String {
         cdp: false,
         imports: BTreeSet::new(),
         cases: None,
+        expected_failure: false,
     };
     render(None, test_name, &[], &[], &[written])
 }
@@ -326,11 +332,27 @@ fn render(
         out.push_str(", SbCdp");
     }
     out.push_str("};\n");
-    out.push_str("use seleniumbase_rs::{tokio");
-    if base_helper {
-        out.push_str(", BaseCase");
+    let need_result = !helpers.is_empty()
+        || tests.iter().any(|test| {
+            !test.expected_failure
+                || test
+                    .lines
+                    .iter()
+                    .any(|(_, line)| crate::utilities::importer::emit::mentions(line, "Result"))
+        });
+    out.push_str("use seleniumbase_rs::");
+    if base_helper || need_result {
+        out.push_str("{tokio");
+        if base_helper {
+            out.push_str(", BaseCase");
+        }
+        if need_result {
+            out.push_str(", Result");
+        }
+        out.push_str("};\n");
+    } else {
+        out.push_str("tokio;\n");
     }
-    out.push_str(", Result};\n");
     if !todos.is_empty() {
         out.push('\n');
     }
@@ -366,6 +388,9 @@ fn write_test(out: &mut String, test: &Written<'_>) {
         }
     }
     out.push_str("#[tokio::test]\n");
+    if test.expected_failure {
+        out.push_str("#[should_panic]\n");
+    }
     let (fixture, base_level) = if test.cdp {
         ("sb_cdp: SbCdp", 3)
     } else {
@@ -383,7 +408,11 @@ fn write_test(out: &mut String, test: &Written<'_>) {
             out.push_str(rust_type);
         }
     }
-    out.push_str(") -> Result<()> {\n");
+    if test.expected_failure {
+        out.push_str(") {\n");
+    } else {
+        out.push_str(") -> Result<()> {\n");
+    }
     if test.cdp {
         out.push_str("    sb_cdp\n        .run(async |page| {\n");
     } else {
@@ -401,7 +430,13 @@ fn write_test(out: &mut String, test: &Written<'_>) {
     write_indent(out, base_level);
     out.push_str("Ok(())\n");
     if test.cdp {
-        out.push_str("        })\n        .await\n}\n");
+        if test.expected_failure {
+            out.push_str("        })\n        .await\n        .unwrap();\n}\n");
+        } else {
+            out.push_str("        })\n        .await\n}\n");
+        }
+    } else if test.expected_failure {
+        out.push_str("    })\n    .await\n    .unwrap();\n}\n");
     } else {
         out.push_str("    })\n    .await\n}\n");
     }

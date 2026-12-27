@@ -1,11 +1,36 @@
 //! # SeleniumBaseRust
 //!
-//! A Rust port of the Python SeleniumBase testing framework. It provides a
-//! `BaseCase` API for browser automation, stealth/undetected modes via CDP,
-//! a command-line helper (`sbrs`), and supporting modules for configuration,
-//! reporting, BDD, and more.
+//! Async browser automation and end-to-end testing in Rust, tracking Python
+//! SeleniumBase 4.60.4.
 //!
-//! ## Quick start
+//! `seleniumbase-rs` ships two engines in one crate:
+//!
+//! - **Pure CDP** ([`sb_cdp`], always available): drives Chromium directly over
+//!   a DevTools WebSocket with no `chromedriver` binary and no HTTP hop. Disable
+//!   default features (`default-features = false`) or depend on
+//!   `seleniumbase-rs-cdp` when you only need Pure CDP.
+//! - **WebDriver `BaseCase`** (`BaseCase` under feature `webdriver`, enabled by
+//!   default): mirrors Python SeleniumBase's `BaseCase` API across Chrome, Edge,
+//!   Firefox, and Safari, plus undetected-Chrome (`DriverMode::Uc`) and CDP
+//!   attachment (`activate_cdp_mode`).
+//!
+//! ## Pure CDP quick start
+//!
+//! ```no_run
+//! use seleniumbase_rs::prelude::*;
+//! use seleniumbase_rs::sb_cdp::LaunchOptions;
+//!
+//! #[tokio::main]
+//! async fn main() -> Result<()> {
+//!     run_cdp_test(LaunchOptions::default(), async |page| {
+//!         page.goto("https://example.com").await?;
+//!         page.expect().to_have_title("Example Domain").await
+//!     })
+//!     .await
+//! }
+//! ```
+//!
+//! ## WebDriver `BaseCase` quick start
 //!
 //! ```no_run
 //! # #[cfg(feature = "webdriver")]
@@ -24,9 +49,28 @@
 //! # }
 //! ```
 //!
+//! ## Cargo feature flags
+//!
+//! Optional subsystems stay off by default so downstream builds only compile
+//! what they enable:
+//!
+//! - `webdriver` *(default)*: `BaseCase`, `BrowserSession`, `thirtyfour`, and
+//!   driver installers.
+//! - `testing` and `bdd`: `rstest` (`sb` / `sb_cdp`) and Gherkin (`rstest-bdd`)
+//!   test fixtures.
+//! - `test-util`: offline scripted mock browsers (`sb_cdp::Browser::new_mocked`)
+//!   for fast unit tests without launching Chromium.
+//! - `mcp-server` and `mcp-client`: embedded `rmcp` MCP servers (`cdp`,
+//!   `driver`, `sb`, `dev`) and client over stdio or streamable HTTP.
+//! - `visual`, `pdf`, `allure`, `turso`, `gui`, `tui`, `s3`, `plugins`, and
+//!   `profiling`: opt-in capabilities for visual regression diffs, PDF text
+//!   assertions, Allure / Turso reporting, native dialogs, terminal UIs, S3
+//!   artifact uploads, browser plugins, and HDR latency histograms.
+//!
 //! ## Helpers
 //!
-//! The two macros, [`selector!`] and `sb_test!` (feature `webdriver`), are exported at the crate root.
+//! The [`selector!`] macro (and `sb_test!` when `webdriver` is enabled) are
+//! exported at the crate root, alongside [`prelude`] for common traits and types.
 //!
 //! ## Stealth and wire impersonation
 //!
@@ -153,22 +197,24 @@ pub mod mcp;
 #[cfg(feature = "plugins")]
 pub use seleniumbase_rs_plugin as plugin_api;
 /// The built-in plugins, one cargo feature each (`plugin-shield`,
-/// `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`,
-/// `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-imap`, `plugin-tor`; `plugins-builtin` for all): the
-/// crate `seleniumbase-rs-plugins-builtin`, with each plugin's own types and
-/// its `registry()`. Most programs enable them by name instead; see
-/// [`plugin_host`].
+/// `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`,
+/// `plugin-crawler`, `plugin-browser`, `plugin-json-capture`,
+/// `plugin-proxy-health`, `plugin-response-cache`, `plugin-tor`;
+/// `plugins-builtin` for all): the crate `seleniumbase-rs-plugins-builtin`,
+/// with each plugin's own types and its `registry()`. Most programs enable them
+/// by name instead; see [`plugin_host`].
 #[cfg(any(
     feature = "plugin-shield",
-    feature = "plugin-block-resources",
+    feature = "plugin-crx",
     feature = "plugin-fetcher",
     feature = "plugin-extractor",
     feature = "plugin-batcher",
     feature = "plugin-crawler",
     feature = "plugin-browser",
-    feature = "plugin-imap",
-    feature = "plugin-tor",
-    feature = "plugin-crx"
+    feature = "plugin-json-capture",
+    feature = "plugin-proxy-health",
+    feature = "plugin-response-cache",
+    feature = "plugin-tor"
 ))]
 pub use seleniumbase_rs_plugins_builtin as builtin_plugins;
 /// Plugin names and options turned into a `PluginSet` (feature `plugins`): the
@@ -265,9 +311,9 @@ pub use api::gui::Gui;
 pub use api::run_settings::{PauseKind, RunSettings, RunSettingsBuilder};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::runner::run_browser_test;
+pub use api::runner::{run_browser_test, run_browser_test_with_report};
 #[doc(inline)]
-pub use api::runner::run_cdp_test;
+pub use api::runner::{run_cdp_test, run_cdp_test_with_report};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::switching::Alert;

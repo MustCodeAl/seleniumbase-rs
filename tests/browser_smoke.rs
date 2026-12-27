@@ -155,14 +155,14 @@ async fn checking_for_an_absent_element_does_not_wait_out_the_timeout() {
     sb.open(DEMO_PAGE).await.expect("open demo page");
     sb.set_timeout(20).await.expect("lengthen the wait");
 
-    let started = std::time::Instant::now();
-    let present = sb.is_element_present("#nope").await.expect("check");
+    let present = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        sb.is_element_present("#nope"),
+    )
+    .await
+    .expect("an absence check must answer at once (within 5 s)")
+    .expect("check");
 
     assert!(!present);
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(5),
-        "an absence check must answer at once, took {:?}",
-        started.elapsed()
-    );
     sb.quit().await.expect("quit");
 }

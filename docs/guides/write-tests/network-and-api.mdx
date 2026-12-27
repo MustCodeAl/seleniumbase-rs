@@ -1,0 +1,173 @@
+---
+title: "Network Interception, HAR Replay & API Testing"
+sidebarTitle: "Network, HAR & API"
+description: "Stub or block browser traffic with Rule and Response, replay recorded HAR fixtures deterministically, and call authenticated REST or GraphQL APIs with page.api()."
+keywords: ["intercept", "network", "Rule", "HAR replay", "HarReplayer", "ApiClient", "GraphQL", "cookies"]
+---
+
+Modern browser tests spend as much time dealing with backend state as they do clicking buttons. Pure CDP (`sb_cdp`) gives you three built-in tools for controlling HTTP traffic: request interception (`Rule`), HAR fixture replay (`HarReplayer`), and an authenticated HTTP client (`page.api()`) that reuses the browser's live cookies.
+
+<Visibility for="agents">
+
+Code-generation rules for network and API calls (v0.18.1):
+1. `Rule::block()`, `Rule::fulfill(Response::json(status, &val))`, `Rule::modify().set_header(k, v)`, `HarReplayOptions::new()`, and `page.api()` are synchronous (no `.await`).
+2. `page.intercept(rules).await?`, `browser.intercept(rules).await?`, `browser.replay_har_with(path, opts).await?`, `replayer.stop().await?`, `api.get(url).await?`, `api.post(url, &body).await?`, and `api.graphql(url, query, vars).await?` are fallible async (`.await?`).
+3. `ApiResponse` inspectors (`resp.status()`, `resp.json()?`, `resp.text()?`, `resp.assert_status_ok()?`) are synchronous.
+
+</Visibility>
+
+## Block, stub, or modify requests on a page
+
+Pass one or more `Rule` values to `page.intercept(...)`. Rules are checked in order; the first match wins, and unmatched requests continue to the network untouched.
+
+```rust
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{ResourceType, Response, Rule};
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+
+    // Rules are plain sync builders; installing them on the tab is async.
+    let guard = page
+        .intercept([
+            // Drop third-party analytics and heavy media
+            Rule::block().url("*://analytics.example.net/*"),
+            Rule::block().resource_type(ResourceType::Image),
+            // Return deterministic JSON for a backend endpoint
+            Rule::fulfill(Response::json(
+                200,
+                &json!({ "items": ["starter", "pro"], "inStock": true }),
+            ))
+            .url("*/api/catalog*")
+            .method("GET"),
+            // Attach a test header to matching API calls
+            Rule::modify()
+                .site("example.com")
+                .set_header("X-Test-Run", "ci-smoke"),
+        ])
+        .await?;
+
+    page.goto("https://example.com").await?;
+
+    // Inspect recorded matches, then stop intercepting.
+    let seen = guard.log();
+    println!("Observed {} intercepted request(s)", seen.len());
+    guard.stop().await?;
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+### Scope rules to a site, origin, or the whole browser
+
+- Use `Rule::site("example.com")` to match `example.com` and any subdomain (such as `api.example.com`) regardless of scheme or port.
+- Use `Rule::origin("https://example.com")` to require an exact scheme, host, and port match.
+- Use `browser.intercept(rules).await?` instead of `page.intercept(...)` when the rules should also apply to newly opened tabs and `target="_blank"` popups.
+
+## Replay recorded HAR files
+
+When a test suite depends on slow or flaky third-party APIs, record a real session to HAR once and play it back locally with `HarReplayer`. Matching requests receive the recorded status, headers, and body with zero external network calls:
+
+```rust
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{HarReplayOptions, HarUnmatchedPolicy};
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+
+    let opts = HarReplayOptions::new()
+        .ignore_query(true)
+        .unmatched(HarUnmatchedPolicy::Continue);
+
+    let replayer = browser
+        .replay_har_with("fixtures/checkout.har", opts)
+        .await?;
+
+    page.goto("https://shop.example.com/checkout").await?;
+    println!(
+        "Loaded {} HAR entries; handled {} request(s)",
+        replayer.entry_count(),
+        replayer.log().len()
+    );
+
+    replayer.stop().await?;
+    browser.close().await?;
+    Ok(())
+}
+```
+
+Set `HarUnmatchedPolicy::Abort` in strict offline tests if any request missing from the HAR should fail immediately instead of falling through to the live network.
+
+## Seed state or verify backends with `page.api()`
+
+Clicking through six pages just to create a test record wastes seconds on every run. `page.api()` returns an `ApiClient` backed by the page's current cookie jar, so after logging in once in the browser you can call REST and GraphQL endpoints directly with the same authenticated session:
+
+```rust
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::prelude::*;
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    let browser = CdpBrowser::launch(LaunchOptions::builder().headless(true).build()?).await?;
+    let page = browser.default_page().await?;
+
+    // Sign in through the UI so session cookies are set in the browser.
+    page.goto("https://app.example.com/login").await?;
+    page.locator("#email").fill("qa@example.com").await?;
+    page.locator("#password").fill("test-password").await?;
+    page.locator("button[type=submit]").click().await?;
+
+    // Sync handle creation; automatically forwards matching browser cookies.
+    let api = page
+        .api()
+        .base_url("https://app.example.com")
+        .header("Accept", "application/json");
+
+    // Seed a record over HTTP, then assert it appears in the UI.
+    let created = api
+        .post("/api/projects", &json!({ "name": "Smoke Project" }))
+        .await?;
+    created.assert_status_ok()?;
+    let payload = created.json()?;
+    println!("Created project id: {}", payload["id"]);
+
+    // Query GraphQL on the same authenticated session.
+    let gql = api
+        .graphql(
+            "/graphql",
+            "query ($limit: Int!) { projects(limit: $limit) { id name } }",
+            Some(json!({ "limit": 5 })),
+        )
+        .await?;
+    gql.assert_status_ok()?;
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+`ApiClient::new()` also works standalone without a browser if you only need bearer-token requests (`.bearer_token(token)`).
+
+## Call-shape cheat sheet
+
+| Call | Shape | Notes |
+| --- | --- | --- |
+| `Rule::block()` / `Rule::fulfill(...)` / `Rule::modify()` | Sync | Builds a match rule |
+| `Response::json(status, &val)` / `Response::html(status, s)` | Sync | Builds a synthetic response |
+| `page.intercept(rules)` / `browser.intercept(rules)` | `.await?` | Starts interception and returns a guard |
+| `guard.log()` | Sync | Returns recorded request outcomes |
+| `guard.stop()` / `replayer.stop()` | `.await?` | Detaches interception cleanly |
+| `page.api().base_url(...)` | Sync | Configures a cookie-sharing `ApiClient` |
+| `api.get(u)` / `api.post(u, &v)` / `api.graphql(...)` | `.await?` | Sends HTTP request and returns `ApiResponse` |
+| `resp.status()` / `resp.json()?` / `resp.assert_status_ok()?` | Sync | Inspects an already-received `ApiResponse` |
+
+## Where to go next
+
+- See [Pure CDP Network Reference](/api/pure-cdp/network) for the complete `Rule`, `HarRecorder`, and `HarExportFormat` (`Har`, `BurpXml`, `Postman`, `Curl`) tables.
+- See [Offline & Mocked Testing](/guides/write-tests/offline-testing) when you want to test interception logic without starting Chrome.

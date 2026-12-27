@@ -319,7 +319,13 @@ mod debug_prompt_tests {
     async fn without_a_terminal_a_breakpoint_goes_on_at_once() {
         use std::io::IsTerminal;
         if std::io::stdin().is_terminal() {
-            assert!(crate::common::debug_prompt::breakpoint_prompt_with(true, false).is_none());
+            assert!(
+                crate::common::debug_prompt::breakpoint_prompt_with(
+                    crate::common::debug_prompt::BreakpointPolicy::Enabled,
+                    crate::common::debug_prompt::TerminalAttachment::Detached,
+                )
+                .is_none()
+            );
         } else {
             let mut sb = BaseCase::without_session(BrowserConfig::default());
 

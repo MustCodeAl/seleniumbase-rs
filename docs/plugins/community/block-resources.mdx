@@ -98,17 +98,23 @@ patterns are set. A failed command stops the tab, and the error names the plugin
 and the hook.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#059669", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#ECFDF5", "labelBoxBorderColor": "#059669", "labelTextColor": "#064E3B", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Host
         participant S as PluginSet
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(236, 253, 245) Plugin
         participant P as block-resources
+    end
+    box rgb(240, 253, 250) Browser
         participant T as Tab
     end
-    S->>P: on_page_created
-    P->>T: Network.enable
-    P->>T: Network.setBlockedURLs { urls: patterns }
+    rect rgb(248, 250, 252)
+        S->>P: on_page_created
+        P->>T: Network.enable
+        P->>T: Network.setBlockedURLs { urls: patterns }
+    end
 ```
 
 *What block-resources sends to every tab*

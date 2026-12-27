@@ -99,16 +99,41 @@ Beyond network logs, `sb_cdp::Page` provides four orthogonal diagnostic
 recorders and two built-in policy assertions:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    PAGE["sb_cdp::Page"] --> TRACE["TraceRecorder<br/>actions + DOM + screenshots to sbrs trace show"]
-    PAGE --> VIDEO["VideoRecorder<br/>CDP screencast to frames / Mp4 / Webm"]
-    PAGE --> COV["JsCoverageRecorder<br/>V8 precise coverage to LCOV"]
-    PAGE --> VITALS["WebVitals and Security<br/>LCP/CLS/INP + CSP/HSTS/Cookie checks"]
+    PAGE("`SOURCE
+**sb_cdp::Page**
+Active browser tab`") --> TRACE("`TIME-TRAVEL TRACE
+**TraceRecorder**
+Actions + DOM + screenshots
+to sbrs trace show`")
+    PAGE --> VIDEO("`VIDEO CAPTURE
+**VideoRecorder**
+CDP screencast to frames,
+MP4, or WebM`")
+    PAGE --> COV("`CODE COVERAGE
+**JsCoverageRecorder**
+V8 precise coverage
+to LCOV`")
+    PAGE --> VITALS("`AUDITS
+**WebVitals and Security**
+LCP, CLS, INP plus CSP,
+HSTS, and cookie checks`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class PAGE accent
-    class TRACE,VIDEO,COV,VITALS base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class PAGE hero
+    class TRACE blue
+    class VIDEO violet
+    class COV teal
+    class VITALS emerald
+    linkStyle 0 stroke:#2563EB,stroke-width:2px
+    linkStyle 1 stroke:#7C3AED,stroke-width:2px
+    linkStyle 2 stroke:#0D9488,stroke-width:2px
+    linkStyle 3 stroke:#059669,stroke-width:2px
 ```
 
 | Capability | `sb_cdp::Page` API | Output & purpose |

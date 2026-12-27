@@ -1,0 +1,195 @@
+---
+title: "Visual Diffing, Video, JS Coverage & Passkeys"
+sidebarTitle: "Visual, video, coverage & passkeys"
+description: "Practical recipes for MSSIM visual regression snapshots, CDP screencast video capture, V8 JavaScript LCOV code coverage, WebAuthn/Passkey virtual authenticators, and VirtualClock timer control."
+keywords: ["visual testing", "VisualBaseline", "VideoRecorder", "JsCoverageRecorder", "LCOV", "WebAuthn", "passkeys", "VirtualAuthenticator", "VirtualClock"]
+---
+
+<Visibility for="agents">
+
+Summary for AI exports: Five testing utilities work on both `sb_cdp::Page` and `BaseCase` (with CDP):
+1. Visual diffing (`features = ["visual"]`): `VisualBaseline::builder().dir(...).threshold(0.995).build()?` (sync), `baseline.check_page("name", &page).await?` (async) or `sb.assert_visual_match("name").await?` (async).
+2. Video capture: `let rec = page.start_video().await?` (or `start_video_with(VideoOptions::new().fps(15))`), `rec.frame_count()` (sync), `let cap = rec.stop().await?`, `cap.write_frames(dir)?` (sync), `cap.encode(path, VideoFormat::Mp4)?` (sync, needs `ffmpeg`, returns `ErrorKind::Unsupported` if absent).
+3. JS coverage: `let cov = page.start_js_coverage().await?` (or `start_js_coverage_with(CoverageOptions::new())`), `let report = cov.stop().await?` (or `cov.take().await?`), `report.to_lcov()` / `report.save_lcov("coverage.lcov")?` (sync).
+4. WebAuthn / Passkeys: `let auth = page.add_virtual_authenticator(VirtualAuthenticatorOptions::new()).await?`, `auth.credentials().await?`, `auth.set_user_verified(false).await?`, `auth.clear_credentials().await?`, `auth.remove().await?`.
+5. Virtual clock: `let clock = page.clock()` (sync), `clock.pause_at(epoch_ms).await?`, `clock.fast_forward(Duration::from_secs(60)).await?`, `clock.step_by(Duration::from_secs(10), 6).await?`, `clock.now_ms().await?`, `clock.resume().await?`.
+
+</Visibility>
+
+Modern web suites often need more than DOM clicks: pixel-level visual checks, CI failure videos, frontend JavaScript coverage for your bundle, deterministic timer jumps, and automated Passkey sign-in. All five work directly in Rust without external Node runners.
+
+## 1. Visual regression snapshots (`visual` feature)
+
+Enable the `visual` Cargo feature to compare screenshots with pure-Rust MSSIM structural similarity (no ImageMagick or native C dependencies):
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1", features = ["visual"] }
+```
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::visual::{VisualBaseline, VisualOutcome};
+
+async fn check_checkout_layout(page: &CdpPage) -> Result<()> {
+    let baseline = VisualBaseline::builder()
+        .dir("visual_baseline")
+        .threshold(0.995)
+        .build()?;
+
+    let outcome = baseline.check_page("checkout_summary", page).await?;
+    match outcome {
+        VisualOutcome::Created { baseline } => {
+            tracing::info!("Saved initial baseline at {}", baseline.display());
+        }
+        VisualOutcome::Matched { score } => {
+            tracing::info!("Matched visual baseline with MSSIM score {score:.4}");
+        }
+        VisualOutcome::Updated { baseline } => {
+            tracing::info!("Updated baseline at {}", baseline.display());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+```
+
+- On the first run, `check_page` writes `visual_baseline/checkout_summary.png` and passes.
+- On subsequent runs, a score below `threshold` writes `checkout_summary.actual.png` and a red-highlighted `checkout_summary.diff.png`, then fails with `ErrorKind::AssertionFailed`.
+- On `BaseCase`, call `sb.assert_visual_match("checkout_summary").await?` directly. To refresh baselines across a run, set `.update_baselines(true)` or enable `visual_baseline` in `RunSettings`.
+
+## 2. CI run video capture (`VideoRecorder`)
+
+`Page::start_video` (and `BaseCase::start_video`) records compositor frames over CDP `Page.startScreencast` and acknowledges each frame automatically.
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{ScreencastFormat, VideoFormat, VideoOptions};
+
+async fn record_signup_video(page: &CdpPage) -> Result<()> {
+    let opts = VideoOptions::new()
+        .format(ScreencastFormat::Jpeg)
+        .quality(80)
+        .fps(15);
+
+    let recorder = page.start_video_with(opts).await?;
+
+    page.goto("https://app.example.com/signup").await?;
+    page.locator("#email").fill("ada@example.com").await?;
+    page.locator("button[type=submit]").click().await?;
+    page.locator("h1").expect().to_contain_text("Check your inbox").await?;
+
+    let capture = recorder.stop().await?;
+    // Always works with zero external tools: writes numbered .jpg/.png frames.
+    capture.write_frames("latest_logs/signup_frames")?;
+
+    // Encodes MP4 or WebM when ffmpeg is installed (returns ErrorKind::Unsupported otherwise).
+    if let Err(err) = capture.encode("latest_logs/signup.mp4", VideoFormat::Mp4) {
+        if matches!(err.kind(), ErrorKind::Unsupported(_)) {
+            tracing::info!("ffmpeg not installed; kept raw frames in latest_logs/signup_frames");
+        } else {
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+```
+
+## 3. Frontend JavaScript coverage (`JsCoverageRecorder`)
+
+Collect V8 precise coverage while your end-to-end test runs and export standard LCOV files for Codecov, Coveralls, or `genhtml`:
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::CoverageOptions;
+
+async fn collect_frontend_lcov(page: &CdpPage) -> Result<()> {
+    let opts = CoverageOptions::new()
+        .call_count(true)
+        .detailed(true)
+        .include_sources(true);
+
+    let coverage = page.start_js_coverage_with(opts).await?;
+
+    page.goto("https://app.example.com/dashboard").await?;
+    page.locator("#filter-active").click().await?;
+    page.locator(".row").first().expect().to_be_visible().await?;
+
+    let report = coverage.stop().await?;
+    report.save_lcov("target/js-coverage.lcov")?;
+    Ok(())
+}
+```
+
+`start_js_coverage()` and `stop()` are async (`.await?`). `report.to_lcov()` and `report.save_lcov(...)` are synchronous.
+
+## 4. Passkeys & WebAuthn (`VirtualAuthenticator`)
+
+Test `navigator.credentials.create` and `navigator.credentials.get` flows in headless CI without physical security keys or OS Touch ID dialogs.
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{
+    AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, VirtualAuthenticatorOptions,
+};
+
+async fn test_passkey_registration(page: &CdpPage) -> Result<()> {
+    let opts = VirtualAuthenticatorOptions::new()
+        .protocol(AuthenticatorProtocol::Ctap2)
+        .ctap2_version(Ctap2Version::Ctap2_1)
+        .transport(AuthenticatorTransport::Internal);
+
+    let auth = page.add_virtual_authenticator(opts).await?;
+
+    page.goto("https://app.example.com/security/passkeys").await?;
+    page.locator("#register-passkey").click().await?;
+    page.locator(".passkey-status").expect().to_contain_text("Registered").await?;
+
+    let creds = auth.credentials().await?;
+    assert_eq!(creds.len(), 1);
+
+    // Simulate a user failing biometric verification on sign-in.
+    auth.set_user_verified(false).await?;
+    page.locator("#verify-passkey").click().await?;
+    page.locator(".error-banner").expect().to_be_visible().await?;
+
+    auth.remove().await?;
+    Ok(())
+}
+```
+
+`VirtualAuthenticatorOptions::new()` defaults to a passkey-ready platform authenticator (CTAP2.1, internal transport, resident keys, automatic presence simulation, and user verification enabled).
+
+## 5. Deterministic browser time (`VirtualClock`)
+
+Stop waiting real minutes for session expiry banners, countdown timers, or debounce intervals. `page.clock()` (synchronous handle) drives CDP `Emulation.setVirtualTimePolicy`:
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use std::time::Duration;
+
+async fn test_session_expiry_banner(page: &CdpPage) -> Result<()> {
+    let clock = page.clock(); // sync handle
+    // Freeze browser time at 2026-01-01T00:00:00Z.
+    clock.pause_at(1_767_225_600_000).await?;
+
+    page.goto("https://app.example.com/session-timer").await?;
+    page.locator(".expiry-warning").expect().not().to_be_visible().await?;
+
+    // Jump 15 minutes in a few milliseconds of real time.
+    clock.fast_forward(Duration::from_secs(15 * 60)).await?;
+    page.locator(".expiry-warning").expect().to_be_visible().await?;
+
+    // Resume normal browser time when done.
+    clock.resume().await?;
+    Ok(())
+}
+```
+
+Use `clock.step_by(Duration::from_secs(1), 5).await?` when a page runs `setInterval` ticks and you want each tick to fire separately, and `clock.now_ms().await?` to inspect the page's current `Date.now()`.
+
+## See also
+
+- [Offline & Mocked Testing](/guides/write-tests/offline-testing) for running these checks with mocked CDP or loopback fixtures.
+- [Visual & storage API](/api/visual-storage) for `VisualBaseline`, `ResultStore`, and `ProfileVault`.
+- [Pure CDP API overview](/api/pure-cdp/overview) for all `Page` methods and options types.

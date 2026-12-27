@@ -4,9 +4,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use mcp_dock_lib_rs::apply;
-use mcp_dock_lib_rs::fsx::backup_path;
-use mcp_dock_lib_rs::{Client, Scope};
+use mcp_dock_lib_rs::{Client, RAYCAST_CONFIG_WARNING, Scope, backup_path};
 use serde_json::Value;
 
 use super::{EXE, Outcome, Sandbox, read, repair};
@@ -176,7 +174,7 @@ fn raycast_print_config_generates_mcp_servers_json_without_writing() {
     assert_eq!(outcome.code, 0, "stderr: {}", outcome.err);
     assert!(!path.exists(), "--print must not create {}", path.display());
     assert!(
-        outcome.err.contains(apply::RAYCAST_CONFIG_WARNING),
+        outcome.err.contains(RAYCAST_CONFIG_WARNING),
         "expected Raycast import guidance on stderr: {}",
         outcome.err
     );

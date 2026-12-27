@@ -4,6 +4,12 @@ sidebarTitle: "Mobile web and accessibility"
 description: "How phones change the web, and how browsers expose a page to people who cannot use it the usual way: mobile browsers, responsive design with the viewport meta tag and media queries, CSS pixels and device pixel ratio, touch, device emulation; the accessibility tree, ARIA roles, names and states, screen readers, keyboard navigation, WCAG basics, why role and name selectors are stable, axe-core audits, and the mobile mode, role selectors and audit_page tool of seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (The mobile web and accessibility): How phones change the web, and how browsers expose a page to people who cannot use it the usual way: mobile browsers, responsive design with the viewport meta tag and media queries, CSS pixels and device pixel ratio, touch, device emulation; the accessibility tree, ARIA roles, names and states, screen readers, keyboard navigation, WCAG basics, why role and name selectors are stable, axe-core audits, and the mobile mode, role selectors and audit_page tool of seleniumbase-rs. Topics covered: What is different on a phone; Making a page fit: responsive design; Device emulation; Who the web has to work for; The accessibility tree; Roles, names and states. Key APIs/items on this page: `Mobile`, `DeviceMetrics::default()`, `MOBILE_USER_AGENT`, `d_width`, `d_height`, `d_p_r`, `FromStr`, `apply_mobile_emulation`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** two ways of using a page differ from a mouse on a big screen. A
@@ -156,16 +162,34 @@ page, and the browser answers from the **accessibility tree**.
 ## The accessibility tree
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["HTML and CSS<br/>what the author wrote"] --> B["DOM<br/>tree of elements"]
-    B --> C["Accessibility tree<br/>role, name, state, value"]
-    C --> D["Platform accessibility API<br/>UI Automation, AX, AT-SPI"]
-    D --> E["Screen reader, magnifier,<br/>voice control, switch"]
+    A("`AUTHORED
+**HTML and CSS**
+Source markup`") --> B("`DOCUMENT
+**DOM**
+Tree of elements`")
+    B --> C("`SEMANTICS
+**Accessibility tree**
+Role, name, state, value`")
+    C --> D("`OS BRIDGE
+**Platform A11y API**
+UI Automation, AX, AT-SPI`")
+    D --> E("`ASSISTIVE TECH
+**User tools**
+Screen reader, magnifier,
+voice control, switch`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class A,B,C,E base
-    class D remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A slate
+    class B blue
+    class C teal
+    class D violet
+    class E heroOk
 ```
 
 *From markup to a screen reader. The browser does the middle steps.*

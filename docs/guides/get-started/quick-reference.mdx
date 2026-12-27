@@ -1,0 +1,208 @@
+---
+title: "Quick Reference: Sync vs. Async & Common Tasks"
+sidebarTitle: "Cheat sheet"
+description: "One-page lookup for seleniumbase-rs call syntax: which calls are synchronous, which need .await?, which use bare .await, and how common Python SeleniumBase calls map to Rust."
+keywords: ["cheat sheet", "quick reference", "sync", "async", "await", "python to rust", "getters"]
+---
+
+If you are coming from Python SeleniumBase or Playwright, most compiler errors in a first Rust script come down to two things: knowing whether a method needs `.await?` and remembering that Rust getters drop the `get_` prefix. Keep this page open while writing tests.
+
+<Visibility for="agents">
+
+Code-generation rules for AI agents (v0.18.1):
+1. Import via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Always pull `tokio`, `json`, `drivers`, and `testing::{fixture, rstest, sb, Sb, sb_cdp, SbCdp}` through `seleniumbase_rs::` instead of adding separate direct imports of those crates.
+2. Never invent `get_*` methods: use `text()`, `title()`, `url()` (on `sb_cdp::Page`) or `current_url()` (on `BaseCase`), `attribute(name)`, `html()`, `cookies()`, `window_size()`.
+3. Three call shapes exist:
+   - **Sync (no `.await`)**: builders (`BrowserConfig::builder()`, `LaunchOptions::builder()`, `PoolOptions::builder()`), lazy handles (`page.locator(sel)`, `loc.first()`, `loc.nth(i)`, `loc.strict()`, `page.expect()`, `loc.expect().not()`, `page.cookies()`, `page.local_storage()`, `page.window()`, `page.emulation()`, `page.api()`, `page.clock()`), local state checks (`sb.is_headless()`, `sb.is_headed()`, `sb.browser_name()`, `sb.timeout()`, `page.timeout()`), and `ApiResponse` methods (`resp.status()`, `resp.json()?`, `resp.assert_status_ok()?`).
+   - **Fallible async (`.await?`)**: every call that launches a browser, navigates, reads the DOM, sends input, evaluates JS, or runs a retrying assertion (`Browser::launch(opts).await?`, `BaseCase::new(cfg).await?`, `page.goto(url).await?`, `loc.click().await?`, `loc.fill(v).await?`, `loc.text().await?`, `loc.expect().to_be_visible().await?`, `sb.open(url).await?`, `sb.click(sel).await?`, `sb.assert_text(t, sel).await?`).
+   - **Infallible async (`.await`, no `?`)**: `sb.sleep(secs).await`, `pool.stats().await`, `pool.close().await`, `lease.release().await`, and `events.next().await`.
+4. Every `.await` call must sit inside `#[tokio::main] async fn main() -> Result<()>` or `#[rstest] #[tokio::test] async fn my_test(...) -> Result<()>`.
+
+</Visibility>
+
+## The three call shapes
+
+Every method in `seleniumbase-rs` follows a predictable rule based on whether it touches the browser over a socket.
+
+| Shape | When it applies | Examples |
+| --- | --- | --- |
+| **Sync** (`call()` or `call()?`) | Building options, narrowing a `Locator`, grabbing a sub-handle on `Page`, reading local config, or inspecting an already-fetched `ApiResponse`. | `let loc = page.locator("#submit").strict();`<br />`let api = page.api().base_url("https://example.com");`<br />`let headless = sb.is_headless();`<br />`let opts = LaunchOptions::builder().headless(true).build()?;`<br />`resp.assert_status_ok()?;` |
+| **Fallible async** (`call().await?`) | Anything that talks to Chrome, WebDriver, or the network: launching, navigating, clicking, reading text, evaluating JS, or asserting on the page. | `page.goto("https://example.com").await?;`<br />`loc.fill("ada@example.com").await?;`<br />`loc.expect().to_be_visible().await?;`<br />`let title = page.title().await?;`<br />`sb.assert_text("Welcome", "h1").await?;` |
+| **Infallible async** (`call().await`) | Waiting on a timer or releasing a `BrowserPool` resource where cleanup cannot return a protocol error. Do **not** add `?`. | `sb.sleep(0.5).await;`<br />`lease.release().await;`<br />`let stats = pool.stats().await;`<br />`pool.close().await;` |
+
+<Tip>
+
+Chaining a Pure CDP locator mixes sync builders with one trailing `.await?` at the end, where the actual browser work happens:
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::Page;
+
+async fn submit_second_row(page: &Page) -> seleniumbase_rs::Result<()> {
+    // `.locator(...)`, `.nth(1)`, `.expect()`, and `.not()` are all sync.
+    // Only the terminal `.click()` and `.to_be_visible()` talk to Chrome and take `.await?`.
+    page.locator("tr.item").nth(1).locator("button.save").click().await?;
+    page.locator(".spinner").expect().not().to_be_visible().await?;
+    Ok(())
+}
+```
+
+</Tip>
+
+## Starter templates you can copy
+
+Every async browser call needs an async entrypoint. Pick one of these two shapes and put your steps inside the closure, so the browser always closes cleanly even when an assertion fails early with `?`.
+
+<Tabs>
+
+<Tab title="Cargo test (rstest fixture)" icon="flask">
+
+Enable the `testing` feature in `Cargo.toml`:
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1", features = ["testing"] }
+```
+
+<CodeGroup>
+
+```rust,no_run Pure CDP (no chromedriver)
+use seleniumbase_rs::testing::{rstest, sb_cdp, SbCdp};
+use seleniumbase_rs::{tokio, Result};
+
+#[rstest]
+#[tokio::test]
+async fn login_shows_dashboard(sb_cdp: SbCdp) -> Result<()> {
+    sb_cdp
+        .run(async |page| {
+            page.goto("https://seleniumbase.io/simple/login").await?;
+            page.locator("#username").fill("demo_user").await?;
+            page.locator("#password").fill("secret_pass").await?;
+            page.locator("#log-in").click().await?;
+            page.locator("h1").expect().to_contain_text("Welcome").await
+        })
+        .await
+}
+```
+
+```rust,no_run BaseCase (WebDriver / UC mode)
+use seleniumbase_rs::testing::{rstest, sb, Sb};
+use seleniumbase_rs::{tokio, Result};
+
+#[rstest]
+#[tokio::test]
+async fn login_shows_dashboard(sb: Sb) -> Result<()> {
+    sb.run(async |sb| {
+        sb.open("https://seleniumbase.io/simple/login").await?;
+        sb.type_text("#username", "demo_user").await?;
+        sb.type_text("#password", "secret_pass").await?;
+        sb.click("#log-in").await?;
+        sb.assert_text("Welcome!", "h1").await
+    })
+    .await
+}
+```
+
+</CodeGroup>
+
+</Tab>
+
+<Tab title="Standalone binary (src/main.rs)" icon="terminal">
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
+```
+
+<CodeGroup>
+
+```rust,no_run Pure CDP (no chromedriver)
+use seleniumbase_rs::prelude::*;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let opts = LaunchOptions::builder().headless(true).build()?;
+    run_cdp_test(opts, async |page| {
+        page.goto("https://example.com").await?;
+        page.expect().to_have_title("Example Domain").await?;
+        let heading = page.locator("h1").text().await?;
+        println!("Heading: {heading}");
+        Ok(())
+    })
+    .await
+}
+```
+
+```rust,no_run BaseCase (WebDriver / UC mode)
+use seleniumbase_rs::{run_browser_test, tokio, BrowserConfig, DriverMode, Result};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cfg = BrowserConfig::builder()
+        .mode(DriverMode::Uc)
+        .headless(true)
+        .build()?;
+
+    run_browser_test(cfg, async |sb| {
+        sb.open("https://example.com").await?;
+        sb.assert_title("Example Domain").await?;
+        let heading = sb.text("h1").await?;
+        println!("Heading: {heading}");
+        Ok(())
+    })
+    .await
+}
+```
+
+</CodeGroup>
+
+</Tab>
+
+</Tabs>
+
+## No `get_*` prefixes in Rust
+
+Following standard Rust naming conventions, getters never start with `get_`.
+
+| Python SeleniumBase | Rust `BaseCase` | Rust Pure CDP (`Page` / `Locator`) |
+| --- | --- | --- |
+| `sb.get_text(sel)` | `sb.text(sel).await?` | `page.locator(sel).text().await?` |
+| `sb.get_title()` | `sb.title().await?` | `page.title().await?` |
+| `sb.get_current_url()` | `sb.current_url().await?` | `page.url().await?` |
+| `sb.get_attribute(sel, attr)` | `sb.attribute(sel, attr).await?` | `page.locator(sel).attribute(attr).await?` |
+| `sb.get_page_source()` | `sb.page_source().await?` | `page.content().await?` |
+| `sb.get_cookies()` | `sb.cookies().await?` | `page.cookies().all().await?` |
+| `sb.get_window_size()` | `sb.window_size().await?` | `page.window().bounds().await?` |
+
+## Common tasks side by side
+
+| Task | Python `sb` | Rust `BaseCase` (`sb`) | Rust Pure CDP (`page`) |
+| --- | --- | --- | --- |
+| Navigate | `sb.open(url)` | `sb.open(url).await?` | `page.goto(url).await?` |
+| Click | `sb.click(sel)` | `sb.click(sel).await?` | `page.locator(sel).click().await?` |
+| Click if present | `sb.click_if_visible(sel)` | `sb.click_if_visible(sel).await?` | `page.locator(sel).click_if_visible().await?` |
+| Fast fill | `sb.update_text(sel, val)` | `sb.set_value(sel, val).await?` | `page.locator(sel).fill(val).await?` |
+| Keystroke typing | `sb.type(sel, val)` | `sb.type_text(sel, val).await?` | `page.locator(sel).type_text(val).await?` |
+| Press Enter / key | `sb.press_keys(sel, "\n")` | `sb.press_keys(sel, "\n").await?` | `page.locator(sel).press(Key::Enter).await?` |
+| Select `<option>` | `sb.select_option_by_text(s, t)` | `sb.select_option_by_text(s, t).await?` | `page.locator(s).select_option(SelectBy::Text(t)).await?` |
+| Hover | `sb.hover(sel)` | `sb.hover_on_element(sel).await?` | `page.locator(sel).hover().await?` |
+| Drag and drop | `sb.drag_and_drop(a, b)` | `sb.drag_and_drop(a, b).await?` | `page.locator(a).drag_to(&page.locator(b)).await?` |
+| Upload a file | `sb.choose_file(sel, path)` | `sb.choose_file(sel, path).await?` | `PlaywrightSidecar` `set_input_files`, or `BaseCase::choose_file` |
+| Wait until visible | `sb.wait_for_element_visible(s)` | `sb.wait_for_element_visible(s, 10).await?` | `page.locator(s).wait_for(State::Visible).await?` |
+| Wait until gone | `sb.wait_for_element_absent(s)` | `sb.wait_for_element_absent(s, 10).await?` | `page.locator(s).wait_for(State::Absent).await?` |
+| Assert text (arg order!) | `sb.assert_text(text, sel)` | `sb.assert_text(text, sel).await?` | `page.locator(sel).expect().to_contain_text(text).await?` |
+| Assert exact text | `sb.assert_exact_text(t, sel)` | `sb.assert_exact_text(t, sel).await?` | `page.locator(sel).expect().to_have_text(t).await?` |
+| Assert URL fragment | `sb.assert_url_contains(sub)` | `sb.assert_url_contains(sub).await?` | `page.expect().to_contain_url(sub).await?` |
+| Assert no JS errors | `sb.assert_no_js_errors()` | `sb.assert_no_js_errors().await?` | `page.assert_no_js_errors().await?` |
+| Run JavaScript | `sb.execute_script(js)` | `sb.execute_script(js, vec![]).await?` | `page.evaluate(js).await?` |
+| Screenshot | `sb.save_screenshot(name)` | `sb.save_screenshot(name).await?` | `page.save_screenshot(path).await?` |
+| Save / load cookies | `sb.save_cookies(name)` | `sb.save_cookies(name).await?` | `page.cookies().save(path, None).await?` |
+| Dark mode emulation | `--dark` | `sb.emulate_color_scheme(ColorScheme::Dark).await?` | `page.emulation().color_scheme(ColorScheme::Dark).await?` |
+| Grant permissions | `driver.execute_cdp_cmd(...)` | `sb.grant_permissions_for(&[Permission::ClipboardReadWrite], None).await?` | `browser.default_context().grant_permissions(&[Permission::ClipboardReadWrite]).await?` |
+| Shadow DOM query | `sb.click("host::shadow btn")` | `sb.click("host::shadow btn").await?` | `page.locator("host::shadow btn").click().await?` |
+| Close session | automatic | `sb.quit().await?` | `browser.close().await?` |
+
+## Where to go next
+
+- [Recipes: Everyday Browser Tasks](/guides/write-tests/cookbook) for complete runnable functions covering logins, JSON API waits, downloads, shadow DOM, tables, offline mocks, and security checks.
+- [API Reference (`BaseCase`)](/api/api_reference) and [Pure CDP Overview](/api/pure-cdp/overview) for every method signature and return type.
+- [Python Parity Table](/why-rust/parity) for the full 1,377-entry mapping from Python SeleniumBase 4.60.4.

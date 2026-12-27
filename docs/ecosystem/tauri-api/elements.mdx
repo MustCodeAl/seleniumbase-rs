@@ -3,6 +3,12 @@ title: "Find elements"
 description: "Find elements in the Tauri app's page by CSS selector, XPath, link text or tag name, and get the active element, through the plugin's WebDriver endpoint."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Find elements): Find elements in the Tauri app's page by CSS selector, XPath, link text or tag name, and get the active element, through the plugin's WebDriver endpoint. Badges/requirements: Verified on macOS: css selector, Not run on a real app yet: xpath, link text, tag name. Topics covered: Locator strategies; Find element; Find elements; Find element from element; Find elements from element; Get active element. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Finding returns [element references](/ecosystem/tauri-api/overview#element-references)
 for the other element commands. Paths follow `http://127.0.0.1:4445/{token}`;
 see the [overview](/ecosystem/tauri-api/overview) for the reply format and the

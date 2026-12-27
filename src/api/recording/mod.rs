@@ -27,6 +27,7 @@ pub use output::{
 };
 pub use process::{add_parent_frame_switches, process};
 pub use raw::RawAction;
+pub(crate) use rust_code::parse_drag_offset;
 pub use state::RecorderEnd;
 pub(crate) use state::RecorderState;
 #[cfg(test)]

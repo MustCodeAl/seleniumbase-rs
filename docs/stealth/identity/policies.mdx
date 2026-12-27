@@ -3,6 +3,12 @@ title: "Stealth policies and levels"
 sidebarTitle: "Policies & levels"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Stealth policies and levels): Topics covered: Layer 2: `StealthLayer` levels; Layer 2: `StealthScriptOptions` levels; Layer 1: `StealthPolicy` presets; Fingerprints as JSON. Key APIs/items on this page: `StealthLayer`, `StealthScriptOptions`, `StealthPolicy`, `Fingerprint`, `native_only`, `seleniumbase_rs_stealth::client::StealthLayer`, `ProfileFingerprint`, `StealthPlan`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 Stealth depth is controlled at two complementary layers in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth):
 
 1. **Layer 2 (`client`) script levels (`StealthLayer` and `StealthScriptOptions`)**: pick how many of the 42 WebIDL/JavaScript evasion surfaces run on each document (`minimal`, `balanced`, `default`, `strict` / `all`, or per-surface boolean toggles).

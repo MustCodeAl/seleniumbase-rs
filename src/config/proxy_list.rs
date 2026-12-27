@@ -1388,31 +1388,34 @@ mod tests {
     #[test]
     fn the_clock_forms_and_the_timed_forms_share_what_a_report_recorded() {
         let list = three().quarantine(1, Duration::from_secs(600));
-        let now = SystemTime::now();
         list.report(&entry_of(&list, P1), ProxyOutcome::Blocked);
+        let until = locked(&list.state).health[0]
+            .resting_until
+            .expect("report recorded a quarantine deadline");
         assert!(
             (0..6).all(|_| list
-                .pick_at(None, now + Duration::from_secs(590))
+                .pick_at(None, until - Duration::from_secs(10))
                 .unwrap()
                 .server()
                 != P1),
-            "a rest recorded by the clock is still on at the time it was set to last"
+            "a rest recorded by the clock is still on before the recorded deadline"
         );
         assert!(
             (0..6).any(|_| list
-                .pick_at(None, now + Duration::from_secs(700))
+                .pick_at(None, until + Duration::from_secs(10))
                 .unwrap()
                 .server()
                 == P1),
             "and over after it"
         );
 
+        let far_future = UNIX_EPOCH + Duration::from_secs(10_000_000_000);
         let other = three().quarantine(1, Duration::from_secs(600));
-        other.report_at(
-            &entry_of(&other, P1),
-            ProxyOutcome::Blocked,
-            SystemTime::now(),
-        );
+        other.report_at(&entry_of(&other, P1), ProxyOutcome::Blocked, far_future);
         assert!((0..6).all(|_| other.pick(None).unwrap().server() != P1));
+
+        let expired = three().quarantine(1, Duration::from_secs(600));
+        expired.report_at(&entry_of(&expired, P1), ProxyOutcome::Blocked, UNIX_EPOCH);
+        assert!((0..6).any(|_| expired.pick(None).unwrap().server() == P1));
     }
 }

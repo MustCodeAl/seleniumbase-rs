@@ -4,6 +4,12 @@ sidebarTitle: "Sessions and logging in"
 description: "Why HTTP forgets you and how browsers and sites remember: cookies in depth (Set-Cookie, Domain, Path, Secure, HttpOnly, SameSite, third-party cookies), web storage, origins, sessions and tokens, cookie logins, HTTP Basic auth, OAuth 2.0 and OpenID Connect, JWTs, one-time codes (TOTP) and passkeys; browser profiles and contexts; how to log in fast in tests with a saved signed-in state; and the TOTP, saved-cookie and session-store helpers of seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Sessions, cookies, storage and logging in): Why HTTP forgets you and how browsers and sites remember: cookies in depth (Set-Cookie, Domain, Path, Secure, HttpOnly, SameSite, third-party cookies), web storage, origins, sessions and tokens, cookie logins, HTTP Basic auth, OAuth 2.0 and OpenID Connect, JWTs, one-time codes (TOTP) and passkeys; browser profiles and contexts; how to log in fast in tests with a saved signed-in state; and the TOTP, saved-cookie and session-store helpers of seleniumbase-rs. Topics covered: HTTP forgets everything; Cookies, in depth; Web storage; Origins and the same-origin policy; Sessions and tokens; How a login persists. Key APIs/items on this page: `IndexedDB`, `Cookie`, `Domain`, `Path`, `Expires`, `Secure`, `HttpOnly`, `SameSite`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** HTTP has no memory, so after you prove who you are once (a
@@ -159,20 +165,24 @@ behave.
 ## How a login persists
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#059669", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#ECFDF5", "labelBoxBorderColor": "#059669", "labelTextColor": "#064E3B", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant U as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(236, 253, 245) Session Backend
         participant S as Server
     end
-    U->>S: POST /login with user name and password
-    S->>S: check the password, create a session record
-    S-->>U: 200 and Set-Cookie sid=9f2c41ab7e (HttpOnly, Secure)
-    Note over U: the browser stores the cookie
-    U->>S: GET /inbox with Cookie sid=9f2c41ab7e
-    S->>S: look up the session record for that sid
-    S-->>U: your inbox
+    rect rgb(248, 250, 252)
+        U->>S: POST /login with user name and password
+        S->>S: check the password, create a session record
+        S-->>U: 200 and Set-Cookie sid=9f2c41ab7e (HttpOnly, Secure)
+        Note over U: the browser stores the cookie
+        U->>S: GET /inbox with Cookie sid=9f2c41ab7e
+        S->>S: look up the session record for that sid
+        S-->>U: your inbox
+    end
 ```
 
 The password is sent once. The server hands back an opaque **session id**, the
@@ -217,25 +227,29 @@ access to your account *without ever seeing your password*. **OpenID Connect**
 The usual flow is the *authorization code flow* with **PKCE**:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#7C3AED", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F5F3FF", "labelBoxBorderColor": "#7C3AED", "labelTextColor": "#4C1D95", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(100, 116, 139, 0.09)
+    autonumber
+    box rgb(239, 246, 255) User Agent
         participant U as Browser
     end
-    box rgba(206, 66, 43, 0.08)
+    box rgb(255, 247, 237) Relying App
         participant A as App
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) OAuth2 / OIDC
         participant I as Identity provider
     end
-    U->>A: Click "Sign in"
-    A-->>U: Redirect to the provider with client_id, scope, state and a PKCE challenge
-    U->>I: Open the provider's login page
-    Note over U,I: The user signs in here, with MFA if needed
-    I-->>U: Redirect back to the app with a one-time code and the state
-    U->>A: Follow the redirect
-    A->>I: Exchange the code and the PKCE verifier for tokens
-    I-->>A: Access token, ID token and refresh token
-    A-->>U: Set the app's own session cookie
+    rect rgb(248, 250, 252)
+        U->>A: Click "Sign in"
+        A-->>U: Redirect to the provider with client_id, scope, state and a PKCE challenge
+        U->>I: Open the provider's login page
+        Note over U,I: The user signs in here, with MFA if needed
+        I-->>U: Redirect back to the app with a one-time code and the state
+        U->>A: Follow the redirect
+        A->>I: Exchange the code and the PKCE verifier for tokens
+        I-->>A: Access token, ID token and refresh token
+        A-->>U: Set the app's own session cookie
+    end
 ```
 
 *The browser is sent away to the provider and back. The password is typed on the
@@ -609,8 +623,8 @@ authenticator commands could be used.
   Every BaseCase cookie and storage method.
 </Card>
 
-<Card title="Browser profiles" icon="id-card" color="#199f43" href="/guides/configure-runs/browser-profiles">
-  Profiles and how their settings map to a browser.
+<Card title="Identities and profiles" icon="id-card" color="#199f43" href="/stealth/identity/profiles">
+  Profile payloads and coherent browser identities in seleniumbase-rs-stealth.
 </Card>
 
 <Card title="Pure CDP" icon="bolt" color="#d47628" href="/guides/browser-engines/pure-cdp">

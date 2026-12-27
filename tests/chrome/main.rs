@@ -108,6 +108,7 @@ mod reuse_session_chrome;
 mod run_settings_chrome;
 #[path = "cdp/sb_cdp_captcha_chrome.rs"]
 mod sb_cdp_captcha_chrome;
+mod sb_cdp_chrome;
 #[path = "cdp/sb_cdp_download_chrome.rs"]
 mod sb_cdp_download_chrome;
 #[path = "cdp/sb_cdp_frames_chrome.rs"]

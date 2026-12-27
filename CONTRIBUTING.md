@@ -79,7 +79,7 @@ checkout gets its own target and they share compiled work through its cache.
 ## Development Environment
 
 With [mise](https://mise.jdx.dev), `mise install` sets up the tools below from
-`mise.toml` (Rust 1.100 with clippy and rustfmt, Python 3.14 for the parity
+`mise.toml` (Rust 1.101 with clippy and rustfmt, Python 3.15.3 for the parity
 scripts, Node for the Tauri example, mdBook and cargo-deny), and
 `mise run gate` runs the checks a change has to pass; `mise tasks ls` lists the
 rest (`chrome`, `docs`, `mdx`, `smoke`, `parity-docs`, `contracts`, ...). mise is
@@ -87,7 +87,7 @@ the repository's task runner; there is no `justfile`.
 
 ### Required
 
-- [Rust](https://rustup.rs/) 1.100 or newer (stable channel); `rust-version` in
+- [Rust](https://rustup.rs/) 1.101 or newer (stable channel); `rust-version` in
   `Cargo.toml` is the newest stable release and the `msrv` CI job enforces it.
 - `cargo`, `rustfmt` and `clippy`.
 - Python 3.10+ only for the scripts in `tools/` (the parity tables). The crate
@@ -139,7 +139,7 @@ Neither is needed to build, test or contribute.
 seleniumbase-rs/               # the workspace root
 ├── Cargo.toml                 # the workspace and the library package: version, rust-version 1.100, features
 ├── Cargo.lock                 # the locked dependency versions
-├── rust-toolchain.toml        # pins Rust 1.100 with clippy and rustfmt
+├── rust-toolchain.toml        # pins Rust 1.101 with clippy and rustfmt
 ├── src/                       # the library (no binary): both engines, the MCP tools, the library half of the command line
 │   ├── lib.rs                 # the crate root and its public re-exports
 │   ├── api/                   # BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario
@@ -159,10 +159,14 @@ seleniumbase-rs/               # the workspace root
 ├── crates/                    # the workspace members besides the library
 │   ├── cdp/                   # the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies
 │   │   ├── Cargo.toml         # depends on seleniumbase-rs with default-features = false
+│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── README.md          # crate overview for crates.io and docs.rs
 │   │   └── src/
 │   │       └── lib.rs         # re-exports sb_cdp, prelude, undetected, tokio, and shared core types
 │   ├── cli/                   # the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries
 │   │   ├── Cargo.toml         # default features: pdf, mcp-server, mcp-client, plugins-builtin
+│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── README.md          # CLI crate overview for crates.io
 │   │   ├── src/
 │   │   │   ├── sbrs.rs        # the sbrs command line
 │   │   │   ├── mcp_server.rs  # the sbrs-mcp server
@@ -194,13 +198,13 @@ seleniumbase-rs/               # the workspace root
 ├── .gitlab-ci.yml             # GitLab CI: gate, test, supply-chain and docs jobs, the GitLab security scanners, and the manual msrv and chrome jobs
 ├── .warp/                     # the Warp terminal
 ├── Dockerfile                 # the sbrs image; its skeleton step lists every target
-├── Makefile                   # make targets
 ├── mise.toml                  # the tools and the tasks of the repository (mise tasks ls)
 ├── deny.toml                  # the cargo-deny policy
 ├── clippy.toml                # clippy settings
 ├── rust-analyzer.toml         # settings for rust-analyzer
 ├── book.toml                  # the mdBook configuration
 ├── README.md
+├── SECURITY.md                # security policy, threat model, and vulnerability reporting
 ├── CHANGELOG.md               # what changed in each release
 ├── ROADMAP.md                 # what is done and what is missing
 └── CLAUDE.md                  # the module map for coding assistants
@@ -365,7 +369,7 @@ written rationale, so if a new one appears, either upgrade the dependency or
 add an entry explaining why the risk is acceptable: do not widen the ignore
 list silently.
 
-The crate declares `rust-version = "1.100"`, the newest stable release when it was
+The crate declares `rust-version = "1.101"`, the newest stable release when it was
 last raised, which the `msrv` CI job enforces with that exact toolchain. The
 floor is a choice to track current stable, not something the crate's own source
 needs, so when it moves, bump `rust-version`, the `msrv` job, and the
@@ -374,7 +378,7 @@ needs, so when it moves, bump `rust-version`, the `msrv` job, and the
 On macOS, if a test binary cannot load `libpython`, prefix the test commands with:
 
 ```bash
-DYLD_LIBRARY_PATH="$HOME/.local/share/mise/installs/python/3.14.6/lib" cargo test --features "mcp-server test-util testing bdd"
+DYLD_LIBRARY_PATH="$HOME/.local/share/mise/installs/python/3.15.3/lib" cargo test --features "mcp-server test-util testing bdd"
 ```
 
 ### CI on GitLab

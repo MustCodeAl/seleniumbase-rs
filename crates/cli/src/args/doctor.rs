@@ -71,15 +71,21 @@ pub(crate) struct DoctorFixReport {
     pub failures: Vec<String>,
 }
 
-/// The folder the check calls the patch cache: `SB_PATCH_CACHE_DIR`, else `sb-chrome-patches`
-/// under the platform cache directory (the same default as `sbrs patch-chrome`).
+/// The base directory passed to `ChromeBinaryPatcher::cache_dir`: `SB_PATCH_CACHE_DIR`,
+/// else the platform cache directory (matching the library default).
+#[must_use]
+pub(crate) fn patch_cache_base(configured: Option<PathBuf>) -> PathBuf {
+    configured.unwrap_or_else(|| dirs::cache_dir().unwrap_or_default())
+}
+
+/// The folder the check inspects and `--fix` creates as the patch cache:
+/// `<base>/seleniumbase-rs/chrome-patches`, where `<base>` is `SB_PATCH_CACHE_DIR` or
+/// the platform cache directory (matching `ChromeBinaryPatcher` and `sbrs patch-chrome`).
 #[must_use]
 pub(crate) fn patch_cache_directory(configured: Option<PathBuf>) -> PathBuf {
-    configured.unwrap_or_else(|| {
-        dirs::cache_dir()
-            .unwrap_or_default()
-            .join("sb-chrome-patches")
-    })
+    patch_cache_base(configured)
+        .join("seleniumbase-rs")
+        .join("chrome-patches")
 }
 
 /// What `--fix` will try for `found`.
@@ -255,10 +261,20 @@ mod tests {
     #[test]
     fn the_patch_cache_directory_is_the_configured_one_or_the_platform_default() {
         assert_eq!(
-            patch_cache_directory(Some(PathBuf::from("from-the-variable"))),
+            patch_cache_base(Some(PathBuf::from("from-the-variable"))),
             PathBuf::from("from-the-variable")
         );
-        assert!(patch_cache_directory(None).ends_with("sb-chrome-patches"));
+        assert_eq!(
+            patch_cache_base(None),
+            dirs::cache_dir().unwrap_or_default()
+        );
+        assert_eq!(
+            patch_cache_directory(Some(PathBuf::from("from-the-variable"))),
+            PathBuf::from("from-the-variable")
+                .join("seleniumbase-rs")
+                .join("chrome-patches")
+        );
+        assert!(patch_cache_directory(None).ends_with(Path::new("seleniumbase-rs/chrome-patches")));
     }
 
     #[test]

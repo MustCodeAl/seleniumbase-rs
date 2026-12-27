@@ -5,6 +5,12 @@ description: "GET /status of the Tauri plugin's WebDriver endpoint: whether the 
 keywords: ["tauri", "status", "webdriver", "health check", "endpoint"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Status): GET /status of the Tauri plugin's WebDriver endpoint: whether the endpoint answers, before any session. Badges/requirements: GET. Topics covered: Status. Key APIs/items on this page: `BaseCase`, `SBRS_AUTOMATION_TOKEN`, `Origin`, `SBRS_AUTOMATION`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Whether the endpoint is up. Paths follow `http://127.0.0.1:4445/{token}`; see
 the [overview](/ecosystem/tauri-api/overview) for the token, the reply format
 and the errors.

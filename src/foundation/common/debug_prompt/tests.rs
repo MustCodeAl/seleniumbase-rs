@@ -1304,7 +1304,7 @@ fn failure_lines_renders_every_remediation_badge_and_hint() {
 
     for (error, plain_badge, colored_badge) in cases {
         let failure = Failure::from_error(&error);
-        let plain = failure_lines(&failure, false);
+        let plain = failure_lines(&failure, ColorMode::Plain);
         assert!(
             plain.contains(&format!("  next:  {plain_badge}\n")),
             "{plain}"
@@ -1312,7 +1312,7 @@ fn failure_lines_renders_every_remediation_badge_and_hint() {
         assert!(plain.contains("  hint:  "), "{plain}");
         assert!(!plain.contains('\x1b'), "{plain:?}");
 
-        let colored = failure_lines(&failure, true);
+        let colored = failure_lines(&failure, ColorMode::Colored);
         assert!(colored.contains(colored_badge), "{colored:?}");
         assert!(colored.contains("\x1b[33;1mhint:\x1b[0m"), "{colored:?}");
     }

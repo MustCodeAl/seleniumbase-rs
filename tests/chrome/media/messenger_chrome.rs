@@ -19,7 +19,7 @@
 
 #![cfg(feature = "test-util")]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::sb_cdp::{MessengerLocation, MessengerSettings, MessengerTheme};
 use seleniumbase_rs::{BaseCase, BrowserConfig};
@@ -61,14 +61,16 @@ async fn ask(sb: &BaseCase, expression: &str) -> serde_json::Value {
 
 /// Waits (up to ten seconds) until `expression` is true in the page.
 async fn wait_until(sb: &BaseCase, expression: &str) {
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(10) {
-        if ask(sb, expression).await == serde_json::Value::Bool(true) {
-            return;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if ask(sb, expression).await == serde_json::Value::Bool(true) {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("this never became true in the page: {expression}");
+    })
+    .await
+    .unwrap_or_else(|_| panic!("this never became true in the page: {expression}"));
 }
 
 #[tokio::test]
@@ -185,16 +187,14 @@ async fn a_message_waits_for_itself_and_a_second_activation_is_harmless() {
     .await;
     assert_eq!(sheets, 5);
 
-    let started = Instant::now();
+    let started = jiff::Timestamp::now();
     sb.post_message("Wait for me")
         .duration(Duration::from_millis(600))
         .await
         .expect("post the message");
+    let waited = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
     // The duration and 0.15 s more.
-    assert!(
-        started.elapsed() >= Duration::from_millis(740),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(waited >= Duration::from_millis(740), "{waited:?}");
     sb.quit().await.expect("quit");
 }

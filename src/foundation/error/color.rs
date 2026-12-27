@@ -1091,22 +1091,31 @@ static PANIC_HOOK_INSTALLED: std::sync::Once = std::sync::Once::new();
 pub fn install_panic_hook() {
     PANIC_HOOK_INSTALLED.call_once(|| {
         std::panic::set_hook(Box::new(|info| {
+            use std::io::Write as _;
+
             let color = stderr_color();
-            eprintln!("{}", format_panic_info(info, color));
+            let mut stderr = std::io::stderr().lock();
+            let _ = writeln!(stderr, "{}", format_panic_info(info, color));
             let backtrace_on =
                 std::env::var_os("RUST_BACKTRACE").is_some_and(|v| !v.is_empty() && v != "0");
             if backtrace_on {
                 let backtrace = std::backtrace::Backtrace::capture();
                 if backtrace.status() == std::backtrace::BacktraceStatus::Captured {
-                    eprintln!("\n{}", format_backtrace(&backtrace.to_string(), color));
+                    let _ = writeln!(
+                        stderr,
+                        "\n{}",
+                        format_backtrace(&backtrace.to_string(), color)
+                    );
                 }
             } else if color {
-                eprintln!(
+                let _ = writeln!(
+                    stderr,
                     "\x1b[2mnote: run with `RUST_BACKTRACE=1` environment variable to display a \
                      backtrace\x1b[0m"
                 );
             } else {
-                eprintln!(
+                let _ = writeln!(
+                    stderr,
                     "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
                 );
             }

@@ -4,9 +4,15 @@ sidebarTitle: "Network"
 description: "Intercept requests, record or replay HAR archives, trace a tab, capture CI video, and download files on a pure CDP page."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Pure CDP: Network): Intercept requests, record or replay HAR archives, trace a tab, capture CI video, and download files on a pure CDP page. Topics covered: Interception; HAR; Offline HAR replay; Streaming HAR and JSON Lines Capture; Trace; Video capture. Key APIs/items on this page: `Rule`, `Response`, `Har`, `HarOptions`, `HarReplayOptions`, `VideoOptions`, `VideoCapture`, `Page`. Crate: `seleniumbase-rs` (`sb_cdp`) or standalone `seleniumbase-rs-cdp` (`use seleniumbase_rs::prelude::*;`). Sync (no `.await`): builders (`LaunchOptions::builder`, `PoolOptions::builder`), lazy handles (`page.locator`, `loc.first`, `loc.nth`, `loc.strict`, `page.expect`, `page.cookies`, `page.window`, `page.emulation`, `page.api`, `page.clock`), and `ApiResponse`. Fallible async (`.await?`): browser/tab/DOM/network/assertion actions. Infallible async (bare `.await`, no `?`): `lease.release()`, `pool.stats()`, `pool.close()`, `events.next()`. Zero `get_*` getters exist.
+
+</Visibility>
+
 <Note>
 
-Methods are listed as `name(arguments)`, called on a `Page` unless the heading names another type. End an async call with `.await?`. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page).
+`Rule`, `Response`, `Har`, `HarOptions`, `HarReplayOptions`, `VideoOptions`, and `VideoCapture` methods are **synchronous** (no `.await`; file I/O and encoding return `Result<T>` with `?`). Starting or stopping live CDP interception, HAR/video/trace recorders, or downloads on `Page` and `Browser` is **asynchronous** (`.await?`).
 
 </Note>
 
@@ -74,13 +80,13 @@ async fn stub_config(page: &Page) -> Result<(), seleniumbase_rs::SeleniumBaseErr
 
 `HarOptions::new()` records no response bodies, with a 1 MiB cap ready for when bodies are turned on. `content(true)` fetches each response body into `content.text` (base64 for a binary body, with `content.encoding` set). A body over the cap is left out and `content.comment` says why. `max_content_bytes(bytes)` sets that cap. The default is `DEFAULT_MAX_CONTENT_BYTES` (1 MiB). A value above `MAX_CONTENT_BYTES` (64 MiB) counts as 64 MiB.
 
-| On `Har` | Description |
+| On `Har` *(all sync)* | Description |
 |--------|-------------|
-| `log` | The `HarLog`: `version`, `creator`, `browser`, `pages`, `entries`, `comment`. |
-| `from_json(json)` | Parses a HAR 1.2 JSON string into a `Har`. |
-| `load(path)` | Reads and parses a `.har` file from `path`. |
-| `to_json()` | The log as a JSON string. |
-| `save(path)` | Writes that JSON to `path`. |
+| `har.log` | Public `HarLog`: `version`, `creator`, `browser`, `pages`, `entries`, `comment`. |
+| `Har::from_json(json)?` | Parses a HAR 1.2 JSON string into `Result<Har>`. |
+| `Har::load(path)?` | Reads and parses a `.har` file from disk into `Result<Har>`. |
+| `har.to_json()?` | Serializes the archive as `Result<String>` (or `har.export(HarExportFormat)?` for `Har`, `BurpXml`, `Postman`, `Curl`). |
+| `har.save(path)?` | Writes the HAR 1.2 JSON to `path` (`Result<()>`). |
 
 The other HAR types (`HarEntry`, `HarRequest`, `HarResponse`, `HarTimings`, and the rest re-exported next to `Har`) are the HAR 1.2 records. Their fields are public.
 
@@ -90,11 +96,11 @@ Replay recorded HAR 1.2 archives deterministically through `Page::intercept` so 
 
 | Method / Type | Description |
 |---------------|-------------|
-| `page.replay_har(&har)` | Replays every recorded entry in `har` with `HarReplayOptions::default()`. Returns `HarReplayer`. |
-| `page.replay_har_with(&har, options)` | Replays `har` with custom `HarReplayOptions`. |
-| `page.replay_har_file(path, options)` | Loads a `.har` file from disk and starts replaying it. |
-| `HarReplayer` | Active replay handle with `entry_count()`, `log() -> Vec<Seen>`, and `stop().await?`. Stops automatically when dropped. |
-| `HarReplayOptions` | Builder methods: `new()`, `unmatched(HarUnmatchedPolicy)`, `ignore_query(bool)`, `url_filter(filter)`. |
+| `page.replay_har(&har).await?` | Replays every recorded entry in `har` with `HarReplayOptions::default()`, returning `HarReplayer`. |
+| `page.replay_har_with(&har, options).await?` | Replays `har` with custom `HarReplayOptions`. |
+| `page.replay_har_file(path, options).await?` | Loads a `.har` file from disk and starts replaying it. |
+| `HarReplayer` | Active replay handle: `entry_count()` *(sync)*, `log() -> Vec<Seen>` *(sync)*, and `stop().await?`. Stops automatically on drop. |
+| `HarReplayOptions` *(sync)* | Builder methods: `new()`, `unmatched(HarUnmatchedPolicy)`, `ignore_query(bool)`, `url_filter(filter)`. |
 | `HarUnmatchedPolicy` | `Fallback` (default: forward unmatched requests to the network), `Abort` (`BlockedByClient`), or `NotFound` (HTTP 404). |
 
 ```rust,no_run
@@ -162,11 +168,11 @@ Capture compositor frames over CDP `Page.startScreencast` for CI failure artifac
 
 | Method / Type | Description |
 |---------------|-------------|
-| `page.start_video()` | Starts screencast capture with `VideoOptions::default()` (JPEG quality 80, 15 fps, up to 10,000 frames). Returns `VideoRecorder`. |
-| `page.start_video_with(options)` | Starts capture with custom `VideoOptions`. |
-| `VideoOptions` | Builder methods: `new()`, `format(ScreencastFormat)` (`Jpeg` or `Png`), `quality(0..=100)`, `max_width(px)`, `max_height(px)`, `every_nth_frame(n)`, `fps(fps)`, `max_frames(limit)`. |
-| `VideoRecorder` | Active recording handle with `frame_count()` and `stop().await? -> VideoCapture`. |
-| `VideoCapture` | Collected frames with `frames() -> &[VideoFrame]`, `frame_count()`, `is_empty()`, `write_frames(dir) -> Result<Vec<PathBuf>>`, `encode(output, VideoFormat)`, and `encode_with_binary(ffmpeg_bin, output, VideoFormat)`. |
+| `page.start_video().await?` | Starts screencast capture with `VideoOptions::default()` (JPEG quality 80, 15 fps, up to 10,000 frames), returning `VideoRecorder`. |
+| `page.start_video_with(options).await?` | Starts capture with custom `VideoOptions`. |
+| `VideoOptions` *(sync)* | Builder methods: `new()`, `format(ScreencastFormat)` (`Jpeg` or `Png`), `quality(0..=100)`, `max_width(px)`, `max_height(px)`, `every_nth_frame(n)`, `fps(fps)`, `max_frames(limit)`. |
+| `VideoRecorder` | Active recording handle: `frame_count()` *(sync)* and `stop().await? -> VideoCapture`. |
+| `VideoCapture` *(all sync)* | Collected frames: `frames() -> &[VideoFrame]`, `frame_count()`, `is_empty()`, `write_frames(dir)? -> Vec<PathBuf>`, `encode(output, VideoFormat)?`, and `encode_with_binary(ffmpeg_bin, output, VideoFormat)?`. |
 | `VideoFormat` | Output container for `ffmpeg`: `Mp4` (H.264 `libx264`, `yuv420p`) or `Webm` (VP9 `libvpx-vp9`), with `extension()`. |
 
 ```rust,no_run
@@ -187,9 +193,9 @@ async fn record_ci_run(page: &Page) -> seleniumbase_rs::Result<()> {
 
 The browser saves into `Browser::download_dir`. `set_download_dir` changes it. See [Browser](/api/pure-cdp/browser).
 
-| Method | Description |
-|--------|-------------|
-| `download_file(url, dir)` | The page fetches `url` and the browser saves the file in `dir` (created if needed). The name comes from `Content-Disposition`, else the last part of the address, else `download`. A file of that name is replaced. Returns the path the browser reports. The wait is the page timeout. |
-| `save_file_as(url, path)` | The same fetch, saved at exactly `path`. `path` must end in a plain file name. Parent folders are created. Returns an absolute path. |
-| `download_by_click(selector, dir)` | Clicks `selector` and returns the file that click downloads. A link that displays a page does not count as a download. |
-| `assert_downloaded_file(name, timeout)` | Waits until `name` is a finished file in the download directory. `name` must be a plain file name. A `name.crdownload` file does not count. |
+| Call | Description |
+|------|-------------|
+| `page.download_file(url, dir).await?` | Fetches `url` inside the page and saves the downloaded file into `dir` (created if needed), returning `PathBuf`. |
+| `page.save_file_as(url, path).await?` | Fetches `url` and writes it to exact file `path`, returning the absolute `PathBuf`. |
+| `page.download_by_click(selector, dir).await?` | Clicks `selector` and awaits the resulting browser download into `dir`, returning `PathBuf`. |
+| `page.assert_downloaded_file(name, timeout).await?` | Waits up to `timeout: Duration` until plain file `name` finishes downloading (`.crdownload` files are ignored). |

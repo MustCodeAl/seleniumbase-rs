@@ -134,6 +134,27 @@ impl PlaywrightLocator {
         self.page_handle().keyboard().type_text(text).await
     }
 
+    /// Waits for the located element to be actionable and moves DOM focus to it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] if the element is not actionable within the timeout.
+    pub async fn focus(&self) -> Result<(), SeleniumBaseError> {
+        self.focus_actionable("focus").await
+    }
+
+    /// Waits for both this locator and `target` to be actionable, then drags
+    /// from this element's center to `target`'s center over CDP pointer events.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SeleniumBaseError`] on strict-mode violation, timeout, or CDP input failure.
+    pub async fn drag_to(&self, target: &Self) -> Result<(), SeleniumBaseError> {
+        let from = self.wait_actionable_center("drag_to(source)").await?;
+        let to = target.wait_actionable_center("drag_to(target)").await?;
+        self.page_handle().mouse().drag(from, to).await
+    }
+
     async fn focus_actionable(&self, action: &str) -> Result<(), SeleniumBaseError> {
         let expr = self.build_picker_expr(
             "if (picked.status !== 'found') return picked; \

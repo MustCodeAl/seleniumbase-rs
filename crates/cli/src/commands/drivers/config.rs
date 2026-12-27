@@ -373,3 +373,116 @@ pub(crate) fn run_env(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_paths(dir: &Path) -> DriverPaths {
+        DriverPaths {
+            download_dir: dir.join("dl"),
+            install_dir: dir.join("bin"),
+            log_dir: dir.join("logs"),
+            config_dir: dir.join("cfg"),
+        }
+    }
+
+    #[test]
+    fn strip_comment_and_toml_quoting_round_trip() {
+        assert_eq!(strip_toml_comment("\"a#b\" # trailing"), "\"a#b\" ");
+        assert_eq!(strip_toml_comment("\"a\\\"#b\" # trailing"), "\"a\\\"#b\" ");
+        assert_eq!(strip_toml_comment("value # comment"), "value ");
+        assert_eq!(strip_toml_comment("plain = \"x\""), "plain = \"x\"");
+
+        for raw in [
+            "plain",
+            "with space",
+            "a\"b\\c",
+            "line1\nline2\t\r",
+            "/opt/drivers/bin",
+        ] {
+            let quoted = quote_toml(raw);
+            assert_eq!(
+                unquote_toml(&quoted).as_deref(),
+                Some(raw),
+                "round trip for {raw}"
+            );
+        }
+        assert_eq!(
+            unquote_toml("'raw literal'").as_deref(),
+            Some("raw literal")
+        );
+        assert_eq!(unquote_toml("unquoted"), None);
+    }
+
+    #[test]
+    fn drivers_config_parse_render_set_and_unset() {
+        let mut cfg = DriversConfig::default();
+        cfg.set_key("default_browser", "firefox")
+            .expect("set browser");
+        cfg.set_key("default_channel", "beta").expect("set channel");
+        cfg.set_key("download_dir", "/tmp/dl dir").expect("set dl");
+        cfg.set_key("env.SB_FOO", "bar#baz").expect("set env");
+        assert!(cfg.set_key("unknown_key", "x").is_err());
+
+        let rendered = cfg.render();
+        let parsed = DriversConfig::parse(&rendered).expect("parse rendered config");
+        assert_eq!(parsed.default_browser.as_deref(), Some("firefox"));
+        assert_eq!(parsed.default_channel.as_deref(), Some("beta"));
+        assert_eq!(parsed.download_dir.as_deref(), Some("/tmp/dl dir"));
+        assert_eq!(
+            parsed.env.get("SB_FOO").map(String::as_str),
+            Some("bar#baz")
+        );
+        assert!(DriversConfig::parse("missing_equals").is_err());
+        assert!(DriversConfig::parse("default_browser = unquoted").is_err());
+
+        let mut cfg = parsed;
+        assert!(cfg.unset_key("default_channel").expect("unset channel"));
+        assert!(!cfg.unset_key("default_channel").expect("unset missing"));
+        assert!(cfg.unset_key("env.SB_FOO").expect("unset env"));
+        assert!(cfg.unset_key("unknown_key").is_err());
+    }
+
+    #[test]
+    fn run_config_and_run_env_emit_expected_formats() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let paths = sample_paths(tmp.path());
+
+        let mut out = Vec::new();
+        run_config(
+            &crate::DriversConfigCommand::Set {
+                key: "default_browser".to_owned(),
+                value: "edge".to_owned(),
+            },
+            &paths,
+            &mut out,
+        )
+        .expect("set config");
+        run_config(
+            &crate::DriversConfigCommand::Show { json: true },
+            &paths,
+            &mut out,
+        )
+        .expect("show json");
+        let text = String::from_utf8(out).expect("utf8");
+        assert!(text.contains("Set default_browser = edge"), "{text}");
+        assert!(text.contains("\"default_browser\": \"edge\""), "{text}");
+
+        let cfg = DriversConfig::load(&paths.config_dir.join("drivers.toml")).expect("load");
+        for (shell, expected) in [
+            ("sh", "export SB_DRIVERS_DIR="),
+            ("fish", "set -gx SB_DRIVERS_DIR "),
+            ("powershell", "$env:SB_DRIVERS_DIR = '"),
+        ] {
+            let mut buf = Vec::new();
+            run_env(shell, false, &paths, &cfg, &mut buf).expect("run_env");
+            let rendered = String::from_utf8(buf).expect("utf8");
+            assert!(rendered.contains(expected), "{shell}: {rendered}");
+        }
+        let mut json_buf = Vec::new();
+        run_env("sh", true, &paths, &cfg, &mut json_buf).expect("run_env json");
+        let parsed: serde_json::Value = serde_json::from_slice(&json_buf).expect("valid json");
+        assert!(parsed.get("SB_DRIVERS_DIR").is_some());
+    }
+}

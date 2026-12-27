@@ -87,8 +87,40 @@ fn major_version(version: &str) -> String {
 
 impl BaseCase {
     /// Returns true if the configured browser is Chromium-based.
+    #[must_use]
     pub fn is_chromium(&self) -> bool {
         self.config.browser.kind.is_chromium_based()
+    }
+
+    /// Whether the session is configured to run without a visible browser window.
+    #[must_use]
+    pub fn is_headless(&self) -> bool {
+        self.config.browser.headless
+            || self.config.browser.kind == crate::base::config::Browser::ChromeHeadlessShell
+    }
+
+    /// Whether the session is configured to run with a visible browser window.
+    #[must_use]
+    pub fn is_headed(&self) -> bool {
+        !self.is_headless()
+    }
+
+    /// Returns the Python SeleniumBase browser identifier (`"chrome"`, `"firefox"`, `"safari"`, etc.).
+    #[must_use]
+    pub fn browser_name(&self) -> &'static str {
+        self.config.browser.kind.as_str()
+    }
+
+    /// Whether Recorder Mode is active for this session.
+    #[must_use]
+    pub fn is_recorder_mode(&self) -> bool {
+        self.recorder_mode()
+    }
+
+    /// Whether browser session reuse (`--reuse-session`) is enabled for this session.
+    #[must_use]
+    pub fn is_reuse_session(&self) -> bool {
+        self.config.session.reuse
     }
 
     /// Whether the session can run DevTools Protocol commands.
@@ -329,12 +361,44 @@ impl BaseCase {
         Ok(serde_json::from_value(value)?)
     }
 
+    async fn execute_devtools_command(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+        context: &'static str,
+    ) -> Result<(), SeleniumBaseError> {
+        if self.is_cdp_mode_active() {
+            self.session.execute_cdp_with_params(method, params).await?;
+        } else {
+            self.session
+                .chromium_devtools(context)?
+                .execute(method, params)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn active_bidi_origin(&self) -> Result<String, SeleniumBaseError> {
+        let origin_val = self
+            .execute_script("return window.location.origin;")
+            .await?;
+        origin_val
+            .as_str()
+            .filter(|s| !s.is_empty() && *s != "null")
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                SeleniumBaseError::unsupported(
+                    "Firefox BiDi permissions require a page with a non-opaque origin".to_owned(),
+                )
+            })
+    }
+
     /// Emulates CSS `prefers-color-scheme` on the active session.
     ///
     /// - **Pure CDP**: calls `Emulation::color_scheme`.
     /// - **Chromium WebDriver**: sends `Emulation.setEmulatedMedia`.
-    /// - **WebDriver BiDi**: calls `bidi_set_forced_colors_mode_theme_override`, falling back to
-    ///   installing `ColorScheme::preload_script` when unsupported.
+    /// - **WebDriver BiDi**: installs a tracked `matchMedia` preload script via
+    ///   [`emulate_media`](Self::emulate_media).
     /// - **Safari / non-BiDi non-Chromium drivers**: returns [`ErrorKind::Unsupported`].
     ///
     /// # Errors
@@ -346,33 +410,46 @@ impl BaseCase {
         &self,
         scheme: crate::sb_cdp::ColorScheme,
     ) -> Result<(), SeleniumBaseError> {
+        self.emulate_media(crate::sb_cdp::MediaOptions::new().color_scheme(scheme))
+            .await
+    }
+
+    /// Emulates CSS media type and media feature preferences on the active session.
+    ///
+    /// - **Pure CDP**: calls [`Emulation::media`](crate::sb_cdp::Emulation::media).
+    /// - **Chromium WebDriver**: sends `Emulation.setEmulatedMedia`.
+    /// - **WebDriver BiDi**: emulates `prefers-color-scheme` and `prefers-reduced-motion` via a
+    ///   tracked `matchMedia` preload script; setting a CSS media type (`options.media`) returns
+    ///   [`ErrorKind::Unsupported`].
+    /// - **Safari / non-BiDi non-Chromium drivers**: returns [`ErrorKind::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::Unsupported`] when the driver cannot emulate the requested media options, or
+    /// [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if the command fails.
+    pub async fn emulate_media(
+        &self,
+        options: crate::sb_cdp::MediaOptions,
+    ) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
-            return page.emulation().color_scheme(scheme).await;
+            return page.emulation().media(&options).await;
         }
         if self.session.has_devtools_channel() {
-            let params = serde_json::json!({
-                "features": [
-                    { "name": "prefers-color-scheme", "value": scheme.media_value() }
-                ]
-            });
-            if self.is_cdp_mode_active() {
-                self.session
-                    .execute_cdp_with_params("Emulation.setEmulatedMedia", params)
-                    .await?;
-            } else {
-                self.session
-                    .chromium_devtools("emulating color scheme")?
-                    .execute("Emulation.setEmulatedMedia", params)
-                    .await?;
-            }
-            return Ok(());
+            return self
+                .execute_devtools_command(
+                    "Emulation.setEmulatedMedia",
+                    options.cdp_params(),
+                    "emulating media",
+                )
+                .await;
         }
         if self.session.has_bidi_endpoint() {
-            return self.session.bidi_emulate_color_scheme(scheme).await;
+            return self.session.bidi_emulate_media(options).await;
         }
         let _driver = self.session.webdriver()?;
         Err(SeleniumBaseError::unsupported(
-            "color scheme emulation requires Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support it".to_owned(),
+            "media emulation requires Chromium CDP or WebDriver BiDi; Safari and classic non-BiDi WebDriver sessions do not support it".to_owned(),
         ))
     }
 
@@ -419,43 +496,74 @@ impl BaseCase {
         &self,
         permissions: &[crate::sb_cdp::Permission],
     ) -> Result<(), SeleniumBaseError> {
+        self.grant_permissions_impl(None, permissions).await
+    }
+
+    /// Grants browser permissions without prompting for `origin` (for example `"https://example.com"`).
+    ///
+    /// - **Pure CDP**: calls `Browser::grant_permissions_for`.
+    /// - **Chromium WebDriver**: sends `Browser.grantPermissions` scoped to `origin`.
+    /// - **Firefox BiDi**: calls `bidi_set_permission` for `origin`.
+    /// - **Safari / non-BiDi non-Chromium drivers**: returns [`ErrorKind::Unsupported`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active,
+    /// [`ErrorKind::InvalidConfig`] if `origin` is empty,
+    /// [`ErrorKind::Unsupported`] on drivers without permission-granting support,
+    /// or [`ErrorKind::CdpDriver`] / [`ErrorKind::WebDriver`] if the command fails.
+    pub async fn grant_permissions_for(
+        &self,
+        origin: &str,
+        permissions: &[crate::sb_cdp::Permission],
+    ) -> Result<(), SeleniumBaseError> {
+        let trimmed = origin.trim();
+        if trimmed.is_empty() {
+            return Err(SeleniumBaseError::invalid_config(
+                "permission origin must not be empty".to_owned(),
+            ));
+        }
+        self.grant_permissions_impl(Some(trimmed), permissions)
+            .await
+    }
+
+    async fn grant_permissions_impl(
+        &self,
+        origin: Option<&str>,
+        permissions: &[crate::sb_cdp::Permission],
+    ) -> Result<(), SeleniumBaseError> {
         if let Some(page) = self.session.pure_cdp_page() {
-            return page.browser().grant_permissions(permissions).await;
+            return if let Some(origin) = origin {
+                page.browser().grant_permissions_for(origin, permissions).await
+            } else {
+                page.browser().grant_permissions(permissions).await
+            };
         }
         if self.session.has_devtools_channel() {
             let names: Vec<_> = permissions.iter().map(|perm| perm.name()).collect();
-            let params = serde_json::json!({ "permissions": names });
-            if self.is_cdp_mode_active() {
-                self.session
-                    .execute_cdp_with_params("Browser.grantPermissions", params)
-                    .await?;
-            } else {
-                self.session
-                    .chromium_devtools("granting browser permissions")?
-                    .execute("Browser.grantPermissions", params)
-                    .await?;
+            let mut params = serde_json::json!({ "permissions": names });
+            if let Some(origin) = origin {
+                params["origin"] = serde_json::json!(origin);
             }
-            return Ok(());
+            return self
+                .execute_devtools_command(
+                    "Browser.grantPermissions",
+                    params,
+                    "granting browser permissions",
+                )
+                .await;
         }
         if self.session.has_bidi_endpoint() {
-            let origin_val = self
-                .execute_script("return window.location.origin;")
-                .await?;
-            let origin = origin_val
-                .as_str()
-                .filter(|s| !s.is_empty() && *s != "null")
-                .ok_or_else(|| {
-                    SeleniumBaseError::unsupported(
-                        "Firefox BiDi permissions require a page with a non-opaque origin"
-                            .to_owned(),
-                    )
-                })?;
+            let resolved_origin = match origin {
+                Some(origin) => origin.to_owned(),
+                None => self.active_bidi_origin().await?,
+            };
             for &permission in permissions {
                 self.session
                     .bidi_set_permission(
                         bidi_permission_name(permission),
                         crate::firefox_bidi::BidiPermissionState::Granted,
-                        origin,
+                        &resolved_origin,
                     )
                     .await?;
             }
@@ -479,32 +587,16 @@ impl BaseCase {
             return page.browser().reset_permissions().await;
         }
         if self.session.has_devtools_channel() {
-            let params = serde_json::json!({});
-            if self.is_cdp_mode_active() {
-                self.session
-                    .execute_cdp_with_params("Browser.resetPermissions", params)
-                    .await?;
-            } else {
-                self.session
-                    .chromium_devtools("resetting browser permissions")?
-                    .execute("Browser.resetPermissions", params)
-                    .await?;
-            }
-            return Ok(());
+            return self
+                .execute_devtools_command(
+                    "Browser.resetPermissions",
+                    serde_json::json!({}),
+                    "resetting browser permissions",
+                )
+                .await;
         }
         if self.session.has_bidi_endpoint() {
-            let origin_val = self
-                .execute_script("return window.location.origin;")
-                .await?;
-            let origin = origin_val
-                .as_str()
-                .filter(|s| !s.is_empty() && *s != "null")
-                .ok_or_else(|| {
-                    SeleniumBaseError::unsupported(
-                        "Firefox BiDi permissions require a page with a non-opaque origin"
-                            .to_owned(),
-                    )
-                })?;
+            let origin = self.active_bidi_origin().await?;
             let mut seen = std::collections::BTreeSet::new();
             for &permission in &crate::sb_cdp::Permission::ALL {
                 let name = bidi_permission_name(permission);
@@ -513,7 +605,7 @@ impl BaseCase {
                         .bidi_set_permission(
                             name,
                             crate::firefox_bidi::BidiPermissionState::Prompt,
-                            origin,
+                            &origin,
                         )
                         .await?;
                 }
@@ -583,6 +675,39 @@ mod tests_browser {
         // Undetected mode runs on the CDP client too.
         let uc = sb(DriverMode::Uc);
         assert!(uc.is_cdp_mode_active() && uc.is_uc_mode_active());
+    }
+
+    #[test]
+    fn session_state_getters_reflect_browser_config() {
+        let default_sb = sb(DriverMode::WebDriver);
+        assert!(default_sb.is_headless());
+        assert!(!default_sb.is_headed());
+        assert_eq!(default_sb.browser_name(), "chrome");
+        assert!(!default_sb.is_recorder_mode());
+        assert!(!default_sb.is_reuse_session());
+
+        let custom = BaseCase::with_session(
+            BrowserConfig::builder()
+                .browser(crate::base::config::Browser::Safari)
+                .headless(false)
+                .reuse_session(true)
+                .build()
+                .expect("a valid config"),
+            BrowserSession::disconnected(),
+        );
+        assert!(!custom.is_headless());
+        assert!(custom.is_headed());
+        assert_eq!(custom.browser_name(), "safari");
+        assert!(custom.is_reuse_session());
+
+        let rec = BaseCase::with_session(
+            BrowserConfig::builder()
+                .recorder_mode(true)
+                .build()
+                .expect("a valid config"),
+            BrowserSession::disconnected(),
+        );
+        assert!(rec.is_recorder_mode());
     }
 
     #[test]
@@ -1026,6 +1151,135 @@ mod tests_browser {
                 .emulate_color_scheme(ColorScheme::Dark)
                 .await
                 .expect_err("safari color scheme unsupported")
+                .kind(),
+            ErrorKind::Unsupported(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn emulate_media_and_grant_permissions_for_dispatch_across_cdp_bidi_and_safari() {
+        use crate::base::config::Browser;
+        use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
+        use crate::sb_cdp::{ColorScheme, MediaOptions, MediaType, Permission, ReducedMotion};
+
+        let chrome = MockWebDriver::start(json!({ "browserName": "chrome" }), |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("POST", "/goog/cdp/execute") => Reply::Value(json!({})),
+                _ => Reply::Value(Value::Null),
+            }
+        });
+        let mut cfg_chrome = BrowserConfig::builder()
+            .browser(Browser::Chrome)
+            .webdriver_url(chrome.url())
+            .build()
+            .expect("valid config");
+        cfg_chrome.session.auto_start_driver = false;
+        let sb_chrome = BaseCase::new(cfg_chrome).await.expect("connect chrome");
+        sb_chrome
+            .emulate_media(
+                MediaOptions::new()
+                    .media(MediaType::Print)
+                    .color_scheme(ColorScheme::Dark)
+                    .reduced_motion(ReducedMotion::Reduce),
+            )
+            .await
+            .expect("chrome emulate_media");
+        sb_chrome
+            .grant_permissions_for("https://sub.example.com", &[Permission::Notifications])
+            .await
+            .expect("chrome grant_permissions_for");
+        let empty_err = sb_chrome
+            .grant_permissions_for("   ", &[Permission::Notifications])
+            .await
+            .expect_err("empty origin rejected");
+        assert!(matches!(empty_err.kind(), ErrorKind::InvalidConfig(_)));
+
+        let cdp_cmds: Vec<_> = chrome
+            .requests("/goog/cdp/execute")
+            .into_iter()
+            .filter(|r| r.path == "/goog/cdp/execute")
+            .map(|r| r.body)
+            .collect();
+        assert!(cdp_cmds.iter().any(|b| {
+            b["cmd"] == "Emulation.setEmulatedMedia"
+                && b["params"]["media"] == "print"
+                && b["params"]["features"]
+                    .as_array()
+                    .is_some_and(|f| f.len() == 2)
+        }));
+        assert!(cdp_cmds.iter().any(|b| {
+            b["cmd"] == "Browser.grantPermissions"
+                && b["params"]["origin"] == "https://sub.example.com"
+                && b["params"]["permissions"] == json!(["notifications"])
+        }));
+
+        let bidi = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "script.addPreloadScript" => Ok(json!({ "script": "bidi-media-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+        let firefox = MockWebDriver::start(
+            json!({ "browserName": "firefox", "webSocketUrl": bidi.url() }),
+            |_| Reply::Value(Value::Null),
+        );
+        let mut cfg_ff = BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .webdriver_url(firefox.url())
+            .bidi(true)
+            .build()
+            .expect("valid config");
+        cfg_ff.session.auto_start_driver = false;
+        let sb_ff = BaseCase::new(cfg_ff).await.expect("connect firefox");
+        sb_ff
+            .emulate_media(MediaOptions::new().reduced_motion(ReducedMotion::Reduce))
+            .await
+            .expect("firefox bidi reduced motion");
+        let media_err = sb_ff
+            .emulate_media(MediaOptions::new().media(MediaType::Print))
+            .await
+            .expect_err("firefox bidi media type unsupported");
+        assert!(matches!(media_err.kind(), ErrorKind::Unsupported(_)));
+        sb_ff
+            .grant_permissions_for("https://other.example", &[Permission::Geolocation])
+            .await
+            .expect("firefox bidi grant_permissions_for");
+
+        let bidi_cmds = bidi.commands();
+        assert!(bidi_cmds.iter().any(|c| {
+            c.method == "script.addPreloadScript"
+                && c.params["functionDeclaration"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("prefers-reduced-motion"))
+        }));
+        assert!(bidi_cmds.iter().any(|c| {
+            c.method == "permissions.setPermission"
+                && c.params["descriptor"]["name"] == "geolocation"
+                && c.params["origin"] == "https://other.example"
+        }));
+
+        let safari = MockWebDriver::start(json!({ "browserName": "Safari" }), |_| {
+            Reply::Value(Value::Null)
+        });
+        let mut cfg_safari = BrowserConfig::builder()
+            .browser(Browser::Safari)
+            .webdriver_url(safari.url())
+            .build()
+            .expect("valid config");
+        cfg_safari.session.auto_start_driver = false;
+        let sb_safari = BaseCase::new(cfg_safari).await.expect("connect safari");
+        assert!(matches!(
+            sb_safari
+                .emulate_media(MediaOptions::new().reduced_motion(ReducedMotion::Reduce))
+                .await
+                .expect_err("safari media unsupported")
+                .kind(),
+            ErrorKind::Unsupported(_)
+        ));
+        assert!(matches!(
+            sb_safari
+                .grant_permissions_for("https://example.com", &[Permission::Geolocation])
+                .await
+                .expect_err("safari grant_permissions_for unsupported")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));

@@ -4,9 +4,15 @@ sidebarTitle: "Pool"
 description: "A pool of Chrome processes and isolated contexts, and a store of saved sessions."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Pure CDP: Pool): A pool of Chrome processes and isolated contexts, and a store of saved sessions. Topics covered: PoolOptions; BrowserPool; Lease; Session and SessionStore. Key APIs/items on this page: `PoolOptions`, `Session`, `SessionStore`, `BrowserPool`, `Lease`, `PoolOptions::builder()`, `InvalidConfig`, `Duration`. Crate: `seleniumbase-rs` (`sb_cdp`) or standalone `seleniumbase-rs-cdp` (`use seleniumbase_rs::prelude::*;`). Sync (no `.await`): builders (`LaunchOptions::builder`, `PoolOptions::builder`), lazy handles (`page.locator`, `loc.first`, `loc.nth`, `loc.strict`, `page.expect`, `page.cookies`, `page.window`, `page.emulation`, `page.api`, `page.clock`), and `ApiResponse`. Fallible async (`.await?`): browser/tab/DOM/network/assertion actions. Infallible async (bare `.await`, no `?`): `lease.release()`, `pool.stats()`, `pool.close()`, `events.next()`. Zero `get_*` getters exist.
+
+</Visibility>
+
 <Note>
 
-Methods are listed as `name(arguments)`. End an async call with `.await?` when it is async. `BrowserPool::close` and `Lease::release` do not return a `Result`. Argument names are explained in [Reading the API reference](/api/api_reference#reading-this-page).
+`PoolOptions`, `Session`, and `SessionStore` methods are **synchronous** (no `.await`). On `BrowserPool` and `Lease`, note the three infallible async methods that use `.await` **without `?`**: `pool.stats().await`, `pool.close().await`, and `lease.release().await`.
 
 </Note>
 
@@ -47,31 +53,31 @@ On a finished `PoolOptions`: `max_browsers()`, `contexts_per_browser()` and `cap
 
 ## BrowserPool
 
-| Method | Description |
-|--------|-------------|
-| `new(launch, options)` | A pool that launches Chrome with `launch`. |
-| `with_launcher(options, launcher)` | A pool whose `launcher` closure returns each `Browser`. The closure is `Fn() -> Fut` and the future resolves to `Result<Browser, SeleniumBaseError>`. |
-| `sessions()` | The `SessionStore` leases share. |
-| `acquire()` | A `Lease`, waiting up to the acquire timeout. |
-| `acquire_with(context)` | A lease whose context uses these `ContextOptions`. |
-| `stats()` | A `PoolStats`. |
-| `close()` | Closes every browser. Does not return a `Result`. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `BrowserPool::new(launch, options)` *(sync)* | `BrowserPool` | Creates a pool that launches Chrome using `launch`. |
+| `BrowserPool::with_launcher(options, launcher)` *(sync)* | `BrowserPool` | Creates a pool using a custom `Fn() -> Fut` launcher returning `Result<Browser, SeleniumBaseError>`. |
+| `pool.sessions()` *(sync)* | `&SessionStore` | Shared in-memory `SessionStore`. |
+| `pool.acquire().await?` | `Lease` | Acquires an isolated context and tab, waiting up to `acquire_timeout`. |
+| `pool.acquire_with(context).await?` | `Lease` | Acquires a lease configured with custom `ContextOptions`. |
+| `pool.stats().await` *(infallible async, no `?`)* | `PoolStats` | Current pool counters (`browsers`, `leased`, `launched`, `retired`, `sessions`). |
+| `pool.close().await` *(infallible async, no `?`)* | `()` | Closes every managed browser process. |
 
 `PoolStats` fields are public: `browsers`, `leased`, `launched`, `retired`, `sessions` (each a `usize`).
 
 ## Lease
 
-| Method | Description |
-|--------|-------------|
-| `page()` | The tab. |
-| `context()` | The `BrowserContext`. |
-| `browser()` | The `Browser`. |
-| `sessions()` | The pool's `SessionStore`. |
-| `new_page()` | Another blank page in this context. |
-| `new_page_at(url)` | Another page at `url`. |
-| `save_session(name)` | Saves the context's cookies, and the local storage of the current page's origin when that origin is `http`, under `name`. |
-| `load_session(name)` | Loads that session: its cookies (expired ones skipped), and its local storage when the current page is on the captured origin. Returns `false`, changing nothing, when `name` is unknown. |
-| `release()` | Discards the context, with its cookies and tabs, and frees the slot. Consumes the lease. Does not return a `Result`. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `lease.page()` *(sync)* | `&Page` | Primary tab of this lease. |
+| `lease.context()` *(sync)* | `&BrowserContext` | Isolated `BrowserContext` of this lease. |
+| `lease.browser()` *(sync)* | `&Browser` | Underlying `Browser` process. |
+| `lease.sessions()` *(sync)* | `&SessionStore` | The pool's shared `SessionStore`. |
+| `lease.new_page().await?` | `Page` | Opens another blank tab in this lease's context. |
+| `lease.new_page_at(url).await?` | `Page` | Opens another tab at `url` in this lease's context. |
+| `lease.save_session(name).await?` | `()` | Saves context cookies (and `localStorage` for `http`/`https` origins) under `name`. |
+| `lease.load_session(name).await?` | `bool` | Restores a saved session by `name`, returning `false` when `name` is unknown. |
+| `lease.release().await` *(infallible async, no `?`)* | `()` | Consumes the lease, disposes its isolated context, and frees the pool slot. |
 
 ## Session and SessionStore
 

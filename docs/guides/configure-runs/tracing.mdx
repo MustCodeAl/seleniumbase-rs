@@ -96,17 +96,13 @@ Graceful shutdown timeout.
 
 <ParamField body="SB_CHROMEDRIVER_PORT" type="integer" default="0">
 
-<Badge color="gray">Not read yet</Badge>
-
-Parsed into `RuntimeConfig::chromedriver_port`; nothing in the crate reads it yet.
+Loopback port used when auto-starting a local `chromedriver` (`RuntimeConfig::chromedriver_port`). `0` selects an ephemeral free port on `127.0.0.1`; an explicit non-zero port returns `ErrorKind::InvalidConfig` if another process is already listening on it.
 
 </ParamField>
 
-<ParamField body="SB_IMPLICIT_WAIT_SECS" type="integer" default="30">
+<ParamField body="SB_IMPLICIT_WAIT_SECS" type="integer" default="0 (when unset)">
 
-<Badge color="gray">Not read yet</Badge>
-
-Parsed into `RuntimeConfig::implicit_wait`; nothing in the crate reads it yet.
+W3C WebDriver implicit wait timeout, in seconds, sent when connecting a new browser session. When `SB_IMPLICIT_WAIT_SECS` is unset or whitespace-only, WebDriver stays at `0s` so `is_element_present` and fast queries do not stall (`RuntimeConfig::default().implicit_wait` remains `30s` on the struct).
 
 </ParamField>
 

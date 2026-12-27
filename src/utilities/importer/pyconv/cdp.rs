@@ -652,13 +652,31 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         let bound = bind_in(entry.params, args, scratch.allocator())?;
         let rust_args = self.rust_arguments_in(entry.params, &bound, scratch.allocator())?;
         self.imports.extend(entry.imports.iter().copied());
-        let code = fill_template(entry.code, &rust_args);
+        let code = self.scope_cdp_locator(&fill_template(entry.code, &rust_args));
         let awaits = code.contains(".await");
         Ok(Rendered {
             code,
             ty: entry.ty.clone(),
             awaits,
         })
+    }
+
+    /// Formats `page.locator(target)` scoped inside `self.active_frame` when active.
+    fn cdp_locator_expr(&self, target: &str) -> String {
+        match &self.active_frame {
+            Some(frame) => format!("page.locator({frame}).locator({target})"),
+            None => format!("page.locator({target})"),
+        }
+    }
+
+    /// Scopes `page.locator(` occurrences inside a template-rendered CDP snippet when `active_frame` is set.
+    fn scope_cdp_locator(&self, code: &str) -> String {
+        match &self.active_frame {
+            Some(frame) => {
+                code.replace("page.locator(", &format!("page.locator({frame}).locator("))
+            }
+            None => code.to_owned(),
+        }
     }
 
     /// Handles CDP Mode calls with custom argument defaults, shapes, or imports.
@@ -710,6 +728,33 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             "save_page_source_to_logs" | "save_page_source" | "save_as_html_to_logs" => {
                 Rendered::awaiting("page.content().await?", Ty::Unit)
             }
+            "save_data_to_logs" => {
+                let data = match args.first() {
+                    Some(Arg::Pos(expr)) => self.str_arg(expr)?,
+                    _ => return Err(Skip::error("save_data_to_logs expects a data string")),
+                };
+                Rendered::plain(format!("page.save_data_to_logs({data})?"), Ty::Unit)
+            }
+            "append_data_to_logs" => {
+                let data = match args.first() {
+                    Some(Arg::Pos(expr)) => self.str_arg(expr)?,
+                    _ => return Err(Skip::error("append_data_to_logs expects a data string")),
+                };
+                Rendered::plain(format!("page.append_data_to_logs({data})?"), Ty::Unit)
+            }
+            "switch_to_frame" | "set_content_to_frame" => {
+                let selector = self.one_selector(method, args)?;
+                self.active_frame = Some(selector);
+                Rendered::plain("", Ty::Unit)
+            }
+            "switch_to_default_content"
+            | "switch_to_parent_frame"
+            | "set_content_to_default"
+            | "set_content_to_parent" => {
+                self.active_frame = None;
+                Rendered::plain("", Ty::Unit)
+            }
+            "gui_drag_drop_points" => self.cdp_drag_drop_points(args)?,
             "js_errors" | "get_js_errors" => {
                 Rendered::awaiting("page.js_errors().await?", Ty::List(Box::new(Ty::String)))
             }
@@ -718,10 +763,8 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     Rendered::awaiting("page.bring_to_front().await?", Ty::Unit)
                 } else {
                     let selector = self.one_selector(method, args)?;
-                    Rendered::awaiting(
-                        format!("page.locator({selector}).scroll_into_view().await?"),
-                        Ty::Unit,
-                    )
+                    let loc = self.cdp_locator_expr(&selector);
+                    Rendered::awaiting(format!("{loc}.scroll_into_view().await?"), Ty::Unit)
                 }
             }
             "add_init_script" => {
@@ -901,6 +944,38 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         )
     }
 
+    fn cdp_drag_drop_points(&mut self, args: &[Arg<'src, A>]) -> TResult<Rendered> {
+        let mut coords = Vec::with_capacity(4);
+        for arg in args {
+            match arg {
+                Arg::Pos(expr) if coords.len() < 4 => coords.push(self.coord_float_arg(expr)?),
+                Arg::Pos(_) => break,
+                Arg::Kw(name, _) if *name == "timeframe" => {}
+                Arg::Kw(name, _) => {
+                    return Err(Skip::error(format!(
+                        "the argument '{name}' is not supported"
+                    )));
+                }
+                Arg::Spread(text) => {
+                    return Err(Skip::error(format!(
+                        "`{}` is not supported: write the arguments out",
+                        super::tr::one_line(text)
+                    )));
+                }
+            }
+        }
+        let [x1, y1, x2, y2] = coords.as_slice() else {
+            return Err(Skip::error(
+                "gui_drag_drop_points expects four coordinate arguments",
+            ));
+        };
+        self.imports.insert("Point");
+        Ok(Rendered::awaiting(
+            format!("page.mouse().drag(Point::new({x1}, {y1}), Point::new({x2}, {y2})).await?"),
+            Ty::Unit,
+        ))
+    }
+
     fn cdp_selector_call(
         &mut self,
         method: &str,
@@ -909,27 +984,35 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         let rendered = match method {
             "find_element" | "select" | "query_selector" => {
                 let selector = self.one_selector(method, args)?;
-                Rendered::plain(format!("page.locator({selector})"), Ty::Locator)
+                Rendered::plain(self.cdp_locator_expr(&selector), Ty::Locator)
             }
             "find_elements" | "select_all" | "query_selector_all" => {
                 let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
                 Rendered::awaiting(
-                    format!("page.locator({selector}).all_waiting().await?"),
+                    format!("{loc}.all_waiting().await?"),
                     Ty::List(Box::new(Ty::Locator)),
+                )
+            }
+            "get_gui_element_center" | "get_element_center" => {
+                let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
+                Rendered::awaiting(
+                    format!("{{ let c = {loc}.center().await?; (c.x, c.y) }}"),
+                    Ty::Tuple(vec![Ty::Float, Ty::Float]),
                 )
             }
             "scroll_into_view" => {
                 let selector = self.one_selector(method, args)?;
-                Rendered::awaiting(
-                    format!("page.locator({selector}).scroll_into_view().await?"),
-                    Ty::Unit,
-                )
+                let loc = self.cdp_locator_expr(&selector);
+                Rendered::awaiting(format!("{loc}.scroll_into_view().await?"), Ty::Unit)
             }
             "click_if_visible" => {
                 let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
                 Rendered::awaiting(
                     format!(
-                        "if page.locator({selector}).is_visible().await.unwrap_or(false) {{ let _ = page.locator({selector}).click().await; }}"
+                        "if {loc}.is_visible().await.unwrap_or(false) {{ let _ = {loc}.click().await; }}"
                     ),
                     Ty::Unit,
                 )
@@ -945,31 +1028,34 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             }
             "is_element_present" => {
                 let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
                 Rendered::awaiting(
-                    format!(
-                        "page.locator({selector}).count().await.map(|c| c > 0).unwrap_or(false)"
-                    ),
+                    format!("{loc}.count().await.map(|c| c > 0).unwrap_or(false)"),
                     Ty::Bool,
                 )
             }
             "is_element_visible" => {
                 let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
                 Rendered::awaiting(
-                    format!("page.locator({selector}).is_visible().await.unwrap_or(false)"),
+                    format!("{loc}.is_visible().await.unwrap_or(false)"),
                     Ty::Bool,
                 )
             }
             "gui_click_element" => {
                 let selector = self.one_selector(method, args)?;
-                Rendered::awaiting(format!("page.human_click({selector}).await?"), Ty::Unit)
+                if self.active_frame.is_some() {
+                    let loc = self.cdp_locator_expr(&selector);
+                    Rendered::awaiting(format!("{loc}.click().await?"), Ty::Unit)
+                } else {
+                    Rendered::awaiting(format!("page.human_click({selector}).await?"), Ty::Unit)
+                }
             }
             "wait_for_selector" => {
                 let selector = self.one_selector(method, args)?;
+                let loc = self.cdp_locator_expr(&selector);
                 self.imports.insert("State");
-                Rendered::awaiting(
-                    format!("page.locator({selector}).wait_for(State::Visible).await?"),
-                    Ty::Unit,
-                )
+                Rendered::awaiting(format!("{loc}.wait_for(State::Visible).await?"), Ty::Unit)
             }
             _ => return Ok(None),
         };
@@ -1022,8 +1108,9 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             Expr::Str(text) => quote(&format!("{prefix}{text}")),
             other => format!("&format!(\"{prefix}{{}}\", {})", self.str_arg(other)?),
         };
+        let loc = self.cdp_locator_expr(&selector);
         Ok(Rendered::awaiting(
-            format!("page.locator({selector}).click().await?"),
+            format!("{loc}.click().await?"),
             Ty::Unit,
         ))
     }

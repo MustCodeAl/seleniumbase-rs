@@ -49,6 +49,7 @@ mod mcp_http;
 #[path = "mcp/mcp_pagetools.rs"]
 mod mcp_pagetools;
 mod mcp_tool_lists;
+mod mcp_webdriver;
 mod multi_browser_verification;
 #[path = "config_policy/no_deprecated.rs"]
 mod no_deprecated;
@@ -78,12 +79,18 @@ mod reporting_renderers;
 mod reporting_run;
 #[path = "sb_cdp/sb_cdp_accessibility.rs"]
 mod sb_cdp_accessibility;
+#[path = "sb_cdp/core/sb_cdp_attach.rs"]
+mod sb_cdp_attach;
 #[path = "sb_cdp/sb_cdp_captcha_mock.rs"]
 mod sb_cdp_captcha_mock;
+#[path = "sb_cdp/core/sb_cdp_channel.rs"]
+mod sb_cdp_channel;
 #[path = "sb_cdp/runtime/sb_cdp_clock.rs"]
 mod sb_cdp_clock;
 #[path = "sb_cdp/runtime/sb_cdp_coverage.rs"]
 mod sb_cdp_coverage;
+#[path = "sb_cdp/core/sb_cdp_domain_hygiene.rs"]
+mod sb_cdp_domain_hygiene;
 #[path = "sb_cdp/sb_cdp_download.rs"]
 mod sb_cdp_download;
 #[path = "sb_cdp/sb_cdp_extension_ids.rs"]
@@ -94,14 +101,26 @@ mod sb_cdp_frames;
 mod sb_cdp_har;
 #[path = "sb_cdp/runtime/sb_cdp_har_replay.rs"]
 mod sb_cdp_har_replay;
+#[path = "sb_cdp/core/sb_cdp_human.rs"]
+mod sb_cdp_human;
 #[path = "sb_cdp/sb_cdp_intercept.rs"]
 mod sb_cdp_intercept;
+#[path = "sb_cdp/core/sb_cdp_launch_layers.rs"]
+mod sb_cdp_launch_layers;
+#[path = "sb_cdp/core/sb_cdp_mobile.rs"]
+mod sb_cdp_mobile;
+#[path = "sb_cdp/core/sb_cdp_mock.rs"]
+mod sb_cdp_mock;
 #[path = "sb_cdp/sb_cdp_page_inject.rs"]
 mod sb_cdp_page_inject;
 #[path = "sb_cdp/sb_cdp_parity_mock.rs"]
 mod sb_cdp_parity_mock;
 #[path = "sb_cdp/sb_cdp_plugin_hooks.rs"]
 mod sb_cdp_plugin_hooks;
+#[path = "sb_cdp/core/sb_cdp_plugins.rs"]
+mod sb_cdp_plugins;
+#[path = "sb_cdp/core/sb_cdp_pool.rs"]
+mod sb_cdp_pool;
 
 #[path = "sb_cdp/sb_cdp_proxy.rs"]
 mod sb_cdp_proxy;
@@ -117,6 +136,7 @@ mod sb_fixture_plugins;
 mod sb_reports;
 #[path = "reporting_plugins/sb_reports_env.rs"]
 mod sb_reports_env;
+mod send_sync;
 
 mod settings_layers;
 #[path = "config_policy/settings_pins.rs"]

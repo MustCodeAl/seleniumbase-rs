@@ -20,7 +20,7 @@ modules inside a zero-import `wasmi` interpreter.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.18.0): `seleniumbase-rs-plugin` (`v0.15.0`) defines `Plugin`, `PluginSet`, `Capability`, `CapabilitySet`, `HostScope` (`Hosts`/`Everywhere`), `NetScope` (`Loopback`/`Any`), `PathScope` (`Temp`/`RunOutput`/`Declared`), `Risk` (`Low`/`Medium`/`High`/`Critical`), `Enforcement` (`Enforced` vs `DeclaredOnly`), `REFUSED_SWITCHES` (40+ blocked Chromium switches + `REFUSED_FEATURES`), `cert_trust` + `Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, non-WASM-grantable), and optional `wasm` (`wasmi` 2.x, zero host imports, ABI v1: `sbrs_abi_version`, `sbrs_name`, `sbrs_launch_args`, `sbrs_scripts`, `sbrs_blocked_urls`; default 4 MiB module, 16 MiB memory, 20,000,000 fuel/call, read once at load and dropped). Capabilities are API-enforced on browser handles/network/switches, and host-I/O-enforced for WASM, while native Rust plugins share the process (`Enforcement::DeclaredOnly` for `HostNet`/`HostFsRead`/`HostFsWrite`/`HostProcess`). Core bridges hooks via `src/sb_cdp/hooks/plugin_hooks.rs` (Pure CDP) and `src/browser/plugin_hooks/mod.rs` (WebDriver + BiDi). Built-in plugins live behind `plugin-*` / `plugins-builtin`; community plugins include `block-resources`, `burp`, `zap`, `owasp`, `imap`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, and `cloud-logging`.
+Ground truth for AI agents (v0.18.1): `seleniumbase-rs-plugin` (`v0.15.0`) defines `Plugin`, `PluginSet`, `Capability`, `CapabilitySet`, `HostScope` (`Hosts`/`Everywhere`), `NetScope` (`Loopback`/`Any`), `PathScope` (`Temp`/`RunOutput`/`Declared`), `Risk` (`Low`/`Medium`/`High`/`Critical`), `Enforcement` (`Enforced` vs `DeclaredOnly`), `REFUSED_SWITCHES` (40+ blocked Chromium switches + `REFUSED_FEATURES`), `cert_trust` + `Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, non-WASM-grantable), and optional `wasm` (`wasmi` 2.x, zero host imports, ABI v1: `sbrs_abi_version`, `sbrs_name`, `sbrs_launch_args`, `sbrs_scripts`, `sbrs_blocked_urls`; default 4 MiB module, 16 MiB memory, 20,000,000 fuel/call, read once at load and dropped). Capabilities are API-enforced on browser handles/network/switches, and host-I/O-enforced for WASM, while native Rust plugins share the process (`Enforcement::DeclaredOnly` for `HostNet`/`HostFsRead`/`HostFsWrite`/`HostProcess`). Core bridges hooks via `src/sb_cdp/hooks/plugin_hooks.rs` (Pure CDP) and `src/browser/plugin_hooks/mod.rs` (WebDriver + BiDi). Built-in plugins live behind `plugin-*` / `plugins-builtin`; community plugins include `block-resources`, `burp`, `zap`, `owasp`, `imap`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, and `cloud-logging`.
 
 </Visibility>
 
@@ -36,20 +36,45 @@ The `seleniumbase_rs_plugin::Plugin` trait models this as a structured async
 pipeline where every hook has a safe default no-op implementation:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    L["before_launch(&mut LaunchSettings)"] --> B["on_browser(&dyn BrowserHandle)"]
-    B --> C["before_context / on_context_created"]
-    C --> P["packages() + on_page_created(&dyn PageHandle)"]
-    P --> N["before_navigate to on_request to on_response to after_navigate"]
-    N --> E["on_protocol_event / before_human_input / on_captcha_detected"]
-    E --> T["before_close to on_close"]
+    L("`1. LAUNCH
+**before_launch**
+&mut LaunchSettings`") --> B("`2. BROWSER
+**on_browser**
+&dyn BrowserHandle`")
+    B --> C("`3. CONTEXT
+**before / on_context**
+Context creation hooks`")
+    C --> P("`4. PAGE
+**packages + on_page**
+&dyn PageHandle`")
+    P --> N("`5. NAVIGATION
+**Request lifecycle**
+before_navigate to on_request
+to on_response to after_navigate`")
+    N --> E("`6. EVENTS
+**Runtime hooks**
+protocol_event, human_input,
+captcha_detected`")
+    E --> T("`7. TEARDOWN
+**before / on_close**
+Graceful cleanup`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class L,P accent
-    class B,C,E,T base
-    class N remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class L hero
+    class B blue
+    class C teal
+    class P orange
+    class N violet
+    class E amber
+    class T slate
 ```
 
 Each stage serves a distinct purpose:

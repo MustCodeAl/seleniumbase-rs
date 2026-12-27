@@ -344,7 +344,10 @@ impl RecorderForm {
 
     /// The start page with `https://` where it was left out.
     fn checked_url(&self) -> Result<String, String> {
-        normalize_page_url(&self.url.to_text()).map_err(|_| INVALID_URL.to_owned())
+        normalize_page_url(&self.url.to_text()).map_err(|error| {
+            tracing::debug!(%error, "recorder TUI rejected URL");
+            INVALID_URL.to_owned()
+        })
     }
 
     fn check_browser(&self) -> Result<(), String> {
@@ -1044,8 +1047,22 @@ fn plain_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Whether a captured command exited cleanly or failed.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum CommandOutcome {
+    Passed,
+    Failed,
+}
+
+/// Whether `mkrec` was asked to also write a Gherkin `.feature` file.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum BehaveFeature {
+    Excluded,
+    Included,
+}
+
 /// The status line for a captured run: its result line, else how it ended.
-fn summarize(action: Action, ok: bool, ended: &str, lines: &[String]) -> String {
+fn summarize(action: Action, outcome: CommandOutcome, ended: &str, lines: &[String]) -> String {
     let marker = match action {
         Action::Run => "test result:",
         Action::Replay => "Replayed ",
@@ -1056,22 +1073,22 @@ fn summarize(action: Action, ok: bool, ended: &str, lines: &[String]) -> String 
         .rev()
         .find(|line| !marker.is_empty() && line.trim_start().starts_with(marker))
         .map_or_else(|| ended.to_owned(), |line| line.trim().to_owned());
-    format!(
-        "{} {}: {detail}",
-        action.label(),
-        if ok { "passed" } else { "failed" }
-    )
+    let status = match outcome {
+        CommandOutcome::Passed => "passed",
+        CommandOutcome::Failed => "failed",
+    };
+    format!("{} {status}: {detail}", action.label())
 }
 
 /// The files `mkrec` wrote for `file` (and the feature, when asked for),
 /// found in `dir`, and the test itself with line numbers.
-fn recording_report(dir: &Path, file: &str, stem: &str, behave: bool) -> Vec<String> {
+fn recording_report(dir: &Path, file: &str, stem: &str, behave: BehaveFeature) -> Vec<String> {
     let mut candidates = vec![
         file.to_owned(),
         format!("recordings/{stem}_rec.rs"),
         format!("recordings/{stem}_rec.json"),
     ];
-    if behave {
+    if behave == BehaveFeature::Included {
         candidates.push(format!("recordings/features/{stem}_rec.feature"));
     }
     let made: Vec<String> = candidates
@@ -1143,7 +1160,12 @@ impl Env {
                         }
                     }
                 }
-                record(&job, &file, &stem, behave)
+                let behave_feature = if behave {
+                    BehaveFeature::Included
+                } else {
+                    BehaveFeature::Excluded
+                };
+                record(&job, &file, &stem, behave_feature)
             }
             Effect::Run { job } => capture(Action::Run, &job),
             Effect::Replay { job } => capture(Action::Replay, &job),
@@ -1152,20 +1174,27 @@ impl Env {
 }
 
 /// Hands the terminal to `mkrec` and reports what it wrote.
-fn record(job: &Job, file: &str, stem: &str, behave: bool) -> Finished {
+fn record(job: &Job, file: &str, stem: &str, behave: BehaveFeature) -> Finished {
     let ran = tui_kit::suspend(|| {
-        println!("$ {}\n", job.line());
-        if let Err(error) = io::stdout().flush() {
-            tracing::debug!(%error, "stdout flush failed");
+        {
+            let mut stdout = io::stdout().lock();
+            if let Err(error) = writeln!(stdout, "$ {}\n", job.line()).and_then(|()| stdout.flush())
+            {
+                tracing::debug!(%error, "stdout write or flush failed");
+            }
         }
         let status = command(job).and_then(|mut command| command.status());
-        match &status {
-            Ok(status) => println!("\n[sbrs recorder] mkrec ended: {status}"),
-            Err(error) => println!("\n[sbrs recorder] mkrec could not start: {error}"),
-        }
-        println!("Press Enter to go back to the recorder.");
-        if let Err(error) = io::stdout().flush() {
-            tracing::debug!(%error, "stdout flush failed");
+        {
+            let mut stdout = io::stdout().lock();
+            let result = match &status {
+                Ok(status) => writeln!(stdout, "\n[sbrs recorder] mkrec ended: {status}"),
+                Err(error) => writeln!(stdout, "\n[sbrs recorder] mkrec could not start: {error}"),
+            }
+            .and_then(|()| writeln!(stdout, "Press Enter to go back to the recorder."))
+            .and_then(|()| stdout.flush());
+            if let Err(error) = result {
+                tracing::debug!(%error, "stdout write or flush failed");
+            }
         }
         let _ = io::stdin().lock().read_line(&mut String::new());
         status
@@ -1233,10 +1262,15 @@ fn capture(action: Action, job: &Job) -> Finished {
             let skip = lines.len().saturating_sub(OUTPUT_LIMIT);
             lines.drain(..skip);
             let ok = output.status.success();
+            let outcome = if ok {
+                CommandOutcome::Passed
+            } else {
+                CommandOutcome::Failed
+            };
             Finished {
                 action,
                 ok,
-                summary: summarize(action, ok, &ended(&output.status), &lines),
+                summary: summarize(action, outcome, &ended(&output.status), &lines),
                 lines,
             }
         }

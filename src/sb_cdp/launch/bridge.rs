@@ -5,7 +5,7 @@
 //! settings a `BaseCase` test gets from the settings file and `SB_*`.
 
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
@@ -93,8 +93,8 @@ impl Layer {
     ///
     /// A setting the config only turns on (`mobile`, `ad_block`, a switch) is set when it is on
     /// and left unset when it is off, so that it cannot undo what a layer above it asks for.
-    pub(super) fn from_config(config: &BrowserConfig) -> Self {
-        let unused = unused_settings(config);
+    pub(super) fn from_config(config: BrowserConfig) -> Self {
+        let unused = unused_settings(&config);
         if !unused.is_empty() {
             tracing::debug!("not used by the pure CDP engine: {}", unused.join(", "));
         }
@@ -104,17 +104,19 @@ impl Layer {
                 config.browser.kind.as_str()
             );
         }
+        #[cfg(feature = "plugins")]
+        let plugins = Some(config.plugins().clone());
+        let cdp_url = config
+            .cdp_url
+            .or_else(|| config.cdp_discovery.then(|| config.session.webdriver_url()))
+            .map(Redacted);
         Self {
-            cdp_url: config
-                .cdp_url
-                .clone()
-                .or_else(|| config.cdp_discovery.then(|| config.session.webdriver_url()))
-                .map(Redacted),
-            cdp_target: config.cdp_target.clone(),
+            cdp_url,
+            cdp_target: config.cdp_target,
             #[cfg(feature = "plugins")]
-            plugins: Some(config.plugins().clone()),
-            extension_archives: config.session.extension_archives.clone(),
-            ..Self::of_browser(&config.browser)
+            plugins,
+            extension_archives: config.session.extension_archives,
+            ..Self::of_browser(config.browser)
         }
     }
 
@@ -122,7 +124,9 @@ impl Layer {
     ///
     /// `BrowserSettings` is destructured without `..`, so a field added to it does not compile
     /// until the pure CDP engine reads it here or names it unused.
-    fn of_browser(browser: &BrowserSettings) -> Self {
+    fn of_browser(browser: BrowserSettings) -> Self {
+        let port = debugging_port(&browser);
+        let switches: Vec<LaunchSwitch> = browser.switches_on().collect();
         let BrowserSettings {
             kind,
             executable_path,
@@ -167,9 +171,10 @@ impl Layer {
         } = browser;
 
         // A binary path and a browser kind are one choice of browser; the path comes first.
-        let (executable_path, browser_kind) = browser_source_of(*kind, executable_path.as_deref());
+        let (executable_path, browser_kind) = browser_source_of(kind, executable_path);
         let locale = lang.as_deref().map(LocaleCode::normalise);
-        let (ad_block, intercept_rules) = match (*ad_block, ad_block_list) {
+        let prefs = locale_prefs(locale.as_deref());
+        let (ad_block, intercept_rules) = match (ad_block, ad_block_list) {
             (true, Some(list)) => (
                 None,
                 list.hosts().map(|host| Rule::block().site(host)).collect(),
@@ -178,43 +183,43 @@ impl Layer {
             (false, _) => (None, Vec::new()),
         };
         let mut layer = Self {
-            headless: Some(*headless),
+            headless: Some(headless),
             browser: browser_kind,
             use_chromium: None,
             executable_path,
             ad_block,
             intercept_rules,
-            user_agent: user_agent.clone(),
-            lang: locale.clone(),
-            timezone: timezone.clone(),
-            geolocation: *geolocation,
-            platform: platform.clone(),
-            proxy: proxy_server.clone().map(|text| ProxySpec {
+            user_agent,
+            lang: locale,
+            timezone,
+            geolocation,
+            platform,
+            proxy: proxy_server.map(|text| ProxySpec {
                 text: Redacted(text),
                 checked: true,
             }),
-            proxy_pac_url: pac_url.clone().map(Redacted),
-            proxy_bypass_list: (!bypass_list.is_empty()).then(|| bypass_list.clone()),
-            proxy_preset: *proxy_preset,
-            ca_cert: ca_cert.clone(),
-            trusted_ca_spkis: trusted_ca_spkis.clone(),
+            proxy_pac_url: pac_url.map(Redacted),
+            proxy_bypass_list: (!bypass_list.is_empty()).then_some(bypass_list),
+            proxy_preset,
+            ca_cert,
+            trusted_ca_spkis,
             accept_insecure_certs: accept_insecure_certs.then_some(true),
-            user_data_dir: user_data_dir.clone(),
-            url: url.clone(),
+            user_data_dir,
+            url,
             window_size: window_size.map(|size| (size.width, size.height)),
             window_position: window_position.map(|position| (position.x, position.y)),
             mobile: mobile.then_some(true),
-            device_metrics: *device_metrics,
-            virtual_display: *virtual_display,
-            debugging_port: debugging_port(browser),
-            extensions: extensions.clone(),
+            device_metrics,
+            virtual_display,
+            debugging_port: port,
+            extensions,
             extra_args: normalised_extra_args(args),
-            prefs: locale_prefs(locale.as_deref()),
-            disable_features: disable_features.clone(),
-            host_resolver_rules: host_resolver_rules.iter().cloned().collect(),
+            prefs,
+            disable_features,
+            host_resolver_rules: host_resolver_rules.into_iter().collect(),
             ..Self::default()
         };
-        for switch in browser.switches_on() {
+        for switch in switches {
             layer.enable_switch(switch);
         }
         layer
@@ -223,10 +228,10 @@ impl Layer {
 
 fn browser_source_of(
     kind: Browser,
-    executable_path: Option<&Path>,
+    executable_path: Option<PathBuf>,
 ) -> (Option<PathBuf>, Option<Browser>) {
     match executable_path {
-        Some(path) => (Some(path.to_path_buf()), None),
+        Some(path) => (Some(path), None),
         None if kind.is_chromium_based() => (None, Some(kind)),
         None => (None, None),
     }
@@ -240,11 +245,11 @@ fn locale_prefs(locale: Option<&str>) -> Map<String, Value> {
     prefs
 }
 
-fn normalised_extra_args(args: &[String]) -> Vec<String> {
-    args.iter()
+fn normalised_extra_args(args: Vec<String>) -> Vec<String> {
+    args.into_iter()
         .map(|arg| {
             if arg.starts_with('-') {
-                arg.clone()
+                arg
             } else {
                 format!("--{arg}")
             }

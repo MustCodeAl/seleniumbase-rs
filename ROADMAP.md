@@ -58,7 +58,7 @@ Design rules that apply to everything below:
 
 ## 1. Finish the parity upgrade
 
-Version 0.18.0 is the current release (see `CHANGELOG.md`); what follows is what is still open.
+Version 0.18.1 is the current release (see `CHANGELOG.md`); what follows is what is still open.
 
 1. **Verify the WebDriver MCP servers on a real driver.**
    `tests/chrome/mcp_webdriver_chrome.rs` is written but unrun. The chromedriver now
@@ -373,7 +373,7 @@ page gets (puppeteer-extra and Zorilla are examples of the ecosystem). Design an
   - **Desktop GUI (Tauri):** `apps/sbrs-desktop` (Tauri 3 Commander, Behave runner, Case Plans editor with `case_summary.md` regeneration, and Recorder/`latest_logs/` viewer).
   - **Binary & Developer CLI split:** `sbrs-dev` (`plugin new` interactive Ratatui wizard, `preview`, `check`), `sbrs plugin install|search|upgrade|uninstall|ls|enable|disable|directory|verify|sync|audit`, and interactive breakpoint/TUI debug and recorder modes (`debug_prompt` `tui` command, `recorder_tui`).
   - **Security Proxy Presets:** `ProxyPreset` + `TlsSettings` integration for Burp Suite and OWASP ZAP (`sbrs_proxy_preset`, `accept_insecure_certs`) in Pure CDP, WebDriver, and Firefox BiDi.
-  - **IDE, Launcher & Shell Starters (`contrib/`):** starter configurations and workflows in `contrib/vscode/`, `contrib/zed/`, `contrib/jetbrains/`, `contrib/neovim/`, `contrib/antigravity/`, `contrib/raycast/`, `contrib/mise/`, and `contrib/tldr/`.
+  - **IDE, Launcher & Shell Starters:** editor configurations, Neovim Lua helper, and the 5-command Raycast extension live in `seleniumbase-rs-companion` (`integrations/{vscode,zed,jetbrains,neovim,antigravity,raycast}/`), while `contrib/{mise,tldr}/` remain in core for `sbrs` installation and tldr pages.
 - **Planned:**
   - **Desktop Application Launchers for `sbrs` / `sbrs-mcp`:**
     - Microsoft PowerToys Run / Command Palette extension (`https://learn.microsoft.com/en-us/windows/powertoys/`)

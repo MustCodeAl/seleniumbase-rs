@@ -10,10 +10,11 @@
 //! A command that fails exits with the status of `SeleniumBaseError::exit_code`
 //! for its kind of failure (6 for a local file), never 0.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::io::AsyncWriteExt;
 
 const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
 
@@ -46,20 +47,33 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// Waits for `child`, which must finish within `limit`; kills it otherwise.
-fn finish_within(mut child: std::process::Child, limit: Duration) -> Option<Output> {
-    let start = Instant::now();
-    loop {
-        if child.try_wait().expect("poll sbrs").is_some() {
-            return Some(child.wait_with_output().expect("collect output"));
-        }
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+/// Runs `sbrs` with `input` on standard input and waits up to `limit`, killing it otherwise.
+async fn run_with_stdin(
+    dir: &Path,
+    args: &[&str],
+    input: &[u8],
+    limit: Duration,
+) -> Option<Output> {
+    let mut command = tokio::process::Command::new(SBASE);
+    command
+        .args(args)
+        .current_dir(dir)
+        .env_remove("NO_COLOR")
+        .env_remove("RUST_LOG")
+        .env("SB_LOG_LEVEL", "error")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = command.spawn().expect("sbrs starts");
+    {
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        stdin.write_all(input).await.expect("write the answers");
     }
+    tokio::time::timeout(limit, child.wait_with_output())
+        .await
+        .ok()
+        .map(|output| output.expect("collect output"))
 }
 
 #[test]
@@ -115,25 +129,20 @@ fn mkpres_and_mkchart_create_the_folders_of_the_path_they_are_given() {
     }
 }
 
-#[test]
-fn bdd_writes_the_feature_it_is_told_about() {
+#[tokio::test]
+async fn bdd_writes_the_feature_it_is_told_about() {
     let dir = tempfile::tempdir().expect("temp dir");
     let answers = "login\nLog in\nuser\nto log in\nI can work\n1\nvalid login\n\
                    Given I am on the login page\nThen I see my account\ndone\n";
-    let mut child = command(dir.path(), &["bdd", "--new"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("sbrs starts");
-    child
-        .stdin
-        .take()
-        .expect("piped stdin")
-        .write_all(answers.as_bytes())
-        .expect("write the answers");
 
-    let output = finish_within(child, Duration::from_secs(30)).expect("bdd finishes");
+    let output = run_with_stdin(
+        dir.path(),
+        &["bdd", "--new"],
+        answers.as_bytes(),
+        Duration::from_secs(30),
+    )
+    .await
+    .expect("bdd finishes");
 
     assert!(
         stdout(&output).contains("login.feature"),
@@ -149,27 +158,20 @@ fn bdd_writes_the_feature_it_is_told_about() {
     assert!(dir.path().join("features/README.md").is_file());
 }
 
-#[test]
-fn bdd_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
+#[tokio::test]
+async fn bdd_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
     let dir = tempfile::tempdir().expect("temp dir");
     // The answers stop in the middle of a scenario's steps.
     let answers = "login\nT\na\nb\nc\n1\ns\nGiven a step\n";
-    let mut child = command(dir.path(), &["bdd", "--new"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("sbrs starts");
-    {
-        let mut stdin = child.stdin.take().expect("piped stdin");
-        stdin
-            .write_all(answers.as_bytes())
-            .expect("write the answers");
-        // Dropped here: the input is over.
-    }
 
-    let output = finish_within(child, Duration::from_secs(30))
-        .expect("bdd must end when its input ends, not wait or loop");
+    let output = run_with_stdin(
+        dir.path(),
+        &["bdd", "--new"],
+        answers.as_bytes(),
+        Duration::from_secs(30),
+    )
+    .await
+    .expect("bdd must end when its input ends, not wait or loop");
 
     assert_eq!(
         output.status.code(),
@@ -188,21 +190,18 @@ fn bdd_gives_up_when_its_input_ends_instead_of_asking_for_ever() {
     );
 }
 
-#[test]
-fn bdd_fails_when_the_feature_name_is_a_path() {
+#[tokio::test]
+async fn bdd_fails_when_the_feature_name_is_a_path() {
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut child = command(dir.path(), &["bdd", "--new"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("sbrs starts");
-    {
-        let mut stdin = child.stdin.take().expect("piped stdin");
-        stdin.write_all(b"../escape\n").expect("write the answers");
-    }
 
-    let output = finish_within(child, Duration::from_secs(30)).expect("bdd finishes");
+    let output = run_with_stdin(
+        dir.path(),
+        &["bdd", "--new"],
+        b"../escape\n",
+        Duration::from_secs(30),
+    )
+    .await
+    .expect("bdd finishes");
 
     assert_eq!(
         output.status.code(),

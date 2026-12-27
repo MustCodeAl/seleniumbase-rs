@@ -4,6 +4,12 @@ sidebarTitle: "HTTP/3 client & capture"
 description: "API reference for seleniumbase_rs_stealth::network::http3: Http3Client, Http3Pool, Http3Options, Http3Request, Http3Response, Http3Error, and QUIC/HTTP/3 wire capture parsers."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::http3 (Http3Client, Http3Pool, Http3Options, Capture)): API reference for seleniumbase_rs_stealth::network::http3: Http3Client, Http3Pool, Http3Options, Http3Request, Http3Response, Http3Error, and QUIC/HTTP/3 wire capture parsers. Badges/requirements: Experimental, Layer: network::http3, Feature: http3 (capture: network). Topics covered: Constants and errors; `Http3Mode` (`network` and `http3`); `Http3Options`; `Http3Client` and `Http3Pool`; `Http3Request`, `Http3RequestKind`, and `Http3Response`; Capture & wire inspection (`network::http3::capture`). Key APIs/items on this page: `seleniumbase_rs_stealth::network::http3`, `network::http3::capture`, `decrypt_initial`, `client_initial_keys`, `CryptoStream`, `ClientHello`, `parse_client_hello`, `parse_transport_params`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::http3</Badge> <Badge color="blue">Feature: http3 (capture: network)</Badge>
 
 `seleniumbase_rs_stealth::network::http3` (`src/network/http3/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) provides two capabilities:

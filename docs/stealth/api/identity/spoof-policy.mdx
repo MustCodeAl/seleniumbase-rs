@@ -4,6 +4,12 @@ sidebarTitle: "Spoof, policy & settings"
 description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::{spoof, policy, settings}: Spoof<T>, StealthPolicy, CanvasNoise, AudioNoise, QuicMode, WebRtcPolicy, and all typed dimension structs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Spoof States, Policy & Settings): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(spoof, policy, settings): Spoof&lt;T&gt;, StealthPolicy, CanvasNoise, AudioNoise, QuicMode, WebRtcPolicy, and all typed dimension structs. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Five-state wrapper (`identity::fingerprint::spoof`); Delivery & protection policy (`identity::fingerprint::policy`); Typed dimension settings (`identity::fingerprint::settings`). Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `seleniumbase_rs_stealth::identity`, `identity::fingerprint::spoof`, `Fingerprint`, `Default`, `Spoof::Natural`, `Spoof::Random`, `Specimen`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 1: identity</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `spoof`, `policy`, and `settings` live under `seleniumbase_rs_stealth::identity::fingerprint`. Their types are also re-exported directly under `seleniumbase_rs_stealth::identity`.

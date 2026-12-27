@@ -15,7 +15,6 @@ pub enum AddonLifetime {
     Permanent,
 }
 
-
 /// geckodriver's add-on commands, which the W3C WebDriver standard does not have.
 ///
 /// `thirtyfour` has an install command, but it throws the add-on id away, and it
@@ -91,9 +90,9 @@ fn addon_path(path: &Path) -> Result<String, SeleniumBaseError> {
         ));
     }
     absolute
-        .into_os_string()
-        .into_string()
-        .map_err(|_| refuse("is not valid UTF-8, which the JSON request needs"))
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| refuse("is not valid UTF-8, which the JSON request needs"))
 }
 
 impl BaseCase {
@@ -142,8 +141,13 @@ impl BaseCase {
                 SeleniumBaseError::invalid_config(format!("add-on validation panicked: {error:#}"))
                     .with_source(error)
             })??;
-        let reply = self.session.webdriver()?
-            .cmd(GeckoAddonCommand::Install { path, temporary: lifetime == AddonLifetime::Temporary })
+        let reply = self
+            .session
+            .webdriver()?
+            .cmd(GeckoAddonCommand::Install {
+                path,
+                temporary: lifetime == AddonLifetime::Temporary,
+            })
             .await?;
         Ok(reply.value::<String>()?)
     }
@@ -159,10 +163,13 @@ impl BaseCase {
     pub async fn uninstall_addon(&self, id: &str) -> Result<(), SeleniumBaseError> {
         self.require_firefox("uninstall_addon")?;
         if id.trim().is_empty() {
-            return Err(SeleniumBaseError::invalid_config("uninstall_addon needs the id that install_addon returned, not an empty one"
-                .to_owned()));
+            return Err(SeleniumBaseError::invalid_config(
+                "uninstall_addon needs the id that install_addon returned, not an empty one"
+                    .to_owned(),
+            ));
         }
-        self.session.webdriver()?
+        self.session
+            .webdriver()?
             .cmd(GeckoAddonCommand::Uninstall { id: id.to_owned() })
             .await?;
         Ok(())
@@ -206,7 +213,11 @@ mod tests_addon {
 
     /// A Firefox session on `driver`, which starts no driver of its own.
     async fn firefox(driver: &MockWebDriver) -> BaseCase {
-        let mut config = BrowserConfig::builder().webdriver_url(driver.url()).browser(Browser::Firefox).build().expect("a valid config");
+        let mut config = BrowserConfig::builder()
+            .webdriver_url(driver.url())
+            .browser(Browser::Firefox)
+            .build()
+            .expect("a valid config");
         config.session.auto_start_driver = false;
         BaseCase::new(config)
             .await
@@ -237,7 +248,10 @@ mod tests_addon {
         let dir = tempfile::tempdir().unwrap();
         let file = xpi(&dir, "my-addon.xpi");
 
-        let id = sb.install_addon(&file, AddonLifetime::Temporary).await.expect("installs");
+        let id = sb
+            .install_addon(&file, AddonLifetime::Temporary)
+            .await
+            .expect("installs");
 
         assert_eq!(id, ADDON_ID);
         let sent = driver.requests("/moz/addon/install");
@@ -253,7 +267,9 @@ mod tests_addon {
         let dir = tempfile::tempdir().unwrap();
         let file = xpi(&dir, "signed.XPI");
 
-        sb.install_addon(&file, AddonLifetime::Permanent).await.expect("installs");
+        sb.install_addon(&file, AddonLifetime::Permanent)
+            .await
+            .expect("installs");
 
         let sent = driver.requests("/moz/addon/install");
         assert_eq!(sent[0].body, json!({ "path": file, "temporary": false }));
@@ -267,7 +283,9 @@ mod tests_addon {
         std::fs::write(dir.path().join("manifest.json"), b"{}").unwrap();
         let folder = dir.path().to_str().unwrap().to_owned();
 
-        sb.install_addon(&folder, AddonLifetime::Temporary).await.expect("installs");
+        sb.install_addon(&folder, AddonLifetime::Temporary)
+            .await
+            .expect("installs");
 
         let sent = driver.requests("/moz/addon/install");
         assert_eq!(sent[0].body, json!({ "path": folder, "temporary": true }));
@@ -294,13 +312,16 @@ mod tests_addon {
         let dir = tempfile::tempdir().unwrap();
         let file = xpi(&dir, "my-addon.xpi");
 
-        let install = sb.install_addon(&file, AddonLifetime::Temporary)
+        let install = sb
+            .install_addon(&file, AddonLifetime::Temporary)
             .await
             .expect_err("not Firefox");
         let uninstall = sb.uninstall_addon(ADDON_ID).await.expect_err("not Firefox");
 
         for error in [install, uninstall] {
-            let ErrorKind::Unsupported(message) = error.kind() else { panic!("expected Unsupported, got {error:?}"); };
+            let ErrorKind::Unsupported(message) = error.kind() else {
+                panic!("expected Unsupported, got {error:?}");
+            };
             assert!(
                 message.contains("Firefox") && message.contains("chrome"),
                 "{message}"
@@ -329,14 +350,19 @@ mod tests_addon {
             ("my-addon\0.xpi", "NUL"),
         ];
         for (path, why) in refused {
-            let error = sb.install_addon(path, AddonLifetime::Temporary)
+            let error = sb
+                .install_addon(path, AddonLifetime::Temporary)
                 .await
                 .expect_err(&format!("{path:?} ({why}) is refused"));
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{path:?}: {error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{path:?}: {error:?}"
+            );
         }
         // The one that is fine is not refused for being near the others.
-        sb.install_addon(&file, AddonLifetime::Temporary).await.expect("installs");
+        sb.install_addon(&file, AddonLifetime::Temporary)
+            .await
+            .expect("installs");
         assert_eq!(addon_requests(&driver), ["POST /moz/addon/install"]);
     }
 
@@ -347,8 +373,10 @@ mod tests_addon {
 
         for id in ["", "   "] {
             let error = sb.uninstall_addon(id).await.expect_err("needs an id");
-            assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
-            "{error:?}");
+            assert!(
+                matches!(error.kind(), ErrorKind::InvalidConfig(_)),
+                "{error:?}"
+            );
         }
         assert!(addon_requests(&driver).is_empty());
     }
@@ -362,16 +390,23 @@ mod tests_addon {
         let dir = tempfile::tempdir().unwrap();
         let file = xpi(&dir, "broken.xpi");
 
-        let install = sb.install_addon(&file, AddonLifetime::Temporary).await.expect_err("refused");
+        let install = sb
+            .install_addon(&file, AddonLifetime::Temporary)
+            .await
+            .expect_err("refused");
         let uninstall = sb
             .uninstall_addon("gone@example.org")
             .await
             .expect_err("refused");
 
-        assert!(matches!(install.kind(), ErrorKind::WebDriver(_)),
-        "{install:?}");
-        assert!(matches!(uninstall.kind(), ErrorKind::WebDriver(_)),
-        "{uninstall:?}");
+        assert!(
+            matches!(install.kind(), ErrorKind::WebDriver(_)),
+            "{install:?}"
+        );
+        assert!(
+            matches!(uninstall.kind(), ErrorKind::WebDriver(_)),
+            "{uninstall:?}"
+        );
     }
 
     #[test]

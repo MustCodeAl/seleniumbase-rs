@@ -26,10 +26,8 @@ async fn raw_basic_cdp(sb_cdp: SbCdp) -> Result<()> {
             page.pdf().await?;
             page.screenshot().await?;
             page.content().await?;
-            // TODO(source line 18): SeleniumBase CDP method 'save_data_to_logs' needs manual migration
-            //     sb.save_data_to_logs("Extra data for logs")
-            // TODO(source line 19): SeleniumBase CDP method 'append_data_to_logs' needs manual migration
-            //     sb.append_data_to_logs("Add data for logs")
+            page.save_data_to_logs("Extra data for logs")?;
+            page.append_data_to_logs("Add data for logs")?;
             page.locator("link=Sign out").click().await?;
             page.locator("#top_message").expect().to_contain_text("signed out").await?;
             Ok(())

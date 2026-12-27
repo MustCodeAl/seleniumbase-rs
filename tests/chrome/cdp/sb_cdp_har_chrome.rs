@@ -13,7 +13,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine as _;
 use seleniumbase_rs::sb_cdp::{Browser, HarOptions, LaunchOptions};
@@ -141,11 +141,13 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
     page.goto(format!("{base}/old"))
         .await
         .expect("the page opens");
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !page.title().await.unwrap().starts_with("done") {
-        assert!(Instant::now() < deadline, "the fetch never finished");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while !page.title().await.unwrap().starts_with("done") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the fetch never finished");
     let har = recorder.finish().await.expect("the recording finishes");
     browser.close().await.unwrap();
 

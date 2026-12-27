@@ -44,12 +44,15 @@ cargo run --bin sbrs -- doctor
 ```text Example output
 seleniumbase-rs environment diagnostics
 ========================================
+SB_BROWSER: chrome
 SB_WEBDRIVER_URL: http://localhost:4444
 SB_CHROME_BIN: (auto-detect)
 SB_PATCH_CACHE_DIR: (platform cache)
 SB_LOG_LEVEL: (unset: RUST_LOG, then info)
 SB_LOG_FORMAT: Pretty
 SB_SHUTDOWN_TIMEOUT_SECS: 30
+SB_CHROMEDRIVER_PORT: 0 (ephemeral)
+SB_IMPLICIT_WAIT_SECS: 0
 
 Browser binary
   Found: <path to Chrome>

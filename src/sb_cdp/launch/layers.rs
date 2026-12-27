@@ -28,9 +28,9 @@ use super::types::{
 };
 use crate::base::kind::Browser;
 use crate::base::options::{
-    DeviceMetrics, ExtensionArchive, LaunchSwitch, PacUrl, ProxyAddress, ProxyBypassList,
-    ProxyPreset, TlsSettings, VirtualDisplay, WebRtcPolicy, chrome_preferences, emulated_phone_for,
-    mobile_user_agent_for_browser,
+    DeviceMetrics, ExtensionArchive, LaunchSwitch, MobileEmulation, PacUrl, ProxyAddress,
+    ProxyBypassList, ProxyPreset, TlsSettings, VirtualDisplay, WebRtcPolicy, chrome_preferences,
+    emulated_phone_for, mobile_user_agent_for_browser,
 };
 use crate::error::SeleniumBaseError;
 
@@ -208,24 +208,12 @@ impl Layer {
         }
     }
 
-    /// Turns one of the library's on/off launch settings on or off in this layer. See
-    /// `LaunchOptionsBuilder::switch` for which ones the
-    /// pure CDP engine uses.
     /// Turns `switch` on in this layer.
     pub(super) fn enable_switch(&mut self, switch: LaunchSwitch) {
         self.set_switch_state(switch, SwitchState::On);
     }
 
-    pub(super) fn set_switch(&mut self, switch: LaunchSwitch, on: bool) {
-        let state = if on {
-            SwitchState::On
-        } else {
-            SwitchState::Off
-        };
-        self.set_switch_state(switch, state);
-    }
-
-    fn set_switch_state(&mut self, switch: LaunchSwitch, state: SwitchState) {
+    pub(super) fn set_switch_state(&mut self, switch: LaunchSwitch, state: SwitchState) {
         match switch {
             LaunchSwitch::Incognito
             | LaunchSwitch::Guest
@@ -257,7 +245,7 @@ impl Layer {
 }
 
 #[derive(Clone, Copy)]
-enum SwitchState {
+pub(super) enum SwitchState {
     Off,
     On,
 }
@@ -411,12 +399,19 @@ impl View {
     }
 }
 
+/// Whether `SB_NO_SANDBOX` disables Chromium's sandbox when no switch overrides it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum EnvSandboxDefault {
+    Inherit,
+    Disable,
+}
+
 /// What the switches say: the profile mode, whether the sandbox is off (unset, `SB_NO_SANDBOX`
 /// decides), and the other switches that are on. The three that have fields of their own are
 /// not in the set.
 fn profile_of(
     switches: BTreeMap<LaunchSwitch, bool>,
-    no_sandbox_by_variable: bool,
+    env_sandbox: EnvSandboxDefault,
 ) -> (ProfileMode, bool, BTreeSet<LaunchSwitch>) {
     let switch_value = |switch: LaunchSwitch| switches.get(&switch).copied();
     let mode = if switch_value(LaunchSwitch::Incognito) == Some(true) {
@@ -426,7 +421,8 @@ fn profile_of(
     } else {
         ProfileMode::Standard
     };
-    let no_sandbox = switch_value(LaunchSwitch::NoSandbox).unwrap_or(no_sandbox_by_variable);
+    let no_sandbox =
+        switch_value(LaunchSwitch::NoSandbox).unwrap_or(env_sandbox == EnvSandboxDefault::Disable);
     let rest = switches
         .into_iter()
         .filter(|(switch, on)| {
@@ -584,7 +580,7 @@ impl Layers {
 
     /// Resolves the emulated phone device and mobile user agent for a mobile preset.
     fn resolve_mobile_device(
-        mobile: bool,
+        emulation: MobileEmulation,
         metrics: Option<DeviceMetrics>,
         user_agent: Option<String>,
         source: &BrowserSource,
@@ -596,14 +592,14 @@ impl Layers {
             BrowserSource::Chrome => (Browser::Chrome, None),
         };
         let device = emulated_phone_for(
-            mobile,
+            emulation,
             metrics,
             user_agent.as_deref(),
             target_browser,
             explicit_binary,
         );
         let user_agent = user_agent.or_else(|| {
-            mobile.then(|| {
+            (emulation == MobileEmulation::Enabled).then(|| {
                 device
                     .as_ref()
                     .and_then(|(_, agent)| agent.clone())
@@ -624,11 +620,20 @@ impl Layers {
             source,
             ..
         } = view;
+        let emulation = if mobile {
+            MobileEmulation::Enabled
+        } else {
+            MobileEmulation::Disabled
+        };
         let (user_agent, device) =
-            Self::resolve_mobile_device(mobile, metrics, merged.user_agent, &source);
+            Self::resolve_mobile_device(emulation, metrics, merged.user_agent, &source);
         // The three that have fields of their own are not in the set.
-        let (mode, no_sandbox, switches) =
-            profile_of(merged.switches, parsed.sandbox_off_by_variable);
+        let env_sandbox = if parsed.sandbox_off_by_variable {
+            EnvSandboxDefault::Disable
+        } else {
+            EnvSandboxDefault::Inherit
+        };
+        let (mode, no_sandbox, switches) = profile_of(merged.switches, env_sandbox);
         let mut enable_features = merged.enable_features;
         let merged_prefs = merge_launch_prefs(&switches, merged.prefs, &mut enable_features);
         let proxy_bypass_list = resolve_proxy_bypass(merged.proxy_bypass_list, merged.proxy_preset);

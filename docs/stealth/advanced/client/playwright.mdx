@@ -4,6 +4,12 @@ sidebarTitle: "Playwright mode"
 description: "Combine seleniumbase-rs-stealth (StealthLayer, geo proxies, WebRTC shield, Humanizer, and audit checks) with rustwright via PlaywrightSidecar."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Stealth with Playwright mode): Combine seleniumbase-rs-stealth (StealthLayer, geo proxies, WebRTC shield, Humanizer, and audit checks) with rustwright via PlaywrightSidecar. Badges/requirements: Crate: seleniumbase-rs-playwright. Topics covered: 1. Launching with `StealthLayer` and attaching Playwright; 2. Isolated contexts with different identities & proxies; 3. Pairing human-paced interaction with Playwright inspection; 4. Using UC Mode (`BaseCase`) with `PlaywrightSidecar`; Tips. Key APIs/items on this page: `StealthLayer`, `LaunchOptions`, `seleniumbase_rs::sb_cdp::human::Humanizer`, `BaseCase`, `PlaywrightSidecar`, `DriverMode::Uc`, `Page`, `MitmProxy`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 [Playwright mode](/guides/browser-engines/playwright-mode) attaches `rustwright` directly beside an undetected `seleniumbase-rs` browser tab. Because stealth lives on the launched browser and its CDP session rather than inside the Playwright client, Playwright calls inherit the full stealth stack automatically.
 
 <Badge color="blue">Crate: seleniumbase-rs-playwright</Badge>

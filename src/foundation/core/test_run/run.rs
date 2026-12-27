@@ -9,9 +9,9 @@ use jiff::Timestamp;
 #[cfg(not(feature = "turso"))]
 use super::types::RunFinish;
 use super::types::{
-    Console, DASHBOARD_FILE, Event, FinalizeOutcome, RESULTS_FILE, RUN_DIR, RUN_FILE, RunFile,
-    RunKey, Written, append_event, fold, io_error, lock, now_string, read_events, read_run_file,
-    seconds_since, stderr_console, write_run_file,
+    Console, DASHBOARD_FILE, EventRef, FinalizeOutcome, RESULTS_FILE, RUN_DIR, RUN_FILE, RunFile,
+    RunKey, RunReopen, Written, append_event_line, fold, io_error, lock, now_string, read_events,
+    read_run_file, seconds_since, serialize_event, stderr_console, write_run_file,
 };
 use super::types::{PPID_REUSE_SECONDS, RECENT_SECONDS, ReportSettings};
 use crate::artifacts::LATEST_LOGS_DIR;
@@ -313,17 +313,30 @@ impl TestRun {
 
     /// Appends `event` to the run, then rewrites the outputs. Everything
     /// happens under the lock of the run.
-    pub(super) fn record(&self, event: Event) -> Result<()> {
+    pub(super) fn serialize_event(&self, event: &EventRef<'_>) -> Result<String> {
+        serialize_event(&self.state_dir(), event)
+    }
+
+    pub(super) fn record(&self, event: &EventRef<'_>) -> Result<()> {
+        let line = self.serialize_event(event)?;
+        let reopen = match event {
+            EventRef::Start { .. } => RunReopen::Reopen,
+            EventRef::End { .. } => RunReopen::Keep,
+        };
+        self.record_serialized(&line, reopen)
+    }
+
+    pub(super) fn record_serialized(&self, line: &str, reopen: RunReopen) -> Result<()> {
         let dir = self.state_dir();
         let _lock = lock(&dir)?;
         let Some(mut run) = read_run_file(&dir)? else {
             return Err(self.no_run());
         };
-        if matches!(event, Event::Start { .. }) {
+        if reopen == RunReopen::Reopen {
             // A test that starts after the run was finalized takes the run up again.
             run.finalized_at = None;
         }
-        append_event(&dir, event)?;
+        append_event_line(&dir, line)?;
         run.updated_at = now_string();
         let snapshot = fold(&run, &read_events(&dir)?, &self.state.root);
         let written = self.write_outputs(&snapshot);

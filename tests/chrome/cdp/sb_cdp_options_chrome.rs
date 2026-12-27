@@ -265,15 +265,17 @@ async fn the_content_security_policy_is_bypassed_only_when_asked() {
 
 /// Whether the picture of the image page loaded, after it had its time to.
 async fn picture_width(page: &Page) -> f64 {
-    let mut width = 0.0;
-    for _ in 0..30 {
-        width = number(page, "document.getElementById('pic').naturalWidth").await;
-        if width > 0.0 {
-            break;
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let width = number(page, "document.getElementById('pic').naturalWidth").await;
+            if width > 0.0 {
+                return width;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    width
+    })
+    .await
+    .unwrap_or(0.0)
 }
 
 #[tokio::test]

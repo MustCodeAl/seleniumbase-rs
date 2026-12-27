@@ -4,6 +4,12 @@ sidebarTitle: "Web security"
 description: "The OWASP Top 10 in plain words (injection, cross-site scripting, CSRF, clickjacking, SSRF, broken access control, vulnerable dependencies), the rules a browser enforces between websites (origins, the same-origin policy, CORS, Content Security Policy, Permissions-Policy, Referrer-Policy, COOP/COEP/CORP, mixed content, HSTS and SameSite cookies), security headers, testing only what you are authorized to test, and how seleniumbase-rs keeps its own dependencies and secrets safe."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How web security works: attacks and browser policies): The OWASP Top 10 in plain words (injection, cross-site scripting, CSRF, clickjacking, SSRF, broken access control, vulnerable dependencies), the rules a browser enforces between websites (origins, the same-origin policy, CORS, Content Security Policy, Permissions-Policy, Referrer-Policy, COOP/COEP/CORP, mixed content, HSTS and SameSite cookies), security headers, testing only what you are authorized to test, and how seleniumbase-rs keeps its own dependencies and secrets safe. Topics covered: The OWASP Top 10; Injection; Cross-site scripting (XSS); Cross-site request forgery (CSRF); Clickjacking; Server-side request forgery (SSRF). Key APIs/items on this page: `HttpOnly`, `SameSite`, `Origin`, `XMLHttpRequest`, `Authorization`, `Referer`, `SharedArrayBuffer`, `Strict`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** most web attacks are not clever. They are a site trusting
@@ -96,18 +102,24 @@ request. **CSRF** abuses that: a hostile page makes your browser send a request
 to a site where you are logged in.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#E11D48", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF1F2", "labelBoxBorderColor": "#E11D48", "labelTextColor": "#881337", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(239, 246, 255) Victim Browser
         participant U as You, logged in to bank.example
+    end
+    box rgb(255, 241, 242) Attacker Origin
         participant E as Page on evil.example
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Target Origin
         participant K as bank.example
     end
-    U->>E: Open a harmless-looking page
-    E-->>U: Page with a hidden form that posts to the bank
-    U->>K: Browser sends the POST with the bank cookie attached
-    K-->>U: Transfer done. The attacker cannot read the answer, but it happened
+    rect rgb(248, 250, 252)
+        U->>E: Open a harmless-looking page
+        E-->>U: Page with a hidden form that posts to the bank
+        U->>K: Browser sends the POST with the bank cookie attached
+        K-->>U: Transfer done. The attacker cannot read the answer, but it happened
+    end
 ```
 
 *The same-origin policy hides the answer, not the request.*
@@ -248,21 +260,27 @@ Anything else (a `PUT` or `DELETE`, a JSON body, a custom header such as
 safe question, an `OPTIONS` request, to ask permission.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Web Origin
         participant P as Page on app.example.com
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) User Agent
         participant B as Browser
+    end
+    box rgb(240, 253, 250) Cross-Origin API
         participant S as API on api.example.com
     end
-    P->>B: fetch with PUT and a JSON body
-    B->>S: OPTIONS preflight with Origin and Access-Control-Request-Method
-    S-->>B: 204 with Allow-Origin, Allow-Methods, Allow-Headers and Max-Age
-    Note over B: Allowed, so the real request may go
-    B->>S: PUT with the JSON body
-    S-->>B: 200 with Access-Control-Allow-Origin
-    B-->>P: the response, now readable
+    rect rgb(248, 250, 252)
+        P->>B: fetch with PUT and a JSON body
+        B->>S: OPTIONS preflight with Origin and Access-Control-Request-Method
+        S-->>B: 204 with Allow-Origin, Allow-Methods, Allow-Headers and Max-Age
+        Note over B: Allowed, so the real request may go
+        B->>S: PUT with the JSON body
+        S-->>B: 200 with Access-Control-Allow-Origin
+        B-->>P: the response, now readable
+    end
 ```
 
 *A preflighted request. If the preflight answer does not allow the request, the

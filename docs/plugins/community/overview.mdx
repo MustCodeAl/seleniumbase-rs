@@ -4,6 +4,12 @@ sidebarTitle: "Overview"
 description: "Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs plugin new or scaffold_plugin, and how capability security applies."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Community plugins): Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs plugin new or scaffold_plugin, and how capability security applies. Badges/requirements: Feature: plugins. Topics covered: Featured community plugins; Scaffold a new community plugin; Capability security and version alignment. Key APIs/items on this page: `PluginSet`, `CheckoutFlow`, `CheckoutProfile`, `wait_for_email`, `SiteExplorer`, `GcsUploader`, `AzureBlobUploader`, `on_close`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 <Badge color="blue">Feature: plugins</Badge>
 
 Beyond the built-in plugins (`shield`, `crx`, `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, `json-capture`, `proxy-health`, `response-cache`) and the plugin framework's opt-in [`wasm` feature](/plugins/wasm), the `seleniumbase-rs` plugin ecosystem includes **standalone and community plugin crates** built on `seleniumbase-rs-plugin`.

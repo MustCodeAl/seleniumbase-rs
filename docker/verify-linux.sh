@@ -62,9 +62,19 @@ tar -C "$src" \
     --exclude=./.git \
     --exclude=./target \
     --exclude=./book \
+    --exclude=./.agents \
     --exclude=./.claude \
-    --exclude=./.tokensave \
+    --exclude=./.codex \
+    --exclude=./.cursor \
+    --exclude=./.deslop \
+    --exclude=./.gemini \
+    --exclude=./.ohmyrust \
     --exclude=./.serena \
+    --exclude=./.tokensave \
+    --exclude=./.unsloppy \
+    --exclude=./anti-slop \
+    --exclude=./node_modules \
+    --exclude=./crates/playwright/node_modules \
     -cf - . | tar -C "$work" -xf -
 cd "$work"
 exec "$@"

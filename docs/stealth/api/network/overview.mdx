@@ -4,6 +4,12 @@ sidebarTitle: "network"
 description: "Unified API reference for Layer 3 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::network): pure wire specs (ClientHello, JA3, JA4, peetprint, Akamai H2, H3, headers, WireMeasurement), proxy pools, BoringSSL WireFormat, MitmProxy, EphemeralCa, HTTP/3, and wire-backed sessions."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network (Wire Specs, Proxy Pools, BoringSSL WireFormat, MitmProxy, HTTP/3)): Unified API reference for Layer 3 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::network): pure wire specs (ClientHello, JA3, JA4, peetprint, Akamai H2, H3, headers, WireMeasurement), proxy pools, BoringSSL WireFormat, MitmProxy, EphemeralCa, HTTP/3, and wire-backed sessions. Badges/requirements: Layer 3: network, Experimental, Features: network-spec / network / http3. Topics covered: When to use which tier; Depend on it; Features; Module map; Re-exports; Browsers and errors. Key APIs/items on this page: `seleniumbase_rs_stealth::network`, `network::spec`, `ClientHello`, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 3: network</Badge> <Badge color="orange">Experimental</Badge> <Badge color="blue">Features: network-spec / network / http3</Badge>
 
 `seleniumbase_rs_stealth::network` (`src/network/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) is Layer 3 of the stealth stack. It combines two compile-time tiers under one module path:

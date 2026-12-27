@@ -2,7 +2,7 @@
 # Invoke from the repo root as `mise //apps/sbrs-desktop:...` or from this directory as `mise run ...`.
 
 [tools]
-rust = "1.100.1"
+rust = "1.101"
 # cargo-tauri (`cargo install tauri-cli --locked` or `cargo binstall tauri-cli`)
 
 [tasks.fmt]

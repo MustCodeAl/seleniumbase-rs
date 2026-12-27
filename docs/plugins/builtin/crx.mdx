@@ -3,6 +3,12 @@ title: "crx Plugin (Browser Extensions)"
 sidebarTitle: "crx"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (crx Plugin (Browser Extensions)): Badges/requirements: Chromium only, Launch only, Feature: plugin-crx. Topics covered: Use it; Options; Low-level helpers. Key APIs/items on this page: `wait_for_workers`, `worker_timeout_secs`, `extension_zip`, `extension_dir`, `on_browser`, `require_manifest_v3`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 The single `seleniumbase-rs` plugin for loading Chromium browser extensions from packed `.crx` (CRX3 and CRX2), `.zip` archives, and unpacked Manifest V3 folders, with optional service-worker readiness waits.
 
 <Badge color="blue">Chromium only</Badge> <Badge color="blue">Launch only</Badge> <Badge color="blue">Feature: plugin-crx</Badge>

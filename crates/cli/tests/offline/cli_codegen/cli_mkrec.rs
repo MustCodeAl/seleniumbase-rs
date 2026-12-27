@@ -20,11 +20,8 @@ use support::{SBRS, command_in, stderr, stdout};
 /// into `#q`. The times are well after the browser starts, so none of the actions is older
 /// than the recording.
 fn recorded_actions() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("a clock")
-        .as_millis();
-    let at = |after: u128| now + 600_000 + after;
+    let now = jiff::Timestamp::now().as_millisecond();
+    let at = |after: i64| now + 600_000 + after;
     format!(
         r##"[["begin","https://example.test","https://example.test/",{}],["click","#go","",{}],["input","#q","hello",{}]]"##,
         at(0),

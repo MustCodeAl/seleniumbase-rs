@@ -4,6 +4,12 @@ sidebarTitle: "Overview"
 description: "Deep dive into binary patching, full graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Advanced stealth): Deep dive into binary patching, full graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions. Topics covered: Quick start: compose full-stack stealth; API references. Key APIs/items on this page: `undetected::patcher`, `engine_spoofing_args()`, `OffscreenCanvas`, `DOMRect`, `Spoof::Mimic`, `BayesianSampler`, `EvasionProvider`, `StealthLayer`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 The [Stealth](/stealth/introduction) overview covers everyday evasion presets and core fingerprints. These pages go deeper into every subsystem: pre-launch binary patching, coherent WebGL/WebGPU/Canvas/Audio spoofing, custom JS evasion providers, Stealthy Playwright mode, TLS/HTTP2/HTTP3 wire impersonation, MitmProxy, and hybrid browser-plus-HTTP sessions.
 
 ## Quick start: compose full-stack stealth

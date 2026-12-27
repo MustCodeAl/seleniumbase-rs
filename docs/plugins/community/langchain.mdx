@@ -4,6 +4,12 @@ sidebarTitle: "langchain"
 description: "LangChain integration plugin providing SeleniumBaseLoader (Markdown + head metadata for RAG pipelines) and SeleniumBaseTool for AI agent tool calling."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (langchain Plugin): LangChain integration plugin providing SeleniumBaseLoader (Markdown + head metadata for RAG pipelines) and SeleniumBaseTool for AI agent tool calling. Badges/requirements: Community plugin. Topics covered: Install; Components; Examples. Key APIs/items on this page: `seleniumbase_rs_plugin_extractor::html::html_to_markdown_with`, `PageMetadata`, `SeleniumBaseLoader`, `Document`, `page_content`, `DocumentMetadata`, `strip_links`, `strip_images`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 <Badge color="purple">Community plugin</Badge>
 
 `seleniumbase-rs-plugin-langchain` (`plugins/langchain` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) connects browser automation cleanly to LLM, RAG, and agent tool-calling workflows using `seleniumbase_rs_plugin_extractor::html::html_to_markdown_with` and `PageMetadata`.

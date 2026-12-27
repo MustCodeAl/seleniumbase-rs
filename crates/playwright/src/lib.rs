@@ -93,7 +93,8 @@ pub use locator::{PlaywrightLocator, WaitForState};
 pub use page::PlaywrightPage;
 pub use rustwright;
 pub use seleniumbase_rs::sb_cdp::{
-    ColorScheme, Key, LoadState, MediaOptions, MediaType, Rect, ReducedMotion, SelectBy, TextMatch,
+    ColorScheme, Key, LoadState, MediaOptions, MediaType, PdfOptions, Point, Rect, ReducedMotion,
+    RoleOptions, ScreenshotOptions, SelectBy, TextMatch,
 };
 pub use sidecar::PlaywrightSidecar;
 pub use target::PlaywrightTarget;

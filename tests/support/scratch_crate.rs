@@ -7,11 +7,6 @@
 //! It is included by the library's tests and by the tests of `crates/cli`: the library is the
 //! package at the workspace root, the folder that holds `Cargo.lock`.
 
-#![allow(
-    dead_code,
-    reason = "shared test harness; each test binary uses a subset"
-)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -66,7 +61,7 @@ pub fn create(dir: &Path, name: &str) {
         dir.join("Cargo.toml"),
         format!(
             "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
-             rust-version = \"1.100\"\npublish = false\n\n[workspace]\n\n[dependencies]\n\
+             rust-version = \"1.101\"\npublish = false\n\n[workspace]\n\n[dependencies]\n\
              seleniumbase-rs = {{ path = {:?}, features = {} }}\n\
              tokio = {{ version = \"1\", features = [\"macros\", \"rt-multi-thread\", \"test-util\"] }}\n",
             package.display().to_string(),

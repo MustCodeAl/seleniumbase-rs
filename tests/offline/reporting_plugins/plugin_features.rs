@@ -185,7 +185,6 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
 
     for plugin in [
         "shield",
-        "crx",
         "fetcher",
         "extractor",
         "batcher",
@@ -214,6 +213,11 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
         feature(&manifest, "plugin-imap"),
         ["plugins", "dep:seleniumbase-rs-plugin-imap"],
         "plugin-imap"
+    );
+    assert_eq!(
+        feature(&manifest, "plugin-crx"),
+        ["plugin-browser"],
+        "plugin-crx aliases plugin-browser since crx folded into browser"
     );
     assert_eq!(
         feature(&manifest, "plugin-tor"),

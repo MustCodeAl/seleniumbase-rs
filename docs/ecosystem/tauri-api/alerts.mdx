@@ -3,6 +3,12 @@ title: "User prompts"
 description: "Alert, confirm and prompt on the Tauri plugin's WebDriver endpoint: simulated dialogs that are answered when they open, with the answer set before."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (User prompts): Alert, confirm and prompt on the Tauri plugin's WebDriver endpoint: simulated dialogs that are answered when they open, with the answer set before. Badges/requirements: Verified on macOS. Topics covered: How dialogs are answered; Get alert text; Accept alert; Dismiss alert; Send alert text. Key APIs/items on this page: `wait_for_and_accept_alert`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 A page's `alert`, `confirm` and `prompt` stop the page until they are answered,
 and a page script cannot keep them open for a client to answer later. So the
 plugin replaces them in the page (and in same-origin frames) with versions that
@@ -116,22 +122,28 @@ real one.
   session starts.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0891B2", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#ECFEFF", "labelBoxBorderColor": "#0891B2", "labelTextColor": "#164E63", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Runner
         participant T as Test
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Tauri Bridge
         participant P as Plugin
+    end
+    box rgb(240, 253, 250) WebView
         participant G as Page
     end
-    T->>P: POST /alert/accept (no dialog recorded)
-    P->>G: the answer for the next confirm or prompt
-    T->>P: POST .../click
-    G->>G: confirm() returns true at once and is recorded
-    T->>P: GET /alert/text
-    P-->>T: "Delete the profile?"
-    T->>P: POST /alert/accept
-    P->>G: clears the oldest record
+    rect rgb(248, 250, 252)
+        T->>P: POST /alert/accept (no dialog recorded)
+        P->>G: the answer for the next confirm or prompt
+        T->>P: POST .../click
+        G->>G: confirm() returns true at once and is recorded
+        T->>P: GET /alert/text
+        P-->>T: "Delete the profile?"
+        T->>P: POST /alert/accept
+        P->>G: clears the oldest record
+    end
 ```
 
 So a test that should accept a confirm accepts first, then clicks:

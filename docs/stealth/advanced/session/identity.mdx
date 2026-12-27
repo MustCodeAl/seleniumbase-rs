@@ -3,6 +3,12 @@ title: "Cookies, Identity and Challenges"
 sidebarTitle: "Identity and cookies"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Cookies, Identity and Challenges): Badges/requirements: Experimental. Topics covered: The cookie jar; Identity, session policy and the identity file; Challenge detection and mitigation; How these types are imported; Where to go next. Key APIs/items on this page: `session::jar::store::CookieJar`, `Secure`, `Domain`, `Debug`, `CdpSession`, `Identity`, `session::passport::identity`, `Fingerprint`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge>
 
 ## The cookie jar
@@ -144,14 +150,21 @@ caller that runs its own loop, and [`HybridSession`](/stealth/advanced/session/h
 them for you.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 44, "rankSpacing": 60, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-  H["HTTP"] -- "Escalate" --> B["Browser"]
-  B -- "Demote after a solve, once the identity holds a clearance" --> H
+  H("`FAST PATH
+**HTTP Session**
+Impersonated wire client`") -->|"Escalate on challenge"| B("`SOLVE PATH
+**Browser Session**
+Full Chromium + stealth`")
+  B -->|"Demote once identity holds a clearance"| H
 
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-  class H base
-  class B remote
+  classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+  class H heroOk
+  class B blue
+  linkStyle 0 stroke:#D97706,stroke-width:2px,color:#92400E
+  linkStyle 1 stroke:#059669,stroke-width:2px,color:#065F46
 ```
 
 *How EscalationPolicy moves a session*

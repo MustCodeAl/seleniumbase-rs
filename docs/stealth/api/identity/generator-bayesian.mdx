@@ -4,6 +4,12 @@ sidebarTitle: "Generators & Bayesian"
 description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::{profile, generator, bayesian, compare, consistency}: ProfileFingerprint, FingerprintGenerator, FingerprintOptions, BayesianSampler, HeaderGenerator, FingerprintConverter, audit_coherence, and Contradiction."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Generators, Bayesian Sampling & Audits): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(profile, generator, bayesian, compare, consistency): ProfileFingerprint, FingerprintGenerator, FingerprintOptions, BayesianSampler, HeaderGenerator, FingerprintConverter, audit_coherence, and Contradiction. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Flat profile model (`identity::fingerprint::profile`); Seeded & constrained generator (`identity::fingerprint::generator`); Bayesian sampler, headers & converters (`identity::fingerprint::bayesian`); Comparison & self-consistency rules (`compare` / `consistency`). Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `identity::fingerprint::profile`, `ProfileFingerprint`, `Fingerprint`, `canvas_noise_amplitude`, `audio_noise_amplitude`, `dom_rect_jitter`, `font_metrics_jitter`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 1: identity</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 These submodules under `seleniumbase_rs_stealth::identity::fingerprint` provide flat JSON profiles, deterministic persona synthesis with rich WebGL/WebGPU/Audio/Font metadata, Bayesian joint-distribution sampling, HTTP header and protocol conversion, and multi-surface consistency audits.

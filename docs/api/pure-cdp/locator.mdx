@@ -4,9 +4,15 @@ sidebarTitle: "Locator"
 description: "Find an element, act on it, and retry an assertion until it holds."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Pure CDP: Locator): Find an element, act on it, and retry an assertion until it holds. Topics covered: Narrowing *(all sync, no `.await`)*; Reading *(all `.await?`)*; Acting *(all `.await?`)*; LocatorExpect; PageExpect; ResilientLocator. Key APIs/items on this page: `Locator`, `with_timeout`, `LocatorExpect`, `Page`, `Duration`, `StrictModeViolation`, `all_waiting`, `State`. Crate: `seleniumbase-rs` (`sb_cdp`) or standalone `seleniumbase-rs-cdp` (`use seleniumbase_rs::prelude::*;`). Sync (no `.await`): builders (`LaunchOptions::builder`, `PoolOptions::builder`), lazy handles (`page.locator`, `loc.first`, `loc.nth`, `loc.strict`, `page.expect`, `page.cookies`, `page.window`, `page.emulation`, `page.api`, `page.clock`), and `ApiResponse`. Fallible async (`.await?`): browser/tab/DOM/network/assertion actions. Infallible async (bare `.await`, no `?`): `lease.release()`, `pool.stats()`, `pool.close()`, `events.next()`. Zero `get_*` getters exist.
+
+</Visibility>
+
 <Note>
 
-Methods are listed as `name(arguments)`, called on a `Locator` unless the heading names an expectation. End an async call with `.await?`. Selectors are explained in [Reading the API reference](/api/api_reference#reading-this-page).
+Creating and narrowing a `Locator` (`page.locator("#q").visible().first()`, `loc.expect()`) is **synchronous** (no `.await`). Reading from the DOM, acting on the element, or evaluating an expectation (`loc.click().await?`, `loc.text().await?`, `loc.expect().to_be_visible().await?`) is **asynchronous** (`.await?`).
 
 </Note>
 
@@ -14,99 +20,99 @@ Methods are listed as `name(arguments)`, called on a `Locator` unless the headin
 
 A locator searches into frames. It stops at the first frame that holds a match. `strict()` counts matches in every frame, including frames of another origin.
 
-## Narrowing
+## Narrowing *(all sync, no `.await`)*
 
-These return another `Locator`. They do not query yet.
+These methods return another lazy `Locator` (or `LocatorExpect`) in memory without querying the page yet.
 
-| Method | Description |
-|--------|-------------|
-| `page()` | The `Page` this locator belongs to. |
-| `timeout()` | How long this locator waits. |
-| `with_timeout(timeout)` | The same locator with a different wait. |
-| `strict()` | Fail with `StrictModeViolation` (how many matched) as soon as more than one element matches. `count`, `infos`, `all` and `all_waiting` stay allowed, and so do `first`, `last` and `nth`. |
-| `locator(selector)` | A locator for matches inside this one. |
-| `nth(index)` | The match at `index` (zero-based). |
-| `first()` | The first match. |
-| `last()` | The last match. |
-| `visible()` | Only a match that is visible. |
-| `parent()` | The parent of the match. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `loc.page()` | `&Page` | The `Page` this locator belongs to. |
+| `loc.timeout()` | `Duration` | How long this locator waits before timing out. |
+| `loc.with_timeout(timeout)` | `Locator` | The same locator with a custom `Duration` wait. |
+| `loc.strict()` | `Locator` | Fails with `StrictModeViolation` whenever more than one element matches (`count`, `infos`, `all`, `all_waiting`, `first`, `last`, and `nth` remain allowed). |
+| `loc.locator(selector)` | `Locator` | Child locator scoped inside matches of this locator. |
+| `loc.nth(index)` | `Locator` | Zero-based match at `index`. |
+| `loc.first()` | `Locator` | First matching element. |
+| `loc.last()` | `Locator` | Last matching element. |
+| `loc.visible()` | `Locator` | Filters to visible matches only. |
+| `loc.parent()` | `Locator` | Parent element of the match. |
+| `loc.expect()` | `LocatorExpect` | Retrying assertion builder (`loc.expect().to_be_visible().await?`). |
 
-## Reading
+## Reading *(all `.await?`)*
 
-| Method | Description |
-|--------|-------------|
-| `count()` | How many match. Does not fail strict mode. |
-| `all()` | A `Locator` for each current match. |
-| `all_waiting()` | The same, after waiting for at least one. |
-| `wait_for(state)` | Waits until the match reaches a `State`: `Present`, `Visible`, `Hidden` or `Absent`. |
-| `info()` | An `ElementInfo` snapshot: `tag`, `text` (`innerText`), `html`, `attributes`, `rect`, `visible`. |
-| `infos()` | One `ElementInfo` per match. |
-| `text()` | Rendered text of the first match. |
-| `numeric_text()` | Waits until the first match's trimmed text parses as a finite number and returns it (Python's `get_numeric_text`). |
-| `html()` | Outer HTML of the first match. |
-| `attribute(name)` | The attribute, or `None` when it is absent. |
-| `bounding_box()` | A `Rect` in the document, not the viewport (`x`, `y`, `width`, `height`, CSS pixels). |
-| `viewport_rect()` | A `Rect` in the viewport. |
-| `screen_rect()` | A `Rect` in screen coordinates, for a desktop tool. Exact for a normal window; approximate when a docked panel shares the toolbar. |
-| `urls()` | Absolute `http`, `https`, `ftp` and `file` URLs from `href` and `src` on the match and inside it, in page order, without repeats. |
-| `exists()` | Whether any match is in the DOM. |
-| `is_visible()` | Whether a match is visible. |
-| `is_checked()` | Whether a checkbox or radio is checked. |
-| `is_selected()` | Whether an option is selected. |
-| `is_enabled()` | Whether the control is enabled. |
-| `screenshot()` | PNG bytes of the element. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `loc.count().await?` | `usize` | Immediate count of matching elements (does not wait; does not fail strict mode). |
+| `loc.all().await?` | `Vec<Locator>` | One pinned `Locator` per current match (does not wait). |
+| `loc.all_waiting().await?` | `Vec<Locator>` | Waits for at least one match up to timeout, then returns one `Locator` per match (or empty `Vec` on timeout). |
+| `loc.wait_for(state).await?` | `()` | Waits until the match reaches `State` (`Present`, `Visible`, `Hidden`, or `Absent`). |
+| `loc.info().await?` | `ElementInfo` | Snapshot containing `tag`, `text` (`innerText`), `html`, `attributes`, `rect`, and `visible`. |
+| `loc.infos().await?` | `Vec<ElementInfo>` | One `ElementInfo` per current match. |
+| `loc.text().await?` | `String` | Rendered text of the first match. |
+| `loc.numeric_text().await?` | `f64` | Waits until the first match's trimmed text parses as a finite number and returns it. |
+| `loc.html().await?` | `String` | `outerHTML` of the first match. |
+| `loc.attribute(name).await?` | `Option<String>` | Attribute value, or `None` when absent. |
+| `loc.bounding_box().await?` | `Rect` | Document-relative `Rect` (`x`, `y`, `width`, `height` in CSS pixels). |
+| `loc.viewport_rect().await?` | `Rect` | Viewport-relative `Rect`. |
+| `loc.center().await?` | `Point` | Viewport center coordinates (`Point { x, y }`) of the element after scrolling into view. |
+| `loc.screen_rect().await?` | `Rect` | Screen-coordinate `Rect` for OS-level GUI tooling. |
+| `loc.urls().await?` | `Vec<String>` | Deduplicated absolute `http`/`https`/`ftp`/`file` URLs from `href` and `src` inside the match. |
+| `loc.exists().await?` | `bool` | Immediate check whether any match is in the DOM (does not wait). |
+| `loc.is_visible().await?` | `bool` | Immediate check whether a match is rendered and visible. |
+| `loc.is_checked().await?` | `bool` | Whether a checkbox or radio control is checked. |
+| `loc.is_selected().await?` | `bool` | Whether an `<option>` is selected. |
+| `loc.is_enabled().await?` | `bool` | Whether the form control is enabled. |
+| `loc.screenshot().await?` | `Vec<u8>` | Cropped PNG bytes of the element. |
 
 To convert a matched element's HTML into Markdown or parse a `<table>`, pass `locator.html().await?` to `html_to_markdown` or `TableData::extract_all` from `seleniumbase-rs-plugin-extractor` (see [AI & LLM Extraction](/guides/special-pages/ai-extraction)).
 
-## Acting
+## Acting *(all `.await?`)*
 
-Actions wait until the element can take the action, then run. `click_if_visible` is the exception that returns `false` instead of failing when the element never becomes visible.
+Actions auto-wait until the element is attached, visible, and actionable, then execute. `click_if_visible` returns `Ok(false)` instead of timing out when the element never appears.
 
-| Method | Description |
-|--------|-------------|
-| `click()` | Clicks the first match. |
-| `double_click()` | Double-clicks it. |
-| `right_click()` | Right-clicks it. |
-| `hover()` | Moves the pointer onto it. |
-| `click_and_hold(hold)` | Presses and holds for a `Duration`. |
-| `click_with_offset(x, y, from)` | Clicks at an offset. `from` is an `OffsetFrom` (`seleniumbase_rs::sb_cdp`): `Center` measures from the centre, `TopLeft` from the top left corner. |
-| `click_if_visible()` | Clicks if the element becomes visible. Returns `bool`. |
-| `click_if_visible_with_timeout(timeout)` | The same, with this wait. |
-| `drag_to(target)` | Drags this match onto another locator. |
-| `focus()` | Gives the match keyboard focus. |
-| `clear()` | Empties the field. |
-| `fill(text)` | Clears the field and inserts `text` in one step. The page gets `input` events, not one event per key. |
-| `type_text(text)` | Clears the field, then types `text` one key at a time. |
-| `send_keys(text)` | Types `text` one key at a time after what is already there. |
-| `set_value(value)` | Sets the value and fires `input` and `change`. For controls that ignore keys, such as a range slider. |
-| `press(key)` | Focuses the match and presses a `Key`. See [Input](/api/pure-cdp/input). |
-| `select_option(by)` | Chooses an option. `SelectBy::Text`, `SelectBy::Value` or `SelectBy::Index`. |
-| `check()` | Checks a checkbox or radio. |
-| `uncheck()` | Clears a checkbox. |
-| `set_checked(checked)` | Sets the checked state. |
-| `submit()` | Submits the form. |
-| `scroll_into_view()` | Scrolls the match into view. |
-| `set_attribute(name, value)` | Sets an attribute. |
-| `remove()` | Removes the element from the DOM. |
-| `flash()` | Flashes the element so a person can see it. |
-| `flash_with(color, duration)` | Flashes it in `color` for a `Duration`. |
-| `highlight_if_visible()` | Outlines the first match briefly if it is currently visible and returns whether it was highlighted (Python's `highlight_if_visible`). |
-| `expect()` | A `LocatorExpect` for this locator. |
+| Call | Description |
+|------|-------------|
+| `loc.click().await?` | Clicks the first match. |
+| `loc.double_click().await?` | Double-clicks the match. |
+| `loc.right_click().await?` | Context-clicks the match. |
+| `loc.hover().await?` | Moves the pointer onto the match. |
+| `loc.click_and_hold(hold).await?` | Presses and holds the mouse button for `hold: Duration`. |
+| `loc.click_with_offset(x, y, from).await?` | Clicks at `(x, y)` relative to `OffsetFrom::Center` or `OffsetFrom::TopLeft`. |
+| `loc.click_if_visible().await?` | Clicks if visible within timeout, returning `bool`. |
+| `loc.click_if_visible_with_timeout(timeout).await?` | Same as `click_if_visible`, using `timeout: Duration`. |
+| `loc.drag_to(&target).await?` | Drags this element onto another `Locator`. |
+| `loc.focus().await?` | Moves keyboard focus to the match. |
+| `loc.clear().await?` | Clears an input or editable element. |
+| `loc.fill(text).await?` | Clears and inserts `text` in one step (fires `input` without per-character key events). |
+| `loc.type_text(text).await?` | Clears and types `text` one key event at a time. |
+| `loc.send_keys(text).await?` | Appends `text` one key event at a time without clearing first. |
+| `loc.set_value(value).await?` | Assigns `.value` directly and dispatches `input` + `change` (useful for `<input type="range">`). |
+| `loc.press(key).await?` | Focuses the match and presses a `Key`. See [Input](/api/pure-cdp/input). |
+| `loc.select_option(by).await?` | Selects an `<option>` by `SelectBy::Text`, `SelectBy::Value`, or `SelectBy::Index`. |
+| `loc.check().await?` | Ensures a checkbox or radio button is checked. |
+| `loc.uncheck().await?` | Ensures a checkbox is unchecked. |
+| `loc.set_checked(checked).await?` | Sets the checked state explicitly. |
+| `loc.submit().await?` | Submits the enclosing `<form>`. |
+| `loc.scroll_into_view().await?` | Scrolls the element into the viewport. |
+| `loc.set_attribute(name, value).await?` | Sets a DOM attribute on the match. |
+| `loc.remove().await?` | Removes the matched node from the DOM. |
+| `loc.flash().await?` / `loc.flash_with(color, duration).await?` | Highlights the element visually for debugging or demos. |
+| `loc.highlight_if_visible().await?` | Briefly outlines the match if visible and returns `bool`. |
 
 ## LocatorExpect
 
-`locator.expect()` retries until the check holds or the timeout runs out. `not()` flips the check. `timeout(duration)` sets the wait. Both return the expectation.
+`loc.expect()` *(sync)* returns a `LocatorExpect`. Modifiers `.not()` and `.timeout(duration)` are **sync** and return `LocatorExpect`; every `to_*` terminal assertion is **async** (`.await?`).
 
-| Method | Description |
-|--------|-------------|
-| `to_be_visible()` | A match is visible. |
-| `to_be_hidden()` | No match is visible. |
-| `to_exist()` | A match is in the DOM. |
-| `to_have_text(expected)` | The text is exactly `expected`. |
-| `to_contain_text(fragment)` | The text contains `fragment`. |
-| `to_have_attribute(name, value)` | The attribute equals `value`. |
-| `to_be_checked()` | The control is checked. |
-| `to_have_count(expected)` | Exactly `expected` elements match. |
+| Call | Description |
+|------|-------------|
+| `loc.expect().to_be_visible().await?` | Retries until a match is visible. |
+| `loc.expect().to_be_hidden().await?` | Retries until no match is visible. |
+| `loc.expect().to_exist().await?` | Retries until at least one match exists in the DOM. |
+| `loc.expect().to_have_text(expected).await?` | Retries until rendered text equals `expected`. |
+| `loc.expect().to_contain_text(fragment).await?` | Retries until rendered text contains `fragment`. |
+| `loc.expect().to_have_attribute(name, value).await?` | Retries until attribute `name` equals `value`. |
+| `loc.expect().to_be_checked().await?` | Retries until the checkbox or radio is checked. |
+| `loc.expect().to_have_count(expected).await?` | Retries until exact match count equals `expected`. |
 
 ```rust
 use seleniumbase_rs::sb_cdp::Page;
@@ -120,22 +126,22 @@ async fn signed_in(page: &Page) -> Result<(), seleniumbase_rs::SeleniumBaseError
 
 ## PageExpect
 
-`page.expect()` retries a check of the tab. `not()` and `timeout(duration)` work as they do on a locator.
+`page.expect()` *(sync)* returns a `PageExpect`; `.not()` and `.timeout(duration)` are **sync** modifiers, and every `to_*` assertion requires `.await?`.
 
-| Method | Description |
-|--------|-------------|
-| `to_have_title(title)` | The title is exactly `title`. |
-| `to_contain_title(fragment)` | The title contains `fragment`. |
-| `to_have_url(url)` | The URL is exactly `url`. |
-| `to_contain_url(fragment)` | The URL contains `fragment`. |
+| Call | Description |
+|------|-------------|
+| `page.expect().to_have_title(title).await?` | Retries until document title equals `title`. |
+| `page.expect().to_contain_title(fragment).await?` | Retries until document title contains `fragment`. |
+| `page.expect().to_have_url(url).await?` | Retries until current URL equals `url`. |
+| `page.expect().to_contain_url(fragment).await?` | Retries until current URL contains `fragment`. |
 
 ## ResilientLocator
 
-`page.resilient_locator(candidates)` (also re-exported at the crate root as `seleniumbase_rs::ResilientLocator`) holds an ordered list of fallback selectors and caches the index of the last selector that succeeded (logging a `tracing::warn!` on selector fallback).
+`page.resilient_locator(candidates)` *(sync)* (also re-exported at the crate root as `seleniumbase_rs::ResilientLocator`) holds an ordered list of fallback selectors and caches the index of the last selector that succeeded (logging a `tracing::warn!` on selector fallback).
 
-| Method | Description |
-|--------|-------------|
-| `ResilientLocator::new(page, candidates)` | Wraps `page` and a `Vec<Selector>` in priority order. |
-| `candidates()` | Returns `&[Selector]`. |
-| `active_selector()` | Returns `Option<&Selector>` for the currently cached candidate. |
-| `click()`, `hover()`, `type_text(text)`, `text()`, `is_visible()` | Runs against the cached candidate first, falling back through remaining candidates on failure. |
+| Call | Description |
+|------|-------------|
+| `ResilientLocator::new(page, candidates)` *(sync)* | Wraps `page` and an ordered list of candidate `Selector`s. |
+| `rloc.candidates()` *(sync)* | Returns `&[Selector]`. |
+| `rloc.active_selector()` *(sync)* | Returns `Option<&Selector>` for the currently cached candidate. |
+| `rloc.click().await?`, `hover().await?`, `type_text(text).await?`, `text().await?`, `is_visible().await?` | Tries the cached candidate first, falling back across remaining candidates on failure. |

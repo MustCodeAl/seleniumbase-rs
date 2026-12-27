@@ -4,6 +4,12 @@ sidebarTitle: "Modern web technologies"
 description: "The web platform features that change how browser automation and testing work: single-page apps and hydration, web components, WebSockets and Server-Sent Events, service workers, WebAssembly, WebGL and WebGPU, WebRTC, HTTP/3, passkeys, the Privacy Sandbox cookie changes, User-Agent Client Hints and WebDriver BiDi; then the web in three eras (documents, platforms, Web3 and wallets), peer-to-peer technology (BitTorrent, WebRTC data channels, IPFS), and what each means for automation."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Modern web technologies, web eras and peer-to-peer): The web platform features that change how browser automation and testing work: single-page apps and hydration, web components, WebSockets and Server-Sent Events, service workers, WebAssembly, WebGL and WebGPU, WebRTC, HTTP/3, passkeys, the Privacy Sandbox cookie changes, User-Agent Client Hints and WebDriver BiDi; then the web in three eras (documents, platforms, Web3 and wallets), peer-to-peer technology (BitTorrent, WebRTC data channels, IPFS), and what each means for automation. Topics covered: Single-page apps and frameworks; Web components and shadow DOM; WebSockets and Server-Sent Events; Service workers and PWAs; WebAssembly; WebGL and WebGPU. Key APIs/items on this page: `Locator::type_text`, `EventSource`, `Fetch`, `ServiceWorker`, `Page::execute`, `WEBGL_debug_renderer_info`, `SwiftShader`, `Fingerprint`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a page today is rarely a document the server sent whole. It is an
@@ -437,28 +443,30 @@ for the person to approve. Only then does the promise resolve. Signing and
 sending a transaction open the same kind of popup.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#7C3AED", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F5F3FF", "labelBoxBorderColor": "#7C3AED", "labelTextColor": "#4C1D95", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Web App
         participant P as Dapp page
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Signer
         participant W as Wallet extension
-    end
-    box rgba(206, 66, 43, 0.08)
         participant U as Person
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) Network
         participant N as Blockchain node
     end
-    P->>W: request accounts
-    W->>U: popup, approve this site?
-    U-->>W: approve
-    W-->>P: the account address
-    P->>W: send transaction
-    W->>U: popup, confirm and fee
-    U-->>W: confirm, signed with the private key
-    W->>N: the signed transaction
-    N-->>P: confirmed in a block, some time later
+    rect rgb(248, 250, 252)
+        P->>W: request accounts
+        W->>U: popup, approve this site?
+        U-->>W: approve
+        W-->>P: the account address
+        P->>W: send transaction
+        W->>U: popup, confirm and fee
+        U-->>W: confirm, signed with the private key
+        W->>N: the signed transaction
+        N-->>P: confirmed in a block, some time later
+    end
 ```
 
 *A dapp never sees the private key. It receives a signature and an address.*
@@ -499,15 +507,25 @@ simply connect, so they go through three steps:
    encryption always on.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["Browser A"] -- "offer, answer, candidates" --> S["Signaling server"]
-    B["Browser B"] -- "offer, answer, candidates" --> S
+    A("`PEER A
+**Browser A**
+Initiates session`") -->|"offer, answer, candidates"| S("`RENDEZVOUS
+**Signaling server**
+Exchanges SDP and ICE`")
+    B("`PEER B
+**Browser B**
+Answers session`") -->|"offer, answer, candidates"| S
     A <-->|"data channel, direct or via TURN"| B
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class A accent
-    class S,B base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class A hero
+    class S amber
+    class B blue
+    linkStyle 2 stroke:#059669,stroke-width:2.25px,color:#065F46
 ```
 
 *The server only introduces the two browsers. The data does not pass through it.*
@@ -530,34 +548,39 @@ These three words are used loosely, but their original meanings are about how
 many hubs a system has.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 40, "padding": 14}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    subgraph C["Centralized: one hub"]
-        c0((Server)) --- c1((User))
-        c0 --- c2((User))
-        c0 --- c3((User))
+    subgraph C["`**Centralized: One Hub**`"]
+        c0(("`**Server**`")) --- c1(("User"))
+        c0 --- c2(("User"))
+        c0 --- c3(("User"))
     end
-    subgraph D["Decentralized: several hubs"]
-        d0((Hub 1)) --- d1((User))
-        d0 --- d2((User))
-        d3((Hub 2)) --- d4((User))
-        d3 --- d5((User))
+    subgraph D["`**Decentralized: Several Hubs**`"]
+        d0(("`**Hub 1**`")) --- d1(("User"))
+        d0 --- d2(("User"))
+        d3(("`**Hub 2**`")) --- d4(("User"))
+        d3 --- d5(("User"))
         d0 --- d3
     end
-    subgraph F["Distributed: no hub"]
-        f1((Peer)) --- f2((Peer))
-        f2 --- f3((Peer))
-        f3 --- f4((Peer))
+    subgraph F["`**Distributed: No Hub**`"]
+        f1(("`**Peer**`")) --- f2(("`**Peer**`"))
+        f2 --- f3(("`**Peer**`"))
+        f3 --- f4(("`**Peer**`"))
         f4 --- f1
         f1 --- f3
     end
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class c1,c2,c3,d0,d1,d2,d3,d4,d5,f1,f2,f3,f4 base
-    class c0 remote
-    style C fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style D fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style F fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.75px
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px
+    class c0 hero
+    class d0,d3 blue
+    class f1,f2,f3,f4 teal
+    class c1,c2,c3,d1,d2,d4,d5 slate
+    style C fill:#FFFBF7,stroke:#C53A23,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#991B1B
+    style D fill:#EFF6FF,stroke:#2563EB,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#1E40AF
+    style F fill:#F0FDFA,stroke:#0D9488,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#115E59
 ```
 
 *Three shapes. The step from one to the next removes a single point of control and a

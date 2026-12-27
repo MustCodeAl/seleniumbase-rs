@@ -5,6 +5,12 @@ description: "PlaywrightSidecar and PlaywrightTarget of the seleniumbase-rs-play
 keywords: ["playwright", "rustwright", "PlaywrightSidecar", "PlaywrightTarget", "attach", "connect", "run", "devtools_endpoint", "stealth", "sb_cdp"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Playwright bridge API): PlaywrightSidecar and PlaywrightTarget of the seleniumbase-rs-playwright crate: attach rustwright beside an sb_cdp Page or a BaseCase, with every method, its errors and examples. Topics covered: The crate; PlaywrightSidecar; PlaywrightTarget; The rustwright re-export; Errors. Key APIs/items on this page: `sb_cdp`, `BaseCase`, `connect_over_cdp`, `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`. Crate: standalone `seleniumbase-rs-playwright` (`crates/playwright`, NOT a Cargo feature on `seleniumbase-rs`). Attach to a launched `sb_cdp::Page` or `BaseCase` with `PlaywrightSidecar::attach(&page).await?`. Sync: `PlaywrightPage::locator` / `by_*` / `first` / `nth` builders. Async (`.await?`): clicks, fills, queries, screenshots, PDF, and waits.
+
+</Visibility>
+
 <Note>
 
 This page is the reference for the crate `seleniumbase-rs-playwright`. The guide, with the Python formats that map to Rust, the table of Playwright calls and the conversion of a regular Playwright script, is [Playwright mode](/guides/browser-engines/playwright-mode). The browser the bridge attaches to is the [pure CDP engine](/guides/browser-engines/pure-cdp) (`sb_cdp`), which is what Python's CDP Mode (`sb.cdp`) maps to, or the Chrome of a `BaseCase` in UC mode.
@@ -21,17 +27,20 @@ The bridge is a separate crate, not a feature of the library. `seleniumbase-rs` 
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0" }
-seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
+seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
 ```
 
-The crate root has three public items:
+The crate root exports native async Playwright wrappers over `sb_cdp::Page` alongside the `rustwright` sidecar:
 
 | Item | What it is |
 |---|---|
-| `PlaywrightSidecar` | A rustwright client attached beside one of this project's handles, on the tab that handle is on. |
-| `PlaywrightTarget` | The sealed trait of the handles a sidecar attaches beside: `sb_cdp::Page` and `BaseCase`. |
-| `rustwright` | The whole `rustwright` crate, re-exported (`pub use rustwright;`), so a project lists one dependency. |
+| `PlaywrightPage` | Zero-sidecar native async Playwright page (`from_browser(&browser).await?`, `new_page(&browser).await?`, `new(page)` *(sync)*, `goto(url).await?`, `locator(sel)` *(sync)*, `by_role(role)` *(sync)*, `by_role_with(role, RoleOptions)` *(sync)*, `by_text(text, TextMatch)` *(sync)*, `by_label(text, TextMatch)` *(sync)*, `by_test_id(id)` *(sync)*, `sidecar().await?`). |
+| `PlaywrightLocator` | Lazy native async locator (`first()`, `last()`, `nth(i)` *(sync)*; `click().await?`, `fill(text).await?`, `type_text(text).await?`, `press(key).await?`, `focus().await?`, `drag_to(&target).await?`, `check().await?`, `uncheck().await?`, `select_option(by).await?`, `inner_text().await?`, `count().await?`). |
+| `TextMatch` | Explicit text-matching mode (`TextMatch::Exact` or `TextMatch::Substring`) used by `by_text`, `by_label`, `by_placeholder`, `by_alt_text`, and `by_title`. |
+| `PlaywrightSidecar` | A `rustwright` client attached beside `sb_cdp::Page` or `BaseCase` on the active tab (`attach(&target).await?`, `run(|pw| ...).await?`, `close().await?`). |
+| `PlaywrightTarget` | Sealed trait implemented by `sb_cdp::Page` and `BaseCase`. |
+| `rustwright` | Full `rustwright` crate re-export (`pub use rustwright;`). |
 
 All examples on this page import only from `seleniumbase_rs` and `seleniumbase_rs_playwright`.
 

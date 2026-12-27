@@ -65,12 +65,18 @@ impl DevSession for BaseCase {
             .collect())
     }
 
-    /// WebDriver collects no script errors by itself; the console recorder of
-    /// `get_console_messages` does, once started.
-    fn page_errors(
-        &mut self,
-    ) -> impl std::future::Future<Output = Result<Vec<String>, SeleniumBaseError>> + Send {
-        std::future::ready(Ok(Vec::new()))
+    /// Returns uncaught JavaScript errors observed by the active engine (Pure
+    /// CDP page errors, `BiDi` `log.entryAdded`, Chromium browser logs, or the
+    /// in-page collector shim), falling back to an empty list when the driver
+    /// does not expose a log endpoint.
+    async fn page_errors(&mut self) -> Result<Vec<String>, SeleniumBaseError> {
+        match self.js_errors().await {
+            Ok(errors) => Ok(errors),
+            Err(error) => {
+                tracing::debug!(%error, "could not read JS errors from active browser engine");
+                Ok(Vec::new())
+            }
+        }
     }
 
     async fn watch_network(&mut self) -> Result<bool, SeleniumBaseError> {

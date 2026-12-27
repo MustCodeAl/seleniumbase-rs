@@ -169,11 +169,15 @@ pub(crate) fn methods_listing() -> String {
 mod tests {
     use super::*;
 
-    /// The manifest of the Python API, read at compile time from the repository.
-    const PARITY: &str = include_str!("../../../../parity/api.toml");
+    /// Reads `parity/api.toml` from the workspace root when running inside a
+    /// repository checkout, or returns `None` in standalone unpacked `.crate` builds.
+    fn read_parity_manifest() -> Option<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parity/api.toml");
+        std::fs::read_to_string(path).ok()
+    }
 
     /// The `BaseCase` items the manifest says exist, whether implemented or composed.
-    fn basecase_items() -> Vec<String> {
+    fn basecase_items(parity: &str) -> Vec<String> {
         let mut items = Vec::new();
         let mut in_basecase = false;
         let mut available = false;
@@ -186,7 +190,7 @@ mod tests {
                 items.push(item);
             }
         };
-        for line in PARITY.lines() {
+        for line in parity.lines() {
             if line.starts_with('[') {
                 settle(in_basecase, available, &mut rust);
                 in_basecase = line.starts_with("[basecase.");
@@ -210,7 +214,10 @@ mod tests {
 
     #[test]
     fn every_listed_method_is_a_basecase_method_of_the_manifest() {
-        let items = basecase_items();
+        let Some(parity) = read_parity_manifest() else {
+            return;
+        };
+        let items = basecase_items(&parity);
         assert!(
             items.len() > 100,
             "the manifest was not read: {}",

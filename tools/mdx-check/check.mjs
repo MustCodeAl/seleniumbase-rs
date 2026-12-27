@@ -122,7 +122,7 @@ function collectDeclarations(node, scope) {
   }
 }
 
-function checkTree(problems) {
+function checkTree(problems, validRoutes) {
   return () => (tree) => {
     const defined = new Set();
     visit(tree, "mdxjsEsm", (node) => {
@@ -144,15 +144,26 @@ function checkTree(problems) {
       freeNames(estree, defined, free);
       for (const name of free) problems.push(`${at(node)}: ${what} uses \`${name}\`, which is not defined (MDX evaluates braces outside code; write \\{ \\} or put it in backticks)`);
     };
+    const checkSiteRoute = (node, rawUrl, label) => {
+      if (!validRoutes || typeof rawUrl !== "string" || !rawUrl.startsWith("/")) return;
+      const route = rawUrl.split("#")[0].split("?")[0];
+      if (!route || route === "/" || route === "/llms.txt" || route.startsWith("/images/") || route.startsWith("/logo/")) return;
+      if (!validRoutes.has(route)) {
+        problems.push(`${at(node)}: ${label} (${rawUrl}) points to a route that does not exist in docs/ or docs.json redirects`);
+      }
+    };
     visit(tree, (node) => {
       if ((node.type === "mdxFlowExpression" || node.type === "mdxTextExpression") && node.data?.estree) {
         report(node, node.data.estree, "an expression");
       }
       if (node.type === "mdxJsxFlowElement" || node.type === "mdxJsxTextElement") {
         for (const attribute of node.attributes ?? []) {
-          if (attribute.type === "mdxJsxAttribute" && typeof attribute.value === "string"
-              && attribute.name === "href" && RELATIVE_MD.test(attribute.value)) {
-            problems.push(`${at(node)}: href="${attribute.value}" opens the raw file on Docs7; use the site route (/path/page)`);
+          if (attribute.type === "mdxJsxAttribute" && typeof attribute.value === "string" && attribute.name === "href") {
+            if (RELATIVE_MD.test(attribute.value)) {
+              problems.push(`${at(node)}: href="${attribute.value}" opens the raw file on Docs7; use the site route (/path/page)`);
+            } else {
+              checkSiteRoute(node, attribute.value, "href");
+            }
           }
           const estree = attribute.value?.data?.estree ?? attribute.data?.estree;
           if (estree) report(node, estree, `the attribute ${attribute.name ?? "{...}"}`);
@@ -163,6 +174,9 @@ function checkTree(problems) {
       }
       if ((node.type === "link" || node.type === "definition") && RUST_PATH.test(node.url ?? "")) {
         problems.push(`${at(node)}: link (${node.url}) is a Rust path: it resolves in cargo doc, not on Docs7; link the site route or write the name in backticks`);
+      }
+      if ((node.type === "link" || node.type === "definition") && typeof node.url === "string" && node.url.startsWith("/")) {
+        checkSiteRoute(node, node.url, "link");
       }
     });
   };
@@ -259,6 +273,15 @@ function layoutProblems(raw, canon) {
 
 let bad = 0;
 const files = pages(root);
+const configPath = join(root, "docs.json");
+const docsConfig = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : null;
+const onDisk = new Set(files.map((f) => relative(root, f).replace(/\.mdx?$/, "")));
+const validRoutes = new Set([...onDisk].map((p) => `/${p}`));
+if (docsConfig?.redirects) {
+  for (const r of docsConfig.redirects) {
+    if (typeof r?.source === "string") validRoutes.add(r.source);
+  }
+}
 let canon = null;
 try {
   canon = canonicalLayout();
@@ -275,7 +298,7 @@ for (const file of files) {
   try {
     await compile({ value: raw, path: file }, {
       format: file.endsWith(".mdx") ? "mdx" : "mdx",
-      remarkPlugins: [remarkFrontmatter, remarkGfm, checkTree(problems)],
+      remarkPlugins: [remarkFrontmatter, remarkGfm, checkTree(problems, validRoutes)],
     });
   } catch (e) {
     const line = e.line ?? e.place?.line ?? e.position?.start?.line ?? "?";
@@ -297,16 +320,21 @@ if (canon && existsSync(rootDoc)) {
   if (found.length) bad++;
 }
 
-const configPath = join(root, "docs.json");
 let navBad = 0;
-if (existsSync(configPath)) {
-  const nav = navPages(JSON.parse(readFileSync(configPath, "utf8")));
-  const onDisk = new Set(files.map((f) => relative(root, f).replace(/\.mdx?$/, "")));
+if (docsConfig) {
+  const nav = navPages(docsConfig);
   for (const page of [...onDisk].sort()) {
     if (!nav.has(page)) { navBad++; console.log(`${configPath}: ${page} is in no menu of the navigation`); }
   }
   for (const page of [...nav].sort()) {
     if (!onDisk.has(page)) { navBad++; console.log(`${configPath}: the navigation lists ${page}, which has no file`); }
+  }
+  for (const redirect of docsConfig.redirects ?? []) {
+    const dst = String(redirect?.destination ?? "").split("#")[0].replace(/^\//, "");
+    if (dst && dst !== "llms.txt" && !onDisk.has(dst)) {
+      navBad++;
+      console.log(`${configPath}: redirect ${redirect.source} -> ${redirect.destination} does not point directly to an existing page`);
+    }
   }
 }
 

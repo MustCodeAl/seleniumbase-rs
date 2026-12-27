@@ -32,14 +32,41 @@ A running Chromium instance is not one process; it is a small distributed system
 coordinated over IPC:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    COORD["Browser Coordinator Process<br/>(profiles, windows, CDP WebSocket, permissions)"]
-    NET["Network Service Process<br/>(sockets, TLS, DNS, cookie jar)"]
-    GPU["GPU Process<br/>(WebGL, compositing, hardware decode)"]
-    STOR["Storage Service<br/>(IndexedDB, CacheStorage, cookies DB)"]
-    R1["Renderer Process A (Site A)"]
-    R2["Renderer Process B (Site B / OOPIF)"]
-    EXT["Extension Service Worker Process"]
+    COORD("`COORDINATOR
+**Browser Coordinator Process**
+Profiles, windows, CDP WebSocket,
+permissions`")
+
+    subgraph SERVICES["`**Shared System Services**`"]
+        direction LR
+        NET("`NETWORK
+**Network Service**
+Sockets, TLS, DNS,
+cookie jar`")
+        GPU("`GRAPHICS
+**GPU Process**
+WebGL, compositing,
+hardware decode`")
+        STOR("`STORAGE
+**Storage Service**
+IndexedDB, CacheStorage,
+cookies DB`")
+    end
+
+    subgraph SANDBOXES["`**Isolated Origin Sandboxes**`"]
+        direction LR
+        R1("`SITE A
+**Renderer Process A**
+Isolated DOM and V8`")
+        R2("`SITE B / OOPIF
+**Renderer Process B**
+Cross-origin frame`")
+        EXT("`EXTENSIONS
+**Extension Worker**
+Isolated service worker`")
+    end
 
     COORD --> NET
     COORD --> GPU
@@ -48,12 +75,20 @@ flowchart TB
     COORD --> R2
     COORD --> EXT
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class COORD accent
-    class NET,GPU,STOR base
-    class R1,R2,EXT remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class COORD hero
+    class NET blue
+    class GPU violet
+    class STOR amber
+    class R1,R2 teal
+    class EXT emerald
+    style SERVICES fill:#F8FAFC,stroke:#2563EB,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#1E40AF
+    style SANDBOXES fill:#F0FDFA,stroke:#0D9488,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#115E59
 ```
 
 Every **new `Browser` launch** duplicates the coordinator, GPU, network, and

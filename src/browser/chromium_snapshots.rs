@@ -165,7 +165,11 @@ pub fn parse_revision(text: &str) -> Result<u64, SeleniumBaseError> {
     if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(invalid());
     }
-    check_revision(trimmed.parse().map_err(|_| invalid())?)
+    check_revision(
+        trimmed
+            .parse()
+            .map_err(|error| invalid().with_source(error))?,
+    )
 }
 
 /// The newest snapshot revision for this platform (`LAST_CHANGE`).
@@ -185,8 +189,9 @@ pub(crate) async fn latest_revision_at(
 ) -> Result<u64, SeleniumBaseError> {
     let url = platform.last_change_url(host);
     let bytes = fetch_bytes(client, &url, Some(MAX_LISTING_BYTES)).await?;
-    parse_revision(&String::from_utf8_lossy(&bytes))
-        .map_err(|_| SeleniumBaseError::download(&url, "the answer names no revision"))
+    parse_revision(&String::from_utf8_lossy(&bytes)).map_err(|error| {
+        SeleniumBaseError::download(&url, "the answer names no revision").with_source(error)
+    })
 }
 
 /// What a snapshot download left on disk.

@@ -4,6 +4,12 @@ sidebarTitle: "UC, reactor & CDP"
 description: "API reference for seleniumbase_rs::undetected::uc, seleniumbase_rs::undetected::reactor, and seleniumbase_rs::browser::devtools::CdpClient."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (UC Stealth, CdpReactor & DevTools Client): API reference for seleniumbase_rs::undetected::uc, seleniumbase_rs::undetected::reactor, and seleniumbase_rs::browser::devtools::CdpClient. Badges/requirements: Layer 0: core, Pure Rust. Topics covered: Undetected-Chrome CDP helpers (`undetected::uc`); Background CDP Fetch header mutator (`undetected::reactor`); Safe DevTools client (`browser::devtools`). Key APIs/items on this page: `undetected::uc`, `undetected::reactor`, `browser::devtools::CdpClient`, `crate::undetected`, `UC_STEALTH_SCRIPT`, `cdc_`, `CLEAR_CDC_SCRIPT`, `apply_uc_stealth`. Stealth Layer 0 lives in core `seleniumbase-rs` (`undetected::{patcher, dprocess, reactor, uc}`, `sb_cdp::{human, webrtc}`, `browser::devtools`). Layers 1-4 (`identity`, `client`, `network`, `session`, `*FingerprintExt`, `StealthLayer`, `MitmProxy`, `CdpSession`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth` v0.18.0. Use `BrowserConfig::builder().mode(DriverMode::Uc)` or Pure CDP `LaunchOptions::builder()`; never pass `.fingerprint(...)` directly on core builders (use `with_fingerprint` / `with_stealth` from `seleniumbase-rs-stealth`).
+
+</Visibility>
+
 <Badge color="blue">Layer 0: core</Badge> <Badge color="green">Pure Rust</Badge>
 
 When you attach directly to a WebDriver or DevTools session without loading `seleniumbase-rs-stealth`, Layer 0 provides lightweight undetected-chrome scripts (`undetected::uc`), a background `Fetch.requestPaused` header mutator (`undetected::reactor`), and a WebDriver CDP passthrough (`browser::devtools::CdpClient`) designed not to trigger anti-bot domain probes.

@@ -122,7 +122,6 @@ fn plugin_list_shows_every_builtin_plugin_and_none_is_on_by_default() {
     for (name, category) in [
         ("shield", "privacy"),
         ("block-resources", "core"),
-        ("crx", "extension"),
         ("fetcher", "core"),
         ("extractor", "core"),
         ("batcher", "environment"),
@@ -149,12 +148,12 @@ fn plugin_list_marks_what_the_file_the_variable_and_the_flags_turn_on() {
     let dir = tempfile::tempdir().expect("temp dir");
     std::fs::write(
         dir.path().join("sbase_config.toml"),
-        "[plugins]\nenable = [\"crx\"]\n",
+        "[plugins]\nenable = [\"browser\"]\n",
     )
     .unwrap();
     let enabled = |output: &Output| -> Vec<String> {
         let text = stdout(output);
-        ["shield", "block-resources", "crx"]
+        ["shield", "block-resources", "browser"]
             .into_iter()
             .filter(|name| row(&text, name)[2] == "yes")
             .map(str::to_owned)
@@ -163,7 +162,7 @@ fn plugin_list_marks_what_the_file_the_variable_and_the_flags_turn_on() {
 
     let file = run(dir.path(), &[], &["plugin", "list"]);
     assert!(file.status.success(), "{}", stderr(&file));
-    assert_eq!(enabled(&file), ["crx"], "the file alone");
+    assert_eq!(enabled(&file), ["browser"], "the file alone");
 
     let variable = run(dir.path(), &[("SB_PLUGINS", "shield")], &["plugin", "list"]);
     assert_eq!(
@@ -489,7 +488,7 @@ fn plugin_info_of_an_unknown_name_exits_2_and_lists_the_known_ones() {
     assert!(stdout(&output).is_empty(), "{}", stdout(&output));
     let message = stderr(&output);
     assert!(message.contains("`sheild`"), "{message}");
-    assert!(message.contains("known: shield, crx"), "{message}");
+    assert!(message.contains("known: shield, fetcher"), "{message}");
 }
 
 #[test]
@@ -588,18 +587,16 @@ fn the_webdriver_engine_refuses_the_fetcher_because_it_cannot_host_a_task_or_int
 }
 
 #[test]
-fn naming_crx_and_browser_together_builds_and_runs_both() {
+fn browser_plugin_accepts_consolidated_crx_options() {
     let dir = tempfile::tempdir().expect("temp dir");
     let run = run(
         dir.path(),
         &[],
         &[
             "--plugin",
-            "crx",
-            "--plugin",
             "browser",
             "--plugin-opt",
-            "crx.files=[]",
+            "browser.crx_zip=[]",
             "plugin",
             "list",
         ],
@@ -607,7 +604,6 @@ fn naming_crx_and_browser_together_builds_and_runs_both() {
 
     assert!(run.status.success(), "{}", stderr(&run));
     let text = stdout(&run);
-    assert_eq!(row(&text, "crx")[2], "yes");
     assert_eq!(row(&text, "browser")[2], "yes");
 }
 
@@ -819,7 +815,7 @@ fn assert_refused_before_a_browser(run: &Run, wanted: &[&str]) {
 #[test]
 fn an_unknown_plugin_is_refused_with_the_known_names_and_no_browser_starts() {
     let run = against_a_fake_server(None, &[], &["--plugin", "sheild"], &OPEN);
-    assert_refused_before_a_browser(&run, &["`sheild`", "known: shield, crx"]);
+    assert_refused_before_a_browser(&run, &["`sheild`", "known: shield, fetcher"]);
 
     let from_variable = against_a_fake_server(None, &[("SB_PLUGINS", "shield,sheild")], &[], &OPEN);
     assert_refused_before_a_browser(&from_variable, &["`sheild`"]);

@@ -7,20 +7,36 @@
 
 use usage_lib::{Spec, SpecArg, SpecCommand, SpecFlag};
 
-/// The front matter, a note on how the page is made, then the reference.
+/// The front matter, agent summary, a note on how the page is made, then the reference.
 pub(crate) fn render(spec: &Spec) -> String {
-    let mut out = String::from(
+    let version_str = spec
+        .version
+        .as_deref()
+        .map(prose)
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+    let mut out = format!(
         "---\n\
          title: \"CLI reference\"\n\
          sidebarTitle: \"CLI reference\"\n\
          description: \"Every sbrs command with its arguments and flags, generated from the parser.\"\n\
          ---\n\n\
+         <Visibility for=\"agents\">\n\n\
+         Summary for AI exports (CLI reference): Every `sbrs` command with its arguments and flags, \
+         generated from the parser ({bin} {version}). Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` \
+         ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew \
+         (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or \
+         `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v{pkg_ver} seleniumbase-rs-cli`. \
+         `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.\n\n\
+         </Visibility>\n\n\
          <Info>\n\n\
          Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by \
          `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`. \
          Do not edit it by hand. For the common commands by task, see the \
          [CLI TL;DR](/ecosystem/cli/tldr).\n\n\
          </Info>\n\n",
+        bin = spec.bin,
+        version = version_str,
+        pkg_ver = env!("CARGO_PKG_VERSION"),
     );
     let root = &spec.cmd;
     if let Some(version) = &spec.version {

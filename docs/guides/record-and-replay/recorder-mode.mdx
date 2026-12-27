@@ -403,16 +403,34 @@ parse. See [Recorder CLI](/guides/record-and-replay/recorder-cli) for both forma
 </Warning>
 
 ```mermaid
-graph LR
-  A["sbrs mkrec, or save_recording_json"] --> B["Action file: an array of actions"]
-  B --> C["sbrs replay"]
-  D["Hand-written scenario: a name and steps"] --> E["sbrs run-scenario"]
-  B -.->|fails to parse| E
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
+flowchart LR
+  A("`RECORDER
+**sbrs mkrec**
+or save_recording_json`") --> B("`SCHEMA A
+**Action file**
+JSON array of actions`")
+  B --> C("`REPLAY CLI
+**sbrs replay**
+Runs recorded actions`")
+  D("`SCHEMA B
+**Hand-written scenario**
+Name and steps object`") --> E("`SCENARIO CLI
+**sbrs run-scenario**
+Runs scenario schema`")
+  B -.->|"fails to parse"| E
 
-  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  class A accent
-  class B,C,D,E base
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+  classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  class A hero
+  class B blue
+  class C,E emerald
+  class D violet
+  linkStyle 1 stroke:#059669,stroke-width:2px
+  linkStyle 2 stroke:#059669,stroke-width:2px
+  linkStyle 3 stroke:#E11D48,stroke-width:2px,color:#9F1239
 ```
 
 Action files are portable and can be replayed by CI jobs without recompiling a

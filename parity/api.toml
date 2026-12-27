@@ -1951,8 +1951,8 @@ status = "not-applicable"
 reason = "Subscribe to protocol events with Page::events / Browser::events."
 
 [cdp."append_data_to_logs"]
-status = "not-applicable"
-reason = "Write files with std::fs; artifacts::ensure_latest_logs_dir gives the logs folder."
+status = "implemented"
+rust = "Page::append_data_to_logs"
 
 [cdp."assert_any_of_elements_present"]
 status = "composed"
@@ -2769,8 +2769,8 @@ rust = "Cookies::save"
 note = "`page.cookies().save(..)`."
 
 [cdp."save_data_to_logs"]
-status = "not-applicable"
-reason = "Write files with std::fs; artifacts::ensure_latest_logs_dir gives the logs folder."
+status = "implemented"
+rust = "Page::save_data_to_logs"
 
 [cdp."save_file_as"]
 status = "implemented"

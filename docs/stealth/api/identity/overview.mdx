@@ -4,6 +4,12 @@ sidebarTitle: "identity"
 description: "API reference for Layer 1 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::identity): pure Rust persona modeling, Fingerprint v2, Spoof states, StealthPolicy presets, Mimic specimens, BayesianSampler, and probe capture."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (identity (Fingerprints, Spoof, StealthPolicy, Specimens, Bayesian Sampler)): API reference for Layer 1 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::identity): pure Rust persona modeling, Fingerprint v2, Spoof states, StealthPolicy presets, Mimic specimens, BayesianSampler, and probe capture. Badges/requirements: Layer 1: identity, Always on (zero BoringSSL), no unsafe. Topics covered: When to use it; Depend on it; Features; Policy levels (`StealthPolicy`); Module map; Re-exports at `seleniumbase_rs_stealth::identity`. Key APIs/items on this page: `seleniumbase_rs_stealth::identity`, `Fingerprint`, `ProfileFingerprint`, `Specimen`, `StealthPolicy`, `FingerprintGenerator`, `BayesianSampler`, `audit_coherence()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 1: identity</Badge> <Badge color="green">Always on (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `seleniumbase_rs_stealth::identity` (`src/identity/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) is Layer 1 of the stealth stack. It is pure Rust, always enabled even with `default-features = false`, and compiles with zero BoringSSL, zero JS/CDP transport, and `#![forbid(unsafe_code)]`.

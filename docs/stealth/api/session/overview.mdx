@@ -4,6 +4,12 @@ sidebarTitle: "session"
 description: "API reference of seleniumbase_rs_stealth::session: CdpSession, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session (CdpSession, challenge, jar, ledger, passport)): API reference of seleniumbase_rs_stealth::session: CdpSession, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession. Badges/requirements: Experimental, Layer: session. Topics covered: When to use it; Depend on it; Features; Module map; Re-exports at `session`; Guides. Key APIs/items on this page: `seleniumbase_rs_stealth::session`, `CdpSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 `seleniumbase_rs_stealth::session` (`src/session/` in

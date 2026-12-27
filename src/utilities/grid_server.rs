@@ -956,19 +956,28 @@ mod tests {
             path
         }
 
-        /// The log once it contains `text`, or as it stands after ten seconds.
-        ///
-        /// The stand-in is a separate process, so on a busy machine it can still
-        /// be starting when `start` returns.
-        fn log_with(path: &Path, text: &str) -> String {
-            let deadline = Instant::now() + Duration::from_secs(10);
-            loop {
-                let log = fs::read_to_string(path).unwrap_or_default();
-                if log.contains(text) || Instant::now() >= deadline {
-                    return log;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
+        /// Creates a named pipe and opens both ends non-blockingly so the
+        /// stand-in `java` can signal once its arguments have been logged.
+        fn ready_fifo(
+            dir: &Path,
+        ) -> (
+            PathBuf,
+            tokio::net::unix::pipe::Receiver,
+            tokio::net::unix::pipe::Sender,
+        ) {
+            let path = dir.join("ready.fifo");
+            let status = Command::new("mkfifo")
+                .arg(&path)
+                .status()
+                .expect("run mkfifo");
+            assert!(status.success(), "mkfifo failed: {status}");
+            let rx = tokio::net::unix::pipe::OpenOptions::new()
+                .open_receiver(&path)
+                .expect("open ready fifo receiver");
+            let keepalive = tokio::net::unix::pipe::OpenOptions::new()
+                .open_sender(&path)
+                .expect("open ready fifo keepalive sender");
+            (path, rx, keepalive)
         }
 
         const WAITS: &str = "echo \"fake java: $*\"\n\
@@ -998,9 +1007,22 @@ mod tests {
             }
         }
 
-        #[test]
-        fn a_grid_can_be_started_found_and_stopped() {
-            let fix = fixture(GridRole::Hub, WAITS);
+        #[tokio::test]
+        async fn a_grid_can_be_started_found_and_stopped() {
+            use tokio::io::AsyncReadExt as _;
+
+            let signal_dir = tempfile::tempdir().unwrap();
+            let (fifo, mut ready, _keepalive) = ready_fifo(signal_dir.path());
+            let body = format!(
+                "echo \"fake java: $*\"\n\
+                 printf ok > '{}'\n\
+                 trap 'kill $child 2>/dev/null; exit 0' TERM\n\
+                 sleep 120 &\n\
+                 child=$!\n\
+                 wait $child",
+                fifo.display()
+            );
+            let fix = fixture(GridRole::Hub, &body);
             let launch = GridLaunch::hub(&fix.jar).java(&fix.java).port(4999);
 
             let record = fix
@@ -1014,7 +1036,12 @@ mod tests {
                 fix.process.state().unwrap(),
                 RunState::Running(record.clone())
             );
-            let log = log_with(&fix.process.log_path(), "hub --port 4999");
+            let mut signal = [0_u8; 2];
+            tokio::time::timeout(Duration::from_secs(10), ready.read_exact(&mut signal))
+                .await
+                .expect("stand-in java wrote its args within 10 s")
+                .expect("read ready fifo");
+            let log = fs::read_to_string(fix.process.log_path()).unwrap();
             assert!(log.contains("fake java: -jar"), "{log}");
             assert!(log.contains("hub --port 4999"), "{log}");
 

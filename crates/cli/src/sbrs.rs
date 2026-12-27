@@ -654,14 +654,13 @@ pub(crate) fn resolve_proxy(
     }))
 }
 
-/// The folder `sbrs patch-chrome` keeps the patched copy in: the flag, else the variable
-/// (`SB_PATCH_CACHE_DIR`), else a folder of the user's cache.
+/// The cache base folder `sbrs patch-chrome` passes to `ChromeBinaryPatcher`:
+/// `--cache-dir`, else `SB_PATCH_CACHE_DIR`, else the platform cache directory
+/// (matching `ChromeBinaryPatcher`'s default `seleniumbase-rs/chrome-patches` layout).
 pub(crate) fn patch_cache_dir(flag: Option<String>, variable: Option<String>) -> PathBuf {
-    flag.or(variable).map(PathBuf::from).unwrap_or_else(|| {
-        dirs::cache_dir()
-            .unwrap_or_default()
-            .join("sb-chrome-patches")
-    })
+    flag.or(variable)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::cache_dir().unwrap_or_default())
 }
 
 /// The browser `sbrs devtools` launches: its binary (`None` to search for

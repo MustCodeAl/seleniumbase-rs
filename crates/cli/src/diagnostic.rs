@@ -1,11 +1,12 @@
-//! The report `sbrs` and `sbrs-mcp` print when a command fails, drawn by [`miette`].
+//! The report `sbrs`, `sbrs-mcp`, and `sbrs-dev` print when a command fails, combining
+//! [`miette`]'s structured error layout with [`color_eyre`]'s panic/backtrace report hooks.
 //!
 //! [`Failure::of`] reads any error and keeps what a person needs: the message, a code that names
 //! the kind of failure (`sbrs::element_not_found`), the hint of the first `SeleniumBaseError` in
 //! the chain as the help line, and the causes the message does not already say. [`render`] draws
 //! it; [`print()`] writes it to standard error.
 //!
-//! Colour follows the rules of the rest of the command line (`rich_helper::use_color`: a
+//! Colour follows the rules of the rest of the command line (`TerminalCaps::detect_stderr`: a
 //! terminal, no `NO_COLOR`, `TERM` not `dumb`). With none, and always when standard error is a
 //! pipe or a file, the report is plain ASCII and its lines are not wrapped, so a log or a test
 //! can search it. The exit status is not decided here: it stays
@@ -17,18 +18,60 @@
 use std::error::Error;
 use std::fmt;
 use std::io::IsTerminal;
+use std::sync::Once;
 
+use color_eyre::Section as _;
+use color_eyre::config::{HookBuilder, Theme};
+use color_eyre::eyre::{Report, eyre};
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
 use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::cli::scripts::rich_helper::sanitize;
-pub(crate) use seleniumbase_rs::common::color::install_panic_hook;
-use seleniumbase_rs::common::color::{TerminalCaps, format_backtrace};
+use seleniumbase_rs::common::color::TerminalCaps;
 
 /// The width a report wraps at on a terminal that does not say how wide it is.
 pub(crate) const DEFAULT_WIDTH: usize = 80;
 
 /// The code of an error that is neither a `SeleniumBaseError` nor an I/O error.
 const GENERIC_CODE: &str = "error";
+
+/// Whether a rendered report emits ANSI colour and box-drawing glyphs or plain ASCII.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ColorMode {
+    /// Plain ASCII with zero ANSI escape sequences (pipes, logs, `NO_COLOR`).
+    Plain,
+    /// Terminal ANSI colours and Unicode box-drawing characters.
+    Colored,
+}
+
+impl ColorMode {
+    pub(crate) fn from_caps(caps: TerminalCaps) -> Self {
+        if caps.supports_color() {
+            Self::Colored
+        } else {
+            Self::Plain
+        }
+    }
+}
+
+/// Installs the CLI [`color_eyre`] panic and error-report hooks once per process.
+///
+/// Honours `NO_COLOR`, `TERM=dumb`, and non-TTY standard error by selecting an unstyled
+/// [`Theme::new()`] theme when colour is disabled, so piped logs and tests never receive
+/// stray ANSI sequences.
+pub(crate) fn install_panic_hook() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let caps = TerminalCaps::detect_stderr();
+        let builder = if caps.supports_color() {
+            HookBuilder::default()
+        } else {
+            HookBuilder::default().theme(Theme::new())
+        };
+        if let Err(error) = builder.install() {
+            tracing::debug!(%error, "color-eyre hook was already installed");
+        }
+    });
+}
 
 /// An error as [`miette`] reads it: a message, a code, a help line, and the causes below it.
 ///
@@ -43,8 +86,8 @@ pub(crate) struct Failure {
 }
 
 impl Failure {
-    /// The failure `error` is, for the program `program` (`sbrs` or `sbrs_mcp`, the start of
-    /// the code).
+    /// The failure `error` is, for the program `program` (`sbrs`, `sbrs_mcp`, or `sbrs_dev`,
+    /// the start of the code).
     pub(crate) fn of(program: &str, error: &(dyn Error + 'static)) -> Self {
         let summary = error.to_string();
         let mut said = vec![summary.clone()];
@@ -153,14 +196,36 @@ fn terminal_width() -> usize {
     }
 }
 
-/// `failure` drawn as a report: with colour and box-drawing characters when `color`, else in
-/// plain ASCII. It wraps at `wrap_at` columns when that is given and keeps every line whole
+/// Builds a [`color_eyre::eyre::Report`] carrying the sanitized error code, message chain,
+/// and any [`SeleniumBaseError::hint`] suggestion section.
+pub(crate) fn eyre_report(program: &str, error: &(dyn Error + 'static)) -> Report {
+    let failure = Failure::of(program, error);
+    let mut chain = Vec::new();
+    let mut current: Option<&Failure> = Some(&failure);
+    while let Some(link) = current {
+        chain.push(link.message.clone());
+        current = link.cause.as_deref();
+    }
+    let code = failure.code.as_deref().unwrap_or(GENERIC_CODE);
+    let mut iter = chain.into_iter().rev();
+    let base = iter.next().unwrap_or_else(|| sanitize(&error.to_string()));
+    let mut report = eyre!("{code}: {base}");
+    for outer in iter {
+        report = report.wrap_err(outer);
+    }
+    if let Some(help) = failure.help {
+        report = report.suggestion(help);
+    }
+    report
+}
+
+/// `failure` drawn as a report: with colour and box-drawing characters when [`ColorMode::Colored`],
+/// else in plain ASCII. It wraps at `wrap_at` columns when that is given and keeps every line whole
 /// when it is not.
-pub(crate) fn render(failure: &Failure, color: bool, wrap_at: Option<usize>) -> String {
-    let theme = if color {
-        GraphicalTheme::unicode()
-    } else {
-        GraphicalTheme::none()
+pub(crate) fn render(failure: &Failure, mode: ColorMode, wrap_at: Option<usize>) -> String {
+    let theme = match mode {
+        ColorMode::Colored => GraphicalTheme::unicode(),
+        ColorMode::Plain => GraphicalTheme::none(),
     };
     let handler = GraphicalReportHandler::new_themed(theme).with_links(false);
     let handler = match wrap_at {
@@ -177,20 +242,20 @@ pub(crate) fn render(failure: &Failure, color: bool, wrap_at: Option<usize>) -> 
 }
 
 /// Prints the report of `error` to standard error: coloured and wrapped on a terminal, plain
-/// and unwrapped anywhere else.
+/// and unwrapped anywhere else. When `RUST_BACKTRACE` is active, also renders the enriched
+/// [`color_eyre`] report with backtrace context.
 pub(crate) fn print(program: &str, error: &(dyn Error + 'static)) {
     let caps = TerminalCaps::detect_stderr();
-    let color = caps.supports_color();
+    let mode = ColorMode::from_caps(caps);
     let wrap_at = std::io::stderr().is_terminal().then(terminal_width);
-    anstream::eprint!("{}", render(&Failure::of(program, error), color, wrap_at));
+    anstream::eprint!("{}", render(&Failure::of(program, error), mode, wrap_at));
     if std::env::var("RUST_BACKTRACE")
         .map(|v| v != "0")
         .unwrap_or(false)
     {
-        let backtrace = std::backtrace::Backtrace::capture();
-        if backtrace.status() == std::backtrace::BacktraceStatus::Captured {
-            anstream::eprintln!("\n{}", format_backtrace(&format!("{backtrace}"), color));
-        }
+        install_panic_hook();
+        let report = eyre_report(program, error);
+        anstream::eprintln!("\n{report:?}");
     }
 }
 
@@ -198,7 +263,7 @@ pub(crate) fn print(program: &str, error: &(dyn Error + 'static)) {
 mod tests {
     use super::*;
 
-    /// An error with a cause below it, as `anyhow`-style wrappers make.
+    /// An error with a cause below it, as `anyhow`/`eyre`-style wrappers make.
     #[derive(Debug)]
     struct Wrapped(SeleniumBaseError);
 
@@ -215,7 +280,7 @@ mod tests {
     }
 
     fn plain(error: &(dyn Error + 'static)) -> String {
-        render(&Failure::of("sbrs", error), false, None)
+        render(&Failure::of("sbrs", error), ColorMode::Plain, None)
     }
 
     #[test]
@@ -255,14 +320,14 @@ mod tests {
     fn a_terminal_gets_colour_and_a_wrapped_report() {
         let failure = Failure::of("sbrs", &SeleniumBaseError::element_not_found("#buy"));
 
-        let coloured = render(&failure, true, Some(60));
+        let coloured = render(&failure, ColorMode::Colored, Some(60));
 
         assert!(coloured.contains('\x1b'), "{coloured:?}");
         assert!(
             coloured.contains('\u{2715}') || coloured.contains('\u{d7}'),
             "{coloured:?}"
         );
-        let uncoloured = render(&failure, false, Some(60));
+        let uncoloured = render(&failure, ColorMode::Plain, Some(60));
         assert!(!uncoloured.contains('\x1b'), "{uncoloured:?}");
         assert!(
             uncoloured.lines().all(|line| line.len() <= 60),
@@ -309,7 +374,6 @@ mod tests {
     }
 
     #[test]
-
     fn a_cause_the_message_already_contains_is_not_repeated() {
         let error = SeleniumBaseError::from(std::io::Error::new(
             std::io::ErrorKind::NotFound,
@@ -344,46 +408,43 @@ mod tests {
     #[test]
     fn the_code_starts_with_the_program() {
         let failure = Failure::of("sbrs_mcp", &SeleniumBaseError::invalid_config("bad"));
-        let text = render(&failure, false, None);
+        let text = render(&failure, ColorMode::Plain, None);
 
         assert!(text.contains("sbrs_mcp::invalid_config"), "{text}");
     }
 
     #[test]
     fn an_escape_sequence_in_the_message_cannot_reach_the_terminal() {
-        let error = SeleniumBaseError::assertion_failed("title was \x1b[2Jowned");
+        let error = SeleniumBaseError::invalid_config("bad \x1b[31mred\x1b[0m value");
 
         let text = plain(&error);
 
         assert!(!text.contains('\x1b'), "{text:?}");
-        assert!(text.contains("title was \u{fffd}[2Jowned"), "{text:?}");
+        assert!(
+            text.contains("bad \u{fffd}[31mred\u{fffd}[0m value"),
+            "{text:?}"
+        );
     }
 
     #[test]
-    fn backtrace_formatting_respects_color_flag() {
-        let sample = "stack backtrace:\n   0: 0x102345678 - seleniumbase_rs::browser::session::connect\n             at src/browser/session/connect.rs:42:15\n   1: 0x102345890 - std::sys::backtrace\n             at library/std/src/sys/backtrace.rs:20:5";
-        let uncolored = format_backtrace(sample, false);
-        assert_eq!(uncolored, sample);
+    fn eyre_report_carries_sanitized_causes_and_suggestion() {
+        install_panic_hook();
+        let error = Wrapped(SeleniumBaseError::navigation(
+            "https://a.test",
+            "dns \x1b[31mfail\x1b[0m",
+        ));
+        let rendered = format!("{:?}", eyre_report("sbrs", &error));
 
-        let colored = format_backtrace(sample, true);
-        assert!(colored.contains('\x1b'), "{colored}");
-        // Check frame 0 styled
-        assert!(colored.contains("\x1b[36m0:\x1b[0m"), "{colored}");
-        // Check crate code highlighted in green
+        assert!(!rendered.contains('\x1b'), "{rendered:?}");
+        assert!(rendered.contains("could not open the page"), "{rendered}");
+        assert!(rendered.contains("sbrs::navigation"), "{rendered}");
         assert!(
-            colored.contains("\x1b[1;32mseleniumbase_rs::browser::session::connect\x1b[0m"),
-            "{colored}"
+            rendered.contains("dns \u{fffd}[31mfail\u{fffd}[0m"),
+            "{rendered:?}"
         );
-        // Check std code muted in blue
         assert!(
-            colored.contains("\x1b[2;34mstd::sys::backtrace\x1b[0m"),
-            "{colored}"
-        );
-        // Check location line highlighted
-        assert!(
-            colored
-                .contains("\x1b[4;36msrc/browser/session/connect.rs\x1b[0m\x1b[1;33m:42:15\x1b[0m"),
-            "{colored}"
+            rendered.contains("Check that 'https://a.test' is spelled right"),
+            "{rendered}"
         );
     }
 }

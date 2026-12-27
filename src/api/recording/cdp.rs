@@ -247,6 +247,18 @@ fn cdp_special_call(command: &RecordedCommand) -> Result<CdpCall, String> {
             locator(source),
             locator(destination)
         ))),
+        C::DragAndDropWithOffset { selector, offset }
+            if super::rust_code::parse_drag_offset(offset.as_deref()).is_some() =>
+        {
+            let (x, y) = super::rust_code::parse_drag_offset(offset.as_deref()).unwrap_or((0, 0));
+            Ok(CdpCall::importing(
+                format!(
+                    "{{ let start = {}.center().await?; page.mouse().drag(start, Point::new(start.x + {x}.0, start.y + {y}.0)).await?; }}",
+                    locator(selector)
+                ),
+                "Point",
+            ))
+        }
         C::AssertAttribute {
             selector,
             attribute,

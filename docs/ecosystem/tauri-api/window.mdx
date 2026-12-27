@@ -5,6 +5,12 @@ description: "The window commands of the Tauri plugin's WebDriver endpoint: the 
 keywords: ["tauri", "window", "rect", "maximize", "fullscreen", "webdriver"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Window): The window commands of the Tauri plugin's WebDriver endpoint: the one handle, the window rectangle, maximize, minimize and full screen. Topics covered: Window rectangle; Get window handle; Get window handles; Switch to window; Get window rect; Set window rect. Key APIs/items on this page: `NSWindow`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 The endpoint drives one window: the one labelled `main`, or else another
 window of the app. Its handle is always `main`. The rectangle comes from the
 native window, not the page, which cannot tell: WKWebView reports `outerWidth`
@@ -223,21 +229,42 @@ and keeps its rectangle, asking again every quarter of a second if a request
 was lost, and giving up after two seconds.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["Asked"] --> B{"Full screen,<br/>maximized or<br/>minimized?"}
-    B -- yes --> C["Leave the state<br/>(wait up to 3 s,<br/>then for the frame)"]
-    C -- left --> B
-    C -- "still in it after 3 s" --> D
-    B -- no --> D["Move, then resize"]
-    D --> E{"Size and place<br/>reached and kept?"}
-    E -- yes --> F["Answer the rectangle"]
-    E -- "no, 250 ms" --> D
-    E -- "no, 2 s" --> F
+    A("`REQUEST
+**Asked**
+Set window rect`") --> B{"`**Full screen, maximized,
+or minimized?**`"}
+    B -->|"yes"| C("`UNSTAGE
+**Leave the state**
+Wait up to 3 s,
+then for the frame`")
+    C -->|"left"| B
+    C -->|"still in it after 3 s"| D
+    B -->|"no"| D("`APPLY
+**Move, then resize**
+Request OS geometry`")
+    D --> E{"`**Size and place
+reached and kept?**`"}
+    E -->|"yes"| F("`DONE
+**Answer rectangle**
+Settled bounds`")
+    E -->|"no, 250 ms"| D
+    E -->|"no, 2 s"| F
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class A,C,D,F base
-    class B,E caution
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A slate
+    class B,E amber
+    class C blue
+    class D teal
+    class F heroOk
+    linkStyle 2 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 6 stroke:#059669,stroke-width:2px,color:#065F46
+    linkStyle 7 stroke:#D97706,stroke-width:2px,color:#92400E
 ```
 
 Normally this takes well under a second. The waits are bounded, not short: a

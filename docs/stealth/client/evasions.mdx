@@ -3,6 +3,12 @@ title: "Evasions and launch flags"
 sidebarTitle: "Evasions and launch flags"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Evasions and launch flags): Topics covered: Launch flags; Evasion scripts; Native-level (CDP) spoofing; Complementary defenses. Key APIs/items on this page: `BiDi`, `evasions::permitted_switch`, `evasions::bootstrap_script`, `evasions::cdc_scrub()`, `cdc_`, `DriverMode::Uc`, `DriverMode::Cdp`, `evasions::safe_cdp_overrides`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 A fingerprint reaches the browser in three forms: launch flags or preferences, given when the
 browser starts; evasions, page scripts that run in every document before the
 page's own scripts; and native-level overrides sent over CDP or WebDriver `BiDi`.

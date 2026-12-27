@@ -18,7 +18,7 @@
 
 use super::captcha_site;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use captcha_site::Site;
 use seleniumbase_rs::sb_cdp::Captcha;
@@ -39,16 +39,16 @@ fn config() -> BrowserConfig {
 
 /// Whether `script` (which returns a boolean) is true within `within`.
 async fn becomes_true(sb: &BaseCase, script: &str, within: Duration) -> bool {
-    let deadline = Instant::now() + within;
-    loop {
-        if sb.execute_script(script).await.ok() == Some(Value::Bool(true)) {
-            return true;
+    tokio::time::timeout(within, async {
+        loop {
+            if sb.execute_script(script).await.ok() == Some(Value::Bool(true)) {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    })
+    .await
+    .is_ok()
 }
 
 const CLEARED: &str = "return !!(document.body && document.body.dataset.cleared === '1');";

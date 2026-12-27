@@ -55,7 +55,6 @@ const _: fn() = || {
     handle::<seleniumbase_rs::sb_cdp::TraceRecorder>();
     handle::<seleniumbase_rs::sb_cdp::Interception>();
     handle::<seleniumbase_rs::sb_cdp::CdpInbox>();
-    handle::<seleniumbase_rs::sb_cdp::StealthPlan>();
     handle::<seleniumbase_rs::sb_cdp::DevToolsEndpoint>();
     handle::<seleniumbase_rs::sb_cdp::LaunchOptions>();
     handle::<seleniumbase_rs::sb_cdp::LaunchOptionsBuilder>();
@@ -77,12 +76,6 @@ const _: fn() = || {
     handle::<seleniumbase_rs::SeleniumBaseError>();
     handle::<seleniumbase_rs::DriverError>();
     handle::<seleniumbase_rs::sb_cdp::TransportError>();
-    value::<seleniumbase_rs::Fingerprint>();
-    handle::<seleniumbase_rs::FingerprintBuilder>();
-    handle::<seleniumbase_rs::FingerprintError>();
-    value::<seleniumbase_rs::StealthPolicy>();
-    value::<seleniumbase_rs::ProxyConfig>();
-    value::<seleniumbase_rs::CapturedFingerprint>();
     value::<seleniumbase_rs::sb_cdp::WcagLevel>();
     value::<seleniumbase_rs::sb_cdp::AccessibilityImpact>();
     value::<seleniumbase_rs::sb_cdp::AccessibilitySource>();
@@ -99,12 +92,12 @@ const _: fn() = || {
 #[test]
 fn the_webdriver_engine_handles_are_send_and_sync() {
     let settings = seleniumbase_rs::RunSettings::builder()
-        .headless(true)
+        .demo_mode(true)
         .build();
     let returned = std::thread::spawn(move || settings)
         .join()
         .expect("worker thread returns RunSettings");
-    assert!(returned.headless);
+    assert!(returned.demo_mode());
 }
 
 /// The configuration and the settings are built on one thread and read on another.
@@ -116,14 +109,17 @@ fn the_configuration_types_are_send_and_sync() {
     let returned = std::thread::spawn(move || (config, settings, policy))
         .join()
         .expect("worker thread returns configuration types");
-    assert_eq!(returned.0.browser, seleniumbase_rs::Browser::Chrome);
+    assert_eq!(returned.0.browser.kind, seleniumbase_rs::Browser::Chrome);
     assert_eq!(returned.2, seleniumbase_rs::RetryPolicy::default());
 }
 
 /// The pure CDP engine: the handles are cheap to clone and every clone is usable on any task.
 #[test]
 fn the_pure_cdp_handles_are_send_and_sync() {
-    let endpoint = seleniumbase_rs::sb_cdp::DevToolsEndpoint::new("127.0.0.1", 9222);
+    let endpoint = seleniumbase_rs::sb_cdp::DevToolsEndpoint::new(
+        "http://127.0.0.1:9222",
+        "ws://127.0.0.1:9222/devtools/browser/test",
+    );
     let cloned = endpoint.clone();
     let returned = std::thread::spawn(move || cloned)
         .join()
@@ -136,7 +132,10 @@ fn the_pure_cdp_handles_are_send_and_sync() {
 fn the_pure_cdp_values_are_send_and_sync() {
     use seleniumbase_rs::sb_cdp;
 
-    let options = sb_cdp::PoolOptions::builder().max_browsers(3).build();
+    let options = sb_cdp::PoolOptions::builder()
+        .max_browsers(3)
+        .build()
+        .expect("valid pool options");
     let req = sb_cdp::CdpRequest {
         id: 7,
         method: "Page.reload".to_owned(),
@@ -164,18 +163,6 @@ fn the_value_types_a_task_returns_are_send_and_sync() {
     assert_eq!(ret_cookie.name, "sid");
     assert_eq!(ret_sel.as_str(), "#login");
     assert!(ret_err.to_string().contains("boom"));
-}
-
-/// The fingerprint is built once and handed to every browser of a pool.
-#[test]
-fn the_fingerprint_types_are_send_and_sync() {
-    let policy = seleniumbase_rs::StealthPolicy::default();
-    let fp = seleniumbase_rs::Fingerprint::builder().build();
-    let (ret_policy, ret_fp) = std::thread::spawn(move || (policy, fp))
-        .join()
-        .expect("worker thread returns fingerprint types");
-    assert_eq!(ret_policy, seleniumbase_rs::StealthPolicy::default());
-    assert!(!format!("{ret_fp:?}").is_empty());
 }
 
 /// The fixtures of the `testing` feature are moved into the test body that `run` drives.

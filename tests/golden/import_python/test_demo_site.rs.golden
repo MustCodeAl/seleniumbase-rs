@@ -118,9 +118,7 @@ async fn test_demo_site(sb: Sb) -> Result<()> {
         // Highlight a page element (Also asserts visibility)
         sb.highlight("h2").await?;
         // Actions with Demo Mode enabled
-        // TODO(source line 116): `self.headed` has no Rust equal
-        //     self.headed
-        if false {
+        if sb.is_headed() {
             sb.activate_demo_mode().await?;
         }
         sb.type_text("input", "Have a Nice Day!").await?;

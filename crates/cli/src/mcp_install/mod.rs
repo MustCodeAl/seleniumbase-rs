@@ -39,9 +39,9 @@ use std::fs;
 use std::io::{self, IsTerminal, Write};
 
 use mcp_dock_lib_rs::{
-    Client, ClientReport, Env, Job, Scope, Task, absolute, audit_all_clients, check_name,
-    exit_code, parse_clients, perform, print_reports, registered, registration_binary,
-    verify_install,
+    Client, ClientReport, DockAction, Env, InstallPlan, ReportMode, Scope, absolute,
+    audit_all_clients, check_name, execute, exit_code, parse_clients, print_reports, registered,
+    registration_binary, verify_install,
 };
 use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::cli::plugin_cmd::check_selection;
@@ -365,12 +365,12 @@ pub fn install(
         plugin_opts: &request.plugin_opts,
         only: request.only,
     });
-    let job = Job {
+    let job = InstallPlan {
         env,
         scope: request.scope,
         dry_run: request.dry_run,
     };
-    let task = Task::Install {
+    let task = DockAction::Install {
         entries: &entries,
         force: request.force,
     };
@@ -379,9 +379,14 @@ pub fn install(
     }
     let reports: Vec<ClientReport> = clients
         .iter()
-        .map(|client| perform(&job, *client, &task))
+        .map(|client| execute(&job, *client, &task))
         .collect();
-    print_reports(&reports, request.dry_run, out, err);
+    let mode = if request.dry_run {
+        ReportMode::DryRun
+    } else {
+        ReportMode::Applied
+    };
+    print_reports(&reports, mode, out, err);
     if !request.dry_run {
         verify_installed_clients(env, &reports, request.scope, &entries, err);
     }
@@ -438,25 +443,30 @@ pub fn uninstall(
         let _ = writeln!(err, "dry run: nothing is written or run");
     }
     let names = names(&request.name, request.only);
-    let job = Job {
+    let job = InstallPlan {
         env,
         scope: request.scope,
         dry_run: request.dry_run,
     };
-    let task = Task::Uninstall { names: &names };
+    let task = DockAction::Uninstall { names: &names };
     if request.all && !request.dry_run {
         show_preview(&job, &clients, &task, out);
     }
     let reports: Vec<ClientReport> = clients
         .iter()
-        .map(|client| perform(&job, *client, &task))
+        .map(|client| execute(&job, *client, &task))
         .collect();
-    print_reports(&reports, request.dry_run, out, err);
+    let mode = if request.dry_run {
+        ReportMode::DryRun
+    } else {
+        ReportMode::Applied
+    };
+    print_reports(&reports, mode, out, err);
     exit_code(&reports)
 }
 
 /// The config file `task` will change, before anything is written.
-fn config_path(job: &Job<'_>, client: Client) -> Option<std::path::PathBuf> {
+fn config_path(job: &InstallPlan<'_>, client: Client) -> Option<std::path::PathBuf> {
     match job.scope {
         Scope::User => client.user_path(job.env),
         Scope::Project => client.project_path(job.env),
@@ -464,15 +474,20 @@ fn config_path(job: &Job<'_>, client: Client) -> Option<std::path::PathBuf> {
 }
 
 /// Prints the planned changes, one line per entry: client, config file, add or remove.
-/// Called before [`perform`] so the list is on the screen before any file changes.
-fn show_preview(job: &Job<'_>, clients: &[Client], task: &Task<'_>, out: &mut dyn Write) {
+/// Called before [`execute`] so the list is on the screen before any file changes.
+fn show_preview(
+    job: &InstallPlan<'_>,
+    clients: &[Client],
+    task: &DockAction<'_>,
+    out: &mut dyn Write,
+) {
     let (verb, entry_names): (&str, Vec<&str>) = match task {
-        Task::Install { entries, .. } => (
+        DockAction::Install { entries, .. } => (
             "add",
             entries.iter().map(|entry| entry.name.as_str()).collect(),
         ),
-        Task::Uninstall { names } => ("remove", names.iter().map(String::as_str).collect()),
-        Task::Repair { write, remove } => (
+        DockAction::Uninstall { names } => ("remove", names.iter().map(String::as_str).collect()),
+        DockAction::Repair { write, remove } => (
             "repair",
             write
                 .iter()

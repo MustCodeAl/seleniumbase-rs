@@ -21,7 +21,7 @@
 //! Set `SB_WEBDRIVER_URL` to use a remote grid instead of the chromedriver that
 //! `BaseCase` starts on port 9515.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::api::presentation::{PresentationTheme, Transition};
 use seleniumbase_rs::{BaseCase, BrowserConfig};
@@ -70,14 +70,16 @@ fn work_in_a_temporary_folder() -> WorkDir {
 
 /// Waits until `css` is visible, or `limit` has passed.
 async fn becomes_visible(sb: &BaseCase, css: &str, limit: Duration) -> bool {
-    let started = Instant::now();
-    while started.elapsed() < limit {
-        if sb.is_element_visible(css).await.unwrap_or(false) {
-            return true;
+    tokio::time::timeout(limit, async {
+        loop {
+            if sb.is_element_visible(css).await.unwrap_or(false) {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    false
+    })
+    .await
+    .is_ok()
 }
 
 #[tokio::test]
@@ -100,9 +102,13 @@ async fn a_displayed_chart_is_drawn_and_a_headless_browser_waits_one_second() {
         .color("orange")
         .await
         .unwrap();
-    let started = Instant::now();
-    let path = sb.display_chart().await.expect("the chart is displayed");
-    let waited = started.elapsed();
+    let started = jiff::Timestamp::now();
+    let path = tokio::time::timeout(Duration::from_secs(30), async { sb.display_chart().await })
+        .await
+        .expect("display_chart did not finish within 30 s")
+        .expect("the chart is displayed");
+    let waited = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
 
     assert!(
         path.ends_with("saved_charts/my_chart.html"),
@@ -111,7 +117,6 @@ async fn a_displayed_chart_is_drawn_and_a_headless_browser_waits_one_second() {
     );
     assert!(path.is_file());
     assert!(waited >= Duration::from_secs(1), "waited {waited:?}");
-    assert!(waited < Duration::from_secs(30), "waited {waited:?}");
     assert!(becomes_visible(&sb, "canvas#sb-chart-default", Duration::from_secs(10)).await);
     let drawn = sb
         .execute_script(
@@ -244,10 +249,13 @@ async fn begin_presentation_shows_nothing_in_a_headless_browser() {
         .expect("connect to browser");
 
     sb.add_slide("<h1>Hi</h1>").await.unwrap();
-    let started = Instant::now();
-    let shown = sb.begin_presentation().await.expect("nothing to fail");
+    let shown = tokio::time::timeout(Duration::from_secs(5), async {
+        sb.begin_presentation().await
+    })
+    .await
+    .expect("begin_presentation did not wait")
+    .expect("nothing to fail");
     assert_eq!(shown, None);
-    assert!(started.elapsed() < Duration::from_secs(5));
     assert!(
         !dir.path().join("saved_presentations").exists(),
         "no file was written either"

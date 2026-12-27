@@ -89,6 +89,35 @@ async fn check_output_dir(
     (metadata.is_some(), writable, free)
 }
 
+fn collect_binary_problems(
+    chrome: Option<&std::path::Path>,
+    driver: &crate::resources::assets::DriverLookup,
+    problems: &mut Vec<String>,
+) {
+    use crate::resources::assets::DriverLookup;
+
+    if chrome.is_none() {
+        problems.push(
+            "No Chrome or Chromium was found. Install Google Chrome, or set SB_CHROME_BIN to \
+             its executable before starting the server (the Pure CDP server reads it)."
+                .to_owned(),
+        );
+    }
+    match driver {
+        DriverLookup::MissingConfigured(path) => problems.push(format!(
+            "CHROMEDRIVER_PATH names {}, which is not a file. Fix or unset it, or run `sbrs \
+             install`.",
+            path.display()
+        )),
+        DriverLookup::NotFound => problems.push(
+            "No chromedriver was found. The WebDriver servers (sb, driver) need one: run `sbrs \
+             install`. The Pure CDP server does not."
+                .to_owned(),
+        ),
+        DriverLookup::Found(_) => {}
+    }
+}
+
 pub(super) async fn diagnose_environment<S: Send + 'static>(
     ctx: Ctx<S>,
 ) -> Result<Output, ToolError> {
@@ -102,36 +131,29 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
         Err(_) => "busy: another call is using it",
     };
 
-    let chrome = crate::undetected::patcher::find_system_chrome();
+    let (chrome, driver) = match tokio::task::spawn_blocking(|| {
+        (
+            crate::undetected::patcher::find_system_chrome(),
+            lookup_chromedriver(),
+        )
+    })
+    .await
+    {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, "blocking browser/driver lookup task failed");
+            (None, DriverLookup::NotFound)
+        }
+    };
     let chrome_major = match &chrome {
         Some(path) => binary_major(path).await,
         None => None,
     };
-    if chrome.is_none() {
-        problems.push(
-            "No Chrome or Chromium was found. Install Google Chrome, or set SB_CHROME_BIN to \
-             its executable before starting the server (the Pure CDP server reads it)."
-                .to_owned(),
-        );
-    }
-    let driver = lookup_chromedriver();
     let driver_major = match driver.found() {
         Some(path) => binary_major(path).await,
         None => None,
     };
-    match &driver {
-        DriverLookup::MissingConfigured(path) => problems.push(format!(
-            "CHROMEDRIVER_PATH names {}, which is not a file. Fix or unset it, or run `sbrs \
-             install`.",
-            path.display()
-        )),
-        DriverLookup::NotFound => problems.push(
-            "No chromedriver was found. The WebDriver servers (sb, driver) need one: run `sbrs \
-             install`. The Pure CDP server does not."
-                .to_owned(),
-        ),
-        DriverLookup::Found(_) => {}
-    }
+    collect_binary_problems(chrome.as_deref(), &driver, &mut problems);
     let (versions, version_problem) = version_check(driver_major, chrome_major);
     problems.extend(version_problem);
 
@@ -174,7 +196,8 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
         "versions": versions,
         "driver_cache": driver_cache(std::path::Path::new(
             crate::browser::binaries::DOWNLOADS_DIR,
-        )),
+        ))
+        .await,
         "output_dir": {
             "path": output_dir,
             "exists": exists,
@@ -182,23 +205,10 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
             "free_disk_bytes": free,
         },
         "build": build_info(),
-        "tokensave": tokensave_info(),
         "chromedriver_path_variable": variable("CHROMEDRIVER_PATH"),
         "sb_settings": settings,
         "problems": problems,
     }))
-}
-
-/// Checks whether the optional `tokensave` CLI and `.tokensave/` index are present.
-fn tokensave_info() -> Value {
-    let path = which::which("tokensave").ok();
-    let indexed_cwd = std::path::Path::new(".tokensave").is_dir();
-    json!({
-        "installed": path.is_some(),
-        "path": path.map(|p| p.display().to_string()),
-        "indexed_cwd": indexed_cwd,
-        "bridge_enabled": cfg!(feature = "mcp-tokensave"),
-    })
 }
 
 /// Below this much free space, saving evidence is likely to fail.
@@ -207,10 +217,9 @@ const LOW_DISK: u64 = 1024 * 1024 * 1024;
 /// The cargo features that change what this library can do, with whether this
 /// build has each. A feature that is off makes the calls that need it fail
 /// with an error that names it.
-const FEATURES: [(&str, bool); 27] = [
+const FEATURES: [(&str, bool); 26] = [
     ("webdriver", cfg!(feature = "webdriver")),
     ("mcp-server", cfg!(feature = "mcp-server")),
-    ("mcp-tokensave", cfg!(feature = "mcp-tokensave")),
     ("profiling", cfg!(feature = "profiling")),
     ("test-util", cfg!(feature = "test-util")),
     ("plugins", cfg!(feature = "plugins")),
@@ -263,19 +272,23 @@ fn build_info() -> Value {
 
 /// The folder the drivers `sbrs install` fetches go to: where it is, whether
 /// it is there, and what is in it.
-fn driver_cache(dir: &std::path::Path) -> Value {
+async fn driver_cache(dir: &std::path::Path) -> Value {
     let absolute = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => {
-            let mut names: Vec<String> = entries
-                .filter_map(|entry| match entry {
-                    Ok(entry) => Some(entry.file_name().to_string_lossy().into_owned()),
+    let entries = match tokio::fs::read_dir(dir).await {
+        Ok(mut entries) => {
+            let mut names = Vec::new();
+            loop {
+                match entries.next_entry().await {
+                    Ok(Some(entry)) => {
+                        names.push(entry.file_name().to_string_lossy().into_owned());
+                    }
+                    Ok(None) => break,
                     Err(error) => {
                         tracing::debug!(%error, dir = %dir.display(), "skipping unreadable entry in driver cache");
-                        None
+                        break;
                     }
-                })
-                .collect();
+                }
+            }
             names.sort();
             names.truncate(50);
             Some(names)
@@ -500,12 +513,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_driver_cache_lists_what_is_in_it_and_says_when_it_is_not_there() {
+    #[tokio::test]
+    async fn the_driver_cache_lists_what_is_in_it_and_says_when_it_is_not_there() {
         let dir = tempfile::tempdir().unwrap();
         let cache = dir.path().join("downloaded_drivers");
 
-        let missing = driver_cache(&cache);
+        let missing = driver_cache(&cache).await;
         assert_eq!(missing["exists"], false);
         assert_eq!(missing["entries"], json!([]));
         assert!(
@@ -515,10 +528,14 @@ mod tests {
                 .ends_with("downloaded_drivers")
         );
 
-        std::fs::create_dir(&cache).unwrap();
-        std::fs::write(cache.join("geckodriver"), "").unwrap();
-        std::fs::write(cache.join("chromedriver"), "").unwrap();
-        let present = driver_cache(&cache);
+        tokio::fs::create_dir(&cache).await.unwrap();
+        tokio::fs::write(cache.join("geckodriver"), "")
+            .await
+            .unwrap();
+        tokio::fs::write(cache.join("chromedriver"), "")
+            .await
+            .unwrap();
+        let present = driver_cache(&cache).await;
         assert_eq!(present["exists"], true);
         assert_eq!(present["entries"], json!(["chromedriver", "geckodriver"]));
     }

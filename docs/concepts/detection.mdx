@@ -4,6 +4,12 @@ sidebarTitle: "Detection and spoofing"
 description: "How websites tell automated browsers from people (user agent and Client Hints, automation and headless tells, canvas, WebGL and audio fingerprints, TLS and HTTP/2 fingerprints, behaviour), why a fingerprint must be coherent, what spoofing and UC mode do, and where seleniumbase-rs answers each signal."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How detection and spoofing work): How websites tell automated browsers from people (user agent and Client Hints, automation and headless tells, canvas, WebGL and audio fingerprints, TLS and HTTP/2 fingerprints, behaviour), why a fingerprint must be coherent, what spoofing and UC mode do, and where seleniumbase-rs answers each signal. Topics covered: Why sites check at all; The signals, layer by layer; The user agent and Client Hints; Automation tells; The `cdc_` variables; Headless tells. Key APIs/items on this page: `cdc_`, `HeadlessChrome`, `Fingerprint`, `Array`, `Promise`, `Symbol`, `Object`, `Proxy`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a site checks many small signals: what JavaScript reports, how the
@@ -361,16 +367,33 @@ changes the handshake.
 ## Where seleniumbase-rs answers
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 42, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart BT
-    N["Network<br/>proxy, WebRTC policy, TLS and HTTP/2 (stealth crates)"] --> L["Launch<br/>flags, preferences, binary patching"]
-    L --> C["DevTools overrides<br/>user agent, Client Hints, time zone, locale, geolocation"]
-    C --> J["Page script<br/>evasion providers run before the page's own scripts"]
-    J --> B["Behaviour<br/>humanized mouse and keyboard"]
+    N("`LAYER 1 - NETWORK
+**Wire and proxy**
+Proxy, WebRTC policy, TLS and HTTP/2`") --> L("`LAYER 2 - LAUNCH
+**Process startup**
+Flags, preferences, binary patching`")
+    L --> C("`LAYER 3 - PROTOCOL
+**DevTools overrides**
+User agent, Client Hints, timezone, locale, geo`")
+    C --> J("`LAYER 4 - RUNTIME
+**Page script**
+Evasion providers run before page scripts`")
+    J --> B("`LAYER 5 - INTERACTION
+**Behaviour**
+Humanized mouse curves and keyboard timing`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class N,L,C,B base
-    class J caution
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class N blue
+    class L teal
+    class C violet
+    class J orange
+    class B hero
 ```
 
 *Each layer has its own way to change what the site sees*

@@ -366,8 +366,8 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn a_command_is_judged_by_its_status_and_stopped_at_the_limit() {
+    #[tokio::test]
+    async fn a_command_is_judged_by_its_status_and_stopped_at_the_limit() {
         let sh = |script: &str| {
             let mut command = Command::new("/bin/sh");
             command.args(["-c", script]);
@@ -376,13 +376,15 @@ mod tests {
         let limit = Duration::from_secs(5);
         assert_eq!(run_with_limit(sh("exit 0"), limit), Ended::Ok);
         assert_eq!(run_with_limit(sh("exit 3"), limit), Ended::Failed(Some(3)));
-        let started = Instant::now();
         let short = Duration::from_millis(200);
-        assert_eq!(
-            run_with_limit(sh("sleep 30"), short),
-            Ended::TimedOut(short)
-        );
-        assert!(started.elapsed() < Duration::from_secs(10));
+        let timed_out = tokio::time::timeout(
+            Duration::from_secs(10),
+            tokio::task::spawn_blocking(move || run_with_limit(sh("sleep 30"), short)),
+        )
+        .await
+        .expect("run_with_limit stopped the hanging command before 10 s")
+        .expect("runner task did not panic");
+        assert_eq!(timed_out, Ended::TimedOut(short));
         let missing = Command::new("/nonexistent/program");
         assert!(matches!(
             run_with_limit(missing, limit),

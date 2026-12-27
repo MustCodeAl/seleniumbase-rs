@@ -33,7 +33,15 @@ pub fn logo(color: bool) -> String {
 
 /// Prints the banner to standard output, in colour when that is a terminal.
 pub fn print_logo() {
-    println!("{}", logo(use_color(Stream::Stdout)));
+    use std::io::Write as _;
+
+    if let Err(error) = writeln!(
+        std::io::stdout().lock(),
+        "{}",
+        logo(use_color(Stream::Stdout))
+    ) {
+        tracing::debug!(%error, "failed to write logo to stdout");
+    }
 }
 
 #[cfg(test)]

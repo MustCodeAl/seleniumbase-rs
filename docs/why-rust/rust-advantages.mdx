@@ -4,6 +4,12 @@ sidebarTitle: "Taking advantage of Rust"
 description: "How async, Result, traits, types and Cargo make browser tests faster to write and harder to break."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Taking advantage of Rust): How async, Result, traits, types and Cargo make browser tests faster to write and harder to break. Topics covered: Errors you cannot forget; Many browsers at once; One helper for both engines; Options the compiler checks; Tests are Cargo tests; One binary to ship. Key APIs/items on this page: `BrowserPool`, `BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `BaseCase`, `sb_cdp::Page`, `DriverMode::Uc`. Architecture and benchmark rationale for `seleniumbase-rs` v0.18.1 (Rust 1.100, edition 2024, tracking Python SeleniumBase 4.60.4). Measured container benchmarks vs Python `seleniumbase 4.60.3` show 42x-207x lower browser action latency and 8.7x less driving-process RAM on Pure CDP (`sb_cdp`). Not yet published on crates.io (install from GitHub tag `v0.18.1`).
+
+</Visibility>
+
 <Info>
 
 **In short:** the same browser test in Rust gets errors you cannot forget, real
@@ -151,7 +157,7 @@ environment, no package manager on the target machine. Copy the binary into a
 container or a CI image, or install it from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.0 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 seleniumbase-rs-cli
 ```
 
 See [Deployment](/guides/production/deployment) and [Docker](/guides/production/docker).

@@ -524,11 +524,12 @@ impl DriverElement<'_> {
             SelectBy::Text(text) => select.select_by_visible_text(text).await,
             SelectBy::Value(value) => select.select_by_value(value).await,
             SelectBy::Index(index) => {
-                let index = u32::try_from(index).map_err(|_| {
+                let index = u32::try_from(index).map_err(|error| {
                     SeleniumBaseError::invalid_config(format!(
                         "option index {index} is too large (at most {})",
                         u32::MAX
                     ))
+                    .with_source(error)
                 })?;
                 select.select_by_index(index).await
             }

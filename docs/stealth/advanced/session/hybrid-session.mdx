@@ -2,6 +2,12 @@
 title: "HybridSession"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (HybridSession): Badges/requirements: Feature: network. Topics covered: The loop; What adapts, and what it presents; Building one; Moving by hand; Errors; What to know. Key APIs/items on this page: `seleniumbase_rs_stealth::session::HybridSession`, `session::hybrid::HybridSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 Examples importing `seleniumbase_rs_stealth::session::HybridSession` require the
 `network` feature. See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on);
 this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
@@ -94,15 +100,16 @@ went back to HTTP to use it. A body that is not UTF-8 is read lossily.
 In short, the two modes and what moves a session between them:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "primaryColor": "#EFF6FF", "primaryTextColor": "#0F172A", "primaryBorderColor": "#2563EB", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC"}}}%%
 stateDiagram-v2
     [*] --> Http: preferred mode (default)
     Http --> Browser: before_fetch, or a challenge met over HTTP (escalation)
     Browser --> Http: a clearance earned (demotion, after_fetch)
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class Http accent
-    class Browser remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.75px
+    class Http hero
+    class Browser blue
 ```
 
 *The two modes, and what moves a session between them*

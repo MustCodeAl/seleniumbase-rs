@@ -120,16 +120,34 @@ before it, and `to_browser_config()` turns the result into a `BrowserConfig`. A
 `BrowserConfig` you build in code with `headless` is final.
 
 ```mermaid
-graph LR
-  A["Settings::default(): headed"] --> B["sbase_config.toml: headless"]
-  B --> C["SB_HEADLESS"]
-  C --> D["sbrs --headless or --headed"]
-  D --> E["to_browser_config()"]
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
+flowchart LR
+  A("`1. DEFAULT
+**Settings::default()**
+headed`") --> B("`2. FILE
+**sbase_config.toml**
+headless = ...`")
+  B --> C("`3. ENV
+**SB_HEADLESS**
+Process environment`")
+  C --> D("`4. CLI FLAG
+**sbrs flag**
+--headless or --headed`")
+  D --> E("`RESULT
+**to_browser_config()**
+Effective browser mode`")
 
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-  class A,B,C,D base
-  class E remote
+  classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  class A slate
+  class B blue
+  class C teal
+  class D orange
+  class E hero
+  linkStyle 3 stroke:#C53A23,stroke-width:2px
 ```
 
 ## Switch between headless and headed

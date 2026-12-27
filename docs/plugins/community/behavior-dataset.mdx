@@ -4,6 +4,12 @@ sidebarTitle: "behavior-dataset"
 description: "Synthetic human-like web behavior generator and batch ML training dataset exporter (JSON, JSONL, CSV events, 33-column feature matrix) built on seleniumbase-rs kinematics."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (behavior-dataset Plugin): Synthetic human-like web behavior generator and batch ML training dataset exporter (JSON, JSONL, CSV events, 33-column feature matrix) built on seleniumbase-rs kinematics. Badges/requirements: Community plugin, no unsafe. Topics covered: Install; Personas, scenarios, and export formats; Usage. Key APIs/items on this page: `seleniumbase_rs::sb_cdp::human::behavior`, `PersonaKind::ALL`, `FastTypist`, `AverageDesktop`, `CarefulReader`, `TrackpadUser`, `MobileTouch`, `DistractedBrowser`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
 `seleniumbase-rs-plugin-behavior-dataset` (`plugins/behavior-dataset` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) generates reproducible, synthetic human interaction timelines built on `seleniumbase_rs::sb_cdp::human::behavior`, extracts kinematic and Fitts's-law ML features, optionally pairs them with synthetic linear baseline negatives, and exports training-ready datasets.

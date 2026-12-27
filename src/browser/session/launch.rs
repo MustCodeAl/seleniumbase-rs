@@ -355,9 +355,14 @@ pub(super) fn resolve_remote_debug(
     if !config.session.auto_start_driver || !config.is_default_webdriver_url() {
         return Ok(Some(port));
     }
+    let fallback = if config.browser.debugging_any_port {
+        crate::browser::launcher::DebugPortFallback::AllowEphemeral
+    } else {
+        crate::browser::launcher::DebugPortFallback::ExactOnly
+    };
     let port = crate::browser::launcher::choose_debug_port(
         port,
-        config.browser.debugging_any_port,
+        fallback,
         crate::browser::launcher::port_is_free,
         crate::browser::launcher::find_free_port,
     )?;

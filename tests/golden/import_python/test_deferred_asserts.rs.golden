@@ -3,13 +3,12 @@
 //! process_deferred_asserts() is called, or the test completes.
 
 use seleniumbase_rs::testing::{rstest, sb, Sb};
-use seleniumbase_rs::{tokio, Result};
-
-// TODO(source line 10): the decorator @pytest.mark.expected_failure is not converted
+use seleniumbase_rs::tokio;
 
 #[rstest]
 #[tokio::test]
-async fn test_deferred_asserts(sb: Sb) -> Result<()> {
+#[should_panic]
+async fn test_deferred_asserts(sb: Sb) {
     sb.run(async |sb| {
         sb.goto("https://xkcd.com/993/").await?;
         sb.wait_for_element("#comic").await?;
@@ -26,4 +25,5 @@ async fn test_deferred_asserts(sb: Sb) -> Result<()> {
         Ok(())
     })
     .await
+    .unwrap();
 }

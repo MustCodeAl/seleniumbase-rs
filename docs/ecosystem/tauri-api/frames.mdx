@@ -3,6 +3,12 @@ title: "Frames"
 description: "Enter same-origin frames of the Tauri app's page and leave them: POST /frame and POST /frame/parent."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Frames): Enter same-origin frames of the Tauri app's page and leave them: POST /frame and POST /frame/parent. Topics covered: Switch to frame; Switch to parent frame. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Only a frame of the same origin as the app's page can be entered (an
 `<iframe srcdoc>` or one of the app's own pages): the plugin works through page
 script, which cannot reach into another origin, so a cross-origin or sandboxed

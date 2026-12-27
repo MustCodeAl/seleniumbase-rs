@@ -95,14 +95,26 @@ would have sent. Both legs then look alike on the wire, and a clearance earned i
 the browser is valid over `HttpSession`.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-  A["Chrome"] -- "CONNECT with the proxy token" --> B["MitmProxy: ends the browser's TLS with an ephemeral-CA leaf"]
-  B -- "replays the request through the impersonating client" --> C["Origin"]
+  A("`BROWSER
+**Chrome**
+Configured via --proxy-server`") -->|"CONNECT with the proxy token"| B("`LOOPBACK PROXY
+**MitmProxy**
+Terminates browser TLS with
+an ephemeral-CA leaf`")
+  B -->|"replays via impersonating client"| C("`REMOTE
+**Origin**
+Sees shaped TLS + H2/H3`")
 
-  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-  classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-  class B accent
-  class A,C remote
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  class A blue
+  class B hero
+  class C teal
+  linkStyle 0 stroke:#2563EB,stroke-width:2px,color:#1E40AF
+  linkStyle 1 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 *One request through MitmProxy.*
