@@ -23,6 +23,7 @@ mod locator_assert;
 mod page_emulation;
 mod page_media_pdf;
 mod page_network;
+mod page_route;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -42,10 +43,10 @@ const MAX_SLEEP_MS: f64 = 1.0e9;
 const MS_PER_SECOND: f64 = 1000.0;
 
 impl<'s> Translator<'s> {
-    pub(super) fn new(flavor: Flavor, python: bool, source: &'s str) -> Self {
+    pub(super) fn new(flavor: Flavor, dialect: super::lexer::Dialect, source: &'s str) -> Self {
         Self {
             flavor,
-            python,
+            python: dialect == super::lexer::Dialect::Python,
             source,
             needs: Needs::default(),
             diagnostics: Vec::new(),
@@ -79,9 +80,9 @@ impl<'s> Translator<'s> {
     }
 
     /// Translates statements into the current test.
-    pub(super) fn run(&mut self, stmts: &[Stmt]) {
+    pub(super) fn run<S: std::borrow::Borrow<Stmt>>(&mut self, stmts: &[S]) {
         for stmt in stmts {
-            self.statement(stmt);
+            self.statement(stmt.borrow());
         }
     }
 
@@ -904,8 +905,8 @@ impl<'s> Translator<'s> {
         Ok(Ev::Page)
     }
 
-    fn cookies(&mut self, items: &[Expr]) -> TResult<Ev> {
-        if !self.page_bound {
+    fn cookies(&mut self, items: &[Expr], target: EmitTarget) -> TResult<Ev> {
+        if target == EmitTarget::Direct && !self.page_bound {
             return Err("setting cookies before a page is open is not converted".to_owned());
         }
         let mut built = Vec::new();
@@ -930,6 +931,7 @@ impl<'s> Translator<'s> {
                         | "secure"
                         | "httpOnly"
                         | "expires"
+                        | "sameSite"
                 ) {
                     return Err(format!("the cookie field `{key}` is not converted"));
                 }
@@ -957,28 +959,43 @@ impl<'s> Translator<'s> {
                 rust_str(&domain)
             );
             if let Some(path) = text(self, "path")? {
-                cookie.push_str(&format!(".path({})", rust_str(&path)));
+                let _ = write!(cookie, ".path({})", rust_str(&path));
             }
             if let Some(secure) = field("secure") {
                 let secure = self.boolean(secure)?;
-                cookie.push_str(&format!(".secure({secure})"));
+                let _ = write!(cookie, ".secure({secure})");
             }
             if let Some(http_only) = field("httpOnly") {
                 let http_only = self.boolean(http_only)?;
-                cookie.push_str(&format!(".http_only({http_only})"));
+                let _ = write!(cookie, ".http_only({http_only})");
             }
             if let Some(expires) = field("expires") {
                 let expires = self.number(expires)?;
                 let expires = float(expires).ok_or("an expiry that is not a number")?;
-                cookie.push_str(&format!(".expires({expires})"));
+                let _ = write!(cookie, ".expires({expires})");
+            }
+            if let Some(same_site) = text(self, "sameSite")? {
+                let variant = match same_site.trim().to_ascii_lowercase().as_str() {
+                    "strict" => "Strict",
+                    "lax" => "Lax",
+                    "none" => "None",
+                    other => {
+                        return Err(format!(
+                            "the cookie `sameSite` value {other:?} is not converted"
+                        ));
+                    }
+                };
+                self.needs.sb_cdp.insert("SameSite");
+                let _ = write!(cookie, ".same_site(SameSite::{variant})");
             }
             built.push(cookie);
         }
         self.needs.sb_cdp.insert("Cookie");
-        Ok(code(format!(
+        let line = Line::Code(format!(
             "page.cookies().set(&[{}]).await?;",
             built.join(", ")
-        )))
+        ));
+        Ok(self.emit_or_defer(vec![line], target))
     }
 
     fn log(&mut self, args: &[Arg]) -> TResult<Ev> {
@@ -1143,6 +1160,8 @@ impl<'s> Translator<'s> {
             "tap",
             "textContent",
             "innerText",
+            "innerHTML",
+            "innerHtml",
             "inputValue",
             "getAttribute",
             "isVisible",
@@ -1241,6 +1260,13 @@ impl<'s> Translator<'s> {
             "title" => Ok(Ev::Value("page.title().await?".to_owned(), Ty::Str)),
             "url" => Ok(Ev::Value("page.url().await?".to_owned(), Ty::Str)),
             "content" => Ok(Ev::Value("page.content().await?".to_owned(), Ty::Str)),
+            "setContent" => (|| {
+                let html = self.text(args.need(0, "the HTML content")?)?;
+                let options = args.options(1)?;
+                check_options(name, &options, &["waitUntil", "timeout"])?;
+                self.needs.helpers.insert(Helper::SetContent);
+                Ok(code(format!("support::set_content(&page, {html}).await?;")))
+            })(),
             "evaluate" => (|| {
                 if args.pos.len() > 1 || !args.kw.is_empty() {
                     return Err("evaluate() with arguments is not converted".to_owned());
@@ -1255,7 +1281,7 @@ impl<'s> Translator<'s> {
             "close" => Ok(Ev::Nothing),
             "setCookie" => {
                 let items: Vec<Expr> = args.pos.iter().map(|e| (*e).clone()).collect();
-                self.cookies(&items)
+                self.cookies(&items, EmitTarget::Direct)
             }
             "dragAndDrop" => (|| {
                 let from = self.selector(args.need(0, "the source")?)?;
@@ -1272,6 +1298,7 @@ impl<'s> Translator<'s> {
                 Ok(code("page.cookies().clear().await?;".to_owned()))
             }
             "emulateMedia" => self.page_emulate_media(name, args),
+            "emulateMediaType" => self.page_emulate_media_type(args),
             "emulateMediaFeatures" => self.page_emulate_media_features(args),
             "emulateTimezone" => self.page_emulate_timezone(args),
             "setOfflineMode" => self.page_set_offline(args),
@@ -1384,43 +1411,75 @@ impl<'s> Translator<'s> {
         if args.pos.len() != 1 || !args.kw.is_empty() {
             return Err("`emulateMediaFeatures()` expects a single feature list".to_owned());
         }
-        let variant = match args.pos.as_slice() {
-            [Expr::Null | Expr::Undefined] => "NoPreference",
-            [Expr::Array(items)] => match items.as_slice() {
-                [] => "NoPreference",
-                [Expr::Object(entries)] => {
-                    let feature = entries.iter().find(|(k, _)| k == "name").map(|(_, v)| v);
-                    let value = entries.iter().find(|(k, _)| k == "value").map(|(_, v)| v);
-                    let (Some(feature), Some(value)) = (feature, value) else {
-                        return Err(
-                            "`emulateMediaFeatures()` feature missing `name` or `value`".to_owned()
-                        );
-                    };
-                    if self.literal_text(feature, "media feature name")? != "prefers-color-scheme" {
-                        return Err(
-                            "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
-                                .to_owned(),
-                        );
-                    }
-                    self.color_scheme_variant("emulateMediaFeatures", value)?
+        match args.pos.as_slice() {
+            [Expr::Null | Expr::Undefined] => {
+                self.needs.sb_cdp.insert("ColorScheme");
+                Ok(code(
+                    "page.emulation().color_scheme(ColorScheme::NoPreference).await?;".to_owned(),
+                ))
+            }
+            [Expr::Array(items)] if items.is_empty() => {
+                self.needs.sb_cdp.insert("ColorScheme");
+                Ok(code(
+                    "page.emulation().color_scheme(ColorScheme::NoPreference).await?;".to_owned(),
+                ))
+            }
+            [Expr::Array(items)] => self.translate_media_feature_items(items),
+            _ => Err(
+                "`emulateMediaFeatures()` beyond `prefers-color-scheme` and `prefers-reduced-motion` is not converted"
+                    .to_owned(),
+            ),
+        }
+    }
+
+    fn translate_media_feature_items(&mut self, items: &[Expr]) -> TResult<Ev> {
+        let mut color_scheme: Option<&'static str> = None;
+        let mut reduced_motion: Option<&'static str> = None;
+        for item in items {
+            let Expr::Object(entries) = item else {
+                return Err(
+                    "`emulateMediaFeatures()` feature entries must be object literals".to_owned(),
+                );
+            };
+            let feature = entries.iter().find(|(k, _)| k == "name").map(|(_, v)| v);
+            let value = entries.iter().find(|(k, _)| k == "value").map(|(_, v)| v);
+            let (Some(feature), Some(value)) = (feature, value) else {
+                return Err("`emulateMediaFeatures()` feature missing `name` or `value`".to_owned());
+            };
+            match self.literal_text(feature, "media feature name")?.as_str() {
+                "prefers-color-scheme" => {
+                    color_scheme = Some(self.color_scheme_variant("emulateMediaFeatures", value)?);
+                }
+                "prefers-reduced-motion" => {
+                    reduced_motion =
+                        Some(self.reduced_motion_variant("emulateMediaFeatures", value)?);
                 }
                 _ => {
                     return Err(
-                        "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
+                        "`emulateMediaFeatures()` beyond `prefers-color-scheme` and `prefers-reduced-motion` is not converted"
                             .to_owned(),
                     );
                 }
-            },
-            _ => {
-                return Err(
-                    "`emulateMediaFeatures()` beyond `prefers-color-scheme` is not converted"
-                        .to_owned(),
-                );
             }
-        };
-        self.needs.sb_cdp.insert("ColorScheme");
+        }
+        if let (Some(scheme), None) = (color_scheme, reduced_motion) {
+            self.needs.sb_cdp.insert("ColorScheme");
+            return Ok(code(format!(
+                "page.emulation().color_scheme(ColorScheme::{scheme}).await?;"
+            )));
+        }
+        let mut builders = String::new();
+        if let Some(scheme) = color_scheme {
+            self.needs.sb_cdp.insert("ColorScheme");
+            let _ = write!(builders, ".color_scheme(ColorScheme::{scheme})");
+        }
+        if let Some(motion) = reduced_motion {
+            self.needs.sb_cdp.insert("ReducedMotion");
+            let _ = write!(builders, ".reduced_motion(ReducedMotion::{motion})");
+        }
+        self.needs.sb_cdp.insert("MediaOptions");
         Ok(code(format!(
-            "page.emulation().color_scheme(ColorScheme::{variant}).await?;"
+            "page.emulation().media(&MediaOptions::new(){builders}).await?;"
         )))
     }
 

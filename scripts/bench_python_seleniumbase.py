@@ -7,7 +7,7 @@ Covers:
   - Python Playwright (``playwright.sync_api``)
   - Python Selenium (raw WebDriver baseline)
 
-Intended to run on Python 3.14 (pinned in ``mise.toml``) in GitLab CI (``bench`` job)
+Intended to run on Python 3.15 (pinned in ``mise.toml``) in GitLab CI (``bench`` job)
 and locally so every engine and language is measured on identical hardware against the
 exact same local loopback HTML page as ``benches/cdp_latency.rs``,
 ``benches/webdriver_latency.rs``, and ``crates/playwright/benches/playwright_latency.rs``.

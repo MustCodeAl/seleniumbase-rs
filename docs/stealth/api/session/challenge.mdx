@@ -4,6 +4,12 @@ sidebarTitle: "Challenges"
 description: "Challenge detection, interstitial markers and the mitigation policy."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::challenge): Challenge detection, interstitial markers and the mitigation policy. Badges/requirements: Experimental, Layer: session. Topics covered: Constants and type aliases; `challenge::detect`; `challenge::mitigation`; Functions; Related. Key APIs/items on this page: `ResponseView`, `Detection`, `Mitigation`, `CdpSession`, `MAX_SCAN_BYTES`, `CLOUDFLARE_TITLE`, `CLOUDFLARE_CHL_OPT`, `CLOUDFLARE_ORCHESTRATE_B`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 `challenge` decides what a response is and what to do next. `detect` reads a `ResponseView` and returns a `Detection`. `markers` holds the interstitial strings. `mitigation` turns a detection and an attempt into a `Mitigation`.

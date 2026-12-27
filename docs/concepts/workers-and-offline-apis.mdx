@@ -59,22 +59,29 @@ between the browser tab and the network. Its lifecycle is asynchronous and
 decoupled from any single page load:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "primaryColor": "#EFF6FF", "primaryTextColor": "#0F172A", "primaryBorderColor": "#2563EB", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC"}}}%%
 stateDiagram-v2
     [*] --> Installing: navigator.serviceWorker.register()
     Installing --> InstalledWaiting: install event succeeds (caches precached assets)
     Installing --> Redundant: install rejected
     InstalledWaiting --> Activating: old clients close OR self.skipWaiting()
     Activating --> Activated: activate event (purges old caches, clients.claim())
-    Activated --> FetchIdle: handles FetchEvent & SyncEvent
+    Activated --> FetchIdle: handles FetchEvent and SyncEvent
     FetchIdle --> Activated: browser wakes worker on network request
     Activated --> Redundant: replaced by newer version
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class Activated,FetchIdle accent
-    class Installing,InstalledWaiting,Activating base
-    class Redundant remote
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.75px
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px
+    classDef rose fill:#FFF1F2,stroke:#E11D48,color:#881337,stroke-width:1.75px
+    class Installing blue
+    class InstalledWaiting amber
+    class Activating teal
+    class Activated heroOk
+    class FetchIdle violet
+    class Redundant rose
 ```
 
 ### Why Service Workers surprise automated tests
@@ -115,23 +122,29 @@ In Pure CDP (`src/sb_cdp/tabs/ops.rs`), `sb_cdp` closes this gap at the protocol
 layer using Chromium's flattened auto-attach mechanism:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#C53A23", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF7ED", "labelBoxBorderColor": "#C53A23", "labelTextColor": "#7C2D12", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Pure CDP Client
         participant Rust as sb_cdp BrowserCore
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Browser Process
         participant Browser as Chromium Target Manager
+    end
+    box rgb(245, 243, 255) Isolated Worker
         participant Worker as Worker / ServiceWorker Target
     end
 
-    Rust->>Browser: Target.setAutoAttach(autoAttach=true, waitForDebuggerOnStart=true, flatten=true)
-    Note over Worker: Page calls new Worker(...) or registers sw.js
-    Browser->>Worker: Spawn WorkerGlobalScope (PAUSED before line 1)
-    Browser-->>Rust: Target.attachedToTarget(sessionId, targetInfo.type="worker|shared_worker|service_worker")
-    Rust->>Worker: Emulation.setUserAgentOverride / setHardwareConcurrencyOverride / setLocaleOverride / setTimezoneOverride
-    Rust->>Worker: Runtime.evaluate(worker_init_script)
-    Rust->>Worker: Runtime.runIfWaitingForDebugger
-    Note over Worker: Worker script executes from line 1 with overrides + init script active
+    rect rgb(248, 250, 252)
+        Rust->>Browser: Target.setAutoAttach(autoAttach=true, waitForDebuggerOnStart=true, flatten=true)
+        Note over Worker: Page calls new Worker(...) or registers sw.js
+        Browser->>Worker: Spawn WorkerGlobalScope (PAUSED before line 1)
+        Browser-->>Rust: Target.attachedToTarget(sessionId, targetInfo.type="worker|shared_worker|service_worker")
+        Rust->>Worker: Emulation.setUserAgentOverride / setHardwareConcurrencyOverride / setLocaleOverride / setTimezoneOverride
+        Rust->>Worker: Runtime.evaluate(worker_init_script)
+        Rust->>Worker: Runtime.runIfWaitingForDebugger
+        Note over Worker: Worker script executes from line 1 with overrides + init script active
+    end
 ```
 
 Because `Target.setAutoAttach` is configured with `waitForDebuggerOnStart: true`

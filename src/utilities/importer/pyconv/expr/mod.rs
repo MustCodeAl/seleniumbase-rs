@@ -112,6 +112,15 @@ fn float_literal(code: &str) -> String {
     }
 }
 
+/// Coerces an arithmetic operand to `f64` without redundant `as f64` casts.
+fn as_float_operand<A: Allocator>(val: &Val, expr: &Expr<'_, A>) -> String {
+    match val.ty {
+        Ty::Float => val.operand(),
+        Ty::Int if expr_is_literal(expr) => float_literal(&val.code),
+        _ => format!("{} as f64", val.operand()),
+    }
+}
+
 /// The Rust code of a number written in Python.
 fn number(text: &str, float: bool) -> Val {
     let mut code = text.to_owned();
@@ -318,6 +327,21 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             if attr == "driver" {
                 return Ok(Val::new("page", Ty::Locator));
             }
+            if !self.cdp {
+                let mapped = match attr {
+                    "headless" => Some(Val::new("sb.is_headless()", Ty::Bool)),
+                    "headed" => Some(Val::new("sb.is_headed()", Ty::Bool)),
+                    "browser" => Some(Val::new("sb.browser_name()", Ty::Str)),
+                    "recorder_mode" => Some(Val::new("sb.is_recorder_mode()", Ty::Bool)),
+                    "_reuse_session" | "reuse_session" => {
+                        Some(Val::new("sb.is_reuse_session()", Ty::Bool))
+                    }
+                    _ => None,
+                };
+                if let Some(val) = mapped {
+                    return Ok(val);
+                }
+            }
             return Err(Skip::warn(format!("`{name}.{attr}` has no Rust equal")));
         }
         if matches!(base, Expr::Name(name) if self.var(name).is_none()) {
@@ -480,16 +504,30 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 } else {
                     Ty::Int
                 };
+                let lhs_op = if ty == Ty::Float {
+                    as_float_operand(&lhs, left)
+                } else {
+                    lhs.operand()
+                };
+                let rhs_op = if ty == Ty::Float {
+                    as_float_operand(&rhs, right)
+                } else {
+                    rhs.operand()
+                };
                 let code = match op {
-                    BinOp::Sub => format!("{} - {}", lhs.operand(), rhs.operand()),
-                    BinOp::Mul => format!("{} * {}", lhs.operand(), rhs.operand()),
+                    BinOp::Sub => format!("{lhs_op} - {rhs_op}"),
+                    BinOp::Mul => format!("{lhs_op} * {rhs_op}"),
                     BinOp::Div => {
                         return Ok(Val::compound(
-                            format!("{} as f64 / {} as f64", lhs.operand(), rhs.operand()),
+                            format!(
+                                "{} / {}",
+                                as_float_operand(&lhs, left),
+                                as_float_operand(&rhs, right)
+                            ),
                             Ty::Float,
                         ));
                     }
-                    _ => format!("{} / {}", lhs.operand(), rhs.operand()),
+                    _ => format!("{lhs_op} / {rhs_op}"),
                 };
                 Ok(Val::compound(code, ty))
             }
@@ -531,11 +569,15 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 Ty::Int
             };
             let mut code = String::with_capacity(vals.len() * 6);
-            for (idx, val) in vals.iter().enumerate() {
+            for (idx, (operand, val)) in operands.iter().zip(&vals).enumerate() {
                 if idx > 0 {
                     code.push_str(" + ");
                 }
-                let _ = write!(code, "{}", val.operand());
+                if ty == Ty::Float {
+                    let _ = write!(code, "{}", as_float_operand(val, operand));
+                } else {
+                    let _ = write!(code, "{}", val.operand());
+                }
             }
             return Ok(Val::compound(code, ty));
         }
@@ -691,6 +733,27 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         match value.ty {
             Ty::Float => Ok(value.code),
             Ty::Int if expr_is_literal(expr) => Ok(float_literal(&value.code)),
+            Ty::Int => Ok(format!("{} as f64", value.operand())),
+            _ => Err(Skip::error(format!(
+                "expected a number but found {}",
+                py_repr(expr)
+            ))),
+        }
+    }
+
+    /// An expression as an `f64` coordinate (allowing negative numbers, avoiding `f64 as f64`).
+    pub(super) fn coord_float_arg(&mut self, expr: &Expr<'src, A>) -> TResult<String> {
+        let value = self.expr(expr)?;
+        match value.ty {
+            Ty::Float => Ok(value.code),
+            Ty::Int if expr_is_literal(expr) => Ok(float_literal(&value.code)),
+            Ty::Int if matches!(expr, Expr::Unary(UnOp::Neg, inner) if expr_is_literal(inner)) => {
+                if let Some(rest) = value.code.strip_prefix('-') {
+                    Ok(format!("-{}", float_literal(rest)))
+                } else {
+                    Ok(format!("{} as f64", value.operand()))
+                }
+            }
             Ty::Int => Ok(format!("{} as f64", value.operand())),
             _ => Err(Skip::error(format!(
                 "expected a number but found {}",

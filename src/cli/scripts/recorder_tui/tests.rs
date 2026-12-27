@@ -604,13 +604,18 @@ fn the_status_names_the_result_line_or_how_the_process_ended() {
         .to_vec();
 
     assert_eq!(
-        summarize(Action::Run, true, "exit status: 0", &lines),
+        summarize(
+            Action::Run,
+            CommandOutcome::Passed,
+            "exit status: 0",
+            &lines
+        ),
         "Run passed: test result: ok. 1 passed; 0 failed"
     );
     assert_eq!(
         summarize(
             Action::Run,
-            false,
+            CommandOutcome::Failed,
             "exit status: 101",
             &["error[E0432]".to_owned()]
         ),
@@ -619,7 +624,7 @@ fn the_status_names_the_result_line_or_how_the_process_ended() {
     assert_eq!(
         summarize(
             Action::Replay,
-            false,
+            CommandOutcome::Failed,
             "exit status: 1",
             &[
                 "FAIL  click".to_owned(),
@@ -634,7 +639,12 @@ fn the_status_names_the_result_line_or_how_the_process_ended() {
 fn the_report_lists_the_files_that_exist_and_shows_the_test() {
     let dir = project();
     assert_eq!(
-        recording_report(dir.path(), "tests/login.rs", "login", false),
+        recording_report(
+            dir.path(),
+            "tests/login.rs",
+            "login",
+            BehaveFeature::Excluded
+        ),
         ["Nothing was recorded."]
     );
     write(dir.path(), "tests/login.rs");
@@ -642,7 +652,12 @@ fn the_report_lists_the_files_that_exist_and_shows_the_test() {
     write(dir.path(), "recordings/login_rec.json");
     write(dir.path(), "recordings/features/login_rec.feature");
 
-    let plain = recording_report(dir.path(), "tests/login.rs", "login", false);
+    let plain = recording_report(
+        dir.path(),
+        "tests/login.rs",
+        "login",
+        BehaveFeature::Excluded,
+    );
     assert_eq!(
         plain,
         [
@@ -655,7 +670,12 @@ fn the_report_lists_the_files_that_exist_and_shows_the_test() {
             "   1  // test",
         ]
     );
-    let behave = recording_report(dir.path(), "tests/login.rs", "login", true);
+    let behave = recording_report(
+        dir.path(),
+        "tests/login.rs",
+        "login",
+        BehaveFeature::Included,
+    );
     assert!(behave.contains(&"  recordings/features/login_rec.feature".to_owned()));
 }
 

@@ -1,6 +1,6 @@
 //! Modern v0.18.0 diagnostic, emulation, permission, and HAR tools for the `sb` server.
 
-use serde_json::{Map, Value, json};
+use serde_json::json;
 
 use super::ctx::{Ctx, ToolDef};
 use super::modern::{
@@ -16,7 +16,7 @@ use super::support::{json_output, nonempty};
 use super::tool::{Args, Effect, Output, ToolError};
 use crate::api::base_case::BaseCase;
 use crate::api::traits::NetworkState;
-use crate::sb_cdp::{HarExportFormat, HarOptions, MediaOptions};
+use crate::sb_cdp::{HarExportFormat, HarOptions};
 
 /// Tools added to the `sb` WebDriver server for v0.18.0 parity.
 pub(super) fn sb_tools() -> Vec<ToolDef<BaseCase>> {
@@ -110,51 +110,8 @@ async fn sb_security_headers(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, T
 
 async fn sb_emulate_media(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let opts = parse_media_options(&args)?;
-    let guard = ctx.session().await?;
-    let case = guard.inner();
-    if let Some(page) = case.pure_cdp_page() {
-        page.emulation().media(&opts).await?;
-        return json_output(opts);
-    }
-    if opts.media.is_none()
-        && opts.reduced_motion.is_none()
-        && let Some(scheme) = opts.color_scheme
-    {
-        case.emulate_color_scheme(scheme).await?;
-        return json_output(opts);
-    }
-    let params = media_options_to_cdp_params(opts);
-    case.execute_cdp_with_params("Emulation.setEmulatedMedia", params)
-        .await?;
+    ctx.session().await?.inner().emulate_media(opts).await?;
     json_output(opts)
-}
-
-fn media_options_to_cdp_params(opts: MediaOptions) -> Value {
-    let mut params = Map::new();
-    if let Some(media) = opts.media {
-        params.insert("media".to_owned(), json!(media.as_str()));
-    }
-    let mut features = Vec::new();
-    if let Some(scheme) = opts.color_scheme {
-        features.push(json!({
-            "name": "prefers-color-scheme",
-            "value": scheme.media_value(),
-        }));
-    }
-    if let Some(motion) = opts.reduced_motion {
-        features.push(json!({
-            "name": "prefers-reduced-motion",
-            "value": motion.media_value(),
-        }));
-    }
-    if !features.is_empty() {
-        params.insert("features".to_owned(), Value::Array(features));
-    }
-    if params.is_empty() {
-        params.insert("media".to_owned(), json!(""));
-        params.insert("features".to_owned(), json!([]));
-    }
-    Value::Object(params)
 }
 
 async fn sb_set_network_state(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
@@ -178,16 +135,7 @@ async fn sb_grant_permissions(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, 
     let guard = ctx.session().await?;
     let case = guard.inner();
     if let Some(origin) = origin {
-        if let Some(page) = case.pure_cdp_page() {
-            page.browser().grant_permissions_for(origin, &perms).await?;
-        } else {
-            let names: Vec<_> = perms.iter().map(|perm| perm.name()).collect();
-            case.execute_cdp_with_params(
-                "Browser.grantPermissions",
-                json!({ "origin": origin, "permissions": names }),
-            )
-            .await?;
-        }
+        case.grant_permissions_for(origin, &perms).await?;
     } else {
         case.grant_permissions(&perms).await?;
     }

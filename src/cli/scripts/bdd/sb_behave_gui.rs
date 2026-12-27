@@ -72,13 +72,13 @@ pub fn run_gui_in(
     );
 
     let scenario_count = ask(&mut input, &mut output, "How many scenarios? ")?;
-    let scenario_count = scenario_count
-        .trim()
-        .parse::<usize>()
-        .unwrap_or_else(|error| {
-            eprintln!("Invalid scenario count ({error}); defaulting to 1.");
+    let scenario_count = match scenario_count.trim().parse::<usize>() {
+        Ok(count) => count,
+        Err(error) => {
+            writeln!(output, "Invalid scenario count ({error}); defaulting to 1.")?;
             1
-        });
+        }
+    };
 
     for index in 1..=scenario_count {
         let scenario_name = ask(&mut input, &mut output, &format!("Scenario {index} name: "))?;

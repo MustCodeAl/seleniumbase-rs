@@ -4,6 +4,12 @@ sidebarTitle: "Network patching"
 description: "How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Network patching and wire-level impersonation): How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs. Topics covered: Why JavaScript spoofing is not enough; Ground truth from measured browsers; The three wire layers; Loopback MitM interception (`MitmProxy`); Browser vs direct wire handoff (`HybridSession`); Where to go next. Key APIs/items on this page: `ClientHello`, `CdpSession`, `HttpSession`, `HybridSession`, `network::spec`, `WINDOW_UPDATE`, `WireFormat`, `network::wire`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** JavaScript stealth (`navigator`, Canvas, WebGL) operates *after* the TLS handshake and HTTP headers have already been exchanged. Anti-bot gateways inspect **TCP/IP metadata, TLS `ClientHello` extensions, HTTP/2 SETTINGS/PRIORITY frames, HTTP/3 QUIC transport parameters, and header ordering** at the socket before HTML is ever sent. In the `seleniumbase-rs-stealth` companion crate, the `network` (`spec`, `wire`, `mitm`, `http3`) and `session` (`CdpSession`, `HttpSession`, `HybridSession`) layers close that gap at both the direct HTTP client layer and a loopback MitM proxy for Chromium.
@@ -15,16 +21,33 @@ description: "How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHe
 Every HTTPS request leaks client identity in layers well below `window.navigator`:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 42, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    L1["1. Transport (TCP SYN TTL / window size, or UDP/QUIC transport parameters)"] --> L2["2. TLS Handshake (ClientHello: cipher suites, extensions, GREASE, curves, ALPN to JA3 / JA4 / peetprint)"]
-    L2 --> L3["3. HTTP Framing (HTTP/2 SETTINGS order, WINDOW_UPDATE, PRIORITY, pseudo-headers to Akamai, or HTTP/3 QPACK and SETTINGS)"]
-    L3 --> L4["4. HTTP Headers (name casing, header order, Sec-CH-UA / Sec-Fetch-* coherence)"]
-    L4 --> L5["5. Browser Runtime (DOM, JS prototypes, WebGL, Canvas, Audio, DOMRect)"]
+    L1("`LAYER 1
+**Transport**
+TCP SYN TTL, window size, or UDP/QUIC transport parameters`") --> L2("`LAYER 2
+**TLS Handshake**
+ClientHello: ciphers, extensions, GREASE, curves, ALPN to JA3/JA4/peetprint`")
+    L2 --> L3("`LAYER 3
+**HTTP Framing**
+HTTP/2 SETTINGS, WINDOW_UPDATE, PRIORITY to Akamai, or HTTP/3 QPACK`")
+    L3 --> L4("`LAYER 4
+**HTTP Headers**
+Name casing, header order, Sec-CH-UA / Sec-Fetch-* coherence`")
+    L4 --> L5("`LAYER 5
+**Browser Runtime**
+DOM, JS prototypes, WebGL, Canvas, Audio, DOMRect`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class L1,L2,L3,L4 base
-    class L5 remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class L1 slate
+    class L2 blue
+    class L3 teal
+    class L4 violet
+    class L5 hero
 ```
 
 If an automated request claims to be **Chrome 159 on Windows** in its `User-Agent` header and JavaScript getters, while the socket sends a standard Rust `rustls` or OpenSSL `ClientHello` and generic `h2` settings, edge WAFs classify the mismatch immediately.
@@ -72,22 +95,28 @@ Modern CDNs negotiate HTTP/3 over UDP (`Alt-Svc: h3=":443"`), exposing two addit
 When driving a real Chromium instance whose system TLS or proxy headers need rewriting, or when bridging traffic across egress proxies, `network::mitm` runs an **in-process loopback proxy**:
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#C53A23", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF7ED", "labelBoxBorderColor": "#C53A23", "labelTextColor": "#7C2D12", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(239, 246, 255) Browser
         participant Chrome as Chromium Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(255, 247, 237) Stealth Wire Proxy
         participant MitM as Loopback MitM Proxy
+    end
+    box rgb(240, 253, 250) Remote Egress
         participant Upstream as Upstream Proxy or Target Origin
     end
-    Chrome->>MitM: HTTP CONNECT example.com:443
-    MitM-->>Chrome: 200 Connection Established
-    Note over Chrome,MitM: Local EphemeralCa mints short-lived leaf cert for example.com
-    Chrome->>MitM: TLS + HTTP request inside tunnel
-    Note over MitM: Re-frames headers and TLS ClientHello per WireFormat + Egress route
-    MitM->>Upstream: Shaped TLS ClientHello + HTTP/2 or HTTP/3 request
-    Upstream-->>MitM: HTTP Response + Set-Cookie
-    MitM-->>Chrome: Response forwarded, Set-Cookie synced to CookieJar
+    rect rgb(248, 250, 252)
+        Chrome->>MitM: HTTP CONNECT example.com:443
+        MitM-->>Chrome: 200 Connection Established
+        Note over Chrome,MitM: Local EphemeralCa mints short-lived leaf cert for example.com
+        Chrome->>MitM: TLS + HTTP request inside tunnel
+        Note over MitM: Re-frames headers and TLS ClientHello per WireFormat + Egress route
+        MitM->>Upstream: Shaped TLS ClientHello + HTTP/2 or HTTP/3 request
+        Upstream-->>MitM: HTTP Response + Set-Cookie
+        MitM-->>Chrome: Response forwarded, Set-Cookie synced to CookieJar
+    end
 ```
 
 - **Zero persistent trust store mutation**: `EphemeralCa::generate()` holds the signing key strictly in memory for the run, and `MitmProxy::configure_launch(LaunchOptions)` attaches `--proxy-server` plus `--ignore-certificate-errors-spki-list` hashed strictly for the ephemeral root SPKI (never blanket certificate disabling).

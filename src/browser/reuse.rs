@@ -716,8 +716,25 @@ pub(crate) async fn reset(
     if let Err(error) = driver.execute(CLEAR_STORAGE, Vec::new()).await {
         tracing::debug!(%error, "failed to clear storage before session reuse");
     }
+    if is_real_webdriver(driver) {
+        let wait = crate::config::RuntimeConfig::configured_implicit_wait_from_env()
+            .unwrap_or(Duration::ZERO);
+        driver.set_implicit_wait_timeout(wait).await?;
+    }
     driver.goto("about:blank").await?;
     Ok(())
+}
+
+/// Returns whether the connected WebDriver reported a non-empty W3C
+/// `browserVersion` capability (true for every real browser driver; false for
+/// minimal unit-test mock servers whose `New Session` reply omits it).
+pub(crate) fn is_real_webdriver(driver: &WebDriver) -> bool {
+    driver
+        .handle()
+        .capabilities()
+        .get("browserVersion")
+        .and_then(Value::as_str)
+        .is_some_and(|version| !version.is_empty())
 }
 
 /// A thirtyfour HTTP client that answers the new-session request itself, with

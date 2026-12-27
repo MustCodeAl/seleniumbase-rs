@@ -94,7 +94,7 @@ Elsewhere: `tests/` (integration tests of the library; `tests/golden` is compile
 library through `include_str!`, `tests/support` is shared with `crates/cli/tests`), `benches/` (`cdp_latency`, `cpu`, and `alloc`/`alloc_sites` for allocations), `examples/`
 (the Tauri profile manager moved to tauri-plugin-sbrs-automation), `docs/` (the Docs7 site, whose menu is `docs.json` and whose pages `mise run mdx` builds; also mdBook, `SUMMARY.md`),
 `parity/`, `.config/nextest.toml`, `.github/workflows/` (`ci.yml`, `docker.yml`,
-`completions.yml`), `Dockerfile`, `Makefile`, `mise.toml` (the tasks: `mise tasks ls`), `deny.toml`.
+`completions.yml`), `Dockerfile`, `mise.toml` (the tasks: `mise tasks ls`), `deny.toml`.
 
 ## Build and check
 

@@ -4,6 +4,12 @@ sidebarTitle: "Lifecycle and navigation"
 description: "Create and close a BaseCase session, open pages and move through history."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Lifecycle and navigation): Create and close a BaseCase session, open pages and move through history. Topics covered: Lifecycle; Navigation; WebDriver BiDi. Key APIs/items on this page: `BaseCase`, `BrowserConfig`, `BrowserConfigBuilder::cdp_url`, `cdp_discovery`, `BrowserSession::pure_cdp_page()`, `sb_cdp::Page`, `chromedriver_version`, `cdp_events`. Crate: `seleniumbase-rs` v0.18.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+
+</Visibility>
+
 <Note>
 
 Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...).await?`. The argument names, the selector syntax and the return types are explained in [Reading the API reference](/api/api_reference#reading-this-page).
@@ -12,12 +18,15 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 
 ## Lifecycle
 
-| Method | Description |
-|--------|-------------|
-| `BaseCase::new(config).await` | Creates and connects a browser session from a `BrowserConfig`. |
-| `BaseCase::without_session(config)` | Creates a `BaseCase` without connecting a driver (used by some runners). |
-| `sb.quit().await` | Ends the session; closes a browser it launched, or detaches from an external app and leaves it running. |
-| `sb.reconnect().await` | Replaces the WebDriver session while keeping the driver process. |
+| Call | Description |
+|------|-------------|
+| `BaseCase::new(config).await?` | Creates and connects a browser session from a `BrowserConfig`. |
+| `BaseCase::without_session(config)` *(sync)* | Creates a `BaseCase` without connecting a driver (used by custom runners). |
+| `sb.quit().await?` | Ends the session; closes a browser it launched, or detaches from an external app and leaves it running. |
+| `sb.reconnect().await?` | Replaces the WebDriver session while keeping the driver process. |
+| `sb.is_headless()` / `sb.is_headed()` *(sync)* | Returns `bool` indicating whether the active `BrowserConfig` runs headless or headed. |
+| `sb.browser_name()` *(sync)* | Canonical lowercase browser name (`"chrome"`, `"firefox"`, `"edge"`, `"safari"`, `"brave"`, etc.). |
+| `sb.is_recorder_mode()` / `sb.is_reuse_session()` *(sync)* | Returns `bool` for Recorder Mode (`--rec`) and `--rs` session reuse flags. |
 
 On a [direct CDP attachment](/ecosystem/tauri-api/cdp) (`BrowserConfigBuilder::cdp_url`,
 `cdp_discovery`) the whole `BaseCase` API runs through the pure CDP engine, as Python's
@@ -74,4 +83,8 @@ WebDriver BiDi provides bidirectional event streaming and network interception a
 | `bidi_set_locale_override(locale)` | `Result<()>` | Sets or clears (`None`) a BiDi locale override (`Option<&str>`). |
 | `bidi_set_forced_colors_mode_theme_override(theme)` | `Result<()>` | Sets or clears (`None`) a BiDi `forced-colors` media theme override (`Option<ForcedColorsModeTheme>`). |
 | `bidi_continue_with_auth(request, action)` | `Result<()>` | Resolves a BiDi HTTP auth challenge (`RequestId`, `AuthAction` / `AuthCredentials`). |
-| `bidi_apply_policy(policy)` | `Result<WebDriverBidiPolicyHandle>` | Applies `init_scripts`, `shield_webrtc`, `color_scheme` (via `matchMedia` preload script), and `intercept_rules` / `fallback_intercept_rules` (`network.addIntercept` + responder task). Call `stop()` to clean up; dropping aborts the responder and spawns best-effort intercept removal. Safari's `safaridriver` has no CDP/BiDi backend. |
+| `bidi_apply_policy(policy)` | `Result<WebDriverBidiPolicyHandle>` | Applies `init_scripts`, `shield_webrtc`, `color_scheme` (via `matchMedia` preload script), and `intercept_rules` / `fallback_intercept_rules` (`network.addIntercept` + responder task). Call `stop().await?` to clean up. |
+| `emulate_media(options)` | `Result<()>` | Emulates CSS media type and media features (`MediaOptions`: `color_scheme`, `reduced_motion`, `media`) across Pure CDP, Chromium WebDriver, and WebDriver BiDi. |
+| `emulate_color_scheme(scheme)` | `Result<()>` | Shorthand for `emulate_media(MediaOptions::new().color_scheme(scheme))`. |
+| `grant_permissions_for(origin, permissions)` | `Result<()>` | Grants permissions (`&[Permission]`) scoped to `origin: Option<&str>` across Pure CDP, Chromium WebDriver (`Browser.grantPermissions`), and Firefox BiDi (`permissions.setPermission`). |
+| `js_errors()` | `Result<Vec<String>>` | Collects uncaught JavaScript exceptions and console `SEVERE` errors on Pure CDP or WebDriver sessions. |

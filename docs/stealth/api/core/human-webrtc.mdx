@@ -4,6 +4,12 @@ sidebarTitle: "Human input & WebRTC"
 description: "API reference for seleniumbase_rs::sb_cdp::human (Behavior, Humanizer, Human, bezier_mouse_path, keystroke_delays) and Pure CDP WebRTC shielding (shield_webrtc, webrtc_report, WebRtcPolicy)."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Humanized Input & WebRTC Shield): API reference for seleniumbase_rs::sb_cdp::human (Behavior, Humanizer, Human, bezier_mouse_path, keystroke_delays) and Pure CDP WebRTC shielding (shield_webrtc, webrtc_report, WebRtcPolicy). Badges/requirements: Layer 0: core, Pure Rust. Topics covered: Configuring a simulated person (`Behavior` & `BehaviorBuilder`); Driving a page (`Page::human`, `Human`, `Page::human_*`); Pure-logic planner (`Humanizer`, `Rng`, `humanize`); WebRTC relay shielding & ICE probe (`sb_cdp::webrtc`). Key APIs/items on this page: `seleniumbase_rs::sb_cdp::human`, `seleniumbase_rs::sb_cdp`, `Behavior`, `BehaviorBuilder`, `Debug`, `Clone`, `Copy`, `PartialEq`. Stealth Layer 0 lives in core `seleniumbase-rs` (`undetected::{patcher, dprocess, reactor, uc}`, `sb_cdp::{human, webrtc}`, `browser::devtools`). Layers 1-4 (`identity`, `client`, `network`, `session`, `*FingerprintExt`, `StealthLayer`, `MitmProxy`, `CdpSession`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth` v0.18.0. Use `BrowserConfig::builder().mode(DriverMode::Uc)` or Pure CDP `LaunchOptions::builder()`; never pass `.fingerprint(...)` directly on core builders (use `with_fingerprint` / `with_stealth` from `seleniumbase-rs-stealth`).
+
+</Visibility>
+
 <Badge color="blue">Layer 0: core</Badge> <Badge color="green">Pure Rust</Badge>
 
 `seleniumbase_rs::sb_cdp::human` simulates human pointer kinematics and typing cadence on top of Pure CDP trusted input events (`Input.dispatchMouseEvent` / `Input.dispatchKeyEvent`). Alongside it, `seleniumbase_rs::sb_cdp` provides built-in WebRTC leak protection and ICE candidate probing.

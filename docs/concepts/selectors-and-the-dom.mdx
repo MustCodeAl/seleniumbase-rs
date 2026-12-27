@@ -4,6 +4,12 @@ sidebarTitle: "Selectors and the DOM"
 description: "How a page becomes a tree you can point at, and why the same page looks different to a test depending on how it was built: the DOM, CSS selectors, XPath, text and link selectors, shadow DOM and web components, iframes, server-rendered, React, Vue, Angular, Svelte, Next.js and Nuxt pages with hydration, why selectors break, how to write stable ones, and how the selector forms of seleniumbase-rs are read."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Selectors, the DOM and frameworks): How a page becomes a tree you can point at, and why the same page looks different to a test depending on how it was built: the DOM, CSS selectors, XPath, text and link selectors, shadow DOM and web components, iframes, server-rendered, React, Vue, Angular, Svelte, Next.js and Nuxt pages with hydration, why selectors break, how to write stable ones, and how the selector forms of seleniumbase-rs are read. Topics covered: The DOM: a page as a tree; The ways to point at an element; Shadow DOM and Web Components; Iframes; One page, three DOMs; What each framework leaves in the DOM. Key APIs/items on this page: `parent::`, `ancestor::`, `BaseCase::switch_to_frame`, `frame_switch`, `switch_to_frame_of_element`, `Button_primary__3xYz`, `__next`, `__nuxt`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** the browser turns a page's HTML into a tree of objects, the
@@ -35,15 +41,28 @@ The browser reads HTML text and builds a tree of **nodes**. Most are
 ```
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    F["form id=login"] --> L["label for=user<br/>text: Name"]
-    F --> I["input id=user name=user"]
-    F --> BT["button class=btn primary<br/>text: Sign in"]
+    F("`CONTAINER
+**form**
+id=login`") --> L("`LABEL
+**label**
+for=user, text: Name`")
+    F --> I("`FIELD
+**input**
+id=user, name=user`")
+    F --> BT("`ACTION
+**button**
+class=btn primary, text: Sign in`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class F accent
-    class L,I base
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class F hero
+    class L slate
+    class I blue
+    class BT emerald
 ```
 
 *The DOM of that HTML. Each box is an element with attributes; the button has a
@@ -268,19 +287,23 @@ A few details that matter in practice:
 ## Hydration and why clicks get lost
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(240, 253, 250) SSR Origin
         participant S as Server
     end
-    B->>S: GET the page
-    S-->>B: finished HTML, plus a script tag
-    Note over B: The page is visible. Buttons look ready, but nothing is attached to them yet.
-    B->>S: GET the JavaScript bundle
-    S-->>B: the bundle
-    Note over B: The bundle runs and hydrates. Event handlers are now attached.
+    rect rgb(248, 250, 252)
+        B->>S: GET the page
+        S-->>B: finished HTML, plus a script tag
+        Note over B: The page is visible. Buttons look ready, but nothing is attached to them yet.
+        B->>S: GET the JavaScript bundle
+        S-->>B: the bundle
+        Note over B: The bundle runs and hydrates. Event handlers are now attached.
+    end
 ```
 
 *Server rendering with hydration. The gap between the two notes is where a very

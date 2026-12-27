@@ -416,13 +416,34 @@ All four layers declare `#![forbid(unsafe_code)]` and are MIT licensed; BoringSS
 An arrow reads "is used by". `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` build with zero BoringSSL. `features = ["network"]` adds BoringSSL/wreq wire transport, `MitmProxy`, `HttpSession`, and `HybridSession`.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    identity["identity: fingerprints, specimens, Bayesian sampler"]
-    client["client: StealthLayer, 42-surface script, 32 JS providers, StealthPlan"]
-    network["network: wire specs, proxy pool, WireFormat, MitmProxy, http3"]
-    cdp["session::CdpSession"]
-    http["session::HttpSession"]
-    hybrid["session::HybridSession"]
+    subgraph FOUNDATIONS["`**Identity, Client and Wire Foundations**`"]
+        direction LR
+        identity("`IDENTITY
+**identity**
+Fingerprints, specimens,
+Bayesian sampler`")
+        client("`BROWSER EVASION
+**client**
+StealthLayer, 42-surface script,
+32 JS providers, StealthPlan`")
+        network("`WIRE LAYER
+**network**
+Wire specs, proxy pool,
+WireFormat, MitmProxy, http3`")
+    end
+
+    cdp("`BROWSER SESSION
+**session::CdpSession**
+Full Chromium stealth`")
+    http("`HTTP SESSION
+**session::HttpSession**
+Fast wire impersonation`")
+    hybrid("`ADAPTIVE SESSION
+**session::HybridSession**
+Auto-escalate HTTP to Browser`")
+
     identity --> client
     client --> cdp
     network --> cdp
@@ -430,12 +451,20 @@ flowchart TD
     http --> hybrid
     network --> hybrid
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class hybrid accent
-    class identity,client,network base
-    class cdp,http remote
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class identity violet
+    class client teal
+    class network blue
+    class cdp teal
+    class http emerald
+    class hybrid hero
+    style FOUNDATIONS fill:#F8FAFC,stroke:#64748B,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#334155
+    linkStyle 4 stroke:#C53A23,stroke-width:2px
+    linkStyle 5 stroke:#C53A23,stroke-width:2px
 ```
 
 The CDP client, the in-page overrides, the locale move, the state store and

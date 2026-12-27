@@ -53,14 +53,22 @@ long CSS path or a position (`div > div:nth-child(3)`). Use link text
 
 <CodeGroup>
 
-```rust,ignore Stable
-sb.click("#checkout").await?;
-sb.assert_text_visible("$42.00", "[data-testid=\"total\"]").await?;
+```rust,no_run Stable
+use seleniumbase_rs::{BaseCase, Result};
+
+async fn check_total(sb: &mut BaseCase) -> Result<()> {
+    sb.click("#checkout").await?;
+    sb.assert_text_visible("$42.00", "[data-testid=\"total\"]").await
+}
 ```
 
-```rust,ignore Fragile
-sb.click("div.main > div:nth-child(3) > button").await?;
-sb.assert_text_visible("$42.00", "body > div > span.price-2").await?;
+```rust,no_run Fragile
+use seleniumbase_rs::{BaseCase, Result};
+
+async fn check_total_fragile(sb: &mut BaseCase) -> Result<()> {
+    sb.click("div.main > div:nth-child(3) > button").await?;
+    sb.assert_text_visible("$42.00", "body > div > span.price-2").await
+}
 ```
 
 </CodeGroup>
@@ -77,14 +85,23 @@ wait for something an action does not cover, use a wait method with a timeout
 
 <CodeGroup>
 
-```rust,ignore Wait for it
-sb.click("#save").await?;
-sb.wait_for_element_visible("#saved-toast", 10).await?; // up to 10 s, no longer than needed
+```rust,no_run Wait for it
+use seleniumbase_rs::{BaseCase, Result};
+
+async fn save_and_wait(sb: &mut BaseCase) -> Result<()> {
+    sb.click("#save").await?;
+    sb.wait_for_element_visible("#saved-toast", 10).await // up to 10 s, returns as soon as visible
+}
 ```
 
-```rust,ignore Sleep (avoid)
-sb.click("#save").await?;
-sb.sleep(3.0).await; // too long when fast, too short when slow
+```rust,no_run Sleep (avoid)
+use seleniumbase_rs::{BaseCase, Result};
+
+async fn save_with_fixed_sleep(sb: &mut BaseCase) -> Result<()> {
+    sb.click("#save").await?;
+    sb.sleep(3.0).await; // too long when fast, too short when slow (note: sleep is infallible, no ?)
+    Ok(())
+}
 ```
 
 </CodeGroup>
@@ -270,7 +287,7 @@ suite between engines later.
 Depend on a tag, so a new commit on `main` cannot change your build:
 
 ```toml Cargo.toml
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.0" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
 ```
 
 </Step>

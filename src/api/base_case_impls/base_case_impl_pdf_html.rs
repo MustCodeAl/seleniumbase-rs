@@ -312,6 +312,34 @@ impl BaseCase {
         }
     }
 
+    /// Returns severe JavaScript error messages collected for the active session.
+    ///
+    /// Reads (and clears) the browser's log on Chromium WebDriver, drains the
+    /// session's BiDi `log.entryAdded` error buffer on non-DevTools BiDi
+    /// sessions (such as Firefox BiDi), reads the page error buffer on direct
+    /// Pure CDP attachments, or drains `window.__sbrs_js_errors` on Safari and
+    /// classic non-BiDi Firefox when `/log` is unsupported.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or a
+    /// driver error if reading logs fails.
+    pub async fn js_errors(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        if let Some(page) = self.session.pure_cdp_page() {
+            return page.js_errors().await;
+        }
+        if !self.session.has_devtools_channel() && self.session.has_bidi_endpoint() {
+            return Ok(self
+                .session
+                .bidi_drain_js_errors()
+                .await?
+                .into_iter()
+                .filter(|msg| !is_ignored_error_source(msg))
+                .collect());
+        }
+        self.collect_webdriver_js_errors().await
+    }
+
     /// Asserts that the browser reported no severe JavaScript errors.
     ///
     /// This reads (and so clears) the browser's log on Chromium, drains the
@@ -335,17 +363,7 @@ impl BaseCase {
             return Ok(());
         }
 
-        let errors: Vec<String> =
-            if !self.session.has_devtools_channel() && self.session.has_bidi_endpoint() {
-                self.session
-                    .bidi_drain_js_errors()
-                    .await?
-                    .into_iter()
-                    .filter(|msg| !is_ignored_error_source(msg))
-                    .collect()
-            } else {
-                self.collect_webdriver_js_errors().await?
-            };
+        let errors = self.js_errors().await?;
         if errors.is_empty() {
             let message = demo::label_message("ASSERT NO JS ERRORS");
             self.demo_assert_success(&message, Some(&Selector::css("html")))

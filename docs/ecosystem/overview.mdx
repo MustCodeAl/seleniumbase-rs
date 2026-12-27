@@ -9,17 +9,13 @@ this site.
 
 <Visibility for="agents">
 
-Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin and `examples/tauri-profile-manager` Tauri 3/CEF multi-profile browser manager with encrypted `ProfileVault`), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-browser-extension` (recorder, inspector, and DevTools Recorder export), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
+Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio v0.18.1), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-companion` (Manifest V3 recorder/inspector/converter/bridge extension plus external IDE, Neovim, and Raycast integrations under `integrations/`), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
 
 </Visibility>
 
-## Desktop GUIs
-
-Two Tauri 3 desktop apps cover test-suite operations and multi-profile browser
-management:
+## Desktop GUI
 
 - **SeleniumBase Commander Desktop ([`apps/sbrs-desktop`](https://github.com/MustCodeAl/seleniumbase-rs/tree/main/apps/sbrs-desktop))**: Lives inside `seleniumbase-rs` as its own Cargo workspace on Tauri 3 (`tauri-runtime-wry`). Combines Commander (Rust test, example, and function discovery, multi-select queued runs, `-k` filters, `--features`, `--ignored`, `SB_*` toggles, and live streamed logs), the Behave runner (`.feature` discovery, tag filtering, scenario scaffolding), the Case Plans markdown editor (`case_plans/<name>.md`), and the Recorder and `latest_logs/` failure-artifact viewer in one native window. See [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui).
-- **Tauri Profile Manager ([`examples/tauri-profile-manager`](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager))**: Lives inside `tauri-plugin-sbrs-automation` on Tauri 3 with CEF (`tauri-runtime-cef`). Stores isolated browser profiles in an AES-256-GCM encrypted `ProfileVault` (`profiles.vault`) keyed from the OS keychain or `SB_PROFILE_PASSPHRASE`, launches profiles over Pure CDP, Docker WebDriver, or in-app CEF stealth windows with per-profile fingerprint init scripts and CDP overrides, randomizes coherent identities (`Fingerprint::randomized`), and serves a bearer-token-authenticated loopback REST API (`http://127.0.0.1:45001/api/v1`).
 
 ## AI agent plugins, IDE integrations, and skill
 
@@ -31,7 +27,9 @@ and packages the `seleniumbase-rs` skill, guardrail rules, and `sbrs-mcp`
 (`.codex-plugin`), alongside `npx skills add MustCodeAl/seleniumbase-rs` and
 `sbrs-mcp install` across **46 AI clients** (powered by `mcp-dock-lib-rs`, with
 `sbrs-mcp audit` and post-install verification). Editor configs, tasks, Lua
-helpers, and the Raycast extension live under `contrib/{antigravity,jetbrains,neovim,vscode,zed,raycast}/`.
+helpers, and the Raycast extension live in the companion repository at
+[`seleniumbase-rs-companion/integrations/`](https://github.com/MustCodeAl/seleniumbase-rs-companion/tree/main/integrations)
+(`antigravity`, `jetbrains`, `neovim`, `vscode`, `zed`, and `raycast`).
 See [MCP Server, Skill, and Plugins](/ecosystem/mcp/server) and
 [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations).
 
@@ -68,18 +66,16 @@ JS and CDP masking, TLS/HTTP2/HTTP3 wire impersonation, `MitmProxy`,
 Three guides, one per job: [test your app's real window](/ecosystem/integrations/tauri/driver)
 with `BaseCase` and `sbrs`, [automate a browser from your app](/ecosystem/integrations/tauri/client),
 and [drive the app's own Chromium webview](/ecosystem/integrations/tauri/browser)
-over CDP or apply a fingerprint. Also hosts the `tauri-profile-manager` desktop
-app. See [Tauri plugin](/ecosystem/integrations/tauri/overview).
+over CDP or apply a fingerprint. See [Tauri plugin](/ecosystem/integrations/tauri/overview).
 
 ## Web Studio
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
 
-A standalone Actix Web 4 API server and TypeScript UI (`v0.18.0`) built on `seleniumbase-rs` and
+A standalone Actix Web 4 API server and TypeScript UI (`v0.18.1`) built on `seleniumbase-rs` and
 `seleniumbase-rs-plugin-extractor` for interactive browser actions (`/api/actions/*`),
 AI Markdown and table extraction (`/api/extract/*`), Playwright/Puppeteer/Python code conversion
-(`/api/importer/convert`), web crawling (`/api/crawler/start`), and multi-account login flows
-(`/api/multi-login/run`). See [Web Studio](/ecosystem/integrations/web-studio).
+(`/api/importer/convert`), and web crawling (`/api/crawler/start`). See [Web Studio](/ecosystem/integrations/web-studio).
 
 ## Stealth test suite
 
@@ -92,7 +88,7 @@ capture, and real-site flows locally or under GitLab CI with `Xvfb`.
 
 ## Browser extension
 
-<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-browser-extension" />
+<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-companion" />
 
 A recorder, an element inspector, and a DevTools Recorder export for Chrome,
 Edge, and Firefox. See [Browser extension](/ecosystem/integrations/browser-extension).
@@ -131,7 +127,7 @@ server. See [Homebrew tap](/ecosystem/integrations/homebrew).
 </Card>
 
 <Card title="Tauri plugin" icon="window-maximize" color="#1a85d4" href="/ecosystem/integrations/tauri/overview">
-  Test your app, automate a browser, drive a CEF webview, or run Profile Manager.
+  Test your app, automate a browser, or drive a CEF or WebView2 webview.
 </Card>
 
 <Card title="Browser extension" icon="puzzle-piece" color="#a631be" href="/ecosystem/integrations/browser-extension">

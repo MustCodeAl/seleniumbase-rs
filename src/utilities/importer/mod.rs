@@ -146,7 +146,7 @@ fn import(
             expected: format!("{} the importer can read", language.name()),
         })
     })?;
-    let mut translator = Translator::new(flavor, python, source);
+    let mut translator = Translator::new(flavor, dialect, source);
     let mut tests = Vec::new();
     let mut file_todos = Vec::new();
     let mut names = HashSet::new();
@@ -218,7 +218,12 @@ fn import(
             } else {
                 emit::test_ident(&case.title.join(" "), &fallback)
             };
-            add_test(name, case.skip.clone(), lines, &mut names);
+            add_test(
+                name,
+                case.skip.as_deref().map(str::to_owned),
+                lines,
+                &mut names,
+            );
         }
         if structure.cases.is_empty() {
             translator.warn_empty(tag);

@@ -42,52 +42,6 @@ use crate::js_code::quote;
 
 use crate::base::selectors::Selector;
 
-#[cfg(test)]
-mod default_download_dir_tests {
-    use std::fs;
-
-    use serde_json::json;
-
-    use crate::sb_cdp::browser::Browser;
-    use crate::sb_cdp::download::*;
-
-    #[tokio::test]
-    async fn a_launch_tells_the_browser_to_save_in_the_default_folder() {
-        let (browser, mock) = Browser::new_mocked();
-        mock.on("Browser.setDownloadBehavior", |_| Ok(json!({})));
-        let folder = tempfile::tempdir().unwrap();
-        let dir = folder.path().join("downloaded_files");
-
-        browser.core().use_default_download_dir(&dir).await;
-
-        let calls = mock.calls_to("Browser.setDownloadBehavior");
-        assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].params["behavior"], "allow");
-        assert_eq!(calls[0].params["eventsEnabled"], true);
-        assert!(dir.is_dir(), "the folder is made");
-        assert_eq!(
-            browser.download_dir(),
-            plain_path(fs::canonicalize(&dir).unwrap())
-        );
-    }
-
-    #[tokio::test]
-    async fn a_folder_that_cannot_be_made_is_logged_not_an_error() {
-        let (browser, mock) = Browser::new_mocked();
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("a-file");
-        fs::write(&file, "x").unwrap();
-
-        browser
-            .core()
-            .use_default_download_dir(&file.join("downloaded_files"))
-            .await;
-
-        assert_eq!(mock.calls_to("Browser.setDownloadBehavior").len(), 0);
-        assert_eq!(browser.download_dir(), PathBuf::from("downloaded_files"));
-    }
-}
-
 /// How often [`Page::assert_downloaded_file`] looks in the folder.
 const FILE_POLL: Duration = Duration::from_millis(50);
 
@@ -165,7 +119,7 @@ async fn follow(
             "Browser.downloadProgress" => {
                 if let Some(download) = started.as_ref().filter(|d| d.guid == text("guid")) {
                     match event.params["state"].as_str() {
-                        Some("completed") => return saved_file(dir, download, &event.params),
+                        Some("completed") => return saved_file(dir, download, &event.params).await,
                         Some("canceled") => {
                             return Err(SeleniumBaseError::from(ErrorKind::Download {
                                 url: download.source.clone(),
@@ -186,7 +140,7 @@ async fn follow(
 
 /// The file a finished download left: where the browser says it is, else the
 /// name it suggested in `dir`.
-fn saved_file(
+async fn saved_file(
     dir: &Path,
     download: &Started,
     progress: &Value,
@@ -198,7 +152,10 @@ fn saved_file(
         Some(reported) => PathBuf::from(reported),
         None => confined_path(dir, &download.suggested)?,
     };
-    if path.is_file() {
+    if tokio::fs::metadata(&path)
+        .await
+        .is_ok_and(|meta| meta.is_file())
+    {
         Ok(path)
     } else {
         Err(SeleniumBaseError::from(ErrorKind::Download {
@@ -442,5 +399,51 @@ impl Page {
             self.timeout(),
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod default_download_dir_tests {
+    use std::fs;
+
+    use serde_json::json;
+
+    use crate::sb_cdp::browser::Browser;
+    use crate::sb_cdp::download::*;
+
+    #[tokio::test]
+    async fn a_launch_tells_the_browser_to_save_in_the_default_folder() {
+        let (browser, mock) = Browser::new_mocked();
+        mock.on("Browser.setDownloadBehavior", |_| Ok(json!({})));
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path().join("downloaded_files");
+
+        browser.core().use_default_download_dir(&dir).await;
+
+        let calls = mock.calls_to("Browser.setDownloadBehavior");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].params["behavior"], "allow");
+        assert_eq!(calls[0].params["eventsEnabled"], true);
+        assert!(dir.is_dir(), "the folder is made");
+        assert_eq!(
+            browser.download_dir(),
+            plain_path(fs::canonicalize(&dir).unwrap())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_cannot_be_made_is_logged_not_an_error() {
+        let (browser, mock) = Browser::new_mocked();
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a-file");
+        fs::write(&file, "x").unwrap();
+
+        browser
+            .core()
+            .use_default_download_dir(&file.join("downloaded_files"))
+            .await;
+
+        assert_eq!(mock.calls_to("Browser.setDownloadBehavior").len(), 0);
+        assert_eq!(browser.download_dir(), PathBuf::from("downloaded_files"));
     }
 }

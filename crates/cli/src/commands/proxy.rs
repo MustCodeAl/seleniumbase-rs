@@ -349,7 +349,10 @@ struct Head<'a> {
 
 /// Reads a request head that ends with its empty line.
 fn parse_head(raw: &[u8]) -> Result<Head<'_>, &'static str> {
-    let text = std::str::from_utf8(raw).map_err(|_| "the request head is not text")?;
+    let text = std::str::from_utf8(raw).map_err(|error| {
+        tracing::debug!(%error, "proxy request head is not valid UTF-8");
+        "the request head is not text"
+    })?;
     let text = text
         .strip_suffix("\r\n\r\n")
         .ok_or("the request head does not end with an empty line")?;
@@ -473,7 +476,10 @@ fn parse_authority(text: &str, default_port: Option<u16>) -> Result<Target, &'st
     }
     let (host, port) = if let Some(rest) = text.strip_prefix('[') {
         let (inside, after) = rest.split_once(']').ok_or(BAD)?;
-        inside.parse::<std::net::Ipv6Addr>().map_err(|_| BAD)?;
+        inside.parse::<std::net::Ipv6Addr>().map_err(|error| {
+            tracing::debug!(%error, host = inside, "proxy authority IPv6 address is invalid");
+            BAD
+        })?;
         let port = match after {
             "" => None,
             after => Some(after.strip_prefix(':').ok_or(BAD)?),

@@ -3,10 +3,16 @@
 
 Usage:
     python3 -I tools/parity/render_docs.py [--out PATH]
+    python3 -I tools/parity/render_docs.py --check [--out PATH]
 """
+
+from __future__ import annotations
+
 import argparse
 import collections
+import difflib
 import pathlib
+import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -36,13 +42,11 @@ def cell(text):
     return "`".join(parts)
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "docs/why-rust/parity.mdx")
-    out_path = parser.parse_args().out
-    manifest = tomllib.loads((ROOT / "parity/api.toml").read_text(encoding="utf-8"))
-    pinned = tomllib.loads((ROOT / "parity/upstream.toml").read_text(encoding="utf-8"))
-    cargo = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+def render_markdown(root: pathlib.Path = ROOT) -> tuple[str, collections.Counter[str]]:
+    """Render `docs/why-rust/parity.mdx` and return `(content, status_totals)`."""
+    manifest = tomllib.loads((root / "parity/api.toml").read_text(encoding="utf-8"))
+    pinned = tomllib.loads((root / "parity/upstream.toml").read_text(encoding="utf-8"))
+    cargo = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
     crate_version = cargo["workspace"]["package"]["version"]
     sb, mcp = pinned["seleniumbase"], pinned["seleniumbase_mcp"]
 
@@ -75,9 +79,11 @@ def main():
         "| Surface | Total | " + " | ".join(ORDER) + " |",
         "| --- | ---: | " + " | ".join("---:" for _ in ORDER) + " |",
     ]
+    totals: collections.Counter[str] = collections.Counter()
     for key, title, _ in SURFACES:
         entries = manifest.get(key, {})
         counts = collections.Counter(e["status"] for e in entries.values())
+        totals.update(counts)
         out.append(
             f"| [{title}](#{title.lower().replace(' ', '-').replace('`', '').replace(':', '')}) "
             f"| {len(entries)} | " + " | ".join(str(counts.get(s, 0)) for s in ORDER) + " |"
@@ -99,8 +105,67 @@ def main():
             rust = f"`{e['rust']}`" if "rust" in e else ""
             out.append(f"| `{cell(name)}` | {e['status']} | {cell(rust)} | {cell(notes)} |")
     out.append("")
-    out_path.write_text("\n".join(out), encoding="utf-8", newline="\n")
+    return "\n".join(out), totals
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Render or verify docs/why-rust/parity.mdx from parity/api.toml."
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="Write rendered output to --out (default).")
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify --out is up to date without modifying files; exit 1 with diff on drift.",
+    )
+    parser.add_argument("--root", type=pathlib.Path, default=ROOT, help="Repository root path.")
+    parser.add_argument(
+        "--out",
+        type=pathlib.Path,
+        default=None,
+        help="Output parity.mdx path (default: <root>/docs/why-rust/parity.mdx).",
+    )
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="Print status totals after writing or checking.",
+    )
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+    out_path = args.out if args.out is not None else root / "docs/why-rust/parity.mdx"
+    rendered, totals = render_markdown(root)
+    summary = ", ".join(f"{status}={totals.get(status, 0)}" for status in ORDER)
+
+    if args.check:
+        if not out_path.is_file():
+            print(f"error: parity doc missing: {out_path}", file=sys.stderr)
+            return 1
+        current = out_path.read_text(encoding="utf-8")
+        if current != rendered:
+            diff = difflib.unified_diff(
+                current.splitlines(keepends=True),
+                rendered.splitlines(keepends=True),
+                fromfile=f"a/{out_path.name}",
+                tofile=f"b/{out_path.name}",
+            )
+            sys.stdout.writelines(diff)
+            print(
+                f"error: {out_path} is out of date with parity/api.toml. "
+                "Run `python3 -I tools/parity/render_docs.py`.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.summary:
+            print(f"parity.mdx is up to date ({summary})")
+        return 0
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(rendered, encoding="utf-8", newline="\n")
+    if args.summary:
+        print(f"wrote {out_path} ({summary})")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

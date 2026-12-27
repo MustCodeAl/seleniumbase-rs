@@ -23,9 +23,7 @@ async fn download_tar_file_from_pypi(sb: &mut BaseCase, package: &str) -> Result
 #[tokio::test]
 async fn test_shadow_dom(sb: Sb) -> Result<()> {
     sb.run(async |sb| {
-        // TODO(source line 22): `self.browser` has no Rust equal
-        //     not self.browser == "chrome" or self.headless or self.recorder_mode
-        if false {
+        if (!(sb.browser_name() == "chrome") || sb.is_headless()) || sb.is_recorder_mode() {
             sb.goto_if_not_url("about:blank").await?;
             println!("\n  Unsupported mode for this test.");
             sb.skip_test("Unsupported mode for this test.")?;

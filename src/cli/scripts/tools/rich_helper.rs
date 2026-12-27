@@ -151,14 +151,30 @@ pub fn format_highlight(text: &str, color: bool) -> String {
     palette::SUCCESS.paint(sanitize(text), color)
 }
 
+fn write_stdout_line(line: &str) {
+    use std::io::Write as _;
+
+    if let Err(error) = writeln!(anstream::stdout(), "{line}") {
+        tracing::debug!(%error, "failed to write formatted line to stdout");
+    }
+}
+
+fn write_stderr_line(line: &str) {
+    use std::io::Write as _;
+
+    if let Err(error) = writeln!(anstream::stderr(), "{line}") {
+        tracing::debug!(%error, "failed to write formatted line to stderr");
+    }
+}
+
 /// Prints a highlighted line to standard output.
 pub fn print_rich_text(text: &str) {
-    anstream::println!("{}", format_highlight(text, true));
+    write_stdout_line(&format_highlight(text, /* color = */ true));
 }
 
 /// Prints an informational message to standard output.
 pub fn print_info(text: &str) {
-    anstream::println!("{}", format_message(Level::Info, text, true));
+    write_stdout_line(&format_message(Level::Info, text, /* color = */ true));
 }
 
 /// Prints an informational message to standard error.
@@ -166,17 +182,21 @@ pub fn print_info(text: &str) {
 /// Use this, not [`print_info`], for progress a command reports while its
 /// standard output carries data that someone may be piping elsewhere.
 pub fn print_notice(text: &str) {
-    anstream::eprintln!("{}", format_message(Level::Info, text, true));
+    write_stderr_line(&format_message(Level::Info, text, /* color = */ true));
 }
 
 /// Prints a warning to standard error.
 pub fn print_warning(text: &str) {
-    anstream::eprintln!("{}", format_message(Level::Warning, text, true));
+    write_stderr_line(&format_message(
+        Level::Warning,
+        text,
+        /* color = */ true,
+    ));
 }
 
 /// Prints an error to standard error.
 pub fn print_error(text: &str) {
-    anstream::eprintln!("{}", format_message(Level::Error, text, true));
+    write_stderr_line(&format_message(Level::Error, text, /* color = */ true));
 }
 
 /// Formats a failed command's error for a person reading a terminal or a log.

@@ -44,18 +44,25 @@ impl Wire<'_> {
     }
 
     /// A whole number read from recorded text.
-    fn whole<T: std::str::FromStr>(
-        &self,
-        what: &'static str,
-        text: &str,
-    ) -> Result<T, CommandError> {
-        text.trim()
-            .parse::<T>()
-            .map_err(|_| CommandError::NotWholeNumber {
+    fn whole<T>(&self, what: &'static str, text: &str) -> Result<T, CommandError>
+    where
+        T: std::str::FromStr,
+        T::Err: std::fmt::Display,
+    {
+        text.trim().parse::<T>().map_err(|error| {
+            tracing::debug!(
+                %error,
+                action = self.action,
+                what,
+                text,
+                "failed to parse recorded whole number"
+            );
+            CommandError::NotWholeNumber {
                 action: self.action.to_owned(),
                 what,
                 text: text.to_owned(),
-            })
+            }
+        })
     }
 
     /// `(width, height)` of a target `width,height`.

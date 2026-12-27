@@ -5,6 +5,12 @@ description: "How a release ships via GitHub PR and GitLab CI, the GitLab pipeli
 keywords: ["release", "ci", "gitlab", "github", "upstream-sync", "completions", "fig", "gate"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Releasing, CI, and maintenance): How a release ships via GitHub PR and GitLab CI, the GitLab pipeline and security scanners, syncing with upstream SeleniumBase, and regenerating Fig completions. Topics covered: Releasing a version; Crates.io release preparation and publish order; CI on GitLab; Syncing with upstream SeleniumBase; Fig completion spec; Next steps. Key APIs/items on this page: `cdp_latency`, `webdriver_latency`, `playwright_latency`, `allow_failure`, `SeleniumBase`, `UPSTREAM_SELENIUMBASE_VERSION`, `the_committed_fig_spec_matches_the_cli`. Contributor workflow for `seleniumbase-rs` (Rust 1.100, edition 2024, `mise.toml` task runner, `mbx` Cargo cache). Run `mise run gate-release`, `mise run check-docs`, and `mise run mdx` before opening a PR. Releases go through `feat/vX.Y.Z-release` PR -&gt; merge commit -&gt; annotated tag `vX.Y.Z` -&gt; GitLab sync (keeping GitLab's `context7.json`).
+
+</Visibility>
+
 This page covers the release workflow, the GitLab CI pipeline, syncing with
 upstream Python SeleniumBase, and regenerating the CLI completion spec.
 
@@ -106,6 +112,52 @@ checksums, then verify with `cargo nextest run -p seleniumbase-rs-cli --test con
 
 </Step>
 </Steps>
+
+## Crates.io release preparation and publish order
+
+Crates.io forbids any `git` dependency in `[dependencies]`, even when marked
+`optional = true`, and caps compressed `.crate` archives at **10 MiB**.
+Every crate in the ecosystem forms an acyclic dependency graph, so publishing
+must follow four waves:
+
+| Wave | Repository | Crates | Prerequisite |
+| --- | --- | --- | --- |
+| 1 | `seleniumbase-rs-plugins` | `seleniumbase-rs-plugin`, `seleniumbase-rs-plugin-testing`, the 12 built-in/community plugin crates (`shield`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`, `block-resources`, `imap`), then `seleniumbase-rs-plugins-builtin` | None (zero dependency on `seleniumbase-rs`) |
+| 2 | `seleniumbase-rs` | `seleniumbase-rs` | Switch the four optional plugin deps in root `Cargo.toml` from `git` to crates.io versions |
+| 3 | `seleniumbase-rs` | `seleniumbase-rs-cdp`, `seleniumbase-rs-cli`, `seleniumbase-rs-playwright` | Wave 2 live on crates.io; remove `publish = false` on `crates/cli` and `crates/playwright` |
+| 4 | Sibling repositories | `seleniumbase-rs-stealth`, `seleniumbase-rs-plugin-behavior-dataset`, `seleniumbase-rs-plugin-langchain`, `tauri-plugin-sbrs-automation` | Wave 2 live on crates.io |
+
+`crates/own-imports` (`seleniumbase-rs-own-imports`) stays `publish = false`
+permanently because it exists only to verify re-exports inside the workspace.
+
+### Packaging verification checklist (before any publish)
+
+Run these non-publishing verification checks on the exact release commit:
+
+```bash Terminal
+# 1. Inspect every file that enters each .crate tarball
+cargo package --list -p seleniumbase-rs
+cargo package --list -p seleniumbase-rs-cdp
+cargo package --list -p seleniumbase-rs-cli
+cargo package --list -p seleniumbase-rs-playwright
+
+# 2. Verify crate archives build cleanly and stay under 10 MiB compressed
+cargo publish --dry-run -p seleniumbase-rs
+cargo publish --dry-run -p seleniumbase-rs-cdp
+cargo publish --dry-run -p seleniumbase-rs-cli
+cargo publish --dry-run -p seleniumbase-rs-playwright
+
+# 3. Verify docs.rs feature set renders with zero rustdoc warnings
+RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc --no-deps \
+  -p seleniumbase-rs \
+  --features "webdriver cli testing bdd mcp-server mcp-client visual pdf allure tui test-util"
+```
+
+When switching `seleniumbase-rs` to crates.io, update the `GONE` check in
+`tests/offline/docs_current.rs` (which guards against claiming crates.io
+availability prematurely), update `src/cli/scripts/sb_mkdir.rs` and its golden
+READMEs, remove `https://github.com/MustCodeAl/seleniumbase-rs-plugins` from
+`deny.toml`, and update `[package.metadata.binstall]` in `crates/cli/Cargo.toml`.
 
 ## CI on GitLab
 

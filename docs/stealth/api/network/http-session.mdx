@@ -4,6 +4,12 @@ sidebarTitle: "HttpSession"
 description: "HttpSession: plain HTTP that continues a browser session with the measured TLS and HTTP/2."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::http): HttpSession: plain HTTP that continues a browser session with the measured TLS and HTTP/2. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `http_session`; `http_session::error`; `http_session::options`; `http_session::outcome`; `http_session::reply`. Key APIs/items on this page: `HttpSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`, `from_page`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `HttpSession` sends plain HTTP that matches a measured browser on the wire (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari` across 14 measured profiles) and carries a browser's cookies. `from_page` (CDP) and `from_browser_session` (WebDriver, behind `webdriver`) are async; `from_identity` is synchronous. `get` and `request` send; `fetch` also judges the reply. The types of the module are exported under one name, in the module and at the crate root: `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `HttpResponse`, `ResponseHeaders` and `HttpRequest`.

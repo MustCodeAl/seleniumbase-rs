@@ -4,6 +4,12 @@ sidebarTitle: "Telemetry and observability"
 description: "How software reports on itself: logs, metrics and traces, OpenTelemetry, structured logging, real-user and synthetic monitoring, analytics and tracking scripts, consent banners, why blocking trackers can speed up tests, and how seleniumbase-rs logs with the tracing crate, RUST_LOG and SB_LOG_LEVEL."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Telemetry and observability): How software reports on itself: logs, metrics and traces, OpenTelemetry, structured logging, real-user and synthetic monitoring, analytics and tracking scripts, consent banners, why blocking trackers can speed up tests, and how seleniumbase-rs logs with the tracing crate, RUST_LOG and SB_LOG_LEVEL. Topics covered: The three kinds of signal; OpenTelemetry; Real-user and synthetic monitoring; Analytics and tracking scripts; Looking at what the page reports; How seleniumbase-rs deals with it. Key APIs/items on this page: `RUST_LOG`, `http_requests_total`, `BlockResources::images_and_fonts()`, `BlockResources::media()`, `Page::intercept`, `Rule`, `Interception`, `Page::start_har`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** *Telemetry* is data a program sends out about itself: what it did,
@@ -32,22 +38,28 @@ shows one failing request went through five services and stalled in the fourth. 
 log line of that fourth service says why.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#0D9488", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F0FDFA", "labelBoxBorderColor": "#0D9488", "labelTextColor": "#134E4A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Client
         participant B as Browser
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Services
         participant W as Web server
         participant A as API
+    end
+    box rgb(236, 253, 245) Storage
         participant D as Database
     end
-    B->>W: GET /checkout with a trace id
-    W->>A: call, passing the same trace id
-    A->>D: query, passing the same trace id
-    D-->>A: rows, 4 ms
-    A-->>W: reply, 38 ms
-    W-->>B: page, 61 ms
-    Note over W,D: each hop records a span, and all spans share one trace id
+    rect rgb(248, 250, 252)
+        B->>W: GET /checkout with a trace id
+        W->>A: call, passing the same trace id
+        A->>D: query, passing the same trace id
+        D-->>A: rows, 4 ms
+        A-->>W: reply, 38 ms
+        W-->>B: page, 61 ms
+        Note over W,D: each hop records a span, and all spans share one trace id
+    end
 ```
 
 *One request, one trace id. The spans show where the 61 ms went.*

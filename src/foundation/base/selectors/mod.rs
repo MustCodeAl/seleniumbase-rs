@@ -260,7 +260,7 @@ const CONTAINS_PSEUDO: &str = ":contains(";
 
 /// What separates the pieces of a chain in the name of an element found from
 /// another one (`#cart >> .row`), as `Locator`'s `Display` writes it.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) const CHAIN_SEPARATOR: &str = " >> ";
 
 /// What an element found by position is called: `element at (10, 20)`.

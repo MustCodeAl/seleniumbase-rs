@@ -838,23 +838,18 @@ mod tests {
             .any(|line| line.contains(marker))
     }
 
-    /// Waits up to ten seconds for the process with `marker` to be gone, and kills it if it is
-    /// not, so that a failing test does not leave it running for minutes.
+    /// Asserts that the process with `marker` is already dead and reaped, and kills it if it is
+    /// still running so a failing test does not leave `sleep` running for minutes.
     #[cfg(unix)]
-    fn gone_soon(marker: &str) -> bool {
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while alive(marker) && std::time::Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let gone = !alive(marker);
-        if !gone {
+    fn assert_gone(marker: &str) {
+        if alive(marker) {
             drop(
                 std::process::Command::new("pkill")
                     .args(["-f", marker])
                     .status(),
             );
+            panic!("the child ({marker}) was left running");
         }
-        gone
     }
 
     #[cfg(unix)]
@@ -867,16 +862,18 @@ mod tests {
             .spawn()
             .expect("start sleep");
 
-        let began = std::time::Instant::now();
-        end_child(&mut child, Duration::from_millis(200)).await;
-        let took = began.elapsed();
+        tokio::time::timeout(
+            Duration::from_secs(30),
+            end_child(&mut child, Duration::from_millis(200)),
+        )
+        .await
+        .expect("end_child finished within 30 s");
 
-        assert!(took < Duration::from_secs(30), "ending it took {took:?}");
         assert!(
             child.try_wait().expect("ask for its status").is_some(),
             "the child was reaped"
         );
-        assert!(gone_soon(&marker), "the child was left running");
+        assert_gone(&marker);
     }
 
     #[cfg(unix)]
@@ -900,21 +897,20 @@ mod tests {
     fn connect_to_a_silent_child(runtime: tokio::runtime::Runtime, tag: u32) {
         let (target, marker) = silent_child(tag);
 
-        let began = std::time::Instant::now();
-        let result = runtime.block_on(McpClient::connect(target, Duration::from_secs(1)));
+        let result = runtime
+            .block_on(async {
+                tokio::time::timeout(
+                    Duration::from_secs(30),
+                    McpClient::connect(target, Duration::from_secs(1)),
+                )
+                .await
+            })
+            .expect("connect finished within 30 s for a timeout of 1 s");
         runtime.shutdown_background();
-        let took = began.elapsed();
 
         let error = result.expect_err("sleep does not speak MCP").to_string();
         assert!(error.contains("handshake"), "{error}");
-        assert!(
-            took < Duration::from_secs(30),
-            "connect took {took:?} for a timeout of 1 s"
-        );
-        assert!(
-            gone_soon(&marker),
-            "the child was left running after {took:?}"
-        );
+        assert_gone(&marker);
     }
 
     #[cfg(unix)]

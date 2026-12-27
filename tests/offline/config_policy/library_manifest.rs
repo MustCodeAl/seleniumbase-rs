@@ -17,7 +17,7 @@ const PLAYWRIGHT: &str = include_str!("../../../crates/playwright/Cargo.toml");
 ///
 /// `usage-rs` is the parser of `crates/cli` (its sources import it as `usage`), `usage_lib`
 /// the Markdown renderer its tests use; the clap crates are what the parser replaced.
-const COMMAND_LINE_ONLY: [&str; 8] = [
+const COMMAND_LINE_ONLY: [&str; 9] = [
     "usage",
     "usage-rs",
     "usage_lib",
@@ -26,6 +26,7 @@ const COMMAND_LINE_ONLY: [&str; 8] = [
     "clap_complete",
     "clap_complete_fig",
     "clap_usage",
+    "color-eyre",
 ];
 
 fn parse(manifest: &str) -> Table {
@@ -278,4 +279,74 @@ fn the_cdp_crate_is_a_default_workspace_member_without_default_features() {
         Some(false),
         "crates/cdp must depend on seleniumbase-rs with default-features = false"
     );
+}
+
+#[test]
+fn publishable_workspace_crates_have_required_crates_io_metadata_and_assets() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let workspace = parse(LIBRARY);
+    let ws_pkg = workspace
+        .get("workspace")
+        .and_then(|ws| ws.get("package"))
+        .and_then(toml::Value::as_table)
+        .expect("workspace.package table");
+    assert_eq!(
+        ws_pkg.get("rust-version").and_then(toml::Value::as_str),
+        Some("1.101")
+    );
+    assert_eq!(
+        ws_pkg.get("license").and_then(toml::Value::as_str),
+        Some("MIT")
+    );
+
+    for (dir, raw) in [
+        ("", LIBRARY),
+        ("crates/cdp", CDP),
+        ("crates/cli", CLI),
+        ("crates/playwright", PLAYWRIGHT),
+    ] {
+        let manifest = parse(raw);
+        let pkg = manifest
+            .get("package")
+            .and_then(toml::Value::as_table)
+            .expect("package table");
+        for field in ["description", "readme", "homepage", "documentation"] {
+            assert!(
+                pkg.get(field)
+                    .and_then(toml::Value::as_str)
+                    .is_some_and(|v| !v.trim().is_empty()),
+                "{dir}: missing or empty package.{field}"
+            );
+        }
+        let readme = pkg["readme"].as_str().expect("readme path");
+        let readme_path = root.join(dir).join(readme);
+        assert!(
+            readme_path.is_file() && std::fs::metadata(&readme_path).is_ok_and(|m| m.len() > 0),
+            "{dir}: readme missing or empty at {}",
+            readme_path.display()
+        );
+        if !dir.is_empty() {
+            let license_path = root.join(dir).join("LICENSE");
+            assert!(
+                license_path.is_file(),
+                "{dir}: LICENSE missing at {}",
+                license_path.display()
+            );
+        }
+    }
+
+    for asset in [
+        "completions/sbrs.usage.kdl",
+        "man/man1/sbrs.1",
+        "crates/cli/assets/sbrs.usage.kdl",
+        "crates/cli/assets/sbrs.1",
+        "SECURITY.md",
+    ] {
+        let path = root.join(asset);
+        assert!(
+            path.is_file() && std::fs::metadata(&path).is_ok_and(|m| m.len() > 0),
+            "missing or empty asset: {}",
+            path.display()
+        );
+    }
 }

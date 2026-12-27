@@ -210,24 +210,40 @@ async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
 #[tokio::test]
 #[serial_test::serial(env)]
 async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
+    use std::future::Future as _;
+
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
     let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
     qa.case_mut().set_run_settings(
         RunSettings::builder()
-            .verify_delay(Duration::from_millis(150))
+            .verify_delay(Duration::from_secs(5))
             .build(),
     );
 
-    let started = tokio::time::Instant::now();
-    let verdict = qa.verify("Is it blue?").await.unwrap();
+    let verdict = {
+        tokio::time::pause();
+        let mut verify = std::pin::pin!(qa.verify("Is it blue?"));
+        assert!(
+            tokio::time::timeout(Duration::from_secs(4), &mut verify)
+                .await
+                .is_err(),
+            "verify must wait out the verify_delay before asking"
+        );
+        assert!(!scripts(&driver).iter().any(|s| s.contains("jconfirm({")));
+        tokio::time::advance(Duration::from_secs(1)).await;
+        // Complete the elapsed `verify_delay` sleep in one poll before resuming
+        // real time for the mock WebDriver HTTP round-trips.
+        let polled =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(verify.as_mut().poll(cx))).await;
+        tokio::time::resume();
+        match polled {
+            std::task::Poll::Ready(result) => result.unwrap(),
+            std::task::Poll::Pending => verify.await.unwrap(),
+        }
+    };
 
     assert_eq!(verdict, Some(true));
-    assert!(
-        started.elapsed() >= Duration::from_millis(150),
-        "{:?}",
-        started.elapsed()
-    );
     assert_eq!(qa.rows.len(), 1);
     let line = qa.rows[0].csv_line();
     assert!(

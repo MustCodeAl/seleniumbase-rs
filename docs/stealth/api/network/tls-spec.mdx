@@ -4,6 +4,12 @@ sidebarTitle: "TlsSpec"
 description: "The TLS profile in seleniumbase-rs-stealth (`network::spec`): TlsSpec, Alps, KnownGap and TlsSpecError, the reproducibility check against what BoringSSL can emit, and the custom JA3, JA4 and peetprint overlays."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::spec::tls_spec): The TLS profile in seleniumbase-rs-stealth (`network::spec`): TlsSpec, Alps, KnownGap and TlsSpecError, the reproducibility check against what BoringSSL can emit, and the custom JA3, JA4 and peetprint overlays. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `TlsSpec`; `Alps`; `KnownGap`; `TlsSpecError`; Related. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::tls_spec`, `TlsSpec`, `ClientHello`, `TlsSpec::from_client_hello`, `JA4_r`, `JA4_ro`, `check_reproducible`, `ocsp_stapling`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::spec</Badge>
 
 `seleniumbase_rs_stealth::network::spec::tls_spec` holds the TLS specification a client should

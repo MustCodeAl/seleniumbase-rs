@@ -1066,6 +1066,79 @@ class DemoTests(BaseCase):
 }
 
 #[test]
+fn basecase_session_state_and_expected_failure_translate_without_todos() {
+    let source = r##"import pytest
+from seleniumbase import BaseCase
+
+class StateTests(BaseCase):
+    @pytest.mark.expected_failure
+    def test_state_and_xfail(self):
+        if self.headless or not self.headed or self.recorder_mode:
+            self.skip("headed only")
+        if self.browser == "safari" and self._reuse_session:
+            self.driver.quit()
+"##;
+    let out = super::convert(source, "state_tests");
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}\n{}",
+        out.diagnostics,
+        out.rust
+    );
+    for expected in [
+        "#[should_panic]",
+        "async fn state_tests(sb: Sb) {",
+        "(sb.is_headless() || !sb.is_headed()) || sb.is_recorder_mode()",
+        "(sb.browser_name() == \"safari\") && sb.is_reuse_session()",
+        ".await\n    .unwrap();",
+    ] {
+        assert!(
+            out.rust.contains(expected),
+            "missing `{expected}` in:\n{}",
+            out.rust
+        );
+    }
+    syn::parse_file(&out.rust).unwrap_or_else(|e| panic!("{e}\n{}", out.rust));
+}
+
+#[test]
+fn cdp_frames_tuple_center_drag_points_and_log_data_translate_without_todos() {
+    let source = r##"from seleniumbase import SB
+
+with SB(uc=True, test=True) as sb:
+    sb.activate_cdp_mode()
+    sb.goto("https://jqueryui.com/draggable/")
+    sb.switch_to_frame("iframe")
+    x, y = sb.get_gui_element_center("#draggable")
+    sb.switch_to_default_content()
+    sb.gui_drag_drop_points(x, y, x + 180, y + 90)
+    sb.save_data_to_logs("Extra data for logs")
+    sb.append_data_to_logs("Add data for logs")
+"##;
+    let out = super::convert(source, "cdp_drag_logs");
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}\n{}",
+        out.diagnostics,
+        out.rust
+    );
+    for expected in [
+        "use seleniumbase_rs::sb_cdp::Point;",
+        "let (x, y) = { let c = page.locator(\"iframe\").locator(\"#draggable\").center().await?; (c.x, c.y) };",
+        "page.mouse().drag(Point::new(x, y), Point::new(x + 180.0, y + 90.0)).await?;",
+        "page.save_data_to_logs(\"Extra data for logs\")?;",
+        "page.append_data_to_logs(\"Add data for logs\")?;",
+    ] {
+        assert!(
+            out.rust.contains(expected),
+            "missing `{expected}` in:\n{}",
+            out.rust
+        );
+    }
+    syn::parse_file(&out.rust).unwrap_or_else(|e| panic!("{e}\n{}", out.rust));
+}
+
+#[test]
 fn cdp_table_new_mappings_translate_without_todos() {
     let source = r##"from seleniumbase import sb_cdp
 

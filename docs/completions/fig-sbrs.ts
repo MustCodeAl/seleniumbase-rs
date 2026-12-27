@@ -5,12 +5,6 @@ const completionSpec: Fig.Spec = {
     {
       name: "version",
       description: "Print the sbrs version, as `sbrs --version` does.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: ["upgrade", "update"],
@@ -28,14 +22,14 @@ const completionSpec: Fig.Spec = {
           name: "--version",
           description: "Target release tag or version (e.g. v0.9.0)",
           args: {
-            name: "version",
+            name: "VERSION",
           },
         },
         {
           name: "--method",
           description: "Override auto-detected install method",
           args: {
-            name: "method",
+            name: "METHOD",
             suggestions: ["auto", "homebrew", "mise", "binstall", "cargo", "archive"],
           },
         },
@@ -47,27 +41,15 @@ const completionSpec: Fig.Spec = {
           name: "--json",
           description: "Emit machine-readable JSON output",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
     },
     {
       name: "open",
       description: "Open a URL in the browser.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "url",
-          description: "URL to open in the browser.",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL to open in the browser.",
+      },
     },
     {
       name: "smoke",
@@ -77,20 +59,14 @@ const completionSpec: Fig.Spec = {
           name: "--title-contains",
           description: "Expected substring in the page title",
           args: {
-            name: "title_contains",
+            name: "TITLE_CONTAINS",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "url",
-          description: "URL to open or smoke-test",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL to open or smoke-test",
+      },
     },
     {
       name: "cdp",
@@ -101,31 +77,21 @@ const completionSpec: Fig.Spec = {
           description: "CDP method name (e.g. Runtime.evaluate)",
           isRequired: true,
           args: {
-            name: "cmd",
+            name: "CMD",
           },
         },
         {
           name: "--params",
           description: "JSON object of CDP parameters",
           args: {
-            name: "params",
+            name: "PARAMS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "cache-clear",
       description: "Clear the browser cache via CDP.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "screenshot",
@@ -135,13 +101,9 @@ const completionSpec: Fig.Spec = {
           name: "--path",
           description: "Output image file path (default: a new file in latest_logs/)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -153,13 +115,9 @@ const completionSpec: Fig.Spec = {
           name: "--path",
           description: "Output HTML file path (default: a new file in latest_logs/)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -172,12 +130,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -190,7 +144,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -198,19 +152,15 @@ const completionSpec: Fig.Spec = {
           description: "Expected text substring to wait for",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
         },
         {
           name: "--timeout",
           description: "Maximum wait time in seconds",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -223,12 +173,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -241,7 +187,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector to hover over",
           isRequired: true,
           args: {
-            name: "hover_css",
+            name: "HOVER_CSS",
           },
         },
         {
@@ -249,12 +195,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector to click",
           isRequired: true,
           args: {
-            name: "click_css",
+            name: "CLICK_CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -267,26 +209,22 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
           name: "--text",
           description: "Visible text of the option to select",
           args: {
-            name: "text",
+            name: "TEXT",
           },
         },
         {
           name: "--value",
           description: "Option value attribute",
           args: {
-            name: "value",
+            name: "VALUE",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -299,7 +237,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector of the element to drag",
           isRequired: true,
           args: {
-            name: "source_css",
+            name: "SOURCE_CSS",
           },
         },
         {
@@ -307,12 +245,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector of the drop target",
           isRequired: true,
           args: {
-            name: "target_css",
+            name: "TARGET_CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -325,12 +259,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -343,12 +273,8 @@ const completionSpec: Fig.Spec = {
           description: "Text to inject via CDP",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -361,12 +287,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -379,7 +301,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -387,12 +309,8 @@ const completionSpec: Fig.Spec = {
           description: "Attribute name to read or assert",
           isRequired: true,
           args: {
-            name: "attribute",
+            name: "ATTRIBUTE",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -405,7 +323,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -413,74 +331,34 @@ const completionSpec: Fig.Spec = {
           description: "Property name to read",
           isRequired: true,
           args: {
-            name: "property",
+            name: "PROPERTY",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "title",
       description: "Print the page title.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "url",
       description: "Print the current URL.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "clear-cookies",
       description: "Delete all browser cookies.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "accept-alert",
       description: "Accept the alert that the page opens when it loads.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "dismiss-alert",
       description: "Dismiss the alert that the page opens when it loads.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "alert-text",
       description: "Print the text of the alert that the page opens when it loads.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "type-alert-text",
@@ -491,24 +369,14 @@ const completionSpec: Fig.Spec = {
           description: "Text to type into the alert prompt",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "clear-local-storage",
       description: "Clear the page local storage.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "local-storage-get",
@@ -519,12 +387,8 @@ const completionSpec: Fig.Spec = {
           description: "Storage key",
           isRequired: true,
           args: {
-            name: "key",
+            name: "KEY",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -537,7 +401,7 @@ const completionSpec: Fig.Spec = {
           description: "Storage key",
           isRequired: true,
           args: {
-            name: "key",
+            name: "KEY",
           },
         },
         {
@@ -545,12 +409,8 @@ const completionSpec: Fig.Spec = {
           description: "Value to store in local storage",
           isRequired: true,
           args: {
-            name: "value",
+            name: "VALUE",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -563,24 +423,14 @@ const completionSpec: Fig.Spec = {
           description: "Storage key",
           isRequired: true,
           args: {
-            name: "key",
+            name: "KEY",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "cookies",
       description: "Print the cookies of the current page as JSON (the line starts with Cookies:).",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "patch-chromedriver",
@@ -591,7 +441,8 @@ const completionSpec: Fig.Spec = {
           description: "Path to the chromedriver binary",
           isRequired: true,
           args: {
-            name: "path",
+            name: "PATH",
+            template: "filepaths",
           },
         },
         {
@@ -606,13 +457,9 @@ const completionSpec: Fig.Spec = {
           name: "--preset",
           description: "Named patch preset to apply (default: all)",
           args: {
-            name: "preset",
+            name: "PRESET",
             suggestions: ["balanced", "all", "aggressive", "chrome-binary"],
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -625,14 +472,15 @@ const completionSpec: Fig.Spec = {
           description: "Path to the Chrome/Chromium binary",
           isRequired: true,
           args: {
-            name: "path",
+            name: "PATH",
+            template: "filepaths",
           },
         },
         {
           name: "--cache-dir",
           description: "Directory where patched binaries are cached (SB_PATCH_CACHE_DIR)",
           args: {
-            name: "cache_dir",
+            name: "CACHE_DIR",
             template: "folders",
           },
         },
@@ -644,17 +492,13 @@ const completionSpec: Fig.Spec = {
           name: "--preset",
           description: "Named patch preset to apply (default: chrome-binary)",
           args: {
-            name: "preset",
+            name: "PRESET",
             suggestions: ["balanced", "all", "aggressive", "chrome-binary"],
           },
         },
         {
           name: "--with-companions",
           description: "Also inspect or patch discovered companion libraries",
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -666,19 +510,15 @@ const completionSpec: Fig.Spec = {
           name: "--hostname",
           description: "The address to listen on. Anything but a loopback address makes this an open proxy for other machines, and the command says so.",
           args: {
-            name: "host",
+            name: "HOST",
           },
         },
         {
           name: "--port",
           description: "The port to listen on; 0 picks a free one.",
           args: {
-            name: "port",
+            name: "PORT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -694,56 +534,30 @@ const completionSpec: Fig.Spec = {
               name: "--version",
               description: "The release to download, such as 4.51.0 (default: the version this build pins).",
               args: {
-                name: "version",
+                name: "VERSION",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-        },
-      ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: ["encrypt", "obfuscate"],
       description: "Encrypt text with a passphrase (AES-256-GCM); read from stdin if TEXT is omitted.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "text",
-          description: "The text to encrypt.",
-          isOptional: true,
-        },
-      ],
+      args: {
+        name: "TEXT",
+        description: "The text to encrypt.",
+        isOptional: true,
+      },
     },
     {
       name: ["decrypt", "unobfuscate"],
       description: "Decrypt a token made by `sbrs encrypt`; read from stdin if TOKEN is omitted. Python's `sbrs unobfuscate` is the same command.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "token",
-          description: "The token to decrypt.",
-          isOptional: true,
-        },
-      ],
+      args: {
+        name: "TOKEN",
+        description: "The token to decrypt.",
+        isOptional: true,
+      },
     },
     {
       name: "report",
@@ -761,14 +575,14 @@ const completionSpec: Fig.Spec = {
               name: "--dash-title",
               description: "The dashboard's title; an underscore stands for a space (SB_DASH_TITLE).",
               args: {
-                name: "title",
+                name: "TITLE",
               },
             },
             {
               name: "--html",
               description: "Write an HTML report to this file (SB_HTML).",
               args: {
-                name: "path",
+                name: "PATH",
                 template: "filepaths",
               },
             },
@@ -776,7 +590,7 @@ const completionSpec: Fig.Spec = {
               name: "--junit-xml",
               description: "Write a JUnit XML report to this file (SB_JUNIT_XML).",
               args: {
-                name: "path",
+                name: "PATH",
                 template: "filepaths",
               },
             },
@@ -792,17 +606,7 @@ const completionSpec: Fig.Spec = {
               name: "--json",
               description: "Print what was done as JSON instead of the `-----` lines.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-        },
-      ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -818,10 +622,6 @@ const completionSpec: Fig.Spec = {
           name: "--fix",
           description: "Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch-cache directory for Chromium browsers. Does not install a browser or patch binaries",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
     },
     {
@@ -832,7 +632,7 @@ const completionSpec: Fig.Spec = {
           name: "--format",
           description: "The line to print; placeholders {browser} {major} {driver} {mark} {driver_major}, {{ and }} for braces",
           args: {
-            name: "template",
+            name: "TEMPLATE",
           },
         },
         {
@@ -843,7 +643,7 @@ const completionSpec: Fig.Spec = {
           name: "--browser-path",
           description: "Browser executable to report on (default: browser selected by --browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -854,10 +654,6 @@ const completionSpec: Fig.Spec = {
         {
           name: "--verbose",
           description: "Explain on standard error what was found and how",
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -870,7 +666,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -878,12 +674,8 @@ const completionSpec: Fig.Spec = {
           description: "Expected visible text",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -896,7 +688,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -904,12 +696,8 @@ const completionSpec: Fig.Spec = {
           description: "Text that should not be visible",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -922,7 +710,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -930,7 +718,7 @@ const completionSpec: Fig.Spec = {
           description: "Attribute name to read or assert",
           isRequired: true,
           args: {
-            name: "attribute",
+            name: "ATTRIBUTE",
           },
         },
         {
@@ -938,12 +726,8 @@ const completionSpec: Fig.Spec = {
           description: "Expected attribute value",
           isRequired: true,
           args: {
-            name: "value",
+            name: "VALUE",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -956,34 +740,18 @@ const completionSpec: Fig.Spec = {
           description: "Expected page title substring",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "wait-for-ready-state-complete",
       description: "Wait until the document readyState is complete.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "window-position",
       description: "Print the browser window position.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "is-element-visible",
@@ -994,12 +762,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1012,7 +776,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -1020,12 +784,8 @@ const completionSpec: Fig.Spec = {
           description: "Expected text to check",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1038,19 +798,15 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
           name: "--timeout",
           description: "Maximum wait time in seconds",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1063,13 +819,9 @@ const completionSpec: Fig.Spec = {
           description: "JSON file to save cookies to",
           isRequired: true,
           args: {
-            name: "file",
+            name: "FILE",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1082,13 +834,9 @@ const completionSpec: Fig.Spec = {
           description: "JSON file to load cookies from",
           isRequired: true,
           args: {
-            name: "file",
+            name: "FILE",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1101,12 +849,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1119,12 +863,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1137,12 +877,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1155,12 +891,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1173,19 +905,15 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
           name: "--timeout",
           description: "Maximum wait time in seconds",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1198,7 +926,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -1206,12 +934,8 @@ const completionSpec: Fig.Spec = {
           description: "Text to append to the element",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1224,7 +948,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -1232,12 +956,8 @@ const completionSpec: Fig.Spec = {
           description: "Keys to send to the element",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1250,12 +970,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1268,12 +984,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1285,12 +997,8 @@ const completionSpec: Fig.Spec = {
           name: "--timeout",
           description: "Maximum wait time in seconds",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1302,12 +1010,8 @@ const completionSpec: Fig.Spec = {
           name: "--timeout",
           description: "Maximum wait time in seconds",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1320,12 +1024,8 @@ const completionSpec: Fig.Spec = {
           description: "Exact link text to check",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1338,12 +1038,8 @@ const completionSpec: Fig.Spec = {
           description: "Link text substring to check",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1356,12 +1052,8 @@ const completionSpec: Fig.Spec = {
           description: "Exact link text to assert",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1374,12 +1066,8 @@ const completionSpec: Fig.Spec = {
           description: "Link text substring to click",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1392,7 +1080,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -1400,12 +1088,8 @@ const completionSpec: Fig.Spec = {
           description: "Text to type with humanized timing",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1418,12 +1102,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1436,12 +1116,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1454,12 +1130,8 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1472,7 +1144,7 @@ const completionSpec: Fig.Spec = {
           description: "CSS selector for the target element",
           isRequired: true,
           args: {
-            name: "css",
+            name: "CSS",
           },
         },
         {
@@ -1480,12 +1152,8 @@ const completionSpec: Fig.Spec = {
           description: "Text to type in UC mode",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1497,26 +1165,22 @@ const completionSpec: Fig.Spec = {
           name: "--expect-text",
           description: "Text that must be on the page afterwards (any letter case)",
           args: {
-            name: "expect_text",
+            name: "EXPECT_TEXT",
           },
         },
         {
           name: "--expect-cookie",
           description: "Cookie the browser must hold afterwards, such as cf_clearance",
           args: {
-            name: "expect_cookie",
+            name: "EXPECT_COOKIE",
           },
         },
         {
           name: "--wait",
           description: "Seconds to wait for the expected text",
           args: {
-            name: "wait",
+            name: "WAIT",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -1532,14 +1196,14 @@ const completionSpec: Fig.Spec = {
           name: "--revision",
           description: "The Chromium snapshot to take (chromium only); the newest when left out.",
           args: {
-            name: "revision",
+            name: "REVISION",
           },
         },
         {
           name: ["--download-dir", "--dir"],
           description: "Override driver download directory.",
           args: {
-            name: "download_dir",
+            name: "DOWNLOAD_DIR",
             template: "folders",
           },
         },
@@ -1547,23 +1211,19 @@ const completionSpec: Fig.Spec = {
           name: "--install-dir",
           description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR).",
           args: {
-            name: "install_dir",
+            name: "INSTALL_DIR",
             template: "folders",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
       args: [
         {
-          name: "driver",
+          name: "DRIVER",
           description: "The program: chromedriver, uc_driver, geckodriver (or firefoxdriver), edgedriver (or msedgedriver), or the browsers cft, chs and chromium.",
           suggestions: ["chromedriver", "geckodriver", "edgedriver", "uc_driver", "cft", "chs", "chromium"],
         },
         {
-          name: "version",
+          name: "VERSION",
           description: "A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, keep), a major version, a full build, or for geckodriver a version such as 0.36.0.",
           isOptional: true,
         },
@@ -1587,7 +1247,7 @@ const completionSpec: Fig.Spec = {
               name: ["--download-dir", "--dir"],
               description: "Override driver download directory",
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
@@ -1595,13 +1255,9 @@ const completionSpec: Fig.Spec = {
               name: "--install-dir",
               description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR)",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -1619,7 +1275,7 @@ const completionSpec: Fig.Spec = {
               name: ["--download-dir", "--dir"],
               description: "Override driver download directory",
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
@@ -1627,7 +1283,7 @@ const completionSpec: Fig.Spec = {
               name: "--install-dir",
               description: "Override driver PATH install directory (SB_DRIVER_PATH_DIR)",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
             },
@@ -1635,12 +1291,8 @@ const completionSpec: Fig.Spec = {
               name: "--channel",
               description: "Release channel (stable, beta, dev, canary)",
               args: {
-                name: "channel",
+                name: "CHANNEL",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -1656,14 +1308,14 @@ const completionSpec: Fig.Spec = {
               name: "--version",
               description: "Target driver version",
               args: {
-                name: "version",
+                name: "VERSION",
               },
             },
             {
               name: "--channel",
               description: "Release channel (stable, beta, dev, canary)",
               args: {
-                name: "channel",
+                name: "CHANNEL",
               },
             },
             {
@@ -1675,29 +1327,23 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)",
+            isOptional: true,
+          },
         },
         {
           name: ["uninstall", "remove", "rm"],
@@ -1707,14 +1353,14 @@ const completionSpec: Fig.Spec = {
               name: "--version",
               description: "Uninstall only this version",
               args: {
-                name: "version",
+                name: "VERSION",
               },
             },
             {
               name: "--channel",
               description: "Uninstall only this channel (stable, beta, dev, canary)",
               args: {
-                name: "channel",
+                name: "CHANNEL",
               },
             },
             {
@@ -1724,28 +1370,22 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Driver name to uninstall",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Driver name to uninstall",
+          },
         },
         {
           name: "clean",
@@ -1754,14 +1394,14 @@ const completionSpec: Fig.Spec = {
             {
               name: "--keep",
               args: {
-                name: "count",
+                name: "COUNT",
               },
             },
             {
               name: "--channel",
               description: "Clean only drivers tagged with this channel",
               args: {
-                name: "channel",
+                name: "CHANNEL",
               },
             },
             {
@@ -1773,20 +1413,16 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -1797,29 +1433,23 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Driver name (defaults to --browser's driver)",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Driver name (defaults to --browser's driver)",
+            isOptional: true,
+          },
         },
         {
           name: "doctor",
@@ -1832,20 +1462,16 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -1857,7 +1483,7 @@ const completionSpec: Fig.Spec = {
               name: "--preset",
               description: "Named patch preset",
               args: {
-                name: "preset",
+                name: "PRESET",
                 suggestions: ["balanced", "all", "aggressive", "chrome-binary"],
               },
             },
@@ -1865,7 +1491,7 @@ const completionSpec: Fig.Spec = {
               name: "--out",
               description: "Output path for patched binary",
               args: {
-                name: "out",
+                name: "OUT",
                 template: "filepaths",
               },
             },
@@ -1873,18 +1499,12 @@ const completionSpec: Fig.Spec = {
               name: "--in-place",
               description: "Patch target binary in place",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "target",
-              description: "Path to chromedriver or chrome binary",
-              template: "filepaths",
-            },
-          ],
+          args: {
+            name: "TARGET",
+            description: "Path to chromedriver or chrome binary",
+            template: "filepaths",
+          },
         },
         {
           name: "launch",
@@ -1894,43 +1514,39 @@ const completionSpec: Fig.Spec = {
               name: "--port",
               description: "Port to pass as --port=<PORT>",
               args: {
-                name: "port",
+                name: "PORT",
               },
             },
             {
               name: "--log-dir",
               description: "Override driver log directory",
               args: {
-                name: "log_dir",
+                name: "LOG_DIR",
                 template: "folders",
               },
             },
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
             {
               name: "--install-dir",
               args: {
-                name: "install_dir",
+                name: "INSTALL_DIR",
                 template: "folders",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
           args: [
             {
-              name: "target",
+              name: "TARGET",
               description: "Driver name, binary path, or saved alias",
             },
             {
-              name: "flags",
+              name: "FLAGS",
               description: "Extra flags passed to the driver",
               isOptional: true,
               isVariadic: true,
@@ -1949,33 +1565,29 @@ const completionSpec: Fig.Spec = {
                   name: "--driver",
                   isRequired: true,
                   args: {
-                    name: "driver",
+                    name: "DRIVER",
                   },
                 },
                 {
                   name: "--port",
                   args: {
-                    name: "port",
+                    name: "PORT",
                   },
                 },
                 {
                   name: "--env",
                   isRepeatable: true,
                   args: {
-                    name: "k=v",
+                    name: "K=V",
                   },
-                },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
                 },
               ],
               args: [
                 {
-                  name: "name",
+                  name: "NAME",
                 },
                 {
-                  name: "flags",
+                  name: "FLAGS",
                   isOptional: true,
                   isVariadic: true,
                 },
@@ -1988,62 +1600,28 @@ const completionSpec: Fig.Spec = {
                 {
                   name: "--json",
                 },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
               ],
             },
             {
               name: "show",
               description: "Show a saved driver alias as JSON.",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
-              args: [
-                {
-                  name: "name",
-                },
-              ],
+              args: {
+                name: "NAME",
+              },
             },
             {
               name: "remove",
               description: "Remove a saved driver alias.",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
-              args: [
-                {
-                  name: "name",
-                },
-              ],
+              args: {
+                name: "NAME",
+              },
             },
             {
               name: "env",
               description: "Print shell export statements for a saved alias's env vars.",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
-              args: [
-                {
-                  name: "name",
-                },
-              ],
-            },
-          ],
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
+              args: {
+                name: "NAME",
+              },
             },
           ],
         },
@@ -2060,22 +1638,16 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "out",
-              description: "Output .tar.gz or .zip archive path",
-              template: "filepaths",
-            },
-          ],
+          args: {
+            name: "OUT",
+            description: "Output .tar.gz or .zip archive path",
+            template: "filepaths",
+          },
         },
         {
           name: ["import", "restore"],
@@ -2090,22 +1662,16 @@ const completionSpec: Fig.Spec = {
             {
               name: ["--download-dir", "--dir"],
               args: {
-                name: "download_dir",
+                name: "DOWNLOAD_DIR",
                 template: "folders",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "source",
-              description: "Source .tar.gz or .zip backup archive",
-              template: "filepaths",
-            },
-          ],
+          args: {
+            name: "SOURCE",
+            description: "Source .tar.gz or .zip backup archive",
+            template: "filepaths",
+          },
         },
         {
           name: "clone",
@@ -2115,17 +1681,13 @@ const completionSpec: Fig.Spec = {
               name: "--patch",
               description: "Patch the cloned binary with ChromedriverPatcher",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
           args: [
             {
-              name: "source",
+              name: "SOURCE",
             },
             {
-              name: "dest",
+              name: "DEST",
             },
           ],
         },
@@ -2135,21 +1697,9 @@ const completionSpec: Fig.Spec = {
           subcommands: [
             {
               name: "dir",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
             },
             {
               name: "path",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
             },
             {
               name: "show",
@@ -2157,48 +1707,24 @@ const completionSpec: Fig.Spec = {
                 {
                   name: "--json",
                 },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
               ],
             },
             {
               name: "set",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
               args: [
                 {
-                  name: "key",
+                  name: "KEY",
                 },
                 {
-                  name: "value",
+                  name: "VALUE",
                 },
               ],
             },
             {
               name: "unset",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
-              args: [
-                {
-                  name: "key",
-                },
-              ],
-            },
-          ],
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
+              args: {
+                name: "KEY",
+              },
             },
           ],
         },
@@ -2210,15 +1736,11 @@ const completionSpec: Fig.Spec = {
               name: "--shell",
               description: "Shell syntax (sh, fish, powershell)",
               args: {
-                name: "shell",
+                name: "SHELL",
               },
             },
             {
               name: "--json",
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -2228,37 +1750,19 @@ const completionSpec: Fig.Spec = {
           subcommands: [
             {
               name: "dir",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
             },
             {
               name: "path",
-              options: [
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
-              ],
-              args: [
-                {
-                  name: "driver",
-                  isOptional: true,
-                },
-              ],
+              args: {
+                name: "DRIVER",
+                isOptional: true,
+              },
             },
             {
               name: "list",
               options: [
                 {
                   name: "--json",
-                },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
                 },
               ],
             },
@@ -2268,15 +1772,11 @@ const completionSpec: Fig.Spec = {
                 {
                   name: "--keep",
                   args: {
-                    name: "keep",
+                    name: "KEEP",
                   },
                 },
                 {
                   name: "--all",
-                },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
                 },
               ],
             },
@@ -2286,20 +1786,14 @@ const completionSpec: Fig.Spec = {
                 {
                   name: "--lines",
                   args: {
-                    name: "lines",
+                    name: "LINES",
                   },
                 },
-                {
-                  name: ["-h", "--help"],
-                  description: "Print help",
-                },
               ],
-              args: [
-                {
-                  name: "driver",
-                  isOptional: true,
-                },
-              ],
+              args: {
+                name: "DRIVER",
+                isOptional: true,
+              },
             },
           ],
           options: [
@@ -2308,13 +1802,9 @@ const completionSpec: Fig.Spec = {
               description: "Override driver log directory",
               isPersistent: true,
               args: {
-                name: "log_dir",
+                name: "LOG_DIR",
                 template: "folders",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -2326,41 +1816,41 @@ const completionSpec: Fig.Spec = {
               name: "--browsers",
               description: "Comma-separated browsers (chrome,firefox,edge,...)",
               args: {
-                name: "browsers",
+                name: "BROWSERS",
               },
             },
             {
               name: "--mode",
               description: "Container display mode (headless or xvfb)",
               args: {
-                name: "mode",
+                name: "MODE",
               },
             },
             {
               name: "--format",
               description: "Output format (dockerfile, compose, or both)",
               args: {
-                name: "format",
+                name: "FORMAT",
               },
             },
             {
               name: "--out",
               description: "Output directory",
               args: {
-                name: "out",
+                name: "OUT",
                 template: "folders",
               },
             },
             {
               name: "--base-image",
               args: {
-                name: "base_image",
+                name: "BASE_IMAGE",
               },
             },
             {
               name: "--shm-size",
               args: {
-                name: "shm_size",
+                name: "SHM_SIZE",
               },
             },
             {
@@ -2369,23 +1859,13 @@ const completionSpec: Fig.Spec = {
             {
               name: "--driver-version",
               args: {
-                name: "driver_version",
+                name: "DRIVER_VERSION",
               },
             },
             {
               name: "--dry-run",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-        },
-      ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -2396,15 +1876,16 @@ const completionSpec: Fig.Spec = {
         {
           name: "--test",
           description: "Run one integration test file from tests/.",
+          exclusiveOn: ["--example"],
           args: {
-            name: "name",
+            name: "NAME",
           },
         },
         {
           name: "--example",
           description: "Run one example from examples/ instead of the tests.",
           args: {
-            name: "name",
+            name: "NAME",
           },
         },
         {
@@ -2416,32 +1897,32 @@ const completionSpec: Fig.Spec = {
           description: "Cargo features to enable, separated by commas.",
           isRepeatable: true,
           args: {
-            name: "features",
+            name: "FEATURES",
           },
         },
         {
           name: "-k",
           description: "Select tests by name, as pytest's -k: `login or signup`, `not slow`, `(a or b) and not c`.",
           args: {
-            name: "expr",
+            name: "EXPR",
           },
         },
         {
           name: "-m",
           description: "Select tests by marker, as pytest's -m. A marker is a module name: `-m smoke` runs the tests in `mod smoke`.",
           args: {
-            name: "expr",
+            name: "EXPR",
           },
         },
         {
           name: ["-n", "--threads"],
           description: "How many tests run at once, as pytest-xdist's -n: a number or `auto` (SB_THREADS).",
           args: {
-            name: "n|auto",
+            name: "N|auto",
           },
         },
         {
-          name: ["-s", "--no-capture", "--nocapture"],
+          name: ["-s", "--no-capture"],
           description: "Show what the tests print as they run (pytest's -s).",
         },
         {
@@ -2451,6 +1932,7 @@ const completionSpec: Fig.Spec = {
         {
           name: "--watch",
           description: "Watch source and test files for changes and re-run affected tests.",
+          exclusiveOn: ["--list"],
         },
         {
           name: "--all-scripts",
@@ -2464,39 +1946,40 @@ const completionSpec: Fig.Spec = {
           name: "--browser",
           description: "The browser to run: chrome, edge, firefox, brave, ... (SB_BROWSER)",
           args: {
-            name: "browser",
+            name: "BROWSER",
             suggestions: ["chrome", "chromium", "edge", "firefox", "brave", "comet", "opera", "safari", "ie", "cft", "chs"],
           },
         },
         {
-          name: ["--headless", "--headless2"],
+          name: "--headless",
           description: "Run without a visible window (Chrome's new headless mode) (SB_HEADLESS)",
+          requiresSeparator: true,
           args: {
-            name: "headless",
+            name: "HEADLESS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--binary-location", "--bl"],
+          name: "--binary-location",
           description: "The browser binary to run (SB_CHROME_BIN)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
-          name: ["--proxy", "--proxy-server", "--proxy-string"],
+          name: "--proxy",
           description: "The proxy server: HOST:PORT or USER:PASS@HOST:PORT (SB_PROXY)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--user-data-dir",
           description: "The browser profile folder (SB_USER_DATA_DIR)",
           args: {
-            name: "dir",
+            name: "DIR",
             template: "folders",
           },
         },
@@ -2504,7 +1987,7 @@ const completionSpec: Fig.Spec = {
           name: "--extension-dir",
           description: "Unpacked extension folders to load, separated by commas (SB_EXTENSION_DIR)",
           args: {
-            name: "dir",
+            name: "DIR",
             template: "folders",
           },
         },
@@ -2512,72 +1995,77 @@ const completionSpec: Fig.Spec = {
           name: "--locale",
           description: "The browser locale (SB_LOCALE)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--user-agent", "--agent"],
+          name: "--user-agent",
           description: "The user agent string (SB_USER_AGENT)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--mode",
           description: "The driver mode: webdriver, cdp or uc (SB_MODE)",
           args: {
-            name: "mode",
+            name: "MODE",
             suggestions: ["webdriver", "cdp", "uc"],
           },
         },
         {
-          name: ["--ad-block", "--adblock", "--block-ads"],
+          name: "--ad-block",
           description: "Block the requests of ad and tracker hosts (SB_AD_BLOCK)",
+          requiresSeparator: true,
           args: {
-            name: "ad_block",
+            name: "AD_BLOCK",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--reuse-session", "--rs"],
+          name: "--reuse-session",
           description: "Share browsers among the tests of the run (SB_REUSE_SESSION)",
+          requiresSeparator: true,
           args: {
-            name: "reuse_session",
+            name: "REUSE_SESSION",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--reuse-class-session", "--rcs"],
+          name: "--reuse-class-session",
           description: "Share a browser among the tests of one module (SB_REUSE_CLASS_SESSION)",
+          requiresSeparator: true,
           args: {
-            name: "reuse_class_session",
+            name: "REUSE_CLASS_SESSION",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--mobile", "--mobile-emulator"],
+          name: "--mobile",
           description: "Emulate a mobile phone (SB_MOBILE)",
+          requiresSeparator: true,
           args: {
-            name: "mobile",
+            name: "MOBILE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--proxy-pac-url", "--pac-url"],
+          name: "--proxy-pac-url",
           description: "A proxy auto-config URL (SB_PROXY_PAC_URL)",
           args: {
-            name: "url",
+            name: "URL",
           },
         },
         {
-          name: ["--esc-end", "--ee"],
+          name: "--esc-end",
           description: "End the current test when ESC is pressed in the browser (SB_ESC_END)",
+          requiresSeparator: true,
           args: {
-            name: "esc_end",
+            name: "ESC_END",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2585,8 +2073,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--rec-sb-cdp",
           description: "Write recordings as pure CDP code (SB_REC_SB_CDP)",
+          requiresSeparator: true,
           args: {
-            name: "rec_sb_cdp",
+            name: "REC_SB_CDP",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2595,30 +2084,31 @@ const completionSpec: Fig.Spec = {
           name: "--fingerprint",
           description: "A fingerprint file every browser presents (SB_FINGERPRINT)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
-          name: ["--start-page", "--url"],
+          name: "--start-page",
           description: "The page every browser opens first (SB_START_PAGE)",
           args: {
-            name: "url",
+            name: "URL",
           },
         },
         {
-          name: ["--settings-file", "--settings"],
+          name: "--settings-file",
           description: "The settings file to read instead of sbase_config.toml (SB_SETTINGS_FILE)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
           name: "--chrome",
           description: "Run Chrome (SB_BROWSER=chrome)",
+          requiresSeparator: true,
           args: {
-            name: "chrome",
+            name: "CHROME",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2626,8 +2116,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--edge",
           description: "Run Edge (SB_BROWSER=edge)",
+          requiresSeparator: true,
           args: {
-            name: "edge",
+            name: "EDGE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2635,8 +2126,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--firefox",
           description: "Run Firefox (SB_BROWSER=firefox)",
+          requiresSeparator: true,
           args: {
-            name: "firefox",
+            name: "FIREFOX",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2644,8 +2136,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--brave",
           description: "Run Brave (SB_BROWSER=brave)",
+          requiresSeparator: true,
           args: {
-            name: "brave",
+            name: "BRAVE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2653,8 +2146,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--comet",
           description: "Run Comet (SB_BROWSER=comet)",
+          requiresSeparator: true,
           args: {
-            name: "comet",
+            name: "COMET",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2662,8 +2156,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--opera",
           description: "Run Opera (SB_BROWSER=opera)",
+          requiresSeparator: true,
           args: {
-            name: "opera",
+            name: "OPERA",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2671,8 +2166,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--safari",
           description: "Run Safari (SB_BROWSER=safari)",
+          requiresSeparator: true,
           args: {
-            name: "safari",
+            name: "SAFARI",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2680,8 +2176,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--ie",
           description: "Run Internet Explorer (SB_BROWSER=ie)",
+          requiresSeparator: true,
           args: {
-            name: "ie",
+            name: "IE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2689,8 +2186,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--cft",
           description: "Run Chrome for Testing (SB_BROWSER=cft)",
+          requiresSeparator: true,
           args: {
-            name: "cft",
+            name: "CFT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2698,35 +2196,39 @@ const completionSpec: Fig.Spec = {
         {
           name: "--chs",
           description: "Run chrome-headless-shell (SB_BROWSER=chs)",
+          requiresSeparator: true,
           args: {
-            name: "chs",
+            name: "CHS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--chromium", "--use-chromium"],
+          name: "--chromium",
           description: "Run Chromium (SB_BROWSER=chromium)",
+          requiresSeparator: true,
           args: {
-            name: "chromium",
+            name: "CHROMIUM",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--headed", "--gui"],
+          name: "--headed",
           description: "Run with a visible window (SB_HEADLESS=false)",
+          requiresSeparator: true,
           args: {
-            name: "headed",
+            name: "HEADED",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--uc", "--undetected", "--undetectable"],
+          name: "--uc",
           description: "Run in undetected-chromedriver mode (SB_MODE=uc)",
+          requiresSeparator: true,
           args: {
-            name: "uc",
+            name: "UC",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2734,8 +2236,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--headless1",
           description: "Run headless with chrome-headless-shell (Chrome's old headless mode) (SB_HEADLESS1)",
+          requiresSeparator: true,
           args: {
-            name: "headless1",
+            name: "HEADLESS1",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2744,51 +2247,53 @@ const completionSpec: Fig.Spec = {
           name: "--locale-code",
           description: "The browser language code, such as fr or ar_eg (SB_LOCALE_CODE)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--server",
           description: "The Selenium Grid server to connect to (SB_SERVER)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--port",
           description: "The port of the Selenium Grid server (SB_PORT)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--protocol",
           description: "The protocol of the Selenium Grid server: http or https (SB_PROTOCOL)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--chromium-arg",
           description: "Extra Chromium switches, separated by commas (SB_CHROMIUM_ARG)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--dark-mode", "--dark"],
+          name: "--dark-mode",
           description: "Force Chrome's dark theme on web pages (SB_DARK_MODE)",
+          requiresSeparator: true,
           args: {
-            name: "dark_mode",
+            name: "DARK_MODE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--devtools", "--open-devtools"],
+          name: "--devtools",
           description: "Open the developer tools with each tab (headed only) (SB_DEVTOOLS)",
+          requiresSeparator: true,
           args: {
-            name: "devtools",
+            name: "DEVTOOLS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2797,41 +2302,45 @@ const completionSpec: Fig.Spec = {
           name: "--disable-features",
           description: "Chromium features to switch off, separated by commas (SB_DISABLE_FEATURES)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--disable-gpu",
           description: "Switch the GPU off (SB_DISABLE_GPU)",
+          requiresSeparator: true,
           args: {
-            name: "disable_gpu",
+            name: "DISABLE_GPU",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--disable-ws", "--dws", "--disable-web-security"],
+          name: "--disable-ws",
           description: "Switch web security off (SB_DISABLE_WS)",
+          requiresSeparator: true,
           args: {
-            name: "disable_ws",
+            name: "DISABLE_WS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--guest-mode", "--guest"],
+          name: "--guest-mode",
           description: "Open the browser as a guest (SB_GUEST_MODE)",
+          requiresSeparator: true,
           args: {
-            name: "guest_mode",
+            name: "GUEST_MODE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--incognito", "--incognito-mode"],
+          name: "--incognito",
           description: "Open the browser in an incognito window (SB_INCOGNITO)",
+          requiresSeparator: true,
           args: {
-            name: "incognito",
+            name: "INCOGNITO",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2840,14 +2349,15 @@ const completionSpec: Fig.Spec = {
           name: "--host-resolver-rules",
           description: "Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--no-sandbox",
           description: "Start Chromium without its sandbox (SB_NO_SANDBOX)",
+          requiresSeparator: true,
           args: {
-            name: "no_sandbox",
+            name: "NO_SANDBOX",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2855,8 +2365,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--no-tt",
           description: "Skip --test-type when launching Chromium (SB_NO_TT)",
+          requiresSeparator: true,
           args: {
-            name: "no_tt",
+            name: "NO_TT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2864,8 +2375,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--swiftshader",
           description: "Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)",
+          requiresSeparator: true,
           args: {
-            name: "swiftshader",
+            name: "SWIFTSHADER",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2873,17 +2385,19 @@ const completionSpec: Fig.Spec = {
         {
           name: "--enable-3d-apis",
           description: "Keep the GPU on in a headless session, for WebGL (SB_ENABLE_3D_APIS)",
+          requiresSeparator: true,
           args: {
-            name: "enable_3d_apis",
+            name: "ENABLE_3D_APIS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--maximize", "--maximize-window", "--fullscreen"],
+          name: "--maximize",
           description: "Maximize the browser window (SB_MAXIMIZE)",
+          requiresSeparator: true,
           args: {
-            name: "maximize",
+            name: "MAXIMIZE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2891,8 +2405,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--block-images",
           description: "Do not load images (SB_BLOCK_IMAGES)",
+          requiresSeparator: true,
           args: {
-            name: "block_images",
+            name: "BLOCK_IMAGES",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2900,8 +2415,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--disable-js",
           description: "Turn JavaScript off (SB_DISABLE_JS)",
+          requiresSeparator: true,
           args: {
-            name: "disable_js",
+            name: "DISABLE_JS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2909,8 +2425,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--disable-cookies",
           description: "Refuse every cookie (SB_DISABLE_COOKIES)",
+          requiresSeparator: true,
           args: {
-            name: "disable_cookies",
+            name: "DISABLE_COOKIES",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2918,8 +2435,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--do-not-track",
           description: "Send the DNT: 1 header (SB_DO_NOT_TRACK)",
+          requiresSeparator: true,
           args: {
-            name: "do_not_track",
+            name: "DO_NOT_TRACK",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2927,8 +2445,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--external-pdf",
           description: "Download PDF files instead of showing them (SB_EXTERNAL_PDF)",
+          requiresSeparator: true,
           args: {
-            name: "external_pdf",
+            name: "EXTERNAL_PDF",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2936,35 +2455,39 @@ const completionSpec: Fig.Spec = {
         {
           name: "--enable-sync",
           description: "Leave Chrome Sync on (SB_ENABLE_SYNC)",
+          requiresSeparator: true,
           args: {
-            name: "enable_sync",
+            name: "ENABLE_SYNC",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--enable-popup-blocking", "--epb"],
+          name: "--enable-popup-blocking",
           description: "Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)",
+          requiresSeparator: true,
           args: {
-            name: "enable_popup_blocking",
+            name: "ENABLE_POPUP_BLOCKING",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--disable-csp", "--dcsp", "--no-csp"],
+          name: "--disable-csp",
           description: "Strip the Content Security Policy from every response (SB_DISABLE_CSP)",
+          requiresSeparator: true,
           args: {
-            name: "disable_csp",
+            name: "DISABLE_CSP",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--use-auto-ext", "--auto-ext"],
+          name: "--use-auto-ext",
           description: "Keep Chrome's automation extension (SB_USE_AUTO_EXT)",
+          requiresSeparator: true,
           args: {
-            name: "use_auto_ext",
+            name: "USE_AUTO_EXT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -2972,17 +2495,18 @@ const completionSpec: Fig.Spec = {
         {
           name: "--proxy-driver",
           description: "Download the driver through the proxy (SB_PROXY_DRIVER)",
+          requiresSeparator: true,
           args: {
-            name: "proxy_driver",
+            name: "PROXY_DRIVER",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--page-load-strategy", "--pls"],
+          name: "--page-load-strategy",
           description: "How long a navigation waits: normal, eager or none (SB_PAGE_LOAD_STRATEGY)",
           args: {
-            name: "strategy",
+            name: "STRATEGY",
             suggestions: ["normal", "eager", "none"],
           },
         },
@@ -2990,35 +2514,35 @@ const completionSpec: Fig.Spec = {
           name: "--window-size",
           description: "The window size: WIDTH,HEIGHT (SB_WINDOW_SIZE)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--window-position",
           description: "The window position: X,Y (SB_WINDOW_POSITION)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--device-metrics", "--metrics"],
+          name: "--device-metrics",
           description: "Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--proxy-bypass-list",
           description: "Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--proxy-preset",
           description: "Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)",
           args: {
-            name: "preset",
+            name: "PRESET",
             suggestions: ["burp", "zap", "mitmproxy", "charles", "proxyman"],
           },
         },
@@ -3026,15 +2550,16 @@ const completionSpec: Fig.Spec = {
           name: "--ca-cert",
           description: "PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
           name: "--accept-insecure-certs",
           description: "Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)",
+          requiresSeparator: true,
           args: {
-            name: "accept_insecure_certs",
+            name: "ACCEPT_INSECURE_CERTS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3043,14 +2568,14 @@ const completionSpec: Fig.Spec = {
           name: "--driver-version",
           description: "The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--cap-file",
           description: "A JSON file of capabilities to add to the session's (SB_CAP_FILE)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -3058,35 +2583,36 @@ const completionSpec: Fig.Spec = {
           name: "--cap-string",
           description: "A JSON object of capabilities to add to the session's (SB_CAP_STRING)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--extension-zip", "--crx"],
+          name: "--extension-zip",
           description: "Extension .zip or .crx files to load, separated by commas (SB_EXTENSION_ZIP)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--firefox-arg",
           description: "Firefox arguments, separated by commas (SB_FIREFOX_ARG)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--firefox-pref",
           description: "Firefox preferences, NAME:VALUE separated by commas (SB_FIREFOX_PREF)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--xvfb",
           description: "Open a virtual display for a headed browser on Linux (SB_XVFB)",
+          requiresSeparator: true,
           args: {
-            name: "xvfb",
+            name: "XVFB",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3095,50 +2621,55 @@ const completionSpec: Fig.Spec = {
           name: "--xvfb-metrics",
           description: "The virtual display size: WIDTH,HEIGHT (SB_XVFB_METRICS)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--remote-debug", "--remote-debugger"],
+          name: "--remote-debug",
           description: "Open Chrome's remote debugger on port 9222 (SB_REMOTE_DEBUG)",
+          requiresSeparator: true,
           args: {
-            name: "remote_debug",
+            name: "REMOTE_DEBUG",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--log-cdp-events", "--log-cdp"],
+          name: "--log-cdp-events",
           description: "Log the DevTools Protocol events (SB_LOG_CDP_EVENTS)",
+          requiresSeparator: true,
           args: {
-            name: "log_cdp_events",
+            name: "LOG_CDP_EVENTS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--uc-cdp-events", "--uc-cdp"],
+          name: "--uc-cdp-events",
           description: "Log the DevTools Protocol events in undetected mode (SB_UC_CDP_EVENTS)",
+          requiresSeparator: true,
           args: {
-            name: "uc_cdp_events",
+            name: "UC_CDP_EVENTS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--demo", "--demo-mode"],
+          name: "--demo",
           description: "Highlight each element and pause after an action (SB_DEMO)",
+          requiresSeparator: true,
           args: {
-            name: "demo",
+            name: "DEMO",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--slow", "--slow-mode", "--slowmo"],
+          name: "--slow",
           description: "Pause briefly after each action (SB_SLOW)",
+          requiresSeparator: true,
           args: {
-            name: "slow",
+            name: "SLOW",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3147,21 +2678,22 @@ const completionSpec: Fig.Spec = {
           name: "--demo-sleep",
           description: "Seconds to pause after each action in demo mode (SB_DEMO_SLEEP)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--message-duration",
           description: "Seconds a message stays on the page (SB_MESSAGE_DURATION)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
-          name: ["--skip-js-waits", "--sjw"],
+          name: "--skip-js-waits",
           description: "Do not wait for the page's JavaScript to settle (SB_SKIP_JS_WAITS)",
+          requiresSeparator: true,
           args: {
-            name: "skip_js_waits",
+            name: "SKIP_JS_WAITS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3170,37 +2702,39 @@ const completionSpec: Fig.Spec = {
           name: "--highlights",
           description: "How many times to flash a highlighted element (SB_HIGHLIGHTS)",
           args: {
-            name: "count",
+            name: "COUNT",
           },
         },
         {
           name: "--interval",
           description: "Seconds between the steps of a tour or presentation (SB_INTERVAL)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--verify-delay",
           description: "Seconds to wait before each MasterQA verification (SB_VERIFY_DELAY)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--check-js",
           description: "Check each page for JavaScript errors after it opens (SB_CHECK_JS)",
+          requiresSeparator: true,
           args: {
-            name: "check_js",
+            name: "CHECK_JS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--wait-for-angularjs", "--wfa"],
+          name: "--wait-for-angularjs",
           description: "Wait for AngularJS after opening a page and clicking (SB_WAIT_FOR_ANGULARJS)",
+          requiresSeparator: true,
           args: {
-            name: "wait_for_angularjs",
+            name: "WAIT_FOR_ANGULARJS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3208,8 +2742,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--disable-beforeunload",
           description: "Remove the beforeunload prompt after each page opens (SB_DISABLE_BEFOREUNLOAD)",
+          requiresSeparator: true,
           args: {
-            name: "disable_beforeunload",
+            name: "DISABLE_BEFOREUNLOAD",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3217,8 +2752,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--visual-baseline",
           description: "Set the visual baselines again instead of comparing (SB_VISUAL_BASELINE)",
+          requiresSeparator: true,
           args: {
-            name: "visual_baseline",
+            name: "VISUAL_BASELINE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3226,8 +2762,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--crumbs",
           description: "Delete the cookies when a reused browser is handed to the next test (SB_CRUMBS)",
+          requiresSeparator: true,
           args: {
-            name: "crumbs",
+            name: "CRUMBS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3236,14 +2773,15 @@ const completionSpec: Fig.Spec = {
           name: "--timeout-multiplier",
           description: "Multiply the default waits by this number (SB_TIMEOUT_MULTIPLIER)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--rec-sleep", "--record-sleep"],
+          name: "--rec-sleep",
           description: "Keep the sleeps of a recording (SB_REC_SLEEP)",
+          requiresSeparator: true,
           args: {
-            name: "rec_sleep",
+            name: "REC_SLEEP",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3252,7 +2790,7 @@ const completionSpec: Fig.Spec = {
           name: "--env",
           description: "The environment the tests run against: qa, staging, production, ... (SB_ENV)",
           args: {
-            name: "env",
+            name: "ENV",
             suggestions: ["qa", "rc", "staging", "develop", "production", "performance", "replica", "fedramp", "offline", "online", "master", "remote", "legacy", "local", "alpha", "beta", "demo", "gdpr", "main", "test", "gov", "new", "old", "uat"],
           },
         },
@@ -3260,49 +2798,50 @@ const completionSpec: Fig.Spec = {
           name: "--account",
           description: "A free account name for the tests (SB_ACCOUNT)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--data",
           description: "Free test data (SB_DATA)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--var1",
           description: "A free variable for the tests (SB_VAR1)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--var2",
           description: "A free variable for the tests (SB_VAR2)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--var3",
           description: "A free variable for the tests (SB_VAR3)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--variables",
           description: "A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
-          name: ["--sbdb", "--debug-on-fail", "--debug"],
+          name: "--sbdb",
           description: "Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)",
+          requiresSeparator: true,
           args: {
-            name: "sbdb",
+            name: "SBDB",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3310,8 +2849,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--debug-on-start",
           description: "Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)",
+          requiresSeparator: true,
           args: {
-            name: "debug_on_start",
+            name: "DEBUG_ON_START",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3319,8 +2859,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--debug-on-exit",
           description: "Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)",
+          requiresSeparator: true,
           args: {
-            name: "debug_on_exit",
+            name: "DEBUG_ON_EXIT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3329,54 +2870,57 @@ const completionSpec: Fig.Spec = {
           name: "--reruns",
           description: "Run a failing test again this many times (SB_RERUNS)",
           args: {
-            name: "count",
+            name: "COUNT",
           },
         },
         {
           name: "--reruns-delay",
           description: "Seconds to wait between reruns (SB_RERUNS_DELAY)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
-          name: ["--time-limit", "--timelimit"],
+          name: "--time-limit",
           description: "Fail a test that runs longer than this many seconds (SB_TIME_LIMIT)",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--runner",
           description: "The test runner: cargo or nextest (SB_TEST_RUNNER)",
           args: {
-            name: "runner",
+            name: "RUNNER",
             suggestions: ["cargo", "nextest"],
           },
         },
         {
-          name: ["--screenshot", "--save-screenshot", "--ss"],
+          name: "--screenshot",
           description: "Save a screenshot of passing tests too (SB_SAVE_SCREENSHOT)",
+          requiresSeparator: true,
           args: {
-            name: "screenshot",
+            name: "SCREENSHOT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--no-screenshot", "--ns"],
+          name: "--no-screenshot",
           description: "Save no screenshot of failing tests (SB_NO_SCREENSHOT)",
+          requiresSeparator: true,
           args: {
-            name: "no_screenshot",
+            name: "NO_SCREENSHOT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--list-fail-page", "--list-fail-pages", "--lfp"],
+          name: "--list-fail-page",
           description: "Print the URL of the page a failing test ended on (SB_LIST_FAIL_PAGE)",
+          requiresSeparator: true,
           args: {
-            name: "list_fail_page",
+            name: "LIST_FAIL_PAGE",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3384,8 +2928,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--archive-logs",
           description: "Keep the old latest_logs folder in archived_logs (SB_ARCHIVE_LOGS)",
+          requiresSeparator: true,
           args: {
-            name: "archive_logs",
+            name: "ARCHIVE_LOGS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3393,8 +2938,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--archive-downloads",
           description: "Keep the old downloaded_files folder in archived_files (SB_ARCHIVE_DOWNLOADS)",
+          requiresSeparator: true,
           args: {
-            name: "archive_downloads",
+            name: "ARCHIVE_DOWNLOADS",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3402,8 +2948,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--dashboard",
           description: "Write the results dashboard (SB_DASHBOARD)",
+          requiresSeparator: true,
           args: {
-            name: "dashboard",
+            name: "DASHBOARD",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3412,38 +2959,39 @@ const completionSpec: Fig.Spec = {
           name: "--dash-title",
           description: "The dashboard's title (SB_DASH_TITLE)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--html",
           description: "Write an HTML report to this file (SB_HTML)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
-          name: ["--junit-xml", "--junitxml"],
+          name: "--junit-xml",
           description: "Write a JUnit XML report to this file (SB_JUNIT_XML)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
-          name: ["--alluredir", "--allure-dir"],
+          name: "--alluredir",
           description: "Write Allure results to this folder (SB_ALLURE_DIR)",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
         {
           name: "--with-db-reporting",
           description: "Record each test's outcome in the results database (SB_WITH_DB_REPORTING)",
+          requiresSeparator: true,
           args: {
-            name: "with_db_reporting",
+            name: "WITH_DB_REPORTING",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3452,23 +3000,25 @@ const completionSpec: Fig.Spec = {
           name: "--database-env",
           description: "Which results database to use (SB_DATABASE_ENV)",
           args: {
-            name: "value",
+            name: "VALUE",
           },
         },
         {
           name: "--with-s3-logging",
           description: "Upload each test's logs to S3 (SB_WITH_S3_LOGGING)",
+          requiresSeparator: true,
           args: {
-            name: "with_s3_logging",
+            name: "WITH_S3_LOGGING",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
         {
-          name: ["--rec", "--record", "--recorder", "--codegen"],
+          name: "--rec",
           description: "Record the browser actions as a test (SB_RECORDER)",
+          requiresSeparator: true,
           args: {
-            name: "rec",
+            name: "REC",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3476,8 +3026,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--rec-gherkin",
           description: "Also write the recording as a Gherkin feature (SB_REC_GHERKIN)",
+          requiresSeparator: true,
           args: {
-            name: "rec_gherkin",
+            name: "REC_GHERKIN",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3485,8 +3036,9 @@ const completionSpec: Fig.Spec = {
         {
           name: "--rec-print",
           description: "Print the recording when the test ends (SB_REC_PRINT)",
+          requiresSeparator: true,
           args: {
-            name: "rec_print",
+            name: "REC_PRINT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
@@ -3494,25 +3046,22 @@ const completionSpec: Fig.Spec = {
         {
           name: "--rec-script",
           description: "Write the recording as a script (SB_REC_SCRIPT)",
+          requiresSeparator: true,
           args: {
-            name: "rec_script",
+            name: "REC_SCRIPT",
             isOptional: true,
             suggestions: ["true", "false"],
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
       args: [
         {
-          name: "filter",
+          name: "FILTER",
           description: "Run only the tests whose name contains this text.",
           isOptional: true,
         },
         {
-          name: "harness_args",
+          name: "HARNESS_ARGS",
           description: "Arguments for the test harness, after `--` (for example --exact).",
           isOptional: true,
           isVariadic: true,
@@ -3522,12 +3071,6 @@ const completionSpec: Fig.Spec = {
     {
       name: "bdd-options",
       description: "Print how Python SeleniumBase's behave options map to `sbrs test`.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "options",
@@ -3545,21 +3088,11 @@ const completionSpec: Fig.Spec = {
           name: "--env",
           description: "List the environment variables `sbrs` and `sbrs-mcp` read instead of the options.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
     },
     {
       name: "methods",
       description: "List the common methods of the test API, as they are called on `sb`.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: ["grid-hub", "grid_hub"],
@@ -3569,7 +3102,7 @@ const completionSpec: Fig.Spec = {
           name: "--jar",
           description: "The Selenium Server jar (default: SB_SELENIUM_SERVER_JAR, else the newest in downloaded_drivers/). This command never downloads it.",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -3577,7 +3110,7 @@ const completionSpec: Fig.Spec = {
           name: "--java",
           description: "The Java executable (default: `java` on PATH).",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -3585,35 +3118,35 @@ const completionSpec: Fig.Spec = {
           name: "--grid-host",
           description: "The address to listen on.",
           args: {
-            name: "host",
+            name: "HOST",
           },
         },
         {
           name: "--grid-port",
           description: "The port to listen on (default: 4444 for a hub, 5555 for a node).",
           args: {
-            name: "port",
+            name: "PORT",
           },
         },
         {
           name: "--hub",
           description: "For a node, the hub to register with: a host or a URL.",
           args: {
-            name: "host_or_url",
+            name: "HOST_OR_URL",
           },
         },
         {
           name: "--timeout",
           description: "Close sessions that have been idle this many seconds.",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--wait",
           description: "How many seconds `start` waits for the Grid to become ready.",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
@@ -3624,19 +3157,15 @@ const completionSpec: Fig.Spec = {
           name: "--skip-port-check",
           description: "Start even if something already accepts connections on the port.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
       args: [
         {
-          name: "action",
+          name: "ACTION",
           description: "What to do with the Grid process.",
           suggestions: ["start", "stop", "restart", "status"],
         },
         {
-          name: "extra_args",
+          name: "EXTRA_ARGS",
           description: "More arguments for the Selenium Server, after `--`.",
           isOptional: true,
           isVariadic: true,
@@ -3651,7 +3180,7 @@ const completionSpec: Fig.Spec = {
           name: "--jar",
           description: "The Selenium Server jar (default: SB_SELENIUM_SERVER_JAR, else the newest in downloaded_drivers/). This command never downloads it.",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -3659,7 +3188,7 @@ const completionSpec: Fig.Spec = {
           name: "--java",
           description: "The Java executable (default: `java` on PATH).",
           args: {
-            name: "path",
+            name: "PATH",
             template: "filepaths",
           },
         },
@@ -3667,35 +3196,35 @@ const completionSpec: Fig.Spec = {
           name: "--grid-host",
           description: "The address to listen on.",
           args: {
-            name: "host",
+            name: "HOST",
           },
         },
         {
           name: "--grid-port",
           description: "The port to listen on (default: 4444 for a hub, 5555 for a node).",
           args: {
-            name: "port",
+            name: "PORT",
           },
         },
         {
           name: "--hub",
           description: "For a node, the hub to register with: a host or a URL.",
           args: {
-            name: "host_or_url",
+            name: "HOST_OR_URL",
           },
         },
         {
           name: "--timeout",
           description: "Close sessions that have been idle this many seconds.",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
           name: "--wait",
           description: "How many seconds `start` waits for the Grid to become ready.",
           args: {
-            name: "seconds",
+            name: "SECONDS",
           },
         },
         {
@@ -3706,19 +3235,15 @@ const completionSpec: Fig.Spec = {
           name: "--skip-port-check",
           description: "Start even if something already accepts connections on the port.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
       args: [
         {
-          name: "action",
+          name: "ACTION",
           description: "What to do with the Grid process.",
           suggestions: ["start", "stop", "restart", "status"],
         },
         {
-          name: "extra_args",
+          name: "EXTRA_ARGS",
           description: "More arguments for the Selenium Server, after `--`.",
           isOptional: true,
           isVariadic: true,
@@ -3776,6 +3301,7 @@ const completionSpec: Fig.Spec = {
         {
           name: ["-o", "--overwrite"],
           description: "Replace the file with the translation.",
+          exclusiveOn: ["--copy"],
         },
         {
           name: ["-c", "--copy"],
@@ -3785,18 +3311,12 @@ const completionSpec: Fig.Spec = {
           name: ["-n", "--line-numbers"],
           description: "Put the line number in front of every printed line.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The scenario file.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The scenario file.",
+        template: "filepaths",
+      },
     },
     {
       name: "mkdir",
@@ -3818,18 +3338,12 @@ const completionSpec: Fig.Spec = {
           name: "--force",
           description: "Replace generated files that already exist.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "dir",
-          description: "Folder to create, for example `tests/ui`.",
-          template: "folders",
-        },
-      ],
+      args: {
+        name: "DIR",
+        description: "Folder to create, for example `tests/ui`.",
+        template: "folders",
+      },
     },
     {
       name: ["mkfile", "new"],
@@ -3839,7 +3353,7 @@ const completionSpec: Fig.Spec = {
           name: "--url",
           description: "Page the test opens (default: https://example.com). A bare host such as wikipedia.org gets https://; the test is then the basic one.",
           args: {
-            name: "url",
+            name: "URL",
           },
         },
         {
@@ -3847,7 +3361,7 @@ const completionSpec: Fig.Spec = {
           description: "Leave the test body empty: it only opens the page.",
         },
         {
-          name: ["-r", "--rec", "--record", "--recorder"],
+          name: ["-r", "--rec"],
           description: "Add a recorder breakpoint for Recorder Mode (also --record, --recorder).",
         },
         {
@@ -3926,18 +3440,12 @@ const completionSpec: Fig.Spec = {
           name: "--cf",
           description: "Not ported: class fixtures have no Rust form (use --pf)",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "File to create, for example `tests/login.rs`.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "File to create, for example `tests/login.rs`.",
+        template: "filepaths",
+      },
     },
     {
       name: ["commander", "gui"],
@@ -3947,22 +3455,16 @@ const completionSpec: Fig.Spec = {
           name: "-k",
           description: "Start with the list narrowed to the names that contain FILTER.",
           args: {
-            name: "filter",
+            name: "FILTER",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "path",
-          description: "A project folder, a folder of test files, or one test file.",
-          isOptional: true,
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "PATH",
+        description: "A project folder, a folder of test files, or one test file.",
+        isOptional: true,
+        template: "filepaths",
+      },
     },
     {
       name: ["caseplans", "case-plans", "case_plans"],
@@ -3971,27 +3473,22 @@ const completionSpec: Fig.Spec = {
         {
           name: "-k",
           description: "Start with the list narrowed to the tests whose id contains FILTER.",
+          exclusiveOn: ["--starter"],
           args: {
-            name: "filter",
+            name: "FILTER",
           },
         },
         {
           name: "--starter",
           description: "Write the starter checklist `CASE_PLANS.md` instead; this needs no `tui` feature.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "path",
-          description: "A folder of tests, or one test file.",
-          isOptional: true,
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "PATH",
+        description: "A folder of tests, or one test file.",
+        isOptional: true,
+        template: "filepaths",
+      },
     },
     {
       name: "bdd",
@@ -4001,19 +3498,13 @@ const completionSpec: Fig.Spec = {
           name: "--new",
           description: "Prompt for a name, a title and scenarios and write a new feature file instead; this needs no `tui` feature.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "path",
-          description: "A folder of feature files, or one `.feature` file.",
-          isOptional: true,
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "PATH",
+        description: "A folder of feature files, or one `.feature` file.",
+        isOptional: true,
+        template: "filepaths",
+      },
     },
     {
       name: "print",
@@ -4023,35 +3514,21 @@ const completionSpec: Fig.Spec = {
           name: ["-n", "--line-numbers"],
           description: "Put the line number in front of every line.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "File to print.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "File to print.",
+        template: "filepaths",
+      },
     },
     {
       name: ["extract-objects", "extract_objects"],
       description: "Move the selectors of a Rust test into page objects in `page_objects.rs`.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "file",
-          description: "The Rust test file whose selectors become page objects.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The Rust test file whose selectors become page objects.",
+        template: "filepaths",
+      },
     },
     {
       name: ["inject-objects", "inject_objects"],
@@ -4061,18 +3538,12 @@ const completionSpec: Fig.Spec = {
           name: ["-c", "--comments"],
           description: "Add the selector as a comment, such as `// \"#user\"`, at the end of each line it replaced.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The Rust test file whose selectors are replaced by page objects.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The Rust test file whose selectors are replaced by page objects.",
+        template: "filepaths",
+      },
     },
     {
       name: ["revert-objects", "revert_objects"],
@@ -4082,18 +3553,12 @@ const completionSpec: Fig.Spec = {
           name: ["-c", "--comments"],
           description: "Also take off the comments that `inject-objects -c` appended to the lines it changed.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The Rust test file whose page objects are replaced by their selectors.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The Rust test file whose page objects are replaced by their selectors.",
+        template: "filepaths",
+      },
     },
     {
       name: "objectify",
@@ -4103,18 +3568,12 @@ const completionSpec: Fig.Spec = {
           name: ["-c", "--comments"],
           description: "Add the selector as a comment, such as `// \"#user\"`, at the end of each line it replaced.",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The Rust test file whose selectors are replaced by page objects.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The Rust test file whose selectors are replaced by page objects.",
+        template: "filepaths",
+      },
     },
     {
       name: "mkpres",
@@ -4164,18 +3623,12 @@ const completionSpec: Fig.Spec = {
           name: "--es",
           description: "Spanish strings",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "File to create, for example `tests/deck.rs`.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "File to create, for example `tests/deck.rs`.",
+        template: "filepaths",
+      },
     },
     {
       name: "mkchart",
@@ -4225,18 +3678,12 @@ const completionSpec: Fig.Spec = {
           name: "--es",
           description: "Spanish strings",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "File to create, for example `tests/chart.rs`.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "File to create, for example `tests/chart.rs`.",
+        template: "filepaths",
+      },
     },
     {
       name: "convert",
@@ -4250,18 +3697,12 @@ const completionSpec: Fig.Spec = {
           name: ["-p", "--print"],
           description: "Print the converted Rust file to standard output (syntax-highlighted on a terminal).",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The exported Selenium WebDriver test (a Selenium IDE or Katalon Recorder export).",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The exported Selenium WebDriver test (a Selenium IDE or Katalon Recorder export).",
+        template: "filepaths",
+      },
     },
     {
       name: ["mkrec", "codegen", "record"],
@@ -4275,28 +3716,16 @@ const completionSpec: Fig.Spec = {
           name: "--gherkin",
           description: "Also write the recording as a Gherkin feature (same as --rec-gherkin)",
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "The test file to create (FILE.rs)",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "The test file to create (FILE.rs)",
+        template: "filepaths",
+      },
     },
     {
       name: "recorder",
       description: "Launch the Recorder, a terminal app (needs a build with the `tui` feature).",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
     },
     {
       name: "run-scenario",
@@ -4307,7 +3736,7 @@ const completionSpec: Fig.Spec = {
           description: "Scenario file to run",
           isRequired: true,
           args: {
-            name: "file",
+            name: "FILE",
             template: "filepaths",
           },
         },
@@ -4315,32 +3744,20 @@ const completionSpec: Fig.Spec = {
           name: "--dashboard",
           description: "Optional path to write a scenario dashboard",
           args: {
-            name: "dashboard",
+            name: "DASHBOARD",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "completions",
-      description: "Generate a completion script for a supported shell, or a Fig spec.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "shell",
-          description: "Shell (or `fig` for a Fig spec) to generate completions for",
-          suggestions: ["bash", "zsh", "fish", "elvish", "powershell", "fig", "usage", "man"],
-        },
-      ],
+      description: "Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).",
+      args: {
+        name: "SHELL",
+        description: "Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)",
+        suggestions: ["bash", "zsh", "fish", "elvish", "powershell", "warp", "inshellisense", "inshellisense-json", "carapace", "nushell", "nu", "warp-workflows", "fig", "mcp-schema", "mcp-rmcp", "mcp-rust-sdk", "usage", "man"],
+      },
     },
     {
       name: "import-python",
@@ -4350,7 +3767,7 @@ const completionSpec: Fig.Spec = {
           name: ["-o", "--output"],
           description: "Output file for the generated Rust test",
           args: {
-            name: "output",
+            name: "OUTPUT",
             template: "filepaths",
           },
         },
@@ -4358,7 +3775,7 @@ const completionSpec: Fig.Spec = {
           name: "--source",
           description: "Source API to assume when converting Python code",
           args: {
-            name: "source",
+            name: "SOURCE",
             suggestions: ["auto", "selenium-base", "selenium"],
           },
         },
@@ -4366,21 +3783,15 @@ const completionSpec: Fig.Spec = {
           name: "--test-name",
           description: "Name of the generated test function",
           args: {
-            name: "test_name",
+            name: "TEST_NAME",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "Python source file to convert.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "Python source file to convert.",
+        template: "filepaths",
+      },
     },
     {
       name: ["import-playwright", "import-pw"],
@@ -4390,7 +3801,7 @@ const completionSpec: Fig.Spec = {
           name: ["-o", "--output"],
           description: "Output file for the generated Rust tests",
           args: {
-            name: "output",
+            name: "OUTPUT",
             template: "filepaths",
           },
         },
@@ -4398,7 +3809,7 @@ const completionSpec: Fig.Spec = {
           name: "--language",
           description: "Source language (default: from the file extension, else from the content)",
           args: {
-            name: "language",
+            name: "LANGUAGE",
             suggestions: ["js", "ts", "python"],
           },
         },
@@ -4406,21 +3817,15 @@ const completionSpec: Fig.Spec = {
           name: "--test-name",
           description: "Name of the test generated for a script without test titles (default: the file name)",
           args: {
-            name: "test_name",
+            name: "TEST_NAME",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "Playwright source file to convert.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "Playwright source file to convert.",
+        template: "filepaths",
+      },
     },
     {
       name: ["import-puppeteer", "import-pptr"],
@@ -4430,7 +3835,7 @@ const completionSpec: Fig.Spec = {
           name: ["-o", "--output"],
           description: "Output file for the generated Rust tests",
           args: {
-            name: "output",
+            name: "OUTPUT",
             template: "filepaths",
           },
         },
@@ -4438,7 +3843,7 @@ const completionSpec: Fig.Spec = {
           name: "--language",
           description: "Source language (default: from the file extension, else from the content)",
           args: {
-            name: "language",
+            name: "LANGUAGE",
             suggestions: ["js", "ts", "json"],
           },
         },
@@ -4446,21 +3851,15 @@ const completionSpec: Fig.Spec = {
           name: "--test-name",
           description: "Name of the test generated for a script without test titles (default: the file name)",
           args: {
-            name: "test_name",
+            name: "TEST_NAME",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "file",
-          description: "Puppeteer source file (or Recorder `.json` export) to convert.",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "Puppeteer source file (or Recorder `.json` export) to convert.",
+        template: "filepaths",
+      },
     },
     {
       name: "download-file",
@@ -4470,7 +3869,7 @@ const completionSpec: Fig.Spec = {
           name: ["-o", "--output"],
           description: "Output file path (defaults to the URL file name in the current directory)",
           args: {
-            name: "output",
+            name: "OUTPUT",
             template: "filepaths",
           },
         },
@@ -4478,20 +3877,14 @@ const completionSpec: Fig.Spec = {
           name: "--timeout",
           description: "Seconds to wait for the browser download before falling back to HTTP",
           args: {
-            name: "timeout",
+            name: "TIMEOUT",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "url",
-          description: "URL of the file to download",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL of the file to download",
+      },
     },
     {
       name: "print-pdf",
@@ -4501,21 +3894,15 @@ const completionSpec: Fig.Spec = {
           name: ["-o", "--output"],
           description: "Output PDF file path",
           args: {
-            name: "output",
+            name: "OUTPUT",
             template: "filepaths",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "url",
-          description: "URL to render as a PDF",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL to render as a PDF",
+      },
     },
     {
       name: "pdf-text",
@@ -4525,21 +3912,15 @@ const completionSpec: Fig.Spec = {
           name: "--save-pdf",
           description: "Also keep the intermediate PDF at this path",
           args: {
-            name: "save_pdf",
+            name: "SAVE_PDF",
             template: "filepaths",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "url",
-          description: "URL of the page or PDF to extract text from",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL of the page or PDF to extract text from",
+      },
     },
     {
       name: "assert-pdf-text",
@@ -4550,45 +3931,33 @@ const completionSpec: Fig.Spec = {
           description: "Text that must appear in the PDF",
           isRequired: true,
           args: {
-            name: "text",
+            name: "TEXT",
           },
         },
         {
           name: "--save-pdf",
           description: "Also keep the intermediate PDF at this path",
           args: {
-            name: "save_pdf",
+            name: "SAVE_PDF",
             template: "filepaths",
           },
         },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
       ],
-      args: [
-        {
-          name: "url",
-          description: "URL of the page or PDF to check",
-        },
-      ],
+      args: {
+        name: "URL",
+        description: "URL of the page or PDF to check",
+      },
     },
     {
       name: "choose-file",
       description: "Upload a local file into a file input.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
       args: [
         {
-          name: "selector",
+          name: "SELECTOR",
           description: "CSS selector of the <input type=file> element",
         },
         {
-          name: "file",
+          name: "FILE",
           description: "Local file to upload",
           template: "filepaths",
         },
@@ -4603,39 +3972,27 @@ const completionSpec: Fig.Spec = {
           description: "Assertion spec: element=<css>, text=<css>:<text>, title=<text>, or url=<text>",
           isRepeatable: true,
           args: {
-            name: "spec",
+            name: "SPEC",
           },
         },
         {
           name: "--spec",
           description: "JSON file containing an array of assertion specs",
           args: {
-            name: "spec",
+            name: "SPEC",
             template: "filepaths",
           },
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
     {
       name: "replay",
       description: "Replay a recorded action file (recordings/NAME_rec.json) against a fresh browser.",
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-      args: [
-        {
-          name: "file",
-          description: "JSON or YAML action file (recordings/NAME_rec.json)",
-          template: "filepaths",
-        },
-      ],
+      args: {
+        name: "FILE",
+        description: "JSON or YAML action file (recordings/NAME_rec.json)",
+        template: "filepaths",
+      },
     },
     {
       name: "devtools",
@@ -4645,23 +4002,20 @@ const completionSpec: Fig.Spec = {
           name: "--port",
           description: "DevTools port on 127.0.0.1 (0 lets Chrome pick a free one)",
           args: {
-            name: "port",
+            name: "PORT",
           },
         },
         {
           name: "--browser-path",
           description: "Browser binary to launch, such as Microsoft Edge or another Chromium browser",
           args: {
-            name: "path",
+            name: "PATH",
+            template: "filepaths",
           },
         },
         {
           name: "--json",
           description: "Print the endpoint and configs as one line of JSON instead of text",
-        },
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
         },
       ],
     },
@@ -4672,28 +4026,14 @@ const completionSpec: Fig.Spec = {
         {
           name: ["list", "ls"],
           description: "List the built-in and installed plugins, and whether they are enabled.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
         },
         {
           name: "info",
           description: "Show what one plugin declares and what it may do.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "name",
-              description: "The plugin's name, as `sbrs plugin list` shows it.",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "The plugin's name, as `sbrs plugin list` shows it.",
+          },
         },
         {
           name: "run",
@@ -4703,7 +4043,7 @@ const completionSpec: Fig.Spec = {
               name: "--input",
               description: "A JSON file with the task's input, or `-` to read it from standard input.",
               args: {
-                name: "file",
+                name: "FILE",
                 template: "filepaths",
               },
             },
@@ -4711,21 +4051,15 @@ const completionSpec: Fig.Spec = {
               name: "--out",
               description: "Write the results to this file, one JSON value per line (default: standard output).",
               args: {
-                name: "file",
+                name: "FILE",
                 template: "filepaths",
               },
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "The plugin whose task to run, as `sbrs plugin list` shows it.",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "The plugin whose task to run, as `sbrs plugin list` shows it.",
+          },
         },
         {
           name: ["install", "add"],
@@ -4735,107 +4069,61 @@ const completionSpec: Fig.Spec = {
               name: "--name",
               description: "Override the installed plugin name.",
               args: {
-                name: "name",
+                name: "NAME",
               },
             },
             {
               name: "--force",
               description: "Reinstall even when the plugin already exists in the store.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "source",
-              description: "Local directory, git URL, `owner/repo`, or community catalog name.",
-              template: "filepaths",
-            },
-          ],
+          args: {
+            name: "SOURCE",
+            description: "Local directory, git URL, `owner/repo`, or community catalog name.",
+            template: "filepaths",
+          },
         },
         {
           name: ["uninstall", "remove", "rm"],
           description: "Uninstall an installed plugin from the user plugin directory.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "name",
-              description: "Plugin name.",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Plugin name.",
+          },
         },
         {
           name: ["upgrade", "update"],
           description: "Upgrade one installed plugin, or all installed plugins when NAME is omitted.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "name",
-              description: "Specific plugin to upgrade (upgrades all installed plugins when omitted).",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Specific plugin to upgrade (upgrades all installed plugins when omitted).",
+            isOptional: true,
+          },
         },
         {
           name: "search",
           description: "Search built-in, community catalog, and installed plugins.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "query",
-              description: "Search term matching name, category, or summary (lists all when omitted).",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "QUERY",
+            description: "Search term matching name, category, or summary (lists all when omitted).",
+            isOptional: true,
+          },
         },
         {
           name: "enable",
           description: "Enable a plugin in the user plugin store.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "name",
-              description: "Plugin name.",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Plugin name.",
+          },
         },
         {
           name: "disable",
           description: "Disable a plugin in the user plugin store.",
-          options: [
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
-          ],
-          args: [
-            {
-              name: "name",
-              description: "Plugin name.",
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Plugin name.",
+          },
         },
         {
           name: ["directory", "dir"],
@@ -4844,10 +4132,6 @@ const completionSpec: Fig.Spec = {
             {
               name: "--ensure",
               description: "Create the plugins directory and registry file if they do not exist.",
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
@@ -4859,18 +4143,12 @@ const completionSpec: Fig.Spec = {
               name: "--json",
               description: "Emit machine-readable JSON instead of text.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Specific plugin name to verify (verifies all when omitted).",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Specific plugin name to verify (verifies all when omitted).",
+            isOptional: true,
+          },
         },
         {
           name: "sync",
@@ -4884,18 +4162,12 @@ const completionSpec: Fig.Spec = {
               name: "--json",
               description: "Emit machine-readable JSON instead of text.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Specific installed plugin to synchronize (synchronizes all when omitted).",
-              isOptional: true,
-            },
-          ],
+          args: {
+            name: "NAME",
+            description: "Specific installed plugin to synchronize (synchronizes all when omitted).",
+            isOptional: true,
+          },
         },
         {
           name: "audit",
@@ -4909,24 +4181,12 @@ const completionSpec: Fig.Spec = {
               name: "--json",
               description: "Emit machine-readable JSON instead of text.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "name",
-              description: "Specific built-in plugin to audit.",
-              isOptional: true,
-            },
-          ],
-        },
-      ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
+          args: {
+            name: "NAME",
+            description: "Specific built-in plugin to audit.",
+            isOptional: true,
+          },
         },
       ],
     },
@@ -4942,24 +4202,12 @@ const completionSpec: Fig.Spec = {
               name: "--print",
               description: "Print the viewer's path instead of opening it.",
             },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
-            },
           ],
-          args: [
-            {
-              name: "folder",
-              description: "The trace folder, or its index.html.",
-              template: "folders",
-            },
-          ],
-        },
-      ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
+          args: {
+            name: "FOLDER",
+            description: "The trace folder, or its index.html.",
+            template: "folders",
+          },
         },
       ],
     },
@@ -4976,7 +4224,7 @@ const completionSpec: Fig.Spec = {
               description: "Input HAR 1.2 JSON file to convert.",
               isRequired: true,
               args: {
-                name: "har",
+                name: "HAR",
                 template: "filepaths",
               },
             },
@@ -4985,7 +4233,7 @@ const completionSpec: Fig.Spec = {
               description: "Target export format (har, burp-xml, postman, curl, cookies).",
               isRequired: true,
               args: {
-                name: "format",
+                name: "FORMAT",
                 suggestions: ["har", "burp-xml", "postman", "curl", "cookies"],
               },
             },
@@ -4993,7 +4241,7 @@ const completionSpec: Fig.Spec = {
               name: ["-o", "--out"],
               description: "Destination file path; omit to print to stdout.",
               args: {
-                name: "path",
+                name: "PATH",
                 template: "filepaths",
               },
             },
@@ -5001,27 +4249,12 @@ const completionSpec: Fig.Spec = {
               name: "--name",
               description: "Collection name used when exporting Postman Collection v2.1 JSON.",
               args: {
-                name: "name",
+                name: "NAME",
               },
-            },
-            {
-              name: ["-h", "--help"],
-              description: "Print help",
             },
           ],
         },
       ],
-      options: [
-        {
-          name: ["-h", "--help"],
-          description: "Print help",
-        },
-      ],
-    },
-    {
-      name: "help",
-      description: "Print this message or the help of the given subcommand(s)",
-      args: { name: "subcommand", isOptional: true, isVariadic: true },
     },
   ],
   options: [
@@ -5030,7 +4263,7 @@ const completionSpec: Fig.Spec = {
       description: "WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)",
       isPersistent: true,
       args: {
-        name: "url",
+        name: "URL",
       },
     },
     {
@@ -5038,7 +4271,7 @@ const completionSpec: Fig.Spec = {
       description: "Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)",
       isPersistent: true,
       args: {
-        name: "browser",
+        name: "BROWSER",
         suggestions: ["chrome", "chromium", "edge", "firefox", "brave", "comet", "opera", "vivaldi", "safari", "ie", "cft", "chs"],
       },
     },
@@ -5048,12 +4281,12 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["--headed", "--gui"],
+      name: "--headed",
       description: "Run the browser in headed mode (SB_HEADLESS=false)",
       isPersistent: true,
     },
     {
-      name: ["--headless", "--headless2"],
+      name: "--headless",
       description: "Run the browser in headless mode (SB_HEADLESS)",
       isPersistent: true,
     },
@@ -5063,7 +4296,7 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["--uc", "--undetected", "--undetectable"],
+      name: "--uc",
       description: "Enable undetected-chromedriver style evasions (SB_MODE=uc)",
       isPersistent: true,
     },
@@ -5072,7 +4305,7 @@ const completionSpec: Fig.Spec = {
       description: "Override the default user agent string (SB_USER_AGENT)",
       isPersistent: true,
       args: {
-        name: "user_agent",
+        name: "USER_AGENT",
       },
     },
     {
@@ -5080,7 +4313,7 @@ const completionSpec: Fig.Spec = {
       description: "Alias for --user-agent (SB_USER_AGENT)",
       isPersistent: true,
       args: {
-        name: "agent",
+        name: "AGENT",
       },
     },
     {
@@ -5088,7 +4321,7 @@ const completionSpec: Fig.Spec = {
       description: "Locale string for the browser context (SB_LOCALE)",
       isPersistent: true,
       args: {
-        name: "locale",
+        name: "LOCALE",
       },
     },
     {
@@ -5096,7 +4329,7 @@ const completionSpec: Fig.Spec = {
       description: "Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)",
       isPersistent: true,
       args: {
-        name: "url",
+        name: "URL",
       },
     },
     {
@@ -5105,16 +4338,16 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["--ad-block", "--adblock", "--block-ads"],
+      name: "--ad-block",
       description: "Refuse the requests of ad and tracker hosts (SB_AD_BLOCK; Chromium WebDriver sessions)",
       isPersistent: true,
     },
     {
-      name: ["--proxy", "--proxy-server", "--proxy-string"],
+      name: "--proxy",
       description: "Proxy (SB_PROXY; host:port or scheme://host:port); with --proxy-list, a name from the list",
       isPersistent: true,
       args: {
-        name: "proxy",
+        name: "PROXY",
       },
     },
     {
@@ -5122,16 +4355,16 @@ const completionSpec: Fig.Spec = {
       description: "File of proxies to choose from; without --proxy a random one is used (SB_PROXY_LIST)",
       isPersistent: true,
       args: {
-        name: "file",
+        name: "FILE",
         template: "filepaths",
       },
     },
     {
-      name: ["--proxy-pac-url", "--pac-url"],
+      name: "--proxy-pac-url",
       description: "URL to a proxy auto-config (PAC) file (SB_PROXY_PAC_URL)",
       isPersistent: true,
       args: {
-        name: "proxy_pac_url",
+        name: "PROXY_PAC_URL",
       },
     },
     {
@@ -5139,7 +4372,7 @@ const completionSpec: Fig.Spec = {
       description: "Path to a persistent browser user-data directory (SB_USER_DATA_DIR)",
       isPersistent: true,
       args: {
-        name: "user_data_dir",
+        name: "USER_DATA_DIR",
         template: "folders",
       },
     },
@@ -5148,7 +4381,7 @@ const completionSpec: Fig.Spec = {
       description: "Path to an unpacked extension directory (SB_EXTENSION_DIR)",
       isPersistent: true,
       args: {
-        name: "extension_dir",
+        name: "EXTENSION_DIR",
         template: "folders",
       },
     },
@@ -5163,7 +4396,7 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["--mobile", "--mobile-emulator"],
+      name: "--mobile",
       description: "Use a mobile device emulation profile (SB_MOBILE)",
       isPersistent: true,
     },
@@ -5178,11 +4411,11 @@ const completionSpec: Fig.Spec = {
       isPersistent: true,
     },
     {
-      name: ["-c", "--config", "--settings-file", "--settings"],
+      name: ["-c", "--config"],
       description: "Path to a TOML/JSON settings file (SB_SETTINGS_FILE)",
       isPersistent: true,
       args: {
-        name: "config",
+        name: "CONFIG",
         template: "filepaths",
       },
     },
@@ -5191,17 +4424,17 @@ const completionSpec: Fig.Spec = {
       description: "Make every browser the command starts present the fingerprint in FILE (SB_FINGERPRINT)",
       isPersistent: true,
       args: {
-        name: "file",
+        name: "FILE",
         template: "filepaths",
       },
     },
     {
       name: "--plugin",
       description: "Turn on a built-in plugin in the browsers the command starts (SB_PLUGINS; repeatable)",
-      isRepeatable: true,
       isPersistent: true,
+      isRepeatable: true,
       args: {
-        name: "name",
+        name: "NAME",
       },
     },
     {
@@ -5214,25 +4447,25 @@ const completionSpec: Fig.Spec = {
       description: "Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)",
       isPersistent: true,
       args: {
-        name: "dir",
+        name: "DIR",
         template: "folders",
       },
     },
     {
       name: "--plugin-opt",
       description: "Set one option of a plugin, NAME.KEY=VALUE with a TOML VALUE (repeatable)",
-      isRepeatable: true,
       isPersistent: true,
+      isRepeatable: true,
       args: {
-        name: "name.key=value",
+        name: "NAME.KEY=VALUE",
       },
     },
     {
-      name: ["--binary-location", "--bl"],
+      name: "--binary-location",
       description: "The browser binary to run (SB_CHROME_BIN)",
       isPersistent: true,
       args: {
-        name: "path",
+        name: "PATH",
         template: "filepaths",
       },
     },
@@ -5241,15 +4474,16 @@ const completionSpec: Fig.Spec = {
       description: "The driver mode: webdriver, cdp or uc (SB_MODE)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
       name: "--chrome",
       description: "Run Chrome (SB_BROWSER=chrome)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "chrome",
+        name: "CHROME",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5258,8 +4492,9 @@ const completionSpec: Fig.Spec = {
       name: "--edge",
       description: "Run Edge (SB_BROWSER=edge)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "edge",
+        name: "EDGE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5268,8 +4503,9 @@ const completionSpec: Fig.Spec = {
       name: "--firefox",
       description: "Run Firefox (SB_BROWSER=firefox)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "firefox",
+        name: "FIREFOX",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5278,8 +4514,9 @@ const completionSpec: Fig.Spec = {
       name: "--brave",
       description: "Run Brave (SB_BROWSER=brave)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "brave",
+        name: "BRAVE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5288,8 +4525,9 @@ const completionSpec: Fig.Spec = {
       name: "--comet",
       description: "Run Comet (SB_BROWSER=comet)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "comet",
+        name: "COMET",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5298,8 +4536,9 @@ const completionSpec: Fig.Spec = {
       name: "--opera",
       description: "Run Opera (SB_BROWSER=opera)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "opera",
+        name: "OPERA",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5308,8 +4547,9 @@ const completionSpec: Fig.Spec = {
       name: "--safari",
       description: "Run Safari (SB_BROWSER=safari)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "safari",
+        name: "SAFARI",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5318,8 +4558,9 @@ const completionSpec: Fig.Spec = {
       name: "--ie",
       description: "Run Internet Explorer (SB_BROWSER=ie)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "ie",
+        name: "IE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5328,8 +4569,9 @@ const completionSpec: Fig.Spec = {
       name: "--cft",
       description: "Run Chrome for Testing (SB_BROWSER=cft)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "cft",
+        name: "CFT",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5338,18 +4580,20 @@ const completionSpec: Fig.Spec = {
       name: "--chs",
       description: "Run chrome-headless-shell (SB_BROWSER=chs)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "chs",
+        name: "CHS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--chromium", "--use-chromium"],
+      name: "--chromium",
       description: "Run Chromium (SB_BROWSER=chromium)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "chromium",
+        name: "CHROMIUM",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5358,8 +4602,9 @@ const completionSpec: Fig.Spec = {
       name: "--headless1",
       description: "Run headless with chrome-headless-shell (Chrome's old headless mode) (SB_HEADLESS1)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "headless1",
+        name: "HEADLESS1",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5369,7 +4614,7 @@ const completionSpec: Fig.Spec = {
       description: "The browser language code, such as fr or ar_eg (SB_LOCALE_CODE)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5377,7 +4622,7 @@ const completionSpec: Fig.Spec = {
       description: "The Selenium Grid server to connect to (SB_SERVER)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5385,7 +4630,7 @@ const completionSpec: Fig.Spec = {
       description: "The port of the Selenium Grid server (SB_PORT)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5393,7 +4638,7 @@ const completionSpec: Fig.Spec = {
       description: "The protocol of the Selenium Grid server: http or https (SB_PROTOCOL)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5401,25 +4646,27 @@ const completionSpec: Fig.Spec = {
       description: "Extra Chromium switches, separated by commas (SB_CHROMIUM_ARG)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
-      name: ["--dark-mode", "--dark"],
+      name: "--dark-mode",
       description: "Force Chrome's dark theme on web pages (SB_DARK_MODE)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "dark_mode",
+        name: "DARK_MODE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--devtools", "--open-devtools"],
+      name: "--devtools",
       description: "Open the developer tools with each tab (headed only) (SB_DEVTOOLS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "devtools",
+        name: "DEVTOOLS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5429,45 +4676,49 @@ const completionSpec: Fig.Spec = {
       description: "Chromium features to switch off, separated by commas (SB_DISABLE_FEATURES)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
       name: "--disable-gpu",
       description: "Switch the GPU off (SB_DISABLE_GPU)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_gpu",
+        name: "DISABLE_GPU",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--disable-ws", "--dws", "--disable-web-security"],
+      name: "--disable-ws",
       description: "Switch web security off (SB_DISABLE_WS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_ws",
+        name: "DISABLE_WS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--guest-mode", "--guest"],
+      name: "--guest-mode",
       description: "Open the browser as a guest (SB_GUEST_MODE)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "guest_mode",
+        name: "GUEST_MODE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--incognito", "--incognito-mode"],
+      name: "--incognito",
       description: "Open the browser in an incognito window (SB_INCOGNITO)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "incognito",
+        name: "INCOGNITO",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5477,15 +4728,16 @@ const completionSpec: Fig.Spec = {
       description: "Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
       name: "--no-sandbox",
       description: "Start Chromium without its sandbox (SB_NO_SANDBOX)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "no_sandbox",
+        name: "NO_SANDBOX",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5494,8 +4746,9 @@ const completionSpec: Fig.Spec = {
       name: "--no-tt",
       description: "Skip --test-type when launching Chromium (SB_NO_TT)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "no_tt",
+        name: "NO_TT",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5504,8 +4757,9 @@ const completionSpec: Fig.Spec = {
       name: "--swiftshader",
       description: "Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "swiftshader",
+        name: "SWIFTSHADER",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5514,18 +4768,20 @@ const completionSpec: Fig.Spec = {
       name: "--enable-3d-apis",
       description: "Keep the GPU on in a headless session, for WebGL (SB_ENABLE_3D_APIS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "enable_3d_apis",
+        name: "ENABLE_3D_APIS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--maximize", "--maximize-window", "--fullscreen"],
+      name: "--maximize",
       description: "Maximize the browser window (SB_MAXIMIZE)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "maximize",
+        name: "MAXIMIZE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5534,8 +4790,9 @@ const completionSpec: Fig.Spec = {
       name: "--block-images",
       description: "Do not load images (SB_BLOCK_IMAGES)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "block_images",
+        name: "BLOCK_IMAGES",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5544,8 +4801,9 @@ const completionSpec: Fig.Spec = {
       name: "--disable-js",
       description: "Turn JavaScript off (SB_DISABLE_JS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_js",
+        name: "DISABLE_JS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5554,8 +4812,9 @@ const completionSpec: Fig.Spec = {
       name: "--disable-cookies",
       description: "Refuse every cookie (SB_DISABLE_COOKIES)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_cookies",
+        name: "DISABLE_COOKIES",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5564,8 +4823,9 @@ const completionSpec: Fig.Spec = {
       name: "--do-not-track",
       description: "Send the DNT: 1 header (SB_DO_NOT_TRACK)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "do_not_track",
+        name: "DO_NOT_TRACK",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5574,8 +4834,9 @@ const completionSpec: Fig.Spec = {
       name: "--external-pdf",
       description: "Download PDF files instead of showing them (SB_EXTERNAL_PDF)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "external_pdf",
+        name: "EXTERNAL_PDF",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5584,38 +4845,42 @@ const completionSpec: Fig.Spec = {
       name: "--enable-sync",
       description: "Leave Chrome Sync on (SB_ENABLE_SYNC)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "enable_sync",
+        name: "ENABLE_SYNC",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--enable-popup-blocking", "--epb"],
+      name: "--enable-popup-blocking",
       description: "Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "enable_popup_blocking",
+        name: "ENABLE_POPUP_BLOCKING",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--disable-csp", "--dcsp", "--no-csp"],
+      name: "--disable-csp",
       description: "Strip the Content Security Policy from every response (SB_DISABLE_CSP)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_csp",
+        name: "DISABLE_CSP",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--use-auto-ext", "--auto-ext"],
+      name: "--use-auto-ext",
       description: "Keep Chrome's automation extension (SB_USE_AUTO_EXT)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "use_auto_ext",
+        name: "USE_AUTO_EXT",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5624,18 +4889,19 @@ const completionSpec: Fig.Spec = {
       name: "--proxy-driver",
       description: "Download the driver through the proxy (SB_PROXY_DRIVER)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "proxy_driver",
+        name: "PROXY_DRIVER",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--page-load-strategy", "--pls"],
+      name: "--page-load-strategy",
       description: "How long a navigation waits: normal, eager or none (SB_PAGE_LOAD_STRATEGY)",
       isPersistent: true,
       args: {
-        name: "strategy",
+        name: "STRATEGY",
         suggestions: ["normal", "eager", "none"],
       },
     },
@@ -5644,7 +4910,7 @@ const completionSpec: Fig.Spec = {
       description: "The window size: WIDTH,HEIGHT (SB_WINDOW_SIZE)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5652,15 +4918,15 @@ const completionSpec: Fig.Spec = {
       description: "The window position: X,Y (SB_WINDOW_POSITION)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
-      name: ["--device-metrics", "--metrics"],
+      name: "--device-metrics",
       description: "Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5668,7 +4934,7 @@ const completionSpec: Fig.Spec = {
       description: "Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5676,7 +4942,7 @@ const completionSpec: Fig.Spec = {
       description: "Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)",
       isPersistent: true,
       args: {
-        name: "preset",
+        name: "PRESET",
         suggestions: ["burp", "zap", "mitmproxy", "charles", "proxyman"],
       },
     },
@@ -5685,7 +4951,7 @@ const completionSpec: Fig.Spec = {
       description: "PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)",
       isPersistent: true,
       args: {
-        name: "path",
+        name: "PATH",
         template: "filepaths",
       },
     },
@@ -5693,8 +4959,9 @@ const completionSpec: Fig.Spec = {
       name: "--accept-insecure-certs",
       description: "Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "accept_insecure_certs",
+        name: "ACCEPT_INSECURE_CERTS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5704,7 +4971,7 @@ const completionSpec: Fig.Spec = {
       description: "The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5712,7 +4979,7 @@ const completionSpec: Fig.Spec = {
       description: "A JSON file of capabilities to add to the session's (SB_CAP_FILE)",
       isPersistent: true,
       args: {
-        name: "path",
+        name: "PATH",
         template: "filepaths",
       },
     },
@@ -5721,15 +4988,15 @@ const completionSpec: Fig.Spec = {
       description: "A JSON object of capabilities to add to the session's (SB_CAP_STRING)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
-      name: ["--extension-zip", "--crx"],
+      name: "--extension-zip",
       description: "Extension .zip or .crx files to load, separated by commas (SB_EXTENSION_ZIP)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5737,7 +5004,7 @@ const completionSpec: Fig.Spec = {
       description: "Firefox arguments, separated by commas (SB_FIREFOX_ARG)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5745,15 +5012,16 @@ const completionSpec: Fig.Spec = {
       description: "Firefox preferences, NAME:VALUE separated by commas (SB_FIREFOX_PREF)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
       name: "--xvfb",
       description: "Open a virtual display for a headed browser on Linux (SB_XVFB)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "xvfb",
+        name: "XVFB",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5763,55 +5031,60 @@ const completionSpec: Fig.Spec = {
       description: "The virtual display size: WIDTH,HEIGHT (SB_XVFB_METRICS)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
-      name: ["--remote-debug", "--remote-debugger"],
+      name: "--remote-debug",
       description: "Open Chrome's remote debugger on port 9222 (SB_REMOTE_DEBUG)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "remote_debug",
+        name: "REMOTE_DEBUG",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--log-cdp-events", "--log-cdp"],
+      name: "--log-cdp-events",
       description: "Log the DevTools Protocol events (SB_LOG_CDP_EVENTS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "log_cdp_events",
+        name: "LOG_CDP_EVENTS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--uc-cdp-events", "--uc-cdp"],
+      name: "--uc-cdp-events",
       description: "Log the DevTools Protocol events in undetected mode (SB_UC_CDP_EVENTS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "uc_cdp_events",
+        name: "UC_CDP_EVENTS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--demo", "--demo-mode"],
+      name: "--demo",
       description: "Highlight each element and pause after an action (SB_DEMO)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "demo",
+        name: "DEMO",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--slow", "--slow-mode", "--slowmo"],
+      name: "--slow",
       description: "Pause briefly after each action (SB_SLOW)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "slow",
+        name: "SLOW",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5821,7 +5094,7 @@ const completionSpec: Fig.Spec = {
       description: "Seconds to pause after each action in demo mode (SB_DEMO_SLEEP)",
       isPersistent: true,
       args: {
-        name: "seconds",
+        name: "SECONDS",
       },
     },
     {
@@ -5829,15 +5102,16 @@ const completionSpec: Fig.Spec = {
       description: "Seconds a message stays on the page (SB_MESSAGE_DURATION)",
       isPersistent: true,
       args: {
-        name: "seconds",
+        name: "SECONDS",
       },
     },
     {
-      name: ["--skip-js-waits", "--sjw"],
+      name: "--skip-js-waits",
       description: "Do not wait for the page's JavaScript to settle (SB_SKIP_JS_WAITS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "skip_js_waits",
+        name: "SKIP_JS_WAITS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5847,7 +5121,7 @@ const completionSpec: Fig.Spec = {
       description: "How many times to flash a highlighted element (SB_HIGHLIGHTS)",
       isPersistent: true,
       args: {
-        name: "count",
+        name: "COUNT",
       },
     },
     {
@@ -5855,7 +5129,7 @@ const completionSpec: Fig.Spec = {
       description: "Seconds between the steps of a tour or presentation (SB_INTERVAL)",
       isPersistent: true,
       args: {
-        name: "seconds",
+        name: "SECONDS",
       },
     },
     {
@@ -5863,25 +5137,27 @@ const completionSpec: Fig.Spec = {
       description: "Seconds to wait before each MasterQA verification (SB_VERIFY_DELAY)",
       isPersistent: true,
       args: {
-        name: "seconds",
+        name: "SECONDS",
       },
     },
     {
       name: "--check-js",
       description: "Check each page for JavaScript errors after it opens (SB_CHECK_JS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "check_js",
+        name: "CHECK_JS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
     },
     {
-      name: ["--wait-for-angularjs", "--wfa"],
+      name: "--wait-for-angularjs",
       description: "Wait for AngularJS after opening a page and clicking (SB_WAIT_FOR_ANGULARJS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "wait_for_angularjs",
+        name: "WAIT_FOR_ANGULARJS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5890,8 +5166,9 @@ const completionSpec: Fig.Spec = {
       name: "--disable-beforeunload",
       description: "Remove the beforeunload prompt after each page opens (SB_DISABLE_BEFOREUNLOAD)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "disable_beforeunload",
+        name: "DISABLE_BEFOREUNLOAD",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5900,8 +5177,9 @@ const completionSpec: Fig.Spec = {
       name: "--visual-baseline",
       description: "Set the visual baselines again instead of comparing (SB_VISUAL_BASELINE)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "visual_baseline",
+        name: "VISUAL_BASELINE",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5910,8 +5188,9 @@ const completionSpec: Fig.Spec = {
       name: "--crumbs",
       description: "Delete the cookies when a reused browser is handed to the next test (SB_CRUMBS)",
       isPersistent: true,
+      requiresSeparator: true,
       args: {
-        name: "crumbs",
+        name: "CRUMBS",
         isOptional: true,
         suggestions: ["true", "false"],
       },
@@ -5921,7 +5200,7 @@ const completionSpec: Fig.Spec = {
       description: "Multiply the default waits by this number (SB_TIMEOUT_MULTIPLIER)",
       isPersistent: true,
       args: {
-        name: "value",
+        name: "VALUE",
       },
     },
     {
@@ -5948,14 +5227,6 @@ const completionSpec: Fig.Spec = {
       name: ["--rec-sleep", "--record-sleep", "--rec_sleep", "--record_sleep"],
       description: "Keep the sleeps of the recording (SB_REC_SLEEP)",
       isPersistent: true,
-    },
-    {
-      name: ["-h", "--help"],
-      description: "Print help",
-    },
-    {
-      name: ["-V", "--version"],
-      description: "Print version",
     },
   ],
 };

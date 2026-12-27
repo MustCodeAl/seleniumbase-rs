@@ -4,6 +4,12 @@ sidebarTitle: "CDP and UC helpers"
 description: "Chrome DevTools and undetected-mode helpers, including the GUI bypass helpers."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (CDP and UC helpers): Chrome DevTools and undetected-mode helpers, including the GUI bypass helpers. Topics covered: CDP / UC helpers; UC mode; UC / GUI bypass helpers. Key APIs/items on this page: `BaseCase`, `is_cdp_mode_active()`, `activate_cdp_mode()`, `Page`, `chromedriver_version`, `cdp_events`, `ErrorKind::Unsupported`, `devtools_endpoint()`. Crate: `seleniumbase-rs` v0.18.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+
+</Visibility>
+
 <Note>
 
 Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...).await?`. The argument names, the selector syntax and the return types are explained in [Reading the API reference](/api/api_reference#reading-this-page).

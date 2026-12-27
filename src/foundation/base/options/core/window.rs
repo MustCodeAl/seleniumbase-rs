@@ -7,20 +7,38 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::SeleniumBaseError;
 
-/// Splits `text` at a comma (or an `x`, when `allow_x` is set) into exactly two
-/// numbers.
-fn two_numbers<T: FromStr>(
+/// Delimiters accepted between the two numbers of a window dimension or position.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PairSeparator {
+    CommaOnly,
+    CommaOrX,
+}
+
+/// Splits `text` at a comma (or an `x`, when [`PairSeparator::CommaOrX`]) into
+/// exactly two numbers.
+fn two_numbers<T>(
     text: &str,
     expected: &str,
-    allow_x: bool,
-) -> Result<(T, T), SeleniumBaseError> {
+    separator: PairSeparator,
+) -> Result<(T, T), SeleniumBaseError>
+where
+    T: FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
     let invalid = || SeleniumBaseError::parse(text, expected);
+    let allow_x = separator == PairSeparator::CommaOrX;
     let mut parts = text.split(|c: char| c == ',' || (allow_x && c.eq_ignore_ascii_case(&'x')));
     let (Some(first), Some(second), None) = (parts.next(), parts.next(), parts.next()) else {
         return Err(invalid());
     };
-    let first = first.trim().parse().map_err(|_| invalid())?;
-    let second = second.trim().parse().map_err(|_| invalid())?;
+    let first = first
+        .trim()
+        .parse()
+        .map_err(|error| invalid().with_source(error))?;
+    let second = second
+        .trim()
+        .parse()
+        .map_err(|error| invalid().with_source(error))?;
     Ok((first, second))
 }
 
@@ -71,7 +89,7 @@ impl FromStr for WindowSize {
     /// Reads `WIDTH,HEIGHT` or `WIDTHxHEIGHT`. A side of zero is refused.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let (width, height): (u32, u32) =
-            two_numbers(text, "WIDTH,HEIGHT in pixels", /* allow_x = */ true)?;
+            two_numbers(text, "WIDTH,HEIGHT in pixels", PairSeparator::CommaOrX)?;
         if width == 0 || height == 0 {
             return Err(SeleniumBaseError::parse(
                 text,
@@ -125,7 +143,7 @@ impl FromStr for WindowPosition {
 
     /// Reads `X,Y`.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let (x, y) = two_numbers(text, "X,Y in pixels", /* allow_x = */ false)?;
+        let (x, y) = two_numbers(text, "X,Y in pixels", PairSeparator::CommaOnly)?;
         Ok(Self { x, y })
     }
 }

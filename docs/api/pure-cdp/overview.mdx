@@ -6,9 +6,18 @@ description: "Drive Chrome over the DevTools Protocol, with no WebDriver: Browse
 
 <Note>
 
-The pieces below are the pure CDP engine, imported from `seleniumbase_rs::sb_cdp`. Methods are listed as `name(arguments)` on the later pages. Call them on the type named in the heading, and end an async call with `.await?`. Argument names and selector syntax are explained in [Reading the API reference](/api/api_reference#reading-this-page). A walkthrough is [Pure CDP](/guides/browser-engines/pure-cdp), not this page.
+Every Pure CDP page below marks each method directly as **sync** (`page.locator("#q")`), **fallible async** (`page.goto(url).await?`), or **infallible async** (`pool.close().await`). For a one-page overview across both engines, see the [Sync vs. Async Cheat Sheet](/guides/get-started/quick-reference). For a tutorial walkthrough, see [Pure CDP](/guides/browser-engines/pure-cdp).
 
 </Note>
+
+<Visibility for="agents">
+
+Sync vs. async rules for `seleniumbase_rs::sb_cdp` (and `seleniumbase_rs_cdp`):
+1. **Sync (no `.await`)**: builders (`LaunchOptions::builder()`, `PoolOptions::builder()`, `AccessibilityOptions::builder()`, `Rule::*`, `Response::*`, `Cookie::new`), lazy locators (`page.locator(sel)`, `locator.nth(i)`, `.first()`, `.last()`, `.visible()`, `.parent()`, `.strict()`, `.with_timeout(d)`), sub-handle accessors (`page.cookies()`, `page.local_storage()`, `page.session_storage()`, `page.window()`, `page.emulation()`, `page.mouse()`, `page.keyboard()`, `page.human(b)`, `page.api()`, `page.clock()`, `page.expect()`, `locator.expect()`, `page.events()`, `browser.events()`), in-memory getters (`page.id()`, `page.timeout()`, `browser.debugging_port()`, `browser.http_url()`, `browser.is_connected()`, `browser.export_policy()`), and sync disk writers (`page.save_data_to_logs(s)?`, `page.append_data_to_logs(s)?`, `har.save(p)?`, `report.save_json(p)?`, `report.save_lcov(p)?`).
+2. **Fallible async (`.await?` -> `Result<T, SeleniumBaseError>`)**: every call that talks to Chrome or network (`Browser::launch(opts).await?`, `browser.default_page().await?`, `page.goto(url).await?`, `locator.click().await?`, `locator.fill(s).await?`, `locator.text().await?`, `locator.expect().to_be_visible().await?`, `page.expect().to_have_url(u).await?`, `browser.close().await?`).
+3. **Infallible async (`.await`, no `?`)**: `pool.close().await`, `pool.stats().await`, and `lease.release().await`.
+
+</Visibility>
 
 The pure CDP engine launches Chrome itself and talks to it over the DevTools Protocol. There is no chromedriver, and none of the markers a WebDriver session leaves in the page. It is the engine behind the `cdp` MCP server.
 

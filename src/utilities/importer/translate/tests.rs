@@ -534,3 +534,117 @@ fn context_options_test_use_routes_and_locators() {
         ],
     );
 }
+
+#[test]
+fn media_type_reduced_motion_and_set_content() {
+    let pup = pptr(
+        "await page.emulateMediaType('print');\n\
+         await page.emulateMediaType('screen');\n\
+         await page.emulateMediaType(null);\n\
+         await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);\n\
+         await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: 'no-preference' }]);",
+    );
+    assert_lines_and_parses(
+        &pup,
+        &[
+            "page.emulation().media(&MediaOptions::new().media(MediaType::Print)).await?;",
+            "page.emulation().media(&MediaOptions::new().media(MediaType::Screen)).await?;",
+            "page.emulation().media(&MediaOptions::new()).await?;",
+            "page.emulation().media(&MediaOptions::new().reduced_motion(ReducedMotion::Reduce)).await?;",
+            "page.emulation().media(&MediaOptions::new().color_scheme(ColorScheme::Dark).reduced_motion(ReducedMotion::NoPreference)).await?;",
+        ],
+    );
+
+    let html = pw_js(
+        "await page.setContent('<h1>Hi</h1>');\n\
+         await page.setContent('<p>x</p>', { waitUntil: 'load' });",
+    );
+    assert_lines_and_parses(
+        &html,
+        &[
+            "use seleniumbase_rs::sb_cdp::{LaunchOptions, Page};",
+            "support::set_content(&page, \"<h1>Hi</h1>\").await?;",
+            "support::set_content(&page, \"<p>x</p>\").await?;",
+            "pub async fn set_content(page: &Page, html: &str) -> Result<(), Box<dyn std::error::Error>> {",
+        ],
+    );
+}
+
+#[test]
+fn locator_html_bounding_box_element_reads_and_class_empty_assertions() {
+    let import = pw_js(
+        "const locHtml = await page.locator('#box').innerHTML();\n\
+         const pageHtml = await page.innerHTML('#box');\n\
+         const rect = await page.locator('#box').boundingBox();\n\
+         const evalHtml = await page.$eval('#box', el => el.innerHTML);\n\
+         const disabled = await page.$eval('#btn', el => el.disabled);\n\
+         const tag = await page.$eval('#box', el => el.tagName);\n\
+         const href = await page.$eval('a', el => el.href);\n\
+         const cls = await page.$eval('#box', el => el.className);\n\
+         await expect(page.locator('#box')).toHaveClass('btn primary');\n\
+         await expect(page.locator('#box')).toContainClass('active');\n\
+         await expect(page.locator('#box')).not.toHaveClass('disabled');\n\
+         await expect(page.locator('#empty')).toBeEmpty();\n\
+         await expect(page.locator('#box')).not.toBeEmpty();\n\
+         expect(locHtml).toContain('hi');\n\
+         expect(pageHtml).toBe('<b>hi</b>');\n\
+         expect(evalHtml).toBe('<b>hi</b>');\n\
+         expect(disabled).toBe(true);\n\
+         expect(tag).toBe('DIV');\n\
+         expect(href).toBe('https://x.test');\n\
+         expect(cls).toBe('btn');",
+    );
+    assert_lines_and_parses(
+        &import,
+        &[
+            "let loc_html = page.locator(\"#box\").html().await?;",
+            "let page_html = page.locator(\"#box\").html().await?;",
+            "let _rect = page.locator(\"#box\").bounding_box().await?;",
+            "let eval_html = page.locator(\"#box\").html().await?;",
+            "let disabled = !page.locator(\"#btn\").is_enabled().await?;",
+            "let tag = page.locator(\"#box\").info().await?.tag.to_ascii_uppercase();",
+            "let href = page.locator(\"a\").attribute(\"href\").await?;",
+            "let cls = page.locator(\"#box\").attribute(\"class\").await?;",
+            "support::expect_class(&page.locator(\"#box\"), \"btn primary\", true, false).await?;",
+            "support::expect_class(&page.locator(\"#box\"), \"active\", false, false).await?;",
+            "support::expect_class(&page.locator(\"#box\"), \"disabled\", true, true).await?;",
+            "page.locator(\"#empty\").expect().to_have_text(\"\").await?;",
+            "page.locator(\"#box\").expect().not().to_have_text(\"\").await?;",
+        ],
+    );
+}
+
+#[test]
+fn route_continue_json_fulfill_deferred_context_cookies_and_extended_keys() {
+    let source = "import { test } from '@playwright/test';\n\
+                  test('routes and context', async ({ browser }) => {\n\
+                    const context = await browser.newContext();\n\
+                    await context.addCookies([{ name: 'sid', value: '1', domain: 'x.test', sameSite: 'Lax' }]);\n\
+                    await context.routeFromHAR('api.har', { url: '**/api/*', notFound: 'fallback' });\n\
+                    const page = await context.newPage();\n\
+                    await page.route('**/api/**', r => r.continue({ url: 'https://alt.test/', method: 'POST', postData: 'ok', headers: { 'X-Mod': '1' } }));\n\
+                    await page.route('**/json', r => r.fulfill({ status: 200, json: { count: 2, ok: true } }));\n\
+                    await page.keyboard.press('F5');\n\
+                    await page.keyboard.press('Insert');\n\
+                    await page.keyboard.press('NumpadEnter');\n\
+                    await page.keyboard.press('Esc');\n\
+                    await page.keyboard.press('Shift');\n\
+                    await page.locator('#in').press('F2');\n\
+                  });";
+    let import = import_playwright(source, &ScriptImportOptions::default()).expect("imports");
+    assert_lines_and_parses(
+        &import,
+        &[
+            "page.cookies().set(&[Cookie::new(\"sid\", \"1\").domain(\"x.test\").same_site(SameSite::Lax)]).await?;",
+            "let _har_replay = page.replay_har_file(\"api.har\", HarReplayOptions::new().url_filter(\"**/api/*\").unmatched(HarUnmatchedPolicy::Fallback)).await?;",
+            "let _intercept = page.intercept(vec![Rule::modify().url(\"**/api/**\").redirect_to(\"https://alt.test/\").change_method(\"POST\").replace_body(\"ok\").set_header(\"X-Mod\", \"1\")]).await?;",
+            "let _intercept = page.intercept(vec![Rule::fulfill(Response::new(200, \"{\\\"count\\\":2,\\\"ok\\\":true}\").header(\"content-type\", \"application/json\")).url(\"**/json\")]).await?;",
+            "page.keyboard().press(Key::F5).await?;",
+            "page.keyboard().press(Key::Insert).await?;",
+            "page.keyboard().press(Key::Enter).await?;",
+            "page.keyboard().press(Key::Escape).await?;",
+            "page.keyboard().press(Key::Shift).await?;",
+            "page.locator(\"#in\").press(Key::F2).await?;",
+        ],
+    );
+}

@@ -36,14 +36,14 @@ pub(crate) struct OrphanGuard {
 
 /// Lightweight handle to an [`OrphanGuard`]'s process group that can move into
 /// `spawn_blocking` closures while the [`OrphanGuard`] stays alive on the caller.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ProcessGroup {
     #[cfg(unix)]
     id: Option<i32>,
 }
 
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 impl ProcessGroup {
     /// Puts the process `command` starts into the guarded group.
     pub(crate) fn enroll(self, command: &mut std::process::Command) {
@@ -81,8 +81,7 @@ impl OrphanGuard {
     }
 
     /// A [`Copy`] handle to the guard's process group.
-    #[cfg(any(feature = "webdriver", test))]
-    #[cfg(any(feature = "webdriver", test))]
+    #[cfg(feature = "webdriver")]
     pub(crate) fn process_group(&self) -> ProcessGroup {
         ProcessGroup {
             #[cfg(unix)]
@@ -137,8 +136,11 @@ impl Drop for OrphanGuard {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use std::os::unix::process::ExitStatusExt as _;
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+
+    use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
 
     use super::*;
 
@@ -153,22 +155,21 @@ mod tests {
             })
     }
 
-    fn gone_within(pid: u32, limit: Duration) -> bool {
-        let start = Instant::now();
-        while start.elapsed() < limit {
-            if !running(pid) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        false
-    }
-
     fn wait_ready(child: &mut std::process::Child) {
         use std::io::{BufRead, BufReader};
         let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
         let mut line = String::new();
         reader.read_line(&mut line).expect("read readiness line");
+        assert_eq!(line.trim(), "ready");
+    }
+
+    async fn wait_ready_async(child: &mut tokio::process::Child) {
+        let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut line))
+            .await
+            .expect("child printed ready within 10 s")
+            .expect("read readiness line");
         assert_eq!(line.trim(), "ready");
     }
 
@@ -191,35 +192,40 @@ mod tests {
         assert!(!running(pid), "dropping the guard ended the process");
     }
 
-    #[test]
-    fn a_process_that_ignores_the_polite_signal_is_killed() {
+    #[tokio::test]
+    async fn a_process_that_ignores_the_polite_signal_is_killed() {
         let guard = OrphanGuard::start();
-        let mut command = Command::new("/bin/sh");
+        let mut command = tokio::process::Command::new("/bin/sh");
         command
             .args(["-c", "trap '' TERM; echo ready; exec sleep 30"])
             .stdout(Stdio::piped());
-        guard.enroll(&mut command);
+        guard.enroll_tokio(&mut command);
         let mut child = command.spawn().unwrap();
-        let pid = child.id();
-        wait_ready(&mut child);
+        let pid = child.id().expect("spawned child has pid");
+        wait_ready_async(&mut child).await;
 
         drop(guard);
-        let started = Instant::now();
-        let _ = child.wait();
         assert!(
-            started.elapsed() >= Duration::from_secs(1),
-            "it was given time first"
+            tokio::time::timeout(Duration::from_secs(1), child.wait())
+                .await
+                .is_err(),
+            "it was given time before SIGKILL"
         );
-        assert!(gone_within(pid, Duration::from_secs(5)));
+        let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
+            .await
+            .expect("watcher sends SIGKILL after the grace window")
+            .expect("wait for killed child");
+        assert_eq!(status.signal(), Some(9), "forced with SIGKILL");
+        assert!(!running(pid));
     }
 
     /// The case the guard exists for: the program that started the process is
     /// killed outright. A child copy of this test binary plays that program: it
     /// starts a guarded `sleep`, prints its id and is then killed with SIGKILL.
-    #[test]
-    fn a_killed_parent_takes_its_guarded_processes_with_it() {
+    #[tokio::test]
+    async fn a_killed_parent_takes_its_guarded_processes_with_it() {
         let exe = std::env::current_exe().unwrap();
-        let mut parent = Command::new(exe)
+        let mut parent = tokio::process::Command::new(exe)
             .args([
                 "--exact",
                 "common::orphan_guard::tests::helper_parent",
@@ -233,38 +239,55 @@ mod tests {
             .unwrap();
 
         let mut out = parent.stdout.take().unwrap();
-        let pid = match read_pid(&mut out) {
-            Ok(pid) => pid,
-            Err(seen) => {
-                let _ = parent.kill();
+        let mut stderr = parent.stderr.take().unwrap();
+        let pid = match tokio::time::timeout(Duration::from_secs(60), read_pid(&mut out)).await {
+            Ok(Ok(pid)) => pid,
+            outcome => {
+                let _ = parent.kill().await;
                 let mut errors = String::new();
-                if let Some(mut stderr) = parent.stderr.take() {
-                    let _ = std::io::Read::read_to_string(&mut stderr, &mut errors);
-                }
-                let _ = parent.wait();
+                let _ = stderr.read_to_string(&mut errors).await;
+                let seen = match outcome {
+                    Ok(Err(seen)) => seen,
+                    Err(_) => String::from("[timed out waiting for pid]"),
+                    Ok(Ok(_)) => unreachable!(),
+                };
                 panic!("the helper printed no process id\nstdout:\n{seen}\nstderr:\n{errors}");
             }
         };
         assert!(running(pid), "the helper's guarded process runs");
 
-        parent.kill().unwrap();
-        let _ = parent.wait();
+        parent.kill().await.unwrap();
+        // The guarded `sleep` inherits `parent`'s stderr while the watcher uses
+        // `/dev/null`, so EOF on `stderr` signals that the guarded child exited.
+        let gone = tokio::time::timeout(Duration::from_secs(5), async {
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf).await;
+            while running(pid) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
         assert!(
-            gone_within(pid, Duration::from_secs(5)),
+            gone.is_ok(),
             "the guarded process outlived the killed program that started it"
         );
     }
 
     /// The id the helper prints, or everything it printed when it printed none.
-    fn read_pid(out: &mut impl std::io::Read) -> Result<u32, String> {
+    async fn read_pid(out: &mut (impl tokio::io::AsyncRead + Unpin)) -> Result<u32, String> {
+        let mut reader = BufReader::new(out);
         let mut seen = String::new();
         let mut line = String::new();
-        let mut byte = [0_u8; 1];
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while Instant::now() < deadline {
-            match out.read(&mut byte) {
+        loop {
+            line.clear();
+            match reader.read_line(&mut line).await {
                 Ok(0) => break,
-                Ok(_) => {}
+                Ok(_) => {
+                    seen.push_str(&line);
+                    if let Some(pid) = line.trim().strip_prefix("guarded=") {
+                        return pid.parse().map_err(|_| seen.clone());
+                    }
+                }
                 // Another test in this binary signals the process (the
                 // shutdown test sends it SIGINT and SIGTERM), which can
                 // interrupt the read.
@@ -273,16 +296,6 @@ mod tests {
                     seen.push_str(&format!("\n[read failed: {error}]"));
                     break;
                 }
-            }
-            let c = char::from(byte[0]);
-            seen.push(c);
-            if c == '\n' {
-                if let Some(pid) = line.trim().strip_prefix("guarded=") {
-                    return pid.parse().map_err(|_| seen.clone());
-                }
-                line.clear();
-            } else {
-                line.push(c);
             }
         }
         Err(seen)

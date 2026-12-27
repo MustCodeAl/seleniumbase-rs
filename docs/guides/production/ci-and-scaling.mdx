@@ -1,0 +1,123 @@
+---
+title: "Browser Pools, Runtime Env & CI Pipelines"
+sidebarTitle: "Browser pools & CI"
+description: "Scale parallel browser tests with BrowserPool, tune runtime SB_* variables, and run reliable CI pipelines with cargo-nextest, JUnit/Allure reports, and bounded concurrency."
+keywords: ["BrowserPool", "PoolOptions", "CI", "GitHub Actions", "GitLab CI", "parallel", "nextest", "SB_CHROMEDRIVER_PORT", "SB_IMPLICIT_WAIT_SECS"]
+---
+
+Starting a fresh Chromium process for every single test burns CPU and memory in CI. For Pure CDP suites, `BrowserPool` multiplexes isolated browser contexts across a small pool of warm Chrome processes; for WebDriver suites, `reuse_session` and `SB_*` runtime variables let you control port binding, waits, and cleanup cleanly.
+
+<Visibility for="agents">
+
+Code-generation rules for BrowserPool and CI tuning (v0.18.1):
+1. `PoolOptions::builder().max_browsers(n).contexts_per_browser(m).build()?` and `BrowserPool::new(launch, opts)` are synchronous (no `.await`).
+2. `pool.acquire().await?` and `pool.acquire_with(ctx_opts).await?` are fallible async (`.await?`).
+3. `lease.release().await`, `pool.stats().await`, and `pool.close().await` are infallible async (bare `.await`, NO `?`).
+4. Runtime environment variables: `SB_CHROMEDRIVER_PORT`, `SB_IMPLICIT_WAIT_SECS`, `SB_PATCH_CACHE_DIR`, `SB_CRUMBS`, `SB_SHUTDOWN_TIMEOUT_SECS`, `SB_LOG_LEVEL`, `SB_LOG_FORMAT`.
+
+</Visibility>
+
+## Pool Chrome processes with `BrowserPool`
+
+Each lease from `BrowserPool` gets its own incognito `BrowserContext` (separate cookies, storage, and cache), so parallel workers never leak session state into each other while still sharing a bounded number of Chrome processes.
+
+```rust
+use std::time::Duration;
+
+use seleniumbase_rs::prelude::*;
+use seleniumbase_rs::sb_cdp::{BrowserPool, PoolOptions};
+
+#[seleniumbase_rs::tokio::main]
+async fn main() -> Result<()> {
+    // Up to 2 Chrome processes, 4 isolated contexts each (8 concurrent leases).
+    let pool_opts = PoolOptions::builder()
+        .max_browsers(2)
+        .contexts_per_browser(4)
+        .retire_after(100)
+        .acquire_timeout(Duration::from_secs(30))
+        .build()?;
+
+    let launch = LaunchOptions::builder().headless(true).build()?;
+    let pool = BrowserPool::new(launch, pool_opts);
+
+    // Acquire a lease (fallible async: .await?)
+    let lease = pool.acquire().await?;
+    let page = lease.page();
+    page.goto("https://example.com").await?;
+    page.expect().to_have_title("Example Domain").await?;
+
+    // Release and inspect stats (infallible async: bare .await, no ?)
+    lease.release().await;
+    let stats = pool.stats().await;
+    println!(
+        "Pool state: {} browser(s), {} active lease(s)",
+        stats.browsers, stats.leased
+    );
+
+    // Close all pooled browsers cleanly at shutdown (infallible async: bare .await)
+    pool.close().await;
+    Ok(())
+}
+```
+
+Setting `retire_after(100)` recycles long-lived Chrome processes automatically after 100 leases so renderer memory never grows unbounded on long CI runs.
+
+## Runtime environment variables for CI
+
+Every `SB_*` runtime variable is read once via `RuntimeConfig` and reported by `sbrs doctor`:
+
+| Variable | Default | Purpose in CI |
+| --- | --- | --- |
+| `SB_CHROMEDRIVER_PORT` | `0` (ephemeral) | Pin a fixed local port for `chromedriver`, or keep `0` to avoid port collisions across parallel jobs |
+| `SB_IMPLICIT_WAIT_SECS` | `0` | Default WebDriver implicit wait applied on connect and restored between reused sessions |
+| `SB_PATCH_CACHE_DIR` | Platform cache dir | Shared cache directory for patched Chromium binaries (`<base>/seleniumbase-rs/chrome-patches/<hash>/`) |
+| `SB_CRUMBS` | `false` | Set to `true` to clear cookies between tests when `reuse_session` is enabled |
+| `SB_SHUTDOWN_TIMEOUT_SECS` | `30` | Maximum wait for background browser cleanup before process exit |
+| `SB_LOG_LEVEL` / `SB_LOG_FORMAT` | `info` / `pretty` | Set `SB_LOG_FORMAT=json` for structured CI log ingestion |
+
+Run `sbrs doctor` at the start of a CI job to print the resolved browser binary, driver version match, patch cache path, and effective `SB_*` settings. Pass `--fix` on self-hosted runners to download a matching driver and create the patch cache directory automatically.
+
+## Practical CI workflow pattern
+
+Split fast offline tests from live-Chrome tests so every pull request gets feedback in seconds while real-browser checks run with bounded concurrency:
+
+```yaml .github/workflows/e2e.yml
+name: Browser tests
+on: [push, pull_request]
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100
+      - uses: taiki-e/install-action@nextest
+      - name: Run unit and mocked browser tests
+        env:
+          CARGO_BUILD_JOBS: "2"
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: cargo nextest run --features "test-util testing"
+
+  chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Run live Chrome tests with bounded parallelism
+        env:
+          SB_LOG_FORMAT: json
+          SB_SHUTDOWN_TIMEOUT_SECS: "15"
+        run: cargo test --test chrome -- --ignored --test-threads=2
+```
+
+### Tips for 2-vCPU CI runners
+
+- Keep `CARGO_BUILD_JOBS=2`, `CARGO_INCREMENTAL=0`, and `CARGO_PROFILE_DEV_DEBUG=0` to avoid out-of-memory kills during compilation on 7 to 8 GB runners.
+- Use `cargo-nextest` with JUnit output (`--profile ci`) or the `allure` feature to upload failure screenshots and traces as build artifacts.
+- Prefer Pure CDP (`seleniumbase-rs-cdp`) over WebDriver in CI when you only target Chromium: it removes `chromedriver` version-matching failures and cuts per-action latency.
+
+## Where to go next
+
+- See [Deployment & CI](/guides/production/deployment) and [Docker](/guides/production/docker) for container images, `/dev/shm` sizing, and Linux headless setup.
+- See [Pure CDP Pool Reference](/api/pure-cdp/pool) for `SessionStore`, `acquire_with`, and `PoolStats` fields.

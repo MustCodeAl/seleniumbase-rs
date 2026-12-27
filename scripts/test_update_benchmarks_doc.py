@@ -534,6 +534,35 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
                 "{/* bench:START:readme-summary */}\n{/* bench:END:readme-summary */}\n"
             )
 
+    def test_section_filter_updates_only_requested_desktop_section(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = pathlib.Path(raw_tmp)
+            bench_dir = self._build_sample_dir(tmp)
+            benchmarks_mdx = tmp / "benchmarks.mdx"
+            benchmarks_mdx.write_text(
+                "{/* bench:START:rust-cdp-desktop */}\nold desktop\n{/* bench:END:rust-cdp-desktop */}\n\n"
+                "{/* bench:START:rust-cdp-linux */}\nkeep linux untouched\n{/* bench:END:rust-cdp-linux */}\n",
+                encoding="utf-8",
+            )
+
+            rc = ubd.main(
+                [
+                    "--input-dir",
+                    str(bench_dir),
+                    "--target",
+                    str(benchmarks_mdx),
+                    "--section",
+                    "rust-cdp-desktop",
+                    "--write",
+                ]
+            )
+            self.assertEqual(rc, 0)
+            rendered = benchmarks_mdx.read_text(encoding="utf-8")
+            self.assertIn("Launch Chrome to a DevTools connection", rendered)
+            self.assertIn("Concurrent tabs in one Chrome", rendered)
+            self.assertIn("keep linux untouched", rendered)
+            self.assertNotIn("old desktop", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

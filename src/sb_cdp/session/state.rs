@@ -680,32 +680,8 @@ impl Emulation {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn media(&self, options: &MediaOptions) -> Result<(), SeleniumBaseError> {
-        let mut params = serde_json::Map::new();
-        if let Some(media) = options.media {
-            params.insert("media".to_owned(), json!(media.as_str()));
-        }
-        let mut features = Vec::new();
-        if let Some(scheme) = options.color_scheme {
-            features.push(json!({
-                "name": "prefers-color-scheme",
-                "value": scheme.media_value(),
-            }));
-        }
-        if let Some(motion) = options.reduced_motion {
-            features.push(json!({
-                "name": "prefers-reduced-motion",
-                "value": motion.media_value(),
-            }));
-        }
-        if !features.is_empty() {
-            params.insert("features".to_owned(), Value::Array(features));
-        }
-        if params.is_empty() {
-            params.insert("media".to_owned(), json!(""));
-            params.insert("features".to_owned(), json!([]));
-        }
         self.tab
-            .execute("Emulation.setEmulatedMedia", Value::Object(params))
+            .execute("Emulation.setEmulatedMedia", options.cdp_params())
             .await?;
         Ok(())
     }

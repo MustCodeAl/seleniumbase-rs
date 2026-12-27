@@ -9,9 +9,7 @@ use seleniumbase_rs::{tokio, Result};
 #[tokio::test]
 async fn test_tinymce(sb: Sb) -> Result<()> {
     sb.run(async |sb| {
-        // TODO(source line 7): `self.headless` has no Rust equal
-        //     self.headless
-        if false {
+        if sb.is_headless() {
             sb.goto_if_not_url("about:blank").await?;
             sb.skip_test("Skip this test in headless mode!")?;
         }

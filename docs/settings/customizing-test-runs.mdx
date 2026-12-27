@@ -470,15 +470,29 @@ it, later sources win:
 4. Programmatic changes, such as `BrowserConfig` builder calls.
 
 ```mermaid
-graph LR
-  A["Settings::default()"] -->|later wins| B["Config file"]
-  B -->|later wins| C["SB_* variables"]
-  C -->|later wins| D["Programmatic changes"]
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
+flowchart LR
+  A("`1. BASELINE
+**Settings::default()**
+Built-in defaults`") -->|"later wins"| B("`2. FILE
+**Config file**
+sbase_config.toml`")
+  B -->|"later wins"| C("`3. ENV
+**SB_* variables**
+Environment overrides`")
+  C -->|"later wins"| D("`4. HIGHEST PRIORITY
+**Programmatic changes**
+Explicit Rust builder calls`")
 
-  classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-  classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-  class A accent
-  class B,C,D base
+  classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+  classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+  class A slate
+  class B blue
+  class C teal
+  class D hero
+  linkStyle 2 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 `sbrs test` adds the command-line flags as step 3 for its tests. The `sbrs`

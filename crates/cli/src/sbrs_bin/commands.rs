@@ -1186,12 +1186,12 @@ pub(crate) enum Commands {
         #[usage(long, value_hint = usage::ValueHint::FilePath, extensions("html", "htm"), help = "Optional path to write a scenario dashboard")]
         dashboard: Option<String>,
     },
-    /// Generate a completion script for a supported shell, or a Fig spec.
+    /// Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
     #[usage(help_heading = "Info and setup", example = "sbrs completions zsh")]
     Completions {
         #[usage(
             value_enum,
-            help = "Shell (or `fig` for a Fig spec) to generate completions for"
+            help = "Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)"
         )]
         shell: CompletionFormat,
     },

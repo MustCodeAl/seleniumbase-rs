@@ -67,7 +67,7 @@ impl Translator<'_> {
         let parsed = Args::new(args)?;
         match name {
             "addCookies" => match parsed.need(0, "the cookies")? {
-                Expr::Array(items) => self.cookies(items),
+                Expr::Array(items) => self.cookies(items, EmitTarget::ContextSetup),
                 _ => Err("cookies that are not an array literal are not converted".to_owned()),
             },
             "clearCookies" if self.page_bound => {
@@ -107,6 +107,10 @@ impl Translator<'_> {
                 Ok(self.emit_or_defer(vec![line], EmitTarget::ContextSetup))
             }
             "route" => self.page_route(&parsed, EmitTarget::ContextSetup),
+            "routeFromHAR" | "routeFromHar" => {
+                let ev = self.page_route_from_har(name, &parsed)?;
+                Ok(self.defer_if_lines(ev, EmitTarget::ContextSetup))
+            }
             _ => Err(format!("`context.{name}()` is not converted")),
         }
     }

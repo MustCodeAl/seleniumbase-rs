@@ -535,10 +535,16 @@ mod tests {
             );
         }
 
+        // Extension options absorbed from `crx` in v0.17.0 are accepted on `browser`.
+        assert_eq!(
+            built(json!({ "extension_dir": [] })).unwrap().names(),
+            ["browser"]
+        );
+
         // An option the plugin does not have is refused, not ignored, and so is
         // one without the option it needs.
         for bad in [
-            json!({ "extension_dir": ["my-extension"] }),
+            json!({ "no_such_option": true }),
             json!({ "save_on_close": true }),
         ] {
             let error = built(bad).unwrap_err();
@@ -703,22 +709,14 @@ mod tests {
             headless: true,
             connecting: false,
         };
-        for names in [["crx", "browser"], ["browser", "crx"]] {
-            let selection = PluginSelection::new()
-                .enable(names[0])
-                .enable(names[1])
-                .options("crx", json!({ "files": [] }));
-
-            // Naming both is not an error of the name list: the set is built.
-            let set = build(&selection).unwrap();
-            let mut built_names = set.names();
-            built_names.sort_unstable();
-            assert_eq!(built_names, ["browser", "crx"]);
-
-            // Since v0.12.0, `browser` no longer loads extensions directly, so `crx` and `browser`
-            // compose cleanly on launch.
-            set.check(&context).unwrap();
-        }
+        // Since `seleniumbase-rs-plugins` v0.17.0, extension loading (`crx`) is built into
+        // `browser` and passes launch checks cleanly with empty extension lists.
+        let selection = PluginSelection::new()
+            .enable("browser")
+            .options("browser", json!({ "crx": { "files": [] } }));
+        let set = build(&selection).unwrap();
+        assert_eq!(set.names(), ["browser"]);
+        set.check(&context).unwrap();
     }
 
     #[cfg(all(
@@ -737,7 +735,7 @@ mod tests {
         feature = "plugin-crx"
     ))]
     #[test]
-    fn plugins_builtin_knows_the_thirteen_official_plugins() {
+    fn plugins_builtin_knows_the_twelve_official_plugins() {
         let mut names = builtin_registry().names();
         names.sort_unstable();
         assert_eq!(
@@ -747,7 +745,6 @@ mod tests {
                 "block-resources",
                 "browser",
                 "crawler",
-                "crx",
                 "extractor",
                 "fetcher",
                 "imap",

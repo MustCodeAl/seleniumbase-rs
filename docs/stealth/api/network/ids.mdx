@@ -4,6 +4,12 @@ sidebarTitle: "Registries"
 description: "IANA names of the TLS and HTTP/2 ids in seleniumbase-rs-stealth (`network::spec`) (Registry and its tables), and the lists of what BoringSSL can emit and what the spec refuses."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::spec::ids): IANA names of the TLS and HTTP/2 ids in seleniumbase-rs-stealth (`network::spec`) (Registry and its tables), and the lists of what BoringSSL can emit and what the spec refuses. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `Registry`; Registries; `is_grease`, `is_alpn`; Constants; What BoringSSL can emit; What the spec refuses. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::ids`, `Registry`, `REFUSED_EXTENSIONS`, `UNSUPPORTED_GROUPS`, `ML_DSA_SIGALGS`, `is_grease`, `is_alpn`, `ALPN_PROTOCOLS`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: network::spec</Badge>
 
 `seleniumbase_rs_stealth::network::spec::ids` names the TLS and HTTP/2 values a browser

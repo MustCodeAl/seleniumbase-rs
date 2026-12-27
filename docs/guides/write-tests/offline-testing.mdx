@@ -1,0 +1,144 @@
+---
+title: "Offline & Mocked Testing"
+sidebarTitle: "Offline & mocked tests"
+description: "Test Pure CDP flows, Firefox BiDi clients, and plugins in milliseconds with Browser::new_mocked, MockCtrl, MockBidiServer, and seleniumbase-rs-plugin-testing without starting Chrome."
+keywords: ["mock", "offline testing", "test-util", "MockCtrl", "MockBidiServer", "unit tests", "fast CI"]
+---
+
+Launching a real browser for every unit test slows down local loops and makes CI brittle when you only want to verify your own selectors, parsing logic, retries, or error handling. Enabling the `test-util` feature lets you drive `sb_cdp::Browser`, `Page`, `Locator`, and `FirefoxBidiBrowser` against in-memory protocol mocks in milliseconds.
+
+<Visibility for="agents">
+
+Code-generation rules for offline tests (v0.18.1):
+1. Enable `features = ["test-util"]` under `[dev-dependencies]` so mocks stay out of production builds.
+2. `Browser::new_mocked()` is synchronous and returns `(Browser, MockCtrl)`.
+3. `mock.reply(method, value)` and `mock.on(method, handler)` are synchronous; `browser.default_page().await?`, `page.evaluate(...).await?`, and `MockBidiServer::start(...).await` are async.
+4. Pull `tokio` and `json` from `seleniumbase_rs::` instead of adding separate direct imports.
+
+</Visibility>
+
+## Add `test-util` as a dev-dependency
+
+Keep mock helpers in `[dev-dependencies]` so your release binary does not compile test harnesses:
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
+
+[dev-dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1", features = ["test-util"] }
+```
+
+If you use the lean Pure CDP crate, enable `features = ["test-util"]` on `seleniumbase-rs-cdp` in the same way.
+
+## Mock Pure CDP calls with `Browser::new_mocked`
+
+`Browser::new_mocked()` wires a `Browser` to an in-memory `MockCtrl` instead of spawning Chrome. Script canned replies with `mock.reply(...)` or dynamic closures with `mock.on(...)`, then inspect what your code actually sent via `mock.calls_to(...)`:
+
+```rust
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::prelude::*;
+
+#[seleniumbase_rs::tokio::test]
+async fn reads_title_and_records_cdp_calls() -> Result<()> {
+    // Sync setup: creates the mocked browser and its controller.
+    let (browser, mock) = CdpBrowser::new_mocked();
+    mock.reply(
+        "Runtime.evaluate",
+        json!({ "result": { "value": "Checkout - Example Shop" } }),
+    );
+
+    // Fallible async calls talk to the mock over the same code path as Chrome.
+    let page = browser.default_page().await?;
+    let title = page.evaluate("document.title").await?;
+
+    assert_eq!(title, "Checkout - Example Shop");
+    assert!(!mock.calls_to("Runtime.evaluate").is_empty());
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+When you need to test launch options or plugin hooks without starting Chrome, pass a `LaunchOptions` value and `&mock` to `Browser::launch_mocked(options, &mock).await?`.
+
+### Script conditional replies and failures
+
+Use `mock.on(method, closure)` when a test calls the same CDP command more than once or needs to test your error handling on a protocol failure:
+
+```rust
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::prelude::*;
+
+#[seleniumbase_rs::tokio::test]
+async fn handles_different_js_expressions() -> Result<()> {
+    let (browser, mock) = CdpBrowser::new_mocked();
+    mock.on("Runtime.evaluate", |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("document.title") {
+            Ok(json!({ "result": { "value": "Dashboard" } }))
+        } else {
+            Ok(json!({ "result": { "value": 42 } }))
+        }
+    });
+
+    let page = browser.default_page().await?;
+    assert_eq!(page.evaluate("document.title").await?, "Dashboard");
+    assert_eq!(page.evaluate("1 + 41").await?, 42);
+
+    browser.close().await?;
+    Ok(())
+}
+```
+
+## Mock WebDriver BiDi with `MockBidiServer`
+
+`MockBidiServer` listens on a local loopback WebSocket port and lets you test `FirefoxBidiBrowser` flows without installing Firefox or `geckodriver`:
+
+```rust
+use seleniumbase_rs::common::webdriver_mock::MockBidiServer;
+use seleniumbase_rs::firefox_bidi::FirefoxBidiBrowser;
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::prelude::*;
+
+#[seleniumbase_rs::tokio::test]
+async fn drives_firefox_bidi_against_local_mock() -> Result<()> {
+    let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+        "session.new" => Ok(json!({ "sessionId": "mock-bidi", "capabilities": {} })),
+        "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "tab-1" }] })),
+        "browsingContext.navigate" => Ok(json!({ "navigation": "nav-1" })),
+        "session.end" => Ok(json!({})),
+        _ => Ok(json!({})),
+    })
+    .await;
+
+    let bidi = FirefoxBidiBrowser::connect(server.url()).await?;
+    bidi.navigate("tab-1", "https://example.com").await?;
+    bidi.close().await?;
+
+    assert!(server.commands().iter().any(|c| c.method == "browsingContext.navigate"));
+    Ok(())
+}
+```
+
+Notice `MockBidiServer::start(...).await` is infallible async (bare `.await`, no `?`), while `FirefoxBidiBrowser::connect(...).await?`, `navigate(...).await?`, and `close().await?` return `Result`.
+
+## Test custom plugins with `RecordingPage`
+
+If you write a crate against `seleniumbase-rs-plugin`, add `seleniumbase-rs-plugin-testing` as a dev-dependency from `seleniumbase-rs-plugins`. It provides `RecordingBrowser`, `RecordingPage`, `ManualTimer`, and `block_on` so every lifecycle hook (`before_launch`, `on_browser`, `on_page_created`, `on_response`, `on_close`) can be verified deterministically without touching a network socket. See [Testing Plugins](/plugins/api/testing) for the full fake API.
+
+## Call-shape cheat sheet
+
+| Call | Shape | Notes |
+| --- | --- | --- |
+| `Browser::new_mocked()` | Sync | Returns `(Browser, MockCtrl)` |
+| `mock.reply(method, json)` / `mock.on(method, f)` | Sync | Registers static or dynamic CDP replies |
+| `mock.calls()` / `mock.calls_to(method)` | Sync | Inspects recorded commands in order |
+| `Browser::launch_mocked(opts, &mock)` | `.await?` | Exercises launch hooks and options against `mock` |
+| `MockBidiServer::start(handler)` | `.await` (no `?`) | Starts loopback BiDi WebSocket mock |
+| `server.url()` / `server.commands()` | Sync | Returns `ws://` URL and recorded BiDi commands |
+
+## Where to go next
+
+- Keep real-browser tests separate from fast unit tests by marking Chrome suites `#[ignore = "launches a real Chrome"]` and running them on demand (`cargo nextest run -- --ignored`).
+- See [Best Practices](/guides/write-tests/best-practices) for structuring fast offline suites alongside end-to-end tests.

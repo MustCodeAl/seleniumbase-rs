@@ -273,10 +273,13 @@ fn decode_hex_bytes(input: &str) -> Result<Vec<u8>, SeleniumBaseError> {
     }
     let mut out = Vec::with_capacity(cleaned.len() / 2);
     for chunk in cleaned.as_bytes().as_chunks::<2>().0 {
-        let pair = std::str::from_utf8(chunk)
-            .map_err(|_| SeleniumBaseError::patcher(input, "invalid UTF-8 in hex sequence"))?;
-        let byte = u8::from_str_radix(pair, 16)
-            .map_err(|_| SeleniumBaseError::patcher(input, format!("invalid hex byte '{pair}'")))?;
+        let pair = std::str::from_utf8(chunk).map_err(|error| {
+            SeleniumBaseError::patcher(input, "invalid UTF-8 in hex sequence").with_source(error)
+        })?;
+        let byte = u8::from_str_radix(pair, 16).map_err(|error| {
+            SeleniumBaseError::patcher(input, format!("invalid hex byte '{pair}'"))
+                .with_source(error)
+        })?;
         out.push(byte);
     }
     Ok(out)

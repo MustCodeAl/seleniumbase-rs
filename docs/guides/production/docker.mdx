@@ -110,6 +110,12 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
+<Visibility for="agents">
+
+Summary for AI exports (Docker Guide): Topics covered: Build the image; Run the CLI; Docker Compose; CI/CD; Headless in Docker; Troubleshooting. Key APIs/items on this page: `Settings`, `BrowserConfig::default()`, `SBASE_`, `SB_`. Guide for `seleniumbase-rs` v0.18.1 (`use seleniumbase_rs::prelude::*;`). Keep builders and lazy `Page` handles sync (no `.await`), await browser/network/assertion calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` for `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never invent `get_*` getters or direct `tokio`/`serde_json`/`thirtyfour`/`rstest` imports.
+
+</Visibility>
+
 Run SeleniumBaseRust tests inside a container for reproducible CI/CD builds.
 This guide covers building the image, running the CLI, using Docker Compose, and
 configuring CI.

@@ -4,9 +4,10 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const SBRS: &str = env!("CARGO_BIN_EXE_sbrs");
 const STEP: Duration = Duration::from_secs(20);
@@ -57,15 +58,29 @@ impl Proxy {
     }
 
     /// Waits for the process to end and returns its exit code.
+    #[cfg(unix)]
     fn wait(&mut self) -> Option<i32> {
-        let end = Instant::now() + STEP;
-        loop {
-            if let Some(status) = self.child.try_wait().expect("polls the child") {
-                return status.code();
+        let pid = self.child.id().to_string();
+        let (done_tx, done_rx) = mpsc::channel();
+        let timed_out = Arc::new(AtomicBool::new(false));
+        let watchdog_flag = Arc::clone(&timed_out);
+        let watchdog = thread::spawn(move || {
+            if matches!(
+                done_rx.recv_timeout(STEP),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                watchdog_flag.store(true, Ordering::SeqCst);
+                let _ = Command::new("kill").args(["-KILL", &pid]).status();
             }
-            assert!(Instant::now() < end, "the proxy did not stop in time");
-            thread::sleep(Duration::from_millis(50));
-        }
+        });
+        let status = self.child.wait().expect("waits for the child");
+        let _ = done_tx.send(());
+        let _ = watchdog.join();
+        assert!(
+            !timed_out.load(Ordering::SeqCst),
+            "the proxy did not stop in time"
+        );
+        status.code()
     }
 }
 

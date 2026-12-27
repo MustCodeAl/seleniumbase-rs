@@ -34,27 +34,46 @@ Web Components use the **Shadow DOM** standard so a custom element (`<user-card>
 host page.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TB
-    HOST["my-widget (Shadow Host in Light DOM)"]
-    LIGHT["Light DOM child: span slot='label' (Save)"]
-    SR["#shadow-root (open or closed)"]
-    STYLE["Scoped style: button color white"]
-    BTN["button class='primary'"]
-    SLOT["slot name='label' (projects Light DOM child)"]
+    HOST("`SHADOW HOST
+**my-widget**
+Element in Light DOM`")
+    LIGHT("`LIGHT DOM CHILD
+**span slot='label'**
+Projected text: Save`")
+    SR("`ENCAPSULATION
+**#shadow-root**
+Open or closed tree`")
+    STYLE("`SCOPED CSS
+**style block**
+button color white`")
+    BTN("`SHADOW ELEMENT
+**button.primary**
+Rendered inside root`")
+    SLOT("`PROJECTION TARGET
+**slot name='label'**
+Renders Light DOM child`")
 
     HOST --> LIGHT
-    HOST -. "attachShadow()" .-> SR
+    HOST -.->|"attachShadow()"| SR
     SR --> STYLE
     SR --> BTN
     BTN --> SLOT
-    LIGHT -. "slotted into" .-> SLOT
+    LIGHT -.->|"slotted into"| SLOT
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class HOST accent
-    class LIGHT,STYLE,BTN base
-    class SR,SLOT remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class HOST hero
+    class LIGHT slate
+    class SR violet
+    class STYLE,BTN blue
+    class SLOT teal
+    linkStyle 1 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+    linkStyle 5 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
 ### `open` vs `closed` shadow roots
@@ -120,31 +139,50 @@ origin (`scheme + host + port`) differs from the embedding page is placed in an
 V8 isolate and its own CDP target:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    subgraph Browser["Browser Coordinator Process"]
-        CDP["CDP WebSocket (Target.setAutoAttach, flatten: true)"]
+    subgraph Browser["`**Browser Coordinator Process**`"]
+        CDP("`CONTROL PLANE
+**CDP WebSocket**
+Target.setAutoAttach,
+flatten: true`")
     end
 
-    subgraph R1["Renderer Process A (app.example.com)"]
-        TOP["Top Document (Main Frame)<br/>Isolated World"]
-        SAME["Same-origin iframe src='/embed'<br/>contentDocument readable"]
+    subgraph R1["`**Renderer Process A (app.example.com)**`"]
+        TOP("`MAIN FRAME
+**Top Document**
+Isolated World`")
+        SAME("`SAME-ORIGIN IFRAME
+**src='/embed'**
+contentDocument readable`")
         TOP --> SAME
     end
 
-    subgraph R2["Renderer Process B (pay.vendor.com — OOPIF)"]
-        OOPIF["Cross-origin iframe<br/>Separate V8 heap and target sessionId"]
+    subgraph R2["`**Renderer Process B (pay.vendor.com, OOPIF)**`"]
+        OOPIF("`CROSS-ORIGIN IFRAME
+**Isolated Renderer**
+Separate V8 heap and
+target sessionId`")
     end
 
-    CDP -- "Main sessionId" --> TOP
-    CDP -- "Child sessionId (flattened)" --> OOPIF
-    TOP -. "contentDocument is null / SecurityError" .-> OOPIF
+    CDP -->|"Main sessionId"| TOP
+    CDP -->|"Child sessionId (flattened)"| OOPIF
+    TOP -.->|"contentDocument is null / SecurityError"| OOPIF
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class CDP accent
-    class TOP,SAME base
-    class OOPIF remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    class CDP hero
+    class TOP blue
+    class SAME teal
+    class OOPIF violet
+    style Browser fill:#FFFBF7,stroke:#C53A23,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#991B1B
+    style R1 fill:#EFF6FF,stroke:#2563EB,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#1E40AF
+    style R2 fill:#FAF5FF,stroke:#7C3AED,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#5B21B6
+    linkStyle 1 stroke:#2563EB,stroke-width:2px,color:#1E40AF
+    linkStyle 2 stroke:#7C3AED,stroke-width:2px,color:#5B21B6
+    linkStyle 3 stroke:#E11D48,stroke-width:2px,color:#9F1239
 ```
 
 | Property | Same-origin `<iframe>` | Cross-origin `<iframe>` (OOPIF) |

@@ -167,8 +167,8 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         }
     }
 
-    let browser_label = browser.map_or_else(
-        || if use_chromium { "chromium" } else { "chrome" },
+    let browser_label = browser.map_or(
+        if use_chromium { "chromium" } else { "chrome" },
         crate::base::kind::Browser::as_str,
     );
     let started = ctx

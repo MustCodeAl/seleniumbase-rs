@@ -4,6 +4,12 @@ sidebarTitle: "MCP and AI"
 description: "Machine learning from scratch in plain words (training, models, inference, large language models), how websites use it and how to test them, how AI agents drive browsers through tool calling, the Model Context Protocol (hosts, clients and servers, tools, resources and prompts, JSON-RPC over stdio, what happens on a tool call), AI-assisted test writing and why its results must be checked, and the sbrs-mcp server, its cdp, driver, sb and dev toolsets and export_session_as_test."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (AI, machine learning and the Model Context Protocol): Machine learning from scratch in plain words (training, models, inference, large language models), how websites use it and how to test them, how AI agents drive browsers through tool calling, the Model Context Protocol (hosts, clients and servers, tools, resources and prompts, JSON-RPC over stdio, what happens on a tool call), AI-assisted test writing and why its results must be checked, and the sbrs-mcp server, its cdp, driver, sb and dev toolsets and export_session_as_test. Topics covered: Machine learning in plain words; Large language models; How websites use ML; Testing a site that contains ML; AI agents that drive a browser; The problem MCP solves. Key APIs/items on this page: `open_url`, `click_element`, `HttpOptions::max_sessions`, `Host`, `Origin`, `SB_MCP_TOKEN`, `router_for_host`, `compose_routers`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** machine learning (ML) is software that learns a behaviour from
@@ -54,17 +60,39 @@ site. The weights do not change while you use it.
 </Steps>
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    D["Training data<br/>many examples"] --> T["Training<br/>slow, costly, offline"]
-    T --> M["Model<br/>weights"]
-    I["New input"] --> F["Inference<br/>fast, online"]
+    D("`DATASET
+**Training data**
+Many examples`") --> T("`OFFLINE BUILD
+**Training**
+Slow, costly, offline`")
+    T --> M("`ARTIFACT
+**Model**
+Fixed weights`")
+    I("`LIVE INPUT
+**New input**
+Per-request prompt`") --> F("`RUNTIME
+**Inference**
+Fast, online`")
     M --> F
-    F --> O["Output<br/>a guess with a confidence"]
+    F --> O("`RESULT
+**Output**
+Guess with confidence`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef caution fill:#451A03,stroke:#D97706,color:#FEF3C7,stroke-width:1.5px
-    class D,M,I,F,O base
-    class T caution
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class D,I slate
+    class T amber
+    class M violet
+    class F teal
+    class O heroOk
+    linkStyle 0 stroke:#D97706,stroke-width:2px
+    linkStyle 4 stroke:#047857,stroke-width:2px
 ```
 
 *Training builds the model once; inference uses it many times.*
@@ -155,30 +183,32 @@ gets tools such as "open a page", "click this element" and "read the page", then
 works toward a goal in steps.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#7C3AED", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F5F3FF", "labelBoxBorderColor": "#7C3AED", "labelTextColor": "#4C1D95", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) User and Host
         participant U as You
-    end
-    box rgba(100, 116, 139, 0.09)
-        participant M as Model
-    end
-    box rgba(206, 66, 43, 0.08)
         participant H as Host program
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(245, 243, 255) Reasoning
+        participant M as Model
+    end
+    box rgb(240, 253, 250) Browser Runtime
         participant S as MCP server
         participant B as Browser
     end
-    U->>M: log in and tell me the page title
-    M->>H: tool call open_url with the address
-    H->>S: tools/call
-    S->>B: drive the page
-    B-->>S: the result
-    S-->>H: text or a report
-    H-->>M: tool result
-    M->>H: tool call type_text, then click_element
-    Note over M,B: the loop repeats until the goal is met
-    M-->>U: the title is Dashboard
+    rect rgb(248, 250, 252)
+        U->>M: log in and tell me the page title
+        M->>H: tool call open_url with the address
+        H->>S: tools/call
+        S->>B: drive the page
+        B-->>S: the result
+        S-->>H: text or a report
+        H-->>M: tool result
+        M->>H: tool call type_text, then click_element
+        Note over M,B: the loop repeats until the goal is met
+        M-->>U: the title is Dashboard
+    end
 ```
 
 *Tool calling in a loop. The model never touches the browser; the server does.*
@@ -199,19 +229,41 @@ server and works with any assistant that speaks MCP.
 ## Who is who in MCP
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    U["You"] --> H["Host<br/>the AI application:<br/>chat app, editor, terminal agent"]
-    H --- M["The model"]
-    H -- "client 1" --> S1["MCP server<br/>sbrs-mcp"]
-    H -- "client 2" --> S2["MCP server<br/>files, git, ..."]
-    S1 --> B["Chrome"]
+    U("`USER
+**You**
+Prompt and approvals`") --> H("`HOST APP
+**AI Host**
+Chat app, editor,
+or terminal agent`")
+    H --- M("`LLM
+**The model**
+Chooses tool calls`")
+    H -->|"client 1"| S1("`BROWSER SERVER
+**sbrs-mcp**
+MCP browser tools`")
+    H -->|"client 2"| S2("`OTHER SERVERS
+**MCP server**
+Files, git, APIs`")
+    S1 --> B("`RUNTIME
+**Chrome**
+Driven over CDP/WebDriver`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class S1,S2 accent
-    class U,H,M base
-    class B remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class U slate
+    class H blue
+    class M violet
+    class S1 hero
+    class S2 teal
+    class B emerald
+    linkStyle 2 stroke:#C53A23,stroke-width:2px,color:#991B1B
+    linkStyle 4 stroke:#059669,stroke-width:2px
 ```
 
 *The host runs one client per server. The model never connects to a server
@@ -256,20 +308,24 @@ a notification. They are carried by a **transport**.
   (`router_for_host`, `compose_routers`, `ComposedHost`).
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#C53A23", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF7ED", "labelBoxBorderColor": "#C53A23", "labelTextColor": "#7C2D12", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(245, 243, 255) MCP Client
         participant H as Host client
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(255, 247, 237) SeleniumBaseRust
         participant S as sbrs-mcp server
     end
-    H->>S: initialize (version, what the client supports)
-    S-->>H: result (version, what the server offers)
-    H->>S: notification initialized
-    H->>S: tools/list
-    S-->>H: the tools, each with name, description, schema
-    H->>S: tools/call open_url with the arguments
-    S-->>H: result with content, or an error
+    rect rgb(248, 250, 252)
+        H->>S: initialize (version, what the client supports)
+        S-->>H: result (version, what the server offers)
+        H->>S: notification initialized
+        H->>S: tools/list
+        S-->>H: the tools, each with name, description, schema
+        H->>S: tools/call open_url with the arguments
+        S-->>H: result with content, or an error
+    end
 ```
 
 *A session. The host lists the tools once, then calls them as the model asks.*

@@ -944,6 +944,65 @@ impl MediaOptions {
         self.reduced_motion = Some(reduced_motion);
         self
     }
+
+    /// Builds DevTools `Emulation.setEmulatedMedia` parameters for these overrides.
+    #[must_use]
+    pub(crate) fn cdp_params(self) -> serde_json::Value {
+        let mut params = serde_json::Map::new();
+        if let Some(media) = self.media {
+            params.insert("media".to_owned(), serde_json::json!(media.as_str()));
+        }
+        let mut features = Vec::new();
+        if let Some(scheme) = self.color_scheme {
+            features.push(serde_json::json!({
+                "name": "prefers-color-scheme",
+                "value": scheme.media_value(),
+            }));
+        }
+        if let Some(motion) = self.reduced_motion {
+            features.push(serde_json::json!({
+                "name": "prefers-reduced-motion",
+                "value": motion.media_value(),
+            }));
+        }
+        if !features.is_empty() {
+            params.insert("features".to_owned(), serde_json::Value::Array(features));
+        }
+        if params.is_empty() {
+            params.insert("media".to_owned(), serde_json::json!(""));
+            params.insert("features".to_owned(), serde_json::json!([]));
+        }
+        serde_json::Value::Object(params)
+    }
+
+    /// Builds a `matchMedia` preload script for browsers without CDP media emulation
+    /// (`prefers-color-scheme` and `prefers-reduced-motion`), or `None` when reset to defaults.
+    #[cfg(feature = "webdriver")]
+    #[must_use]
+    pub(crate) fn preload_script(self) -> Option<String> {
+        let scheme = self
+            .color_scheme
+            .filter(|s| *s != ColorScheme::NoPreference)
+            .map(ColorScheme::media_value);
+        let motion = self
+            .reduced_motion
+            .filter(|m| *m != ReducedMotion::NoPreference)
+            .map(ReducedMotion::media_value);
+        if scheme.is_none() && motion.is_none() {
+            return None;
+        }
+        let scheme_js = scheme.map_or_else(|| "null".to_owned(), |v| format!("'{v}'"));
+        let motion_js = motion.map_or_else(|| "null".to_owned(), |v| format!("'{v}'"));
+        Some(format!(
+            "(() => {{ const real = window.matchMedia.bind(window); const wantScheme = {scheme_js}; const wantMotion = {motion_js}; \
+             window.matchMedia = (query) => {{ const q = String(query); const cs = wantScheme && /prefers-color-scheme\\s*:\\s*(light|dark)/.exec(q); \
+             const rm = wantMotion && /prefers-reduced-motion\\s*:\\s*(reduce|no-preference)/.exec(q); \
+             const list = real(query); if (!cs && !rm) return list; \
+             return new Proxy(list, {{ get(target, key) {{ if (key === 'matches') {{ \
+             if (cs) return cs[1] === wantScheme; if (rm) return rm[1] === wantMotion; }} \
+             const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value; }} }}); }}; }})();"
+        ))
+    }
 }
 
 /// Details of a network response received on a [`Page`](super::page::Page).

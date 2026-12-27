@@ -113,7 +113,7 @@ fn parse_expression<'src, A: Allocator + Copy>(
     Ok(value)
 }
 
-struct Parser<'src, A: Allocator + Copy> {
+struct Parser<'src, A: Allocator> {
     src: &'src str,
     toks: Vec<Token<'src>, A>,
     pos: usize,

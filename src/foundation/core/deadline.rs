@@ -10,20 +10,25 @@
 //! a person spends at a prompt does not count: a [`Suspension`] holds the clock
 //! while `breakpoint()`, `--debug-on-start` or `--sbdb` waits for an answer.
 
+#[cfg(feature = "testing")]
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+#[cfg(feature = "testing")]
 use tokio::sync::Notify;
+#[cfg(feature = "testing")]
 use tokio::time::Instant;
 
 /// How long a test attempt may run, shared between the lifecycle that enforces
 /// it and the case that suspends it.
+#[cfg(feature = "testing")]
 #[derive(Debug)]
 pub(crate) struct Deadline {
     state: Mutex<State>,
     changed: Notify,
 }
 
+#[cfg(feature = "testing")]
 #[derive(Debug)]
 struct State {
     started: Instant,
@@ -36,6 +41,7 @@ struct State {
     suspended_since: Option<Instant>,
 }
 
+#[cfg(feature = "testing")]
 impl State {
     /// How long the attempt has run, not counting the time it was suspended.
     fn elapsed(&self, now: Instant) -> Duration {
@@ -47,6 +53,7 @@ impl State {
     }
 }
 
+#[cfg(feature = "testing")]
 impl Deadline {
     /// A deadline that starts now; `None` is no limit.
     pub(crate) fn new(limit: Option<Duration>) -> Arc<Self> {
@@ -153,19 +160,49 @@ impl Deadline {
 }
 
 /// The clock of a [`Deadline`] is stopped while this is alive.
+#[cfg(feature = "testing")]
 #[derive(Debug)]
 pub(crate) struct Suspension {
     deadline: Arc<Deadline>,
 }
 
+#[cfg(feature = "testing")]
 impl Drop for Suspension {
     fn drop(&mut self) {
         self.deadline.resume();
     }
 }
 
+/// Monotonic stopwatch or a fixed duration recorded by a finalizer.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Stopwatch {
+    Running(std::time::Instant),
+    #[cfg(feature = "testing")]
+    Fixed(Duration),
+}
+
+impl Stopwatch {
+    pub(crate) fn start() -> Self {
+        Self::Running(std::time::Instant::now())
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn fixed(duration: Duration) -> Self {
+        Self::Fixed(duration)
+    }
+
+    pub(crate) fn elapsed(self) -> Duration {
+        match self {
+            Self::Running(started) => started.elapsed(),
+            #[cfg(feature = "testing")]
+            Self::Fixed(duration) => duration,
+        }
+    }
+}
+
 /// Python's message for a test that ran past its limit: `This test has exceeded
 /// the time limit of 1 second!`, `... 30 seconds!`.
+#[cfg(feature = "testing")]
 pub(crate) fn exceeded_message(limit: Duration) -> String {
     let shown = if limit.subsec_nanos() == 0 {
         limit.as_secs().to_string()
@@ -180,7 +217,7 @@ pub(crate) fn exceeded_message(limit: Duration) -> String {
     format!("This test has exceeded the time limit of {shown} second{plural}!")
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "testing"))]
 mod tests {
     use super::*;
 

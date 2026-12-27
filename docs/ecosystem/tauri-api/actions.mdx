@@ -3,6 +3,12 @@ title: "Actions"
 description: "W3C actions on the Tauri plugin's WebDriver endpoint: one keyboard, mouse pointers and pauses, simulated with DOM events in the page."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Actions): W3C actions on the Tauri plugin's WebDriver endpoint: one keyboard, mouse pointers and pauses, simulated with DOM events in the page. Badges/requirements: POST, Verified on macOS: double click, hover, Space, Enter, Not run on a real app yet: right click, drag, Backspace. Topics covered: Perform actions; Release actions. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Actions are simulated in the page with DOM events at the pointer's place in
 the current frame, not OS-level input: the mouse and the keyboard are never
 used. Paths follow `http://127.0.0.1:4445/{token}`; see the

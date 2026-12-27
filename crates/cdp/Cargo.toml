@@ -5,11 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
 homepage = "https://mustcodeal-seleniumbase-rs.docs7.io"
 documentation = "https://docs.rs/seleniumbase-rs-cdp"
 description = "Lean pure-CDP browser automation engine from seleniumbase-rs with no WebDriver or driver-binary dependency."
 keywords = ["browser", "automation", "cdp", "chrome", "devtools"]
 categories = ["development-tools::testing", "web-programming"]
+
+[package.metadata.docs.rs]
+features = ["testing", "bdd", "plugins", "visual", "pdf", "allure", "test-util", "profiling"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]
 workspace = true
@@ -20,7 +25,7 @@ seleniumbase-rs = { workspace = true, default-features = false }
 [features]
 default = []
 testing = ["seleniumbase-rs/testing"]
-bdd = ["seleniumbase-rs/bdd"]
+bdd = ["testing", "seleniumbase-rs/bdd"]
 plugins = ["seleniumbase-rs/plugins"]
 visual = ["seleniumbase-rs/visual"]
 pdf = ["seleniumbase-rs/pdf"]

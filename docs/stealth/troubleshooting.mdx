@@ -3,6 +3,12 @@ title: "Troubleshooting stealth"
 sidebarTitle: "Troubleshooting"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Troubleshooting stealth): Key APIs/items on this page: `DriverMode::WebDriver`, `Natural`, `DriverMode::Uc`, `Fingerprint::randomized`, `Off`, `Random`, `build_id`, `randomize::locale_of_timezone`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 When a site still flags your browser, capture a live fingerprint report and inspect any cross-surface contradictions before tuning individual flags:
 
 ```rust,no_run

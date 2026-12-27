@@ -272,7 +272,18 @@ fn unpack_extension_archives(
 }
 
 pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, SeleniumBaseError> {
-    let binary = options.resolve_binary()?;
+    let source = options.source.clone();
+    let binary = tokio::task::spawn_blocking(move || source.resolve_binary())
+        .await
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: "browser".to_owned(),
+                    reason: format!("resolving browser binary failed: {error:#}"),
+                },
+                error,
+            )
+        })??;
     let binary_name = binary.display().to_string();
     let (profile_dir, profile) = prepare_launch_profile(options, &binary_name).await?;
     let unpacked_extensions = if options.extension_archives.is_empty() {

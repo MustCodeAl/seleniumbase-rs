@@ -1,0 +1,3273 @@
+name sbrs
+bin sbrs
+version "0.18.1 (seleniumbase-rs)"
+repository "https://github.com/MustCodeAl/seleniumbase-rs"
+about "SeleniumBaseRust CLI"
+long_about "A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper."
+logo #"""
+ ___      _          _            ___               ___         _
+/ __| ___| |___ _ _ (_)_  _ _ __ | _ ) __ _ ___ ___| _ \_  _ __| |_
+\__ \/ -_) / -_) ' \| | || | '  \| _ \/ _` (_-</ -_)   / || (_-<  _|
+|___/\___|_\___|_||_|_|\_,_|_|_|_|___/\__,_/__/\___|_|_\\_,_/__/\__|
+"""#
+unknown_flags error
+args_override_self #false
+subcommand_required #true
+flagset plugin-flags {
+    flag --plugin help="Turn on a built-in plugin in the browsers the command starts (SB_PLUGINS; repeatable)" global=#true var=#true {
+        long_help #"""
+Turn on a built-in plugin in the browsers the command starts (SB_PLUGINS; repeatable)
+
+Adds to the plugins the settings file (the [plugins] table) and SB_PLUGINS turn on. Precedence, highest first: the command line, then SB_PLUGINS (which replaces the names the file enables), then the settings file. `sbrs plugin list` shows the plugins this build has. `sbrs test` passes the names on to the tests as SB_PLUGINS.
+"""#
+        arg <NAME>
+    }
+    flag --no-plugins help="Disable every plugin from settings files and SB_PLUGINS for this run" global=#true bool_value=#true {
+        long_help #"""
+Disable every plugin from settings files and SB_PLUGINS for this run
+
+Cannot be combined with --plugin or --plugin-opt. For `sbrs test`, forwards an empty SB_PLUGINS so tests start with no plugins enabled.
+"""#
+    }
+    flag --plugins-dir help="Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)" global=#true {
+        long_help #"""
+Directory holding user-installed plugins and their registry (SB_PLUGINS_DIR)
+
+Overrides SB_PLUGINS_DIR and the platform configuration directory for `sbrs plugin` store commands (`list`, `install`, `uninstall`, `upgrade`, `search`, `enable`, `disable`, `directory`, `verify`, `sync`, `audit`).
+"""#
+        arg <DIR>
+    }
+}
+flagset test-options {
+    flag --browser help="The browser to run: chrome, edge, firefox, brave, ... (SB_BROWSER)" help_heading="Browser and page options" {
+        arg <BROWSER> {
+            choices strict=#false chrome chromium edge firefox brave comet opera safari ie cft chs
+        }
+    }
+    flag --headless help="Run without a visible window (Chrome's new headless mode) (SB_HEADLESS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --headless2 hide=#true
+        arg "[HEADLESS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --binary-location help="The browser binary to run (SB_CHROME_BIN)" help_heading="Browser and page options" {
+        alias --bl hide=#true
+        arg <PATH>
+    }
+    flag --proxy help="The proxy server: HOST:PORT or USER:PASS@HOST:PORT (SB_PROXY)" help_heading="Browser and page options" {
+        alias --proxy-server --proxy-string hide=#true
+        arg <VALUE>
+    }
+    flag --user-data-dir help="The browser profile folder (SB_USER_DATA_DIR)" help_heading="Browser and page options" {
+        arg <DIR>
+    }
+    flag --extension-dir help="Unpacked extension folders to load, separated by commas (SB_EXTENSION_DIR)" help_heading="Browser and page options" {
+        arg <DIR>
+    }
+    flag --locale help="The browser locale (SB_LOCALE)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --user-agent help="The user agent string (SB_USER_AGENT)" help_heading="Browser and page options" {
+        alias --agent hide=#true
+        arg <VALUE>
+    }
+    flag --mode help="The driver mode: webdriver, cdp or uc (SB_MODE)" help_heading="Browser and page options" {
+        arg <MODE> {
+            choices webdriver cdp uc
+        }
+    }
+    flag --ad-block help="Block the requests of ad and tracker hosts (SB_AD_BLOCK)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --adblock --block-ads hide=#true
+        arg "[AD_BLOCK]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --reuse-session help="Share browsers among the tests of the run (SB_REUSE_SESSION)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --rs hide=#true
+        arg "[REUSE_SESSION]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --reuse-class-session help="Share a browser among the tests of one module (SB_REUSE_CLASS_SESSION)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --rcs hide=#true
+        arg "[REUSE_CLASS_SESSION]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --mobile help="Emulate a mobile phone (SB_MOBILE)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --mobile-emulator hide=#true
+        arg "[MOBILE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --proxy-pac-url help="A proxy auto-config URL (SB_PROXY_PAC_URL)" help_heading="Browser and page options" {
+        alias --pac-url hide=#true
+        arg <URL>
+    }
+    flag --esc-end help="End the current test when ESC is pressed in the browser (SB_ESC_END)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --ee hide=#true
+        arg "[ESC_END]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --rec-sb-cdp help="Write recordings as pure CDP code (SB_REC_SB_CDP)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_SB_CDP]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --fingerprint help="A fingerprint file every browser presents (SB_FINGERPRINT)" help_heading="Browser and page options" {
+        arg <PATH>
+    }
+    flag --start-page help="The page every browser opens first (SB_START_PAGE)" help_heading="Browser and page options" {
+        alias --url hide=#true
+        arg <URL>
+    }
+    flag --settings-file help="The settings file to read instead of sbase_config.toml (SB_SETTINGS_FILE)" help_heading="Browser and page options" {
+        alias --settings hide=#true
+        arg <PATH>
+    }
+    flag --chrome help="Run Chrome (SB_BROWSER=chrome)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[CHROME]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --edge help="Run Edge (SB_BROWSER=edge)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[EDGE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --firefox help="Run Firefox (SB_BROWSER=firefox)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[FIREFOX]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --brave help="Run Brave (SB_BROWSER=brave)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[BRAVE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --comet help="Run Comet (SB_BROWSER=comet)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[COMET]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --opera help="Run Opera (SB_BROWSER=opera)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[OPERA]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --safari help="Run Safari (SB_BROWSER=safari)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[SAFARI]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --ie help="Run Internet Explorer (SB_BROWSER=ie)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[IE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --cft help="Run Chrome for Testing (SB_BROWSER=cft)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[CFT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --chs help="Run chrome-headless-shell (SB_BROWSER=chs)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[CHS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --chromium help="Run Chromium (SB_BROWSER=chromium)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --use-chromium hide=#true
+        arg "[CHROMIUM]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --headed help="Run with a visible window (SB_HEADLESS=false)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --gui hide=#true
+        arg "[HEADED]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --uc help="Run in undetected-chromedriver mode (SB_MODE=uc)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --undetected --undetectable hide=#true
+        arg "[UC]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --headless1 help="Run headless with chrome-headless-shell (Chrome's old headless mode) (SB_HEADLESS1)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[HEADLESS1]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --locale-code help="The browser language code, such as fr or ar_eg (SB_LOCALE_CODE)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --server help="The Selenium Grid server to connect to (SB_SERVER)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --port help="The port of the Selenium Grid server (SB_PORT)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --protocol help="The protocol of the Selenium Grid server: http or https (SB_PROTOCOL)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --chromium-arg help="Extra Chromium switches, separated by commas (SB_CHROMIUM_ARG)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --dark-mode help="Force Chrome's dark theme on web pages (SB_DARK_MODE)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --dark hide=#true
+        arg "[DARK_MODE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --devtools help="Open the developer tools with each tab (headed only) (SB_DEVTOOLS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --open-devtools hide=#true
+        arg "[DEVTOOLS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-features help="Chromium features to switch off, separated by commas (SB_DISABLE_FEATURES)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --disable-gpu help="Switch the GPU off (SB_DISABLE_GPU)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DISABLE_GPU]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-ws help="Switch web security off (SB_DISABLE_WS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --dws --disable-web-security hide=#true
+        arg "[DISABLE_WS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --guest-mode help="Open the browser as a guest (SB_GUEST_MODE)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --guest hide=#true
+        arg "[GUEST_MODE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --incognito help="Open the browser in an incognito window (SB_INCOGNITO)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --incognito-mode hide=#true
+        arg "[INCOGNITO]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --host-resolver-rules help="Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --no-sandbox help="Start Chromium without its sandbox (SB_NO_SANDBOX)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[NO_SANDBOX]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[NO_TT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --swiftshader help="Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[SWIFTSHADER]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --enable-3d-apis help="Keep the GPU on in a headless session, for WebGL (SB_ENABLE_3D_APIS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ENABLE_3D_APIS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --maximize help="Maximize the browser window (SB_MAXIMIZE)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --maximize-window --fullscreen hide=#true
+        arg "[MAXIMIZE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --block-images help="Do not load images (SB_BLOCK_IMAGES)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[BLOCK_IMAGES]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-js help="Turn JavaScript off (SB_DISABLE_JS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DISABLE_JS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-cookies help="Refuse every cookie (SB_DISABLE_COOKIES)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DISABLE_COOKIES]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --do-not-track help="Send the DNT: 1 header (SB_DO_NOT_TRACK)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DO_NOT_TRACK]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --external-pdf help="Download PDF files instead of showing them (SB_EXTERNAL_PDF)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[EXTERNAL_PDF]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --enable-sync help="Leave Chrome Sync on (SB_ENABLE_SYNC)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ENABLE_SYNC]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --enable-popup-blocking help="Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --epb hide=#true
+        arg "[ENABLE_POPUP_BLOCKING]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-csp help="Strip the Content Security Policy from every response (SB_DISABLE_CSP)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --dcsp --no-csp hide=#true
+        arg "[DISABLE_CSP]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --use-auto-ext help="Keep Chrome's automation extension (SB_USE_AUTO_EXT)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --auto-ext hide=#true
+        arg "[USE_AUTO_EXT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --proxy-driver help="Download the driver through the proxy (SB_PROXY_DRIVER)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[PROXY_DRIVER]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --page-load-strategy help="How long a navigation waits: normal, eager or none (SB_PAGE_LOAD_STRATEGY)" help_heading="Browser and page options" {
+        alias --pls hide=#true
+        arg <STRATEGY> {
+            choices normal eager none
+        }
+    }
+    flag --window-size help="The window size: WIDTH,HEIGHT (SB_WINDOW_SIZE)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --window-position help="The window position: X,Y (SB_WINDOW_POSITION)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --device-metrics help="Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)" help_heading="Browser and page options" {
+        alias --metrics hide=#true
+        arg <VALUE>
+    }
+    flag --proxy-bypass-list help="Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --proxy-preset help="Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)" help_heading="Browser and page options" {
+        arg <PRESET> {
+            choices burp zap mitmproxy charles proxyman
+        }
+    }
+    flag --ca-cert help="PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)" help_heading="Browser and page options" {
+        arg <PATH>
+    }
+    flag --accept-insecure-certs help="Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ACCEPT_INSECURE_CERTS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --driver-version help="The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --cap-file help="A JSON file of capabilities to add to the session's (SB_CAP_FILE)" help_heading="Browser and page options" {
+        arg <PATH>
+    }
+    flag --cap-string help="A JSON object of capabilities to add to the session's (SB_CAP_STRING)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --extension-zip help="Extension .zip or .crx files to load, separated by commas (SB_EXTENSION_ZIP)" help_heading="Browser and page options" {
+        alias --crx hide=#true
+        arg <VALUE>
+    }
+    flag --firefox-arg help="Firefox arguments, separated by commas (SB_FIREFOX_ARG)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --firefox-pref help="Firefox preferences, NAME:VALUE separated by commas (SB_FIREFOX_PREF)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --xvfb help="Open a virtual display for a headed browser on Linux (SB_XVFB)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[XVFB]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --xvfb-metrics help="The virtual display size: WIDTH,HEIGHT (SB_XVFB_METRICS)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --remote-debug help="Open Chrome's remote debugger on port 9222 (SB_REMOTE_DEBUG)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --remote-debugger hide=#true
+        arg "[REMOTE_DEBUG]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --log-cdp-events help="Log the DevTools Protocol events (SB_LOG_CDP_EVENTS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --log-cdp hide=#true
+        arg "[LOG_CDP_EVENTS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --uc-cdp-events help="Log the DevTools Protocol events in undetected mode (SB_UC_CDP_EVENTS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --uc-cdp hide=#true
+        arg "[UC_CDP_EVENTS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --demo help="Highlight each element and pause after an action (SB_DEMO)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --demo-mode hide=#true
+        arg "[DEMO]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --slow help="Pause briefly after each action (SB_SLOW)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --slow-mode --slowmo hide=#true
+        arg "[SLOW]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --demo-sleep help="Seconds to pause after each action in demo mode (SB_DEMO_SLEEP)" help_heading="Browser and page options" {
+        arg <SECONDS>
+    }
+    flag --message-duration help="Seconds a message stays on the page (SB_MESSAGE_DURATION)" help_heading="Browser and page options" {
+        arg <SECONDS>
+    }
+    flag --skip-js-waits help="Do not wait for the page's JavaScript to settle (SB_SKIP_JS_WAITS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --sjw hide=#true
+        arg "[SKIP_JS_WAITS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --highlights help="How many times to flash a highlighted element (SB_HIGHLIGHTS)" help_heading="Browser and page options" {
+        arg <COUNT>
+    }
+    flag --interval help="Seconds between the steps of a tour or presentation (SB_INTERVAL)" help_heading="Browser and page options" {
+        arg <SECONDS>
+    }
+    flag --verify-delay help="Seconds to wait before each MasterQA verification (SB_VERIFY_DELAY)" help_heading="Browser and page options" {
+        arg <SECONDS>
+    }
+    flag --check-js help="Check each page for JavaScript errors after it opens (SB_CHECK_JS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[CHECK_JS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --wait-for-angularjs help="Wait for AngularJS after opening a page and clicking (SB_WAIT_FOR_ANGULARJS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --wfa hide=#true
+        arg "[WAIT_FOR_ANGULARJS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --disable-beforeunload help="Remove the beforeunload prompt after each page opens (SB_DISABLE_BEFOREUNLOAD)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DISABLE_BEFOREUNLOAD]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --visual-baseline help="Set the visual baselines again instead of comparing (SB_VISUAL_BASELINE)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[VISUAL_BASELINE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --crumbs help="Delete the cookies when a reused browser is handed to the next test (SB_CRUMBS)" help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[CRUMBS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --timeout-multiplier help="Multiply the default waits by this number (SB_TIMEOUT_MULTIPLIER)" help_heading="Browser and page options" {
+        arg <VALUE>
+    }
+    flag --rec-sleep help="Keep the sleeps of a recording (SB_REC_SLEEP)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --record-sleep hide=#true
+        arg "[REC_SLEEP]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --env help="The environment the tests run against: qa, staging, production, ... (SB_ENV)" help_heading="Test data" {
+        arg <ENV> {
+            choices strict=#false qa rc staging develop production performance replica fedramp offline online master remote legacy local alpha beta demo gdpr main test gov new old uat
+        }
+    }
+    flag --account help="A free account name for the tests (SB_ACCOUNT)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --data help="Free test data (SB_DATA)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --var1 help="A free variable for the tests (SB_VAR1)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --var2 help="A free variable for the tests (SB_VAR2)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --var3 help="A free variable for the tests (SB_VAR3)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --variables help="A dictionary of values: JSON or a Python dictionary literal (SB_VARIABLES)" help_heading="Test data" {
+        arg <VALUE>
+    }
+    flag --sbdb help="Stop in an sbdb post-mortem prompt when a test fails (SB_SBDB)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --debug-on-fail --debug hide=#true
+        arg "[SBDB]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --debug-on-start help="Stop in an sbdb prompt before each test's body (SB_DEBUG_ON_START)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DEBUG_ON_START]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --debug-on-exit help="Stop in an sbdb prompt after each test, before the browser quits (SB_DEBUG_ON_EXIT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DEBUG_ON_EXIT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --reruns help="Run a failing test again this many times (SB_RERUNS)" help_heading="Test run, debugging and reports" {
+        arg <COUNT>
+    }
+    flag --reruns-delay help="Seconds to wait between reruns (SB_RERUNS_DELAY)" help_heading="Test run, debugging and reports" {
+        arg <SECONDS>
+    }
+    flag --time-limit help="Fail a test that runs longer than this many seconds (SB_TIME_LIMIT)" help_heading="Test run, debugging and reports" {
+        alias --timelimit hide=#true
+        arg <SECONDS>
+    }
+    flag --runner help="The test runner: cargo or nextest (SB_TEST_RUNNER)" help_heading="Test run, debugging and reports" {
+        arg <RUNNER> {
+            choices cargo nextest
+        }
+    }
+    flag --screenshot help="Save a screenshot of passing tests too (SB_SAVE_SCREENSHOT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --save-screenshot --ss hide=#true
+        arg "[SCREENSHOT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --no-screenshot help="Save no screenshot of failing tests (SB_NO_SCREENSHOT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --ns hide=#true
+        arg "[NO_SCREENSHOT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --list-fail-page help="Print the URL of the page a failing test ended on (SB_LIST_FAIL_PAGE)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --list-fail-pages --lfp hide=#true
+        arg "[LIST_FAIL_PAGE]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --archive-logs help="Keep the old latest_logs folder in archived_logs (SB_ARCHIVE_LOGS)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ARCHIVE_LOGS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --archive-downloads help="Keep the old downloaded_files folder in archived_files (SB_ARCHIVE_DOWNLOADS)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[ARCHIVE_DOWNLOADS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --dashboard help="Write the results dashboard (SB_DASHBOARD)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[DASHBOARD]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --dash-title help="The dashboard's title (SB_DASH_TITLE)" help_heading="Test run, debugging and reports" {
+        arg <VALUE>
+    }
+    flag --html help="Write an HTML report to this file (SB_HTML)" help_heading="Test run, debugging and reports" {
+        arg <PATH>
+    }
+    flag --junit-xml help="Write a JUnit XML report to this file (SB_JUNIT_XML)" help_heading="Test run, debugging and reports" {
+        alias --junitxml hide=#true
+        arg <PATH>
+    }
+    flag --alluredir help="Write Allure results to this folder (SB_ALLURE_DIR)" help_heading="Test run, debugging and reports" {
+        alias --allure-dir hide=#true
+        arg <PATH>
+    }
+    flag --with-db-reporting help="Record each test's outcome in the results database (SB_WITH_DB_REPORTING)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[WITH_DB_REPORTING]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --database-env help="Which results database to use (SB_DATABASE_ENV)" help_heading="Test run, debugging and reports" {
+        arg <VALUE>
+    }
+    flag --with-s3-logging help="Upload each test's logs to S3 (SB_WITH_S3_LOGGING)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[WITH_S3_LOGGING]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --rec help="Record the browser actions as a test (SB_RECORDER)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        alias --record --recorder --codegen hide=#true
+        arg "[REC]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --rec-gherkin help="Also write the recording as a Gherkin feature (SB_REC_GHERKIN)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_GHERKIN]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --rec-print help="Print the recording when the test ends (SB_REC_PRINT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_PRINT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --rec-script help="Write the recording as a script (SB_REC_SCRIPT)" help_heading="Test run, debugging and reports" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[REC_SCRIPT]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --log-path help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[LOG_PATH]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --with-selenium help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[WITH_SELENIUM]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --uc-sub help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --uc-subprocess hide=#true
+        arg "[UC_SUB]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --enable-ws help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --enable-web-security hide=#true
+        arg "[ENABLE_WS]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --fast help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        alias --fast-mode hide=#true
+        arg "[FAST]" required=#false {
+            choices "true" "false"
+        }
+    }
+    flag --multi-proxy help="Accepted and ignored" hide=#true help_heading="Browser and page options" require_equals=#true value_optional=#true default_missing="true" {
+        arg "[MULTI_PROXY]" required=#false {
+            choices "true" "false"
+        }
+    }
+}
+flag --webdriver help="WebDriver server URL (default: SB_WEBDRIVER_URL, else http://localhost:4444)" global=#true {
+    arg <URL>
+}
+flag --browser help="Browser engine to launch (SB_BROWSER; default: chrome, or the config file's)" global=#true {
+    arg <BROWSER> {
+        choices {
+            choice chrome
+            choice chromium
+            choice edge
+            choice firefox
+            choice brave help="Brave, run with chromedriver."
+            choice comet help="Perplexity's Comet, run with chromedriver."
+            choice opera help="Opera, run with operadriver."
+            choice vivaldi help="Vivaldi, run with chromedriver."
+            choice safari help="Safari, run with safaridriver (macOS)."
+            choice ie help="Internet Explorer, run with IEDriverServer (Windows)."
+            choice cft help="Chrome for Testing, downloaded when missing."
+            choice chs help="chrome-headless-shell, downloaded when missing."
+        }
+    }
+}
+flag --vivaldi help="Use Vivaldi (SB_BROWSER=vivaldi)" global=#true bool_value=#true
+flag --headed help="Run the browser in headed mode (SB_HEADLESS=false)" global=#true bool_value=#true {
+    alias --gui hide=#true
+}
+flag --headless help="Run the browser in headless mode (SB_HEADLESS)" global=#true bool_value=#true {
+    alias --headless2 hide=#true
+}
+flag --cdp help="Enable Chrome DevTools Protocol mode (SB_MODE=cdp)" global=#true bool_value=#true
+flag --uc help="Enable undetected-chromedriver style evasions (SB_MODE=uc)" global=#true bool_value=#true {
+    alias --undetected --undetectable hide=#true
+}
+flag --user-agent help="Override the default user agent string (SB_USER_AGENT)" global=#true {
+    arg <USER_AGENT>
+}
+flag "-a --agent" help="Alias for --user-agent (SB_USER_AGENT)" global=#true {
+    arg <AGENT>
+}
+flag --locale help="Locale string for the browser context (SB_LOCALE)" global=#true {
+    arg <LOCALE>
+}
+flag "--start-page --url --start_page" help="Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)" global=#true {
+    long_help #"""
+Page the browser opens first, Python's --start-page (SB_START_PAGE; aliases --url and --start_page)
+
+Every command starts its own browser and closes it at the end, so a command that acts on a page (text, click, screenshot, assert-element, ...) acts on this one: `sbrs --url https://example.com text --css p`. A bare host gets `https://` and a local file becomes a `file://` URL. The command line wins over SB_START_PAGE, which wins over the `start_page` key of the settings file. Commands that open a URL of their own (open, smoke, download-file, print-pdf, pdf-text, assert-pdf-text, record) refuse it.
+"""#
+    arg <URL>
+}
+flag "--save-screenshot --save_screenshot" help="Save a screenshot to latest_logs/ just before the browser closes, and print its path (SB_SAVE_SCREENSHOT)" global=#true bool_value=#true {
+    long_help #"""
+Save a screenshot to latest_logs/ just before the browser closes, and print its path (SB_SAVE_SCREENSHOT)
+
+Python's `--save-screenshot`. A command that acts on the page (click, type, ...) also prints where it ended up as `Now at: <url> (<title>)`.
+"""#
+}
+flag --ad-block help="Refuse the requests of ad and tracker hosts (SB_AD_BLOCK; Chromium WebDriver sessions)" global=#true bool_value=#true {
+    alias --adblock --block-ads hide=#true
+}
+flag --proxy help="Proxy (SB_PROXY; host:port or scheme://host:port); with --proxy-list, a name from the list" global=#true {
+    alias --proxy-server --proxy-string hide=#true
+    arg <PROXY>
+}
+flag --proxy-list help="File of proxies to choose from; without --proxy a random one is used (SB_PROXY_LIST)" global=#true {
+    arg <FILE>
+}
+flag --proxy-pac-url help="URL to a proxy auto-config (PAC) file (SB_PROXY_PAC_URL)" global=#true {
+    alias --pac-url hide=#true
+    arg <PROXY_PAC_URL>
+}
+flag --user-data-dir help="Path to a persistent browser user-data directory (SB_USER_DATA_DIR)" global=#true {
+    arg <USER_DATA_DIR>
+}
+flag --extension-dir help="Path to an unpacked extension directory (SB_EXTENSION_DIR)" global=#true {
+    arg <EXTENSION_DIR>
+}
+flag "--reuse-session --reuse_session --rs" help="Share browsers among the tests of the run (SB_REUSE_SESSION)" global=#true bool_value=#true
+flag "--rcs --reuse-class-session --reuse_class_session" help="Share a browser among the tests of one Rust module (SB_REUSE_CLASS_SESSION)" global=#true bool_value=#true
+flag --mobile help="Use a mobile device emulation profile (SB_MOBILE)" global=#true bool_value=#true {
+    alias --mobile-emulator hide=#true
+}
+flag "--esc-end --esc_end --ee" help="End the current test when ESC is pressed in the browser (SB_ESC_END)" global=#true bool_value=#true
+flag "--rec-sb-cdp --rec_sb_cdp" help="Write recordings as pure CDP code (SB_REC_SB_CDP; sb_cdp Page and Locator calls)" global=#true bool_value=#true
+flag "-c --config" help="Path to a TOML/JSON settings file (SB_SETTINGS_FILE)" global=#true {
+    alias --settings-file --settings hide=#true
+    arg <CONFIG>
+}
+flag --fingerprint help="Make every browser the command starts present the fingerprint in FILE (SB_FINGERPRINT)" global=#true {
+    long_help #"""
+Make every browser the command starts present the fingerprint in FILE (SB_FINGERPRINT)
+
+The file is a fingerprint JSON file (for example, exported by seleniumbase-rs-stealth). Chromium browsers (including Edge, Brave, Opera, and Vivaldi) auto-select CDP mode unless --uc or another mode is given, while Firefox automatically enables WebDriver BiDi. The command line wins over SB_FINGERPRINT, which wins over the `[fingerprint]` table of the settings file. The user agent, language and proxy named by their own options win over the fingerprint's.
+"""#
+    arg <FILE>
+}
+use plugin-flags
+flag --plugin-opt help="Set one option of a plugin, NAME.KEY=VALUE with a TOML VALUE (repeatable)" global=#true var=#true {
+    long_help #"""
+Set one option of a plugin, NAME.KEY=VALUE with a TOML VALUE (repeatable)
+
+Quote the whole option so the shell keeps the quotes of a string: --plugin-opt 'shield.level="strict"'. An option given here replaces the same option from SB_PLUGINS or the settings file and keeps the plugin's other options, so the precedence is the command line, then SB_PLUGINS, then the file. The plugin must be turned on by --plugin, SB_PLUGINS or the file. Not available for `sbrs test`: put the options in the [plugins.NAME] table of the settings file.
+"""#
+    arg "<NAME.KEY=VALUE>"
+}
+flag --binary-location help="The browser binary to run (SB_CHROME_BIN)" global=#true help_heading="Browser options" {
+    alias --bl hide=#true
+    arg <PATH>
+}
+flag --mode help="The driver mode: webdriver, cdp or uc (SB_MODE)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --chrome help="Run Chrome (SB_BROWSER=chrome)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[CHROME]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --edge help="Run Edge (SB_BROWSER=edge)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[EDGE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --firefox help="Run Firefox (SB_BROWSER=firefox)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[FIREFOX]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --brave help="Run Brave (SB_BROWSER=brave)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[BRAVE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --comet help="Run Comet (SB_BROWSER=comet)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[COMET]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --opera help="Run Opera (SB_BROWSER=opera)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[OPERA]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --safari help="Run Safari (SB_BROWSER=safari)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[SAFARI]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --ie help="Run Internet Explorer (SB_BROWSER=ie)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[IE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --cft help="Run Chrome for Testing (SB_BROWSER=cft)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[CFT]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --chs help="Run chrome-headless-shell (SB_BROWSER=chs)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[CHS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --chromium help="Run Chromium (SB_BROWSER=chromium)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --use-chromium hide=#true
+    arg "[CHROMIUM]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --headless1 help="Run headless with chrome-headless-shell (Chrome's old headless mode) (SB_HEADLESS1)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[HEADLESS1]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --locale-code help="The browser language code, such as fr or ar_eg (SB_LOCALE_CODE)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --server help="The Selenium Grid server to connect to (SB_SERVER)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --port help="The port of the Selenium Grid server (SB_PORT)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --protocol help="The protocol of the Selenium Grid server: http or https (SB_PROTOCOL)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --chromium-arg help="Extra Chromium switches, separated by commas (SB_CHROMIUM_ARG)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --dark-mode help="Force Chrome's dark theme on web pages (SB_DARK_MODE)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --dark hide=#true
+    arg "[DARK_MODE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --devtools help="Open the developer tools with each tab (headed only) (SB_DEVTOOLS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --open-devtools hide=#true
+    arg "[DEVTOOLS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-features help="Chromium features to switch off, separated by commas (SB_DISABLE_FEATURES)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --disable-gpu help="Switch the GPU off (SB_DISABLE_GPU)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[DISABLE_GPU]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-ws help="Switch web security off (SB_DISABLE_WS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --dws --disable-web-security hide=#true
+    arg "[DISABLE_WS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --guest-mode help="Open the browser as a guest (SB_GUEST_MODE)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --guest hide=#true
+    arg "[GUEST_MODE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --incognito help="Open the browser in an incognito window (SB_INCOGNITO)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --incognito-mode hide=#true
+    arg "[INCOGNITO]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --host-resolver-rules help="Chromium rules that map host names to addresses (SB_HOST_RESOLVER_RULES)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --no-sandbox help="Start Chromium without its sandbox (SB_NO_SANDBOX)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[NO_SANDBOX]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --no-tt help="Skip --test-type when launching Chromium (SB_NO_TT)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[NO_TT]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --swiftshader help="Render with SwiftShader, a software WebGL renderer (SB_SWIFTSHADER)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[SWIFTSHADER]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --enable-3d-apis help="Keep the GPU on in a headless session, for WebGL (SB_ENABLE_3D_APIS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[ENABLE_3D_APIS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --maximize help="Maximize the browser window (SB_MAXIMIZE)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --maximize-window --fullscreen hide=#true
+    arg "[MAXIMIZE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --block-images help="Do not load images (SB_BLOCK_IMAGES)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[BLOCK_IMAGES]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-js help="Turn JavaScript off (SB_DISABLE_JS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[DISABLE_JS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-cookies help="Refuse every cookie (SB_DISABLE_COOKIES)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[DISABLE_COOKIES]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --do-not-track help="Send the DNT: 1 header (SB_DO_NOT_TRACK)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[DO_NOT_TRACK]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --external-pdf help="Download PDF files instead of showing them (SB_EXTERNAL_PDF)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[EXTERNAL_PDF]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --enable-sync help="Leave Chrome Sync on (SB_ENABLE_SYNC)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[ENABLE_SYNC]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --enable-popup-blocking help="Keep popup blocking on in UC/CDP mode (SB_ENABLE_POPUP_BLOCKING)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --epb hide=#true
+    arg "[ENABLE_POPUP_BLOCKING]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-csp help="Strip the Content Security Policy from every response (SB_DISABLE_CSP)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --dcsp --no-csp hide=#true
+    arg "[DISABLE_CSP]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --use-auto-ext help="Keep Chrome's automation extension (SB_USE_AUTO_EXT)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --auto-ext hide=#true
+    arg "[USE_AUTO_EXT]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --proxy-driver help="Download the driver through the proxy (SB_PROXY_DRIVER)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[PROXY_DRIVER]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --page-load-strategy help="How long a navigation waits: normal, eager or none (SB_PAGE_LOAD_STRATEGY)" global=#true help_heading="Browser options" {
+    alias --pls hide=#true
+    arg <STRATEGY> {
+        choices normal eager none
+    }
+}
+flag --window-size help="The window size: WIDTH,HEIGHT (SB_WINDOW_SIZE)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --window-position help="The window position: X,Y (SB_WINDOW_POSITION)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --device-metrics help="Emulate a phone screen: WIDTH,HEIGHT,PIXEL_RATIO (SB_DEVICE_METRICS)" global=#true help_heading="Browser options" {
+    alias --metrics hide=#true
+    arg <VALUE>
+}
+flag --proxy-bypass-list help="Hosts that skip the proxy (SB_PROXY_BYPASS_LIST)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --proxy-preset help="Local intercepting proxy preset: burp, zap, mitmproxy, charles or proxyman (SB_PROXY_PRESET)" global=#true help_heading="Browser options" {
+    arg <PRESET> {
+        choices burp zap mitmproxy charles proxyman
+    }
+}
+flag --ca-cert help="PEM or DER CA certificate trusted via SPKI SHA-256 pin without disabling CORS (SB_CA_CERT)" global=#true help_heading="Browser options" {
+    arg <PATH>
+}
+flag --accept-insecure-certs help="Accept untrusted TLS certificates without disabling CORS or Same-Origin Policy (SB_ACCEPT_INSECURE_CERTS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[ACCEPT_INSECURE_CERTS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --driver-version help="The driver version: a number, latest, stable, beta, ... (SB_DRIVER_VERSION)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --cap-file help="A JSON file of capabilities to add to the session's (SB_CAP_FILE)" global=#true help_heading="Browser options" {
+    arg <PATH>
+}
+flag --cap-string help="A JSON object of capabilities to add to the session's (SB_CAP_STRING)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --extension-zip help="Extension .zip or .crx files to load, separated by commas (SB_EXTENSION_ZIP)" global=#true help_heading="Browser options" {
+    alias --crx hide=#true
+    arg <VALUE>
+}
+flag --firefox-arg help="Firefox arguments, separated by commas (SB_FIREFOX_ARG)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --firefox-pref help="Firefox preferences, NAME:VALUE separated by commas (SB_FIREFOX_PREF)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --xvfb help="Open a virtual display for a headed browser on Linux (SB_XVFB)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[XVFB]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --xvfb-metrics help="The virtual display size: WIDTH,HEIGHT (SB_XVFB_METRICS)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag --remote-debug help="Open Chrome's remote debugger on port 9222 (SB_REMOTE_DEBUG)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --remote-debugger hide=#true
+    arg "[REMOTE_DEBUG]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --log-cdp-events help="Log the DevTools Protocol events (SB_LOG_CDP_EVENTS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --log-cdp hide=#true
+    arg "[LOG_CDP_EVENTS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --uc-cdp-events help="Log the DevTools Protocol events in undetected mode (SB_UC_CDP_EVENTS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --uc-cdp hide=#true
+    arg "[UC_CDP_EVENTS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --demo help="Highlight each element and pause after an action (SB_DEMO)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --demo-mode hide=#true
+    arg "[DEMO]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --slow help="Pause briefly after each action (SB_SLOW)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --slow-mode --slowmo hide=#true
+    arg "[SLOW]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --demo-sleep help="Seconds to pause after each action in demo mode (SB_DEMO_SLEEP)" global=#true help_heading="Browser options" {
+    arg <SECONDS>
+}
+flag --message-duration help="Seconds a message stays on the page (SB_MESSAGE_DURATION)" global=#true help_heading="Browser options" {
+    arg <SECONDS>
+}
+flag --skip-js-waits help="Do not wait for the page's JavaScript to settle (SB_SKIP_JS_WAITS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --sjw hide=#true
+    arg "[SKIP_JS_WAITS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --highlights help="How many times to flash a highlighted element (SB_HIGHLIGHTS)" global=#true help_heading="Browser options" {
+    arg <COUNT>
+}
+flag --interval help="Seconds between the steps of a tour or presentation (SB_INTERVAL)" global=#true help_heading="Browser options" {
+    arg <SECONDS>
+}
+flag --verify-delay help="Seconds to wait before each MasterQA verification (SB_VERIFY_DELAY)" global=#true help_heading="Browser options" {
+    arg <SECONDS>
+}
+flag --check-js help="Check each page for JavaScript errors after it opens (SB_CHECK_JS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[CHECK_JS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --wait-for-angularjs help="Wait for AngularJS after opening a page and clicking (SB_WAIT_FOR_ANGULARJS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    alias --wfa hide=#true
+    arg "[WAIT_FOR_ANGULARJS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --disable-beforeunload help="Remove the beforeunload prompt after each page opens (SB_DISABLE_BEFOREUNLOAD)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[DISABLE_BEFOREUNLOAD]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --visual-baseline help="Set the visual baselines again instead of comparing (SB_VISUAL_BASELINE)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[VISUAL_BASELINE]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --crumbs help="Delete the cookies when a reused browser is handed to the next test (SB_CRUMBS)" global=#true help_heading="Browser options" require_equals=#true value_optional=#true default_missing="true" {
+    arg "[CRUMBS]" required=#false {
+        choices "true" "false"
+    }
+}
+flag --timeout-multiplier help="Multiply the default waits by this number (SB_TIMEOUT_MULTIPLIER)" global=#true help_heading="Browser options" {
+    arg <VALUE>
+}
+flag "--rec --recorder --record --codegen" help="Record the browser actions as a test (SB_RECORDER)" global=#true help_heading="Recorder options" bool_value=#true {
+    long_help #"""
+Record the browser actions as a test (SB_RECORDER)
+
+Python's `--rec`. Every test that runs writes `recordings/NAME_rec.rs` when its browser quits; `sb.recorder_breakpoint("...")` pauses a test so the actions can be done by hand. `sbrs test` runs the tests one at a time while it is on.
+"""#
+}
+flag "--rec-print --rec_print" help="Print the recording when the test ends (SB_REC_PRINT)" global=#true help_heading="Recorder options" bool_value=#true
+flag "--rec-gherkin --rec_gherkin" help="Also write the recording as a Gherkin feature (SB_REC_GHERKIN)" global=#true help_heading="Recorder options" bool_value=#true
+flag "--rec-script --rec_script" help="Write the recording as a script, not a test (SB_REC_SCRIPT)" global=#true help_heading="Recorder options" bool_value=#true
+flag "--rec-sleep --record-sleep --rec_sleep --record_sleep" help="Keep the sleeps of the recording (SB_REC_SLEEP)" global=#true help_heading="Recorder options" bool_value=#true
+flag "-h --help" help="Print help" action=help builtin=#true
+flag "-V --version" help="Print version" action=version builtin=#true
+complete url type=url
+complete user_agent type=none
+complete agent type=none
+complete locale type=none
+complete proxy type=none
+complete file type=path
+complete proxy_pac_url type=url
+complete user_data_dir type=dir
+complete extension_dir type=dir
+complete config type=path:toml,json
+complete dir type=dir
+complete "name.key=value" type=none
+complete path type=path
+complete value type=none
+complete seconds type=none
+complete count type=none
+complete name run="sbrs __complete_word__ --candidates name --line={{ words | shell_join | shell_quote }}"
+cmd version help_heading="Info and setup" help="Print the sbrs version, as `sbrs --version` does." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs version"
+}
+cmd upgrade help_heading="Info and setup" help="Upgrade sbrs (and sibling sbrs-mcp / sbrs-dev binaries) to a newer release." args_override_self=#false {
+    alias update
+    flag --check help="Check whether a newer release is available without installing" bool_value=#true
+    flag --dry-run help="Show what would be run or replaced without changing anything" bool_value=#true
+    flag --version help="Target release tag or version (e.g. v0.9.0)" {
+        arg <VERSION>
+    }
+    flag --method help="Override auto-detected install method" default=auto {
+        arg <METHOD> {
+            choices {
+                choice auto
+                choice homebrew
+                choice mise
+                choice binstall
+                choice cargo
+                choice archive
+            }
+        }
+    }
+    flag --force help="Upgrade even if the current version matches the target" bool_value=#true
+    flag --json help="Emit machine-readable JSON output" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete version type=none
+    example "sbrs upgrade --check"
+}
+cmd open help_heading="Page commands" help="Open a URL in the browser." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL to open in the browser."
+    complete url type=url
+    example "sbrs open https://example.com"
+}
+cmd smoke help_heading="Page commands" help="Run a smoke test against a URL." {
+    flag --title-contains help="Expected substring in the page title" {
+        arg <TITLE_CONTAINS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL to open or smoke-test"
+    complete url type=url
+    complete title_contains type=none
+    example "sbrs smoke https://example.com --title-contains Example"
+}
+cmd cdp help_heading="Page commands" help="Execute a Chrome DevTools Protocol command." {
+    flag --cmd help="CDP method name (e.g. Runtime.evaluate)" required=#true {
+        arg <CMD>
+    }
+    flag --params help="JSON object of CDP parameters" {
+        arg <PARAMS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete cmd type=none
+    complete params type=none
+    example "sbrs cdp --cmd Browser.getVersion"
+}
+cmd cache-clear help_heading="Page commands" help="Clear the browser cache via CDP." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com --user-data-dir ./profile cache-clear"
+}
+cmd screenshot help_heading="Page commands" help="Capture a screenshot of the current page." {
+    flag --path help="Output image file path (default: a new file in latest_logs/)" {
+        arg <PATH>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete path type=path:png
+    example "sbrs --url https://example.com screenshot --path page.png"
+}
+cmd save-source help_heading="Page commands" help="Save the current page source to a file." {
+    flag --path help="Output HTML file path (default: a new file in latest_logs/)" {
+        arg <PATH>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete path type=path:html,htm
+    example "sbrs --url https://example.com save-source --path page.html"
+}
+cmd assert-element help_heading="Page commands" help="Assert that an element exists." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com assert-element --css p"
+}
+cmd wait-for-text help_heading="Page commands" help="Wait until an element contains the expected text." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Expected text substring to wait for" required=#true {
+        arg <TEXT>
+    }
+    flag --timeout help="Maximum wait time in seconds" default="10" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    complete timeout type=none
+    example "sbrs --url https://example.com wait-for-text --css p --text 'This domain is for use in' --timeout 5"
+}
+cmd hover help_heading="Page commands" help="Hover over an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com hover --css p"
+}
+cmd hover-and-click help_heading="Page commands" help="Hover over one element, then click another." {
+    flag --hover-css help="CSS selector to hover over" required=#true {
+        arg <HOVER_CSS>
+    }
+    flag --click-css help="CSS selector to click" required=#true {
+        arg <CLICK_CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete hover_css type=none
+    complete click_css type=none
+    example "sbrs --url https://example.com hover-and-click --hover-css nav --click-css 'nav a'"
+}
+cmd select-option help_heading="Page commands" help="Select an option from a dropdown." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Visible text of the option to select" {
+        arg <TEXT>
+    }
+    flag --value help="Option value attribute" {
+        arg <VALUE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    complete value type=none
+    example "sbrs --url https://example.com select-option --css select --text Two"
+}
+cmd drag-and-drop help_heading="Page commands" help="Drag one element onto another." {
+    flag --source-css help="CSS selector of the element to drag" required=#true {
+        arg <SOURCE_CSS>
+    }
+    flag --target-css help="CSS selector of the drop target" required=#true {
+        arg <TARGET_CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete source_css type=none
+    complete target_css type=none
+    example "sbrs --url https://example.com drag-and-drop --source-css '#a' --target-css '#b'"
+}
+cmd cdp-click-element help_heading="Page commands" help="Click an element using CDP." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com cdp-click-element --css a"
+}
+cmd cdp-type-text help_heading="Page commands" help="Type text using CDP input injection." {
+    flag --text help="Text to inject via CDP" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com cdp-type-text --text hello"
+}
+cmd text help_heading="Page commands" help="Print the visible text of an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com text --css p"
+}
+cmd attribute help_heading="Page commands" help="Print an element attribute value." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --attribute help="Attribute name to read or assert" required=#true {
+        arg <ATTRIBUTE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete attribute type=none
+    example "sbrs --url https://example.com attribute --css a --attribute href"
+}
+cmd property help_heading="Page commands" help="Print an element property value." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --property help="Property name to read" required=#true {
+        arg <PROPERTY>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete property type=none
+    example "sbrs --url https://example.com property --css input --property value"
+}
+cmd title help_heading="Page commands" help="Print the page title." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com title"
+}
+cmd url help_heading="Page commands" help="Print the current URL." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com url"
+}
+cmd clear-cookies help_heading="Page commands" help="Delete all browser cookies." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com --user-data-dir ./profile clear-cookies"
+}
+cmd accept-alert help_heading="Page commands" help="Accept the alert that the page opens when it loads." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com accept-alert"
+}
+cmd dismiss-alert help_heading="Page commands" help="Dismiss the alert that the page opens when it loads." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com dismiss-alert"
+}
+cmd alert-text help_heading="Page commands" help="Print the text of the alert that the page opens when it loads." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com alert-text"
+}
+cmd type-alert-text help_heading="Page commands" help="Type text into the prompt that the page opens when it loads." {
+    flag --text help="Text to type into the alert prompt" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com type-alert-text --text hello"
+}
+cmd clear-local-storage help_heading="Page commands" help="Clear the page local storage." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com --user-data-dir ./profile clear-local-storage"
+}
+cmd local-storage-get help_heading="Page commands" help="Print a local storage value by key." {
+    flag --key help="Storage key" required=#true {
+        arg <KEY>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete key type=none
+    example "sbrs --url https://example.com local-storage-get --key theme"
+}
+cmd set-local-storage-item help_heading="Page commands" help="Set a local storage key/value pair." {
+    flag --key help="Storage key" required=#true {
+        arg <KEY>
+    }
+    flag --value help="Value to store in local storage" required=#true {
+        arg <VALUE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete key type=none
+    complete value type=none
+    example "sbrs --url https://example.com --user-data-dir ./profile set-local-storage-item --key theme --value dark"
+}
+cmd remove-local-storage-item help_heading="Page commands" help="Remove a local storage entry by key." {
+    flag --key help="Storage key" required=#true {
+        arg <KEY>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete key type=none
+    example "sbrs --url https://example.com --user-data-dir ./profile remove-local-storage-item --key theme"
+}
+cmd cookies help_heading="Page commands" help="Print the cookies of the current page as JSON (the line starts with Cookies:)." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com cookies"
+}
+cmd patch-chromedriver help_heading="Drivers, grid and servers" help="Patch a chromedriver binary to reduce detection surface." {
+    flag --path help="Path to the chromedriver binary" required=#true {
+        arg <PATH>
+    }
+    flag --inspect help="Inspect automation markers without modifying the binary" bool_value=#true
+    flag --restore help="Restore the binary from its .orig backup" bool_value=#true
+    flag --preset help="Named patch preset to apply (default: all)" {
+        arg <PRESET> {
+            choices {
+                choice balanced help="Conservative patches (`cdc_` properties, prefixes, core `__webdriver` globals) with `.orig` backup."
+                choice all help="Full standard set of driver and browser markers with `.orig` backup."
+                choice aggressive help="Maximum scrubbing including embedded `sourceURL` comments and DOM automation flags."
+                choice chrome-binary help="Preset tuned for cloning and patching Chrome/Chromium binaries in cache."
+            }
+        }
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete path type=executable
+    example "sbrs patch-chromedriver --path ./chromedriver"
+}
+cmd patch-chrome help_heading="Drivers, grid and servers" help="Patch a Chrome/Chromium binary for native-level spoofing." {
+    flag --path help="Path to the Chrome/Chromium binary" required=#true {
+        arg <PATH>
+    }
+    flag --cache-dir help="Directory where patched binaries are cached (SB_PATCH_CACHE_DIR)" {
+        arg <CACHE_DIR>
+    }
+    flag --inspect help="Inspect automation markers without writing a patched copy" bool_value=#true
+    flag --preset help="Named patch preset to apply (default: chrome-binary)" {
+        arg <PRESET> {
+            choices {
+                choice balanced help="Conservative patches (`cdc_` properties, prefixes, core `__webdriver` globals) with `.orig` backup."
+                choice all help="Full standard set of driver and browser markers with `.orig` backup."
+                choice aggressive help="Maximum scrubbing including embedded `sourceURL` comments and DOM automation flags."
+                choice chrome-binary help="Preset tuned for cloning and patching Chrome/Chromium binaries in cache."
+            }
+        }
+    }
+    flag --with-companions help="Also inspect or patch discovered companion libraries" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete path type=executable
+    complete cache_dir type=dir
+    example "sbrs patch-chrome --path ./chrome --cache-dir ./patched"
+}
+cmd proxy help_heading="Drivers, grid and servers" help="Run a small forward proxy on this machine (HTTP and CONNECT, no authentication)." args_override_self=#false {
+    long_help #"""
+Run a small forward proxy on this machine (HTTP and CONNECT, no authentication).
+
+Point a browser at it with the global --proxy option. `CONNECT host:port` becomes a tunnel, so HTTPS passes through untouched; an absolute `http://` request is sent to its host once and the connection closed. It listens on 127.0.0.1:8899 unless told otherwise, and a request head over 64 KiB, more than 256 connections at once and 30 seconds without a byte are refused or cut. Each request is logged at INFO (SB_LOG_LEVEL=info). Ctrl-C or SIGTERM stops it with status 0.
+"""#
+    flag --hostname help="The address to listen on. Anything but a loopback address makes this an open proxy for other machines, and the command says so." default="127.0.0.1" {
+        arg <HOST>
+    }
+    flag --port help="The port to listen on; 0 picks a free one." default="8899" {
+        arg <PORT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete host type=hostname
+    complete port type=none
+    example "sbrs proxy --port 8899"
+}
+cmd download help_heading="Drivers, grid and servers" help="Download Selenium Server 4, the jar that `grid-hub` and `grid-node` run." subcommand_required=#true {
+    long_help #"""
+Download Selenium Server 4, the jar that `grid-hub` and `grid-node` run.
+
+`sbrs download server` saves selenium-server-VERSION.jar in ./downloaded_drivers/ and prints its path and SHA-256. The release this build pins is checked against its checksum; another one is not.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd server help="Download the Selenium Server 4 jar that `grid-hub` and `grid-node` run." {
+        long_help #"""
+Download the Selenium Server 4 jar that `grid-hub` and `grid-node` run.
+
+Saves selenium-server-VERSION.jar in ./downloaded_drivers/ and prints its path. The default version is pinned in this build and the download is checked against its SHA-256; another --version is saved as it arrives, with its SHA-256 printed and `not verified`. When neither --jar nor SB_SELENIUM_SERVER_JAR is given, `grid-hub` and `grid-node` use the newest jar in that folder. Python's Selenium 3 server is not offered, because Grid 3 is gone.
+"""#
+        flag --version help="The release to download, such as 4.51.0 (default: the version this build pins)." {
+            arg <VERSION>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete version type=none
+        example "sbrs download server"
+    }
+    example "sbrs download server"
+}
+cmd encrypt help_heading=Security help="Encrypt text with a passphrase (AES-256-GCM); read from stdin if TEXT is omitted." {
+    alias obfuscate
+    long_help #"""
+Encrypt text with a passphrase (AES-256-GCM); read from stdin if TEXT is omitted.
+
+The passphrase comes from the SB_ENCRYPTION_KEY environment variable, never from an argument, so it stays out of shell history and process listings. Python's `sbrs obfuscate` is the same command.
+
+With no TEXT and a terminal on standard input it prompts as Python's `obfuscate` does: the text and its verification are read without echo, the token is printed with the line that decrypts it in a test, and it asks again until Ctrl-C. When SB_ENCRYPTION_KEY is not set it asks once for the passphrase (twice, to catch a typo), without echo; the passphrase is never printed or saved.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[TEXT]" help="The text to encrypt."
+    complete text type=none
+    example "sbrs encrypt 'my secret'"
+}
+cmd decrypt help_heading=Security help="Decrypt a token made by `sbrs encrypt`; read from stdin if TOKEN is omitted. Python's `sbrs unobfuscate` is the same command." {
+    alias unobfuscate
+    long_help #"""
+Decrypt a token made by `sbrs encrypt`; read from stdin if TOKEN is omitted. Python's `sbrs unobfuscate` is the same command.
+
+With no TOKEN and a terminal on standard input it asks for a token on the screen, prints the text and asks again until Ctrl-C, as Python's `unobfuscate` does. When SB_ENCRYPTION_KEY is not set it asks once for the passphrase, without echo.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[TOKEN]" help="The token to decrypt."
+    complete token type=none
+    example "sbrs decrypt TOKEN"
+}
+cmd report help_heading="Info and setup" help="Finish a test run and write its reports, or show the runs of a results database." subcommand_required=#true {
+    long_help #"""
+Finish a test run and write its reports, or show the runs of a results database.
+
+`sbrs report finish` ends the run of the current folder: the dashboard, the HTML report and the JUnit XML are written a last time. Use it after a plain `cargo test`, which leaves the live dashboard going; `sbrs test` finishes its run by itself. `sbrs report history` lists the runs recorded in a results database (a build with the `turso` feature).
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd finish help="Finish the test run of the current folder and write its reports." args_override_self=#false {
+        long_help #"""
+Finish the test run of the current folder and write its reports.
+
+A plain `cargo test` leaves the live dashboard running, because the standard test harness cannot tell when the last test has ended. This command ends the run: the tests that started and never ended become unreported, the dashboard, the HTML report and the JUnit XML are written a last time, the logs are archived when asked, and the results go to the results database when `with_db_reporting` is on. `sbrs test` does the same by itself. The run is the one in `SB_REPORT_ROOT`, or in the current folder; the flags replace the settings the run was started with.
+"""#
+        flag --dashboard help="Write the live dashboard (dashboard.html) in its final form (SB_DASHBOARD)." bool_value=#true
+        flag --dash-title help="The dashboard's title; an underscore stands for a space (SB_DASH_TITLE)." {
+            arg <TITLE>
+        }
+        flag --html help="Write an HTML report to this file (SB_HTML)." {
+            arg <PATH>
+        }
+        flag --junit-xml help="Write a JUnit XML report to this file (SB_JUNIT_XML)." {
+            arg <PATH>
+        }
+        flag --archive-logs help="Keep the logs of the run in archived_logs/ instead of deleting them later (SB_ARCHIVE_LOGS)." bool_value=#true
+        flag --show-report help="Open the HTML report or the dashboard in a browser window and wait until it is closed." bool_value=#true
+        flag --json help="Print what was done as JSON instead of the `-----` lines." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete title type=none
+        complete path type=path
+        example "sbrs report finish --html report.html --junit-xml report.xml"
+    }
+    example "sbrs report finish --html report.html"
+}
+cmd doctor help_heading="Info and setup" help="Run a diagnostic check on the environment and configuration." args_override_self=#false {
+    long_help #"""
+Run a diagnostic check on the environment and configuration.
+
+Prints the settings in effect, the selected browser (`--browser` or `SB_BROWSER`, defaulting to Chrome), the patch cache (for Chromium browsers) and the matching WebDriver binary (`chromedriver`, `geckodriver`, `msedgedriver`, or `safaridriver`), with a hint for anything that needs a fix. Exits with status 1 when the browser is missing or when a version-locked driver (`chromedriver` or `msedgedriver`) does not match the installed browser, and with 0 otherwise. A missing driver is only a hint, since the pure CDP engine needs none. `--warn-only` prints the same and always exits with 0. `--fix` installs a missing or mismatched driver for the selected browser and creates a missing patch-cache directory for Chromium browsers. It does not install a browser and does not patch binaries. A problem it repairs is not a failure; one it cannot repair still is.
+"""#
+    flag --warn-only help="Print the problems found but exit with 0 (the default exits with 1 when the browser is missing or its driver does not match it)" bool_value=#true
+    flag --fix help="Apply the fixes doctor already knows how to do: install a missing or mismatched driver for the selected browser, and create a missing patch-cache directory for Chromium browsers. Does not install a browser or patch binaries" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs doctor"
+    example "sbrs --browser firefox doctor"
+    example "sbrs doctor --fix"
+}
+cmd prompt help_heading="Info and setup" help="Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand." args_override_self=#false {
+    long_help #"""
+Print one short line for a shell prompt: the selected browser's major version and whether a matching WebDriver is at hand.
+
+Prints `chrome 155 ✓driver` (or `firefox 148 ✓driver`, `edge 159 ✓driver`, `brave 159 ✓driver`, `safari 26 ✓driver`, etc., selected by `--browser` or `SB_BROWSER`), with `✗driver` when the driver is missing or of another version and `?driver` when its version cannot be read. It starts no browser and uses no network: versions come from files (a macOS app's Info.plist, the version folder beside the executable), and one that only `--version` tells is cached for ten minutes in the user cache folder. Prints nothing and exits with 0 when no browser is found; `--verbose` says why on standard error. Drivers are looked up in their env var (`CHROMEDRIVER_PATH`, `GECKODRIVER_PATH`, `MSEDGEDRIVER_PATH`, `SAFARIDRIVER_PATH`), `downloaded_drivers/`, and `PATH`.
+"""#
+    flag --format help="The line to print; placeholders {browser} {major} {driver} {mark} {driver_major}, {{ and }} for braces" default="{browser} {major} {driver}" {
+        arg <TEMPLATE>
+    }
+    flag --ascii help="Mark the driver with + - ? instead of ✓ ✗ ?" bool_value=#true
+    flag --browser-path help="Browser executable to report on (default: browser selected by --browser / SB_BROWSER, or SB_CHROME_BIN / Chrome)" {
+        arg <PATH>
+    }
+    flag --no-cache help="Run --version again instead of using the versions cached in the user cache folder" bool_value=#true
+    flag --verbose help="Explain on standard error what was found and how" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete template type=none
+    complete path type=path
+    example "sbrs prompt"
+    example "sbrs --browser firefox prompt --verbose"
+}
+cmd assert-text-visible help_heading="Page commands" help="Assert that an element contains the expected text." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Expected visible text" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com assert-text-visible --css p --text 'This domain is for use in'"
+}
+cmd assert-text-not-visible help_heading="Page commands" help="Assert that an element does not contain the given text." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Text that should not be visible" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com assert-text-not-visible --css p --text Error"
+}
+cmd assert-attribute help_heading="Page commands" help="Assert an element attribute equals an expected value." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --attribute help="Attribute name to read or assert" required=#true {
+        arg <ATTRIBUTE>
+    }
+    flag --value help="Expected attribute value" required=#true {
+        arg <VALUE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete attribute type=none
+    complete value type=none
+    example "sbrs --url https://example.com assert-attribute --css a --attribute href --value https://iana.org/domains/example"
+}
+cmd assert-title help_heading="Page commands" help="Assert the page title contains the expected text." {
+    flag --text help="Expected page title substring" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com assert-title --text Example"
+}
+cmd wait-for-ready-state-complete help_heading="Page commands" help="Wait until the document readyState is complete." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com wait-for-ready-state-complete"
+}
+cmd window-position help_heading="Page commands" help="Print the browser window position." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs --url https://example.com window-position"
+}
+cmd is-element-visible help_heading="Page commands" help="Print whether an element is visible." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com is-element-visible --css p"
+}
+cmd is-text-visible help_heading="Page commands" help="Print whether the expected text is visible in an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Expected text to check" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com is-text-visible --css p --text domain"
+}
+cmd wait-for-element-not-visible help_heading="Page commands" help="Wait until an element is no longer visible." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --timeout help="Maximum wait time in seconds" default="10" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete timeout type=none
+    example "sbrs --url https://example.com wait-for-element-not-visible --css '#spinner' --timeout 5"
+}
+cmd save-cookies help_heading="Page commands" help="Save browser cookies to a JSON file." {
+    flag --file help="JSON file to save cookies to" required=#true {
+        arg <FILE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete file type=path:json
+    example "sbrs --url https://example.com save-cookies --file cookies.json"
+}
+cmd load-cookies help_heading="Page commands" help="Load browser cookies from a JSON file." {
+    flag --file help="JSON file to load cookies from" required=#true {
+        arg <FILE>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete file type=path:json
+    example "sbrs --url https://example.com --user-data-dir ./profile load-cookies --file cookies.json"
+}
+cmd highlight-click help_heading="Page commands" help="Highlight an element, then click it." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com highlight-click --css a"
+}
+cmd is-checked help_heading="Page commands" help="Print whether a checkbox is checked." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com is-checked --css '#agree'"
+}
+cmd check-if-unchecked help_heading="Page commands" help="Check a checkbox only if it is unchecked." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com check-if-unchecked --css '#agree'"
+}
+cmd uncheck-if-checked help_heading="Page commands" help="Uncheck a checkbox only if it is checked." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com uncheck-if-checked --css '#agree'"
+}
+cmd wait-for-element-present help_heading="Page commands" help="Wait until an element is present in the DOM." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --timeout help="Maximum wait time in seconds" default="10" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete timeout type=none
+    example "sbrs --url https://example.com wait-for-element-present --css p --timeout 5"
+}
+cmd add-text help_heading="Page commands" help="Append text to an input or textarea." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Text to append to the element" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com add-text --css '#name' --text hello"
+}
+cmd send-keys help_heading="Page commands" help="Send keystrokes to an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Keys to send to the element" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com send-keys --css '#name' --text hello"
+}
+cmd value help_heading="Page commands" help="Print the value of a form element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com value --css '#name'"
+}
+cmd click-visible-elements help_heading="Page commands" help="Click all visible elements matching a selector." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com click-visible-elements --css button"
+}
+cmd wait-for-and-accept-alert help_heading="Page commands" help="Wait for an alert that the page opens, then accept it." {
+    flag --timeout help="Maximum wait time in seconds" default="10" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete timeout type=none
+    example "sbrs --url https://example.com wait-for-and-accept-alert --timeout 5"
+}
+cmd wait-for-and-dismiss-alert help_heading="Page commands" help="Wait for an alert that the page opens, then dismiss it." {
+    flag --timeout help="Maximum wait time in seconds" default="10" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete timeout type=none
+    example "sbrs --url https://example.com wait-for-and-dismiss-alert --timeout 5"
+}
+cmd is-link-text-visible help_heading="Page commands" help="Print whether a link with the given text is visible." {
+    flag --text help="Exact link text to check" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com is-link-text-visible --text 'More information...'"
+}
+cmd is-partial-link-text-visible help_heading="Page commands" help="Print whether a link containing the given text is visible." {
+    flag --text help="Link text substring to check" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com is-partial-link-text-visible --text 'More info'"
+}
+cmd assert-link-text help_heading="Page commands" help="Assert a link with the given text is visible." {
+    flag --text help="Exact link text to assert" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com assert-link-text --text 'More information...'"
+}
+cmd click-partial-link-text help_heading="Page commands" help="Click a link containing the given text." {
+    flag --text help="Link text substring to click" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete text type=none
+    example "sbrs --url https://example.com click-partial-link-text --text 'More info'"
+}
+cmd human-type help_heading="Page commands" help="Type text with human-like timing and noise." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Text to type with humanized timing" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --url https://example.com human-type --css '#q' --text hello"
+}
+cmd human-click help_heading="Page commands" help="Click an element with human-like timing and noise." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com human-click --css a"
+}
+cmd smooth-scroll-to help_heading="Page commands" help="Smoothly scroll an element into view." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --url https://example.com smooth-scroll-to --css footer"
+}
+cmd uc-click help_heading="Page commands" help="Perform a UC-mode click on an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    example "sbrs --uc --url https://example.com uc-click --css a"
+}
+cmd uc-type help_heading="Page commands" help="Perform UC-mode typing into an element." {
+    flag --css help="CSS selector for the target element" required=#true {
+        arg <CSS>
+    }
+    flag --text help="Text to type in UC mode" required=#true {
+        arg <TEXT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete css type=none
+    complete text type=none
+    example "sbrs --uc --url https://example.com uc-type --css '#q' --text hello"
+}
+cmd solve-captcha help_heading=Security help="Solve the CAPTCHA on the page and check that it cleared." {
+    long_help #"""
+Solve the CAPTCHA on the page and check that it cleared.
+
+Finds a Turnstile, reCAPTCHA, hCaptcha, Friendly Captcha or DataDome widget (in the page, its shadow roots and readable frames), waits for it to stand still, presses it along a human pointer path and waits for the page to show a result, pressing again up to three times if the page could show one and did not. It then checks what you expect of the page: text of the site's own page and a clearance cookie. Needs `--cdp` or `--uc`.
+"""#
+    flag --expect-text help="Text that must be on the page afterwards (any letter case)" {
+        arg <EXPECT_TEXT>
+    }
+    flag --expect-cookie help="Cookie the browser must hold afterwards, such as cf_clearance" {
+        arg <EXPECT_COOKIE>
+    }
+    flag --wait help="Seconds to wait for the expected text" default="30" {
+        arg <WAIT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete expect_text type=none
+    complete expect_cookie type=none
+    complete wait type=none
+    example "sbrs --uc --url https://nowsecure.nl solve-captcha --expect-text nowsecure --expect-cookie cf_clearance"
+}
+cmd install help_heading="Drivers, grid and servers" help="Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`)." {
+    alias get
+    long_help #"""
+Download a driver or a browser into ./downloaded_drivers/ (Python's `sbrs get`).
+
+Without a version, chromedriver and edgedriver match the installed browser's major version (honoring `--browser` / `SB_BROWSER`, so `--browser brave`, `--browser opera`, `--browser vivaldi`, and `--browser chromium` match that browser's major version, `--browser edge` downloads msedgedriver, and `--browser firefox` downloads geckodriver), and geckodriver fetches the newest release. uc_driver is chromedriver patched for UC mode; cft, chs and chromium are browsers, and chromium takes a snapshot --revision instead of a version.
+"""#
+    flag "-p --path" help="Also copy the driver into the folder named by SB_DRIVER_PATH_DIR (else /usr/local/bin). Never uses sudo and never replaces a symbolic link. Drivers only." bool_value=#true
+    flag --revision help="The Chromium snapshot to take (chromium only); the newest when left out." {
+        arg <REVISION>
+    }
+    flag "--download-dir --dir" help="Override driver download directory." {
+        arg <DOWNLOAD_DIR>
+    }
+    flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)." {
+        arg <INSTALL_DIR>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <DRIVER> help="The program: chromedriver, uc_driver, geckodriver (or firefoxdriver), edgedriver (or msedgedriver), or the browsers cft, chs and chromium." {
+        choices {
+            choice chromedriver help="chromedriver, for Chrome."
+            choice geckodriver help="geckodriver, for Firefox." {
+                alias firefoxdriver hide=#true
+            }
+            choice edgedriver help="msedgedriver, for Microsoft Edge." {
+                alias msedgedriver hide=#true
+            }
+            choice uc_driver help="chromedriver patched for the UC mode, kept as downloaded_drivers/uc_driver-VERSION/uc_driver." {
+                alias uc-driver hide=#true
+                alias ucdriver hide=#true
+            }
+            choice cft help="Chrome for Testing, the browser, in downloaded_drivers/cft/."
+            choice chs help="chrome-headless-shell, the headless-only browser, in downloaded_drivers/chs/."
+            choice chromium help="A Chromium snapshot build (see --revision), in downloaded_drivers/chromium/."
+        }
+    }
+    arg "[VERSION]" help="A version word (stable, beta, dev, canary, latest, previous, mlatest, browser, keep), a major version, a full build, or for geckodriver a version such as 0.36.0."
+    complete revision type=none
+    complete download_dir type=dir
+    complete install_dir type=dir
+    complete version run="sbrs __complete_word__ --candidates version --line={{ words | shell_join | shell_quote }}"
+    example "sbrs install chromedriver latest"
+    example "sbrs --browser brave install chromedriver"
+}
+cmd drivers help_heading="Drivers, grid and servers" help="Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads." subcommand_required=#true {
+    alias driver
+    long_help #"""
+Inspect installed browsers and WebDrivers, sync matching drivers, or clean stale downloads.
+
+Covers Chrome, Chromium, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Comet, Chrome for Testing (cft), and chrome-headless-shell (chs). Use `--browser` or `SB_BROWSER` to scope `list` or `sync` to a single browser.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd list help="List installed browsers, their major versions, active driver status, and downloaded drivers." args_override_self=#false {
+        alias ls
+        flag --json bool_value=#true
+        flag --installed-only bool_value=#true
+        flag "--download-dir --dir" help="Override driver download directory" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)" {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers list"
+        example "sbrs drivers list --installed-only"
+        example "sbrs drivers list --json"
+    }
+    cmd sync help="Download matching WebDriver binaries for detected browsers (or --browser)." args_override_self=#false {
+        flag --dry-run bool_value=#true
+        flag "-p --path" bool_value=#true
+        flag "--download-dir --dir" help="Override driver download directory" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir help="Override driver PATH install directory (SB_DRIVER_PATH_DIR)" {
+            arg <INSTALL_DIR>
+        }
+        flag --channel help="Release channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
+        complete channel type=none
+        example "sbrs drivers sync"
+        example "sbrs --browser brave drivers sync"
+        example "sbrs drivers sync --dry-run"
+    }
+    cmd update help="Update one or all WebDriver binaries to a specific version or release channel." args_override_self=#false {
+        flag --force help="Force re-download even if already present" bool_value=#true
+        flag --version help="Target driver version" {
+            arg <VERSION>
+        }
+        flag --channel help="Release channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
+        flag --dry-run bool_value=#true
+        flag "-p --path" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Driver name (chromedriver, msedgedriver, geckodriver, uc_driver)"
+        complete name type=none
+        complete version type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers update chromedriver --channel beta"
+    }
+    cmd uninstall help="Uninstall a downloaded or installed WebDriver binary by version, channel, or --all." args_override_self=#false {
+        alias remove
+        alias rm
+        flag --version help="Uninstall only this version" {
+            arg <VERSION>
+        }
+        flag --channel help="Uninstall only this channel (stable, beta, dev, canary)" {
+            arg <CHANNEL>
+        }
+        flag --all help="Remove all versions and PATH-installed binary" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="Driver name to uninstall"
+        complete name type=none
+        complete version type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers uninstall chromedriver --all"
+    }
+    cmd clean help="Remove stale downloaded driver versions from ./downloaded_drivers/." args_override_self=#false {
+        flag --keep default="1" {
+            arg <COUNT>
+        }
+        flag --channel help="Clean only drivers tagged with this channel" {
+            arg <CHANNEL>
+        }
+        flag --all bool_value=#true
+        flag --dry-run bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete count type=none
+        complete channel type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers clean"
+        example "sbrs drivers clean --keep 2 --dry-run"
+        example "sbrs drivers clean --all"
+    }
+    cmd path help="Print the active installed or downloaded binary path for a driver." args_override_self=#false {
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Driver name (defaults to --browser's driver)"
+        complete name type=none
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers path chromedriver"
+    }
+    cmd doctor help="Check browser/driver version alignment, permissions, broken symlinks, and directories." args_override_self=#false {
+        flag --fix help="Repair missing directories, permissions, and broken symlinks" bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers doctor --fix"
+    }
+    cmd patch help="Patch a chromedriver or Chrome binary to reduce detection surface." args_override_self=#false {
+        flag --preset help="Named patch preset" {
+            arg <PRESET> {
+                choices {
+                    choice balanced help="Conservative patches (`cdc_` properties, prefixes, core `__webdriver` globals) with `.orig` backup."
+                    choice all help="Full standard set of driver and browser markers with `.orig` backup."
+                    choice aggressive help="Maximum scrubbing including embedded `sourceURL` comments and DOM automation flags."
+                    choice chrome-binary help="Preset tuned for cloning and patching Chrome/Chromium binaries in cache."
+                }
+            }
+        }
+        flag --out help="Output path for patched binary" {
+            arg <OUT>
+        }
+        flag --in-place help="Patch target binary in place" bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <TARGET> help="Path to chromedriver or chrome binary"
+        complete target type=path
+        complete out type=path
+        example "sbrs drivers patch ./chromedriver --in-place"
+    }
+    cmd launch help="Launch a driver binary or saved alias with merged flags and log capture." args_override_self=#false {
+        flag --port help="Port to pass as --port=<PORT>" {
+            arg <PORT>
+        }
+        flag --log-dir help="Override driver log directory" {
+            arg <LOG_DIR>
+        }
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag --install-dir {
+            arg <INSTALL_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <TARGET> help="Driver name, binary path, or saved alias"
+        arg "[FLAGS]..." help="Extra flags passed to the driver" double_dash=required
+        complete target type=none
+        complete flags type=none
+        complete port type=none
+        complete log_dir type=dir
+        complete download_dir type=dir
+        complete install_dir type=dir
+        example "sbrs drivers launch chromedriver --port 4444"
+    }
+    cmd alias help="Manage saved driver launch aliases in driver_aliases.toml." subcommand_required=#true {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        cmd set help="Save or update a driver launch alias." {
+            flag --driver required=#true {
+                arg <DRIVER>
+            }
+            flag --port {
+                arg <PORT>
+            }
+            flag --env var=#true {
+                arg "<K=V>"
+            }
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            arg "[FLAGS]..." double_dash=required
+            complete name type=none
+            complete flags type=none
+            complete driver type=none
+            complete port type=none
+            complete "k=v" type=none
+            example "sbrs drivers alias set fast --driver chromedriver --port 4444"
+        }
+        cmd list help="List saved driver aliases." {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers alias list"
+        }
+        cmd show help="Show a saved driver alias as JSON." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias show fast"
+        }
+        cmd remove help="Remove a saved driver alias." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias remove fast"
+        }
+        cmd env help="Print shell export statements for a saved alias's env vars." {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <NAME>
+            complete name type=none
+            example "sbrs drivers alias env fast"
+        }
+        example "sbrs drivers alias list"
+    }
+    cmd backup help="Create a portable .tar.gz or .zip backup of downloaded drivers and optional config/aliases." args_override_self=#false {
+        flag --include-aliases bool_value=#true
+        flag --include-config bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <OUT> help="Output .tar.gz or .zip archive path"
+        complete out type=path
+        complete download_dir type=dir
+        example "sbrs drivers backup drivers-backup.tar.gz --include-aliases"
+    }
+    cmd import help="Restore drivers (and optional config/aliases) from a verified backup archive." args_override_self=#false {
+        alias restore
+        flag --restore-aliases bool_value=#true
+        flag --restore-config bool_value=#true
+        flag "--download-dir --dir" {
+            arg <DOWNLOAD_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <SOURCE> help="Source .tar.gz or .zip backup archive"
+        complete source type=path
+        complete download_dir type=dir
+        example "sbrs drivers import drivers-backup.tar.gz"
+    }
+    cmd clone help="Clone a driver binary, versioned folder, or saved alias preset." args_override_self=#false {
+        flag --patch help="Patch the cloned binary with ChromedriverPatcher" bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <SOURCE>
+        arg <DEST>
+        complete source type=none
+        complete dest type=none
+        example "sbrs drivers clone ./chromedriver ./chromedriver-patched --patch"
+    }
+    cmd config help="Inspect or modify persistent driver settings in drivers.toml." subcommand_required=#true {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        cmd dir {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config dir"
+        }
+        cmd path {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config path"
+        }
+        cmd show {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers config show"
+        }
+        cmd set {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <KEY>
+            arg <VALUE>
+            complete key type=none
+            complete value type=none
+            example "sbrs drivers config set default_channel beta"
+        }
+        cmd unset {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg <KEY>
+            complete key type=none
+            example "sbrs drivers config unset default_channel"
+        }
+        example "sbrs drivers config show"
+    }
+    cmd env help="Print effective driver environment variables (SB_DRIVERS_DIR, SB_DRIVER_PATH_DIR, etc.)." args_override_self=#false {
+        flag --shell help="Shell syntax (sh, fish, powershell)" default=sh {
+            arg <SHELL>
+        }
+        flag --json bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete shell type=none
+        example "sbrs drivers env --shell sh"
+    }
+    cmd logs help="Inspect, tail, or clean driver launch logs." subcommand_required=#true {
+        flag --log-dir help="Override driver log directory" global=#true {
+            arg <LOG_DIR>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete log_dir type=dir
+        cmd dir {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers logs dir"
+        }
+        cmd path {
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg "[DRIVER]"
+            complete driver type=none
+            example "sbrs drivers logs path chromedriver"
+        }
+        cmd list {
+            flag --json bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            example "sbrs drivers logs list"
+        }
+        cmd clean {
+            flag --keep default="5" {
+                arg <KEEP>
+            }
+            flag --all bool_value=#true
+            flag "-h --help" help="Print help" action=help builtin=#true
+            complete keep type=none
+            example "sbrs drivers logs clean --keep 5"
+        }
+        cmd tail {
+            flag --lines default="50" {
+                arg <LINES>
+            }
+            flag "-h --help" help="Print help" action=help builtin=#true
+            arg "[DRIVER]"
+            complete driver type=none
+            complete lines type=none
+            example "sbrs drivers logs tail chromedriver --lines 50"
+        }
+        example "sbrs drivers logs list"
+    }
+    cmd container help="Generate a reproducible Dockerfile and/or compose.yaml for multi-browser containers." args_override_self=#false {
+        flag --browsers help="Comma-separated browsers (chrome,firefox,edge,...)" default=chrome {
+            arg <BROWSERS>
+        }
+        flag --mode help="Container display mode (headless or xvfb)" default=headless {
+            arg <MODE>
+        }
+        flag --format help="Output format (dockerfile, compose, or both)" default=both {
+            arg <FORMAT>
+        }
+        flag --out help="Output directory" default=. {
+            arg <OUT>
+        }
+        flag --base-image {
+            arg <BASE_IMAGE>
+        }
+        flag --shm-size {
+            arg <SHM_SIZE>
+        }
+        flag --include-aliases bool_value=#true
+        flag --driver-version {
+            arg <DRIVER_VERSION>
+        }
+        flag --dry-run bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete browsers type=none
+        complete mode type=none
+        complete format type=none
+        complete out type=dir
+        complete base_image type=none
+        complete shm_size type=none
+        complete driver_version type=none
+        example "sbrs drivers container --browsers chrome,firefox --format both"
+    }
+    example "sbrs drivers list"
+    example "sbrs drivers sync --dry-run"
+    example "sbrs drivers clean"
+}
+cmd test help_heading=Tests help="Run the project's tests, or one example, through Cargo or cargo-nextest." args_override_self=#false {
+    long_help #"""
+Run the project's tests, or one example, through Cargo or cargo-nextest.
+
+Every option of Python SeleniumBase's pytest plugin is a flag of `test`, in each of its spellings (`--no-sandbox`, `--no_sandbox`, `--dcsp`): the flags reach the tests as SB_* environment variables, which a test that loads `Settings` reads. The options before the command (`sbrs --headless --browser firefox test`) reach them too, and a flag after it wins. `--plugin` reaches them as SB_PLUGINS, with the plugins the settings file and the variable already turn on; `--plugin-opt` cannot be passed on, so `sbrs test` refuses it.
+
+`-k` and `-m` select tests as pytest does (a marker is a module name), `-n` sets how many run at once, `--list` lists them, `--sbdb`, `--debug-on-start` and `--debug-on-exit` stop in a prompt (one test at a time, output shown), `--reruns N` runs a failing test again, and `--archive-logs` keeps the old latest_logs folder, which a run otherwise empties. `-c FILE` (or `--settings-file`) names the settings file the tests read.
+
+`sbrs test` starts the run of the tests before Cargo and ends it after: `--dashboard` writes dashboard.html (live while the tests run), `--html PATH` and `--junit-xml PATH` write a report, `--alluredir DIR` Allure results (the tested crate needs the library's `allure` feature), `--show-report` opens the report in a browser window and waits until it is closed, and `--with-db-reporting` records the run in the results database. The exit status is Cargo's, or 1 when a report could not be written. After a plain `cargo test` use `sbrs report finish`.
+"""#
+    flag --test help="Run one integration test file from tests/." conflicts=--example {
+        arg <NAME>
+    }
+    flag --example help="Run one example from examples/ instead of the tests." {
+        arg <NAME>
+    }
+    flag --release help="Build with the release profile." bool_value=#true
+    flag --features help="Cargo features to enable, separated by commas." var=#true delimiter=, {
+        arg <FEATURES>
+    }
+    flag -k help="Select tests by name, as pytest's -k: `login or signup`, `not slow`, `(a or b) and not c`." {
+        arg <EXPR>
+    }
+    flag -m help="Select tests by marker, as pytest's -m. A marker is a module name: `-m smoke` runs the tests in `mod smoke`." {
+        arg <EXPR>
+    }
+    flag "-n --threads" help="How many tests run at once, as pytest-xdist's -n: a number or `auto` (SB_THREADS)." {
+        arg <N|auto>
+    }
+    flag "-s --no-capture" help="Show what the tests print as they run (pytest's -s)." bool_value=#true {
+        alias --nocapture hide=#true
+    }
+    flag --list help="List the tests that would run and how many (`collected N items`) without running them." bool_value=#true
+    flag --watch help="Watch source and test files for changes and re-run affected tests." conflicts=--list bool_value=#true
+    flag --all-scripts help="After the tests, run every example of the packages with `cargo run --example`." bool_value=#true
+    flag --show-report help="Open the HTML report or the dashboard in a browser window when the tests end, and wait until the window is closed." bool_value=#true
+    use test-options
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[FILTER]" help="Run only the tests whose name contains this text." conflicts=--example
+    arg "[HARNESS_ARGS]..." help="Arguments for the test harness, after `--` (for example --exact)." double_dash=required
+    complete filter type=none
+    complete harness_args type=none
+    complete name type=none
+    complete features type=none
+    complete expr type=none
+    complete n|auto type=none
+    complete path type=path
+    complete value type=none
+    complete dir type=dir
+    complete url type=url
+    complete seconds type=none
+    complete count type=none
+    example "sbrs test login"
+    example "sbrs test -k 'login and not slow' --runner nextest --headless --browser firefox"
+}
+cmd bdd-options help_heading=Tests help="Print how Python SeleniumBase's behave options map to `sbrs test`." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs bdd-options"
+}
+cmd options help_heading="Info and setup" help="List the browser options: each flag, its `SB_*` variable and its key in the settings file." args_override_self=#false {
+    long_help #"""
+List the browser options: each flag, its `SB_*` variable and its key in the settings file.
+
+The same options can be set in the settings file, in the environment and with these flags; the command line wins over the environment, which wins over the file. `--env` lists the environment variables instead, those of `sbrs-mcp` too. `--markdown` prints the table for the documentation, and `--all` adds the options of the test run (`sbrs test`).
+"""#
+    flag --markdown help="Print a Markdown table, for the documentation." bool_value=#true
+    flag --all help="Also list the options of the test run (`sbrs test`)." bool_value=#true
+    flag --env help="List the environment variables `sbrs` and `sbrs-mcp` read instead of the options." bool_value=#true {
+        long_help #"""
+List the environment variables `sbrs` and `sbrs-mcp` read instead of the options.
+
+One line for each variable: who reads it, the flag that sets the same thing, what it is when it is not set, and what it sets. `--markdown` prints the table for the documentation. The table is made from the option table and the list of the other variables, so it names every variable the command lines read.
+"""#
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs options"
+    example "sbrs options --markdown"
+}
+cmd methods help_heading="Info and setup" help="List the common methods of the test API, as they are called on `sb`." {
+    long_help #"""
+List the common methods of the test API, as they are called on `sb`.
+
+Python SeleniumBase's `sbase methods` in Rust spelling: the methods most tests use (`sb.open(url)`, `sb.click(selector)`, `sb.assert_text(text, selector)`, ...), each with what it does. The whole API is in `cargo doc --open`, and docs/why-rust/parity.mdx maps Python's names to it.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs methods"
+}
+cmd grid-hub help_heading="Drivers, grid and servers" help="Start, stop, restart or check a Selenium Grid hub." args_override_self=#false {
+    alias grid_hub
+    long_help #"""
+Start, stop, restart or check a Selenium Grid hub.
+
+Needs a Selenium Server jar: --jar, SB_SELENIUM_SERVER_JAR, or the newest one in downloaded_drivers/ (`sbrs download server` saves one there). This command downloads nothing. The process record and log are kept in a folder of your own (SB_GRID_DIR).
+"""#
+    flag --jar help="The Selenium Server jar (default: SB_SELENIUM_SERVER_JAR, else the newest in downloaded_drivers/). This command never downloads it." {
+        arg <PATH>
+    }
+    flag --java help="The Java executable (default: `java` on PATH)." {
+        arg <PATH>
+    }
+    flag --grid-host help="The address to listen on." {
+        arg <HOST>
+    }
+    flag --grid-port help="The port to listen on (default: 4444 for a hub, 5555 for a node)." {
+        arg <PORT>
+    }
+    flag --hub help="For a node, the hub to register with: a host or a URL." {
+        arg <HOST_OR_URL>
+    }
+    flag --timeout help="Close sessions that have been idle this many seconds." {
+        arg <SECONDS>
+    }
+    flag --wait help="How many seconds `start` waits for the Grid to become ready." default="60" {
+        arg <SECONDS>
+    }
+    flag "-v --verbose" help="Log at INFO instead of WARNING." bool_value=#true
+    flag --skip-port-check help="Start even if something already accepts connections on the port." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <ACTION> help="What to do with the Grid process." {
+        choices {
+            choice start help="Start it and wait until it is ready."
+            choice stop help="Shut down a running hub and release its bound port."
+            choice restart help="Stop it if it is running, then start it."
+            choice status help="Say whether it is running and ready."
+        }
+    }
+    arg "[EXTRA_ARGS]..." help="More arguments for the Selenium Server, after `--`." double_dash=required
+    complete extra_args type=none
+    complete path type=path
+    complete host type=hostname
+    complete port type=none
+    complete host_or_url type=none
+    complete seconds type=none
+    example "sbrs grid-hub start"
+    example "sbrs grid_hub start -v --timeout 120"
+}
+cmd grid-node help_heading="Drivers, grid and servers" help="Start, stop, restart or check a Selenium Grid node." args_override_self=#false {
+    alias grid_node
+    long_help #"""
+Start, stop, restart or check a Selenium Grid node.
+
+A node registers with the hub named by `--hub`, or with this machine's.
+"""#
+    flag --jar help="The Selenium Server jar (default: SB_SELENIUM_SERVER_JAR, else the newest in downloaded_drivers/). This command never downloads it." {
+        arg <PATH>
+    }
+    flag --java help="The Java executable (default: `java` on PATH)." {
+        arg <PATH>
+    }
+    flag --grid-host help="The address to listen on." {
+        arg <HOST>
+    }
+    flag --grid-port help="The port to listen on (default: 4444 for a hub, 5555 for a node)." {
+        arg <PORT>
+    }
+    flag --hub help="For a node, the hub to register with: a host or a URL." {
+        arg <HOST_OR_URL>
+    }
+    flag --timeout help="Close sessions that have been idle this many seconds." {
+        arg <SECONDS>
+    }
+    flag --wait help="How many seconds `start` waits for the Grid to become ready." default="60" {
+        arg <SECONDS>
+    }
+    flag "-v --verbose" help="Log at INFO instead of WARNING." bool_value=#true
+    flag --skip-port-check help="Start even if something already accepts connections on the port." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <ACTION> help="What to do with the Grid process." {
+        choices {
+            choice start help="Start it and wait until it is ready."
+            choice stop help="Shut down a running hub and release its bound port."
+            choice restart help="Stop it if it is running, then start it."
+            choice status help="Say whether it is running and ready."
+        }
+    }
+    arg "[EXTRA_ARGS]..." help="More arguments for the Selenium Server, after `--`." double_dash=required
+    complete extra_args type=none
+    complete path type=path
+    complete host type=hostname
+    complete port type=none
+    complete host_or_url type=none
+    complete seconds type=none
+    example "sbrs grid-node start"
+    example "sbrs grid-node start --hub 127.0.0.1"
+}
+cmd translate help_heading="Files and generators" help="Write the actions of a JSON scenario in another language." args_override_self=#false {
+    long_help #"""
+Write the actions of a JSON scenario in another language.
+
+Rewrites each step's `action` (`click`, `open`, ...) with the translation dictionary and changes nothing else in the file; the steps keep running, because a scenario can be read in any of the languages. Python SeleniumBase translates Python test files; a Rust test is compiled code, so this translates the portable JSON scenario instead.
+
+The language is a flag, `--en`, `--zh`, `--nl`, `--fr`, `--it`, `--ja`, `--ko`, `--pt`, `--ru` or `--es` (also by name: `--spanish`). The action is `-p`/`--print` (the default), `-o`/`--overwrite` or `-c`/`--copy`; `-p` may go with one of the other two. `-n` numbers the printed lines.
+"""#
+    flag --en help="English strings"
+    flag --english hide=#true
+    flag --English hide=#true
+    flag --zh help="Chinese strings"
+    flag --chinese hide=#true
+    flag --Chinese hide=#true
+    flag --nl help="Dutch strings"
+    flag --dutch hide=#true
+    flag --Dutch hide=#true
+    flag --fr help="French strings"
+    flag --french hide=#true
+    flag --French hide=#true
+    flag --it help="Italian strings"
+    flag --italian hide=#true
+    flag --Italian hide=#true
+    flag --ja help="Japanese strings"
+    flag --japanese hide=#true
+    flag --Japanese hide=#true
+    flag --ko help="Korean strings"
+    flag --korean hide=#true
+    flag --Korean hide=#true
+    flag --pt help="Portuguese strings"
+    flag --portuguese hide=#true
+    flag --Portuguese hide=#true
+    flag --ru help="Russian strings"
+    flag --russian hide=#true
+    flag --Russian hide=#true
+    flag --es help="Spanish strings"
+    flag --spanish hide=#true
+    flag --Spanish hide=#true
+    flag "-p --print" help="Print the translation (the default when no other action is given). With -o or -c it is printed as well as written." bool_value=#true
+    flag "-o --overwrite" help="Replace the file with the translation." conflicts=--copy bool_value=#true
+    flag "-c --copy" help="Write the translation to a new file next to it, such as `login_es.json`." bool_value=#true
+    flag "-n --line-numbers" help="Put the line number in front of every printed line." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The scenario file."
+    complete file type=path:json
+    group language "--en" "--english" "--English" "--zh" "--chinese" "--Chinese" "--nl" "--dutch" "--Dutch" "--fr" "--french" "--French" "--it" "--italian" "--Italian" "--ja" "--japanese" "--Japanese" "--ko" "--korean" "--Korean" "--pt" "--portuguese" "--Portuguese" "--ru" "--russian" "--Russian" "--es" "--spanish" "--Spanish" required=#true
+    example "sbrs translate scenario.json --zh -p -n"
+    example "sbrs translate scenario.json --es --copy"
+}
+cmd mkdir help_heading="Files and generators" help="Create a folder with a runnable browser-test suite." args_override_self=#false {
+    long_help #"""
+Create a folder with a runnable browser-test suite.
+
+Names are relative to the current directory and use letters, digits, `_`, `-` and `.`, with `/` between folders. Nothing is overwritten unless `--force` is given.
+
+The folder is one Cargo test target (`tests/<folder>/main.rs`) with example tests that use the rstest `sb` fixture, a parameterized test and a pure CDP test. `--bdd` adds a Gherkin scenario that runs on the built-in steps, and `--gha` a GitHub Actions workflow in `.github/workflows/` of the current folder.
+"""#
+    flag "-b --basic" help="Create only the scaffolding, with no example tests." bool_value=#true
+    flag --gha help="Also write a GitHub Actions workflow, .github/workflows/sbrs-tests.yml, here." bool_value=#true
+    flag --bdd help="Also write a Gherkin scenario that runs on the built-in steps (needs the bdd feature)." bool_value=#true
+    flag --force help="Replace generated files that already exist." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <DIR> help="Folder to create, for example `tests/ui`."
+    complete dir type=dir
+    example "sbrs mkdir ui_tests"
+}
+cmd mkfile help_heading="Files and generators" help="Create a browser-test file." args_override_self=#false {
+    alias new
+    long_help #"""
+Create a browser-test file.
+
+The name follows the same rules as `mkdir`; `.rs` is added when missing. An existing file is never overwritten unless `--force` is given.
+
+The test uses the rstest `sb` fixture unless a syntax flag says otherwise: `--pf` (the default), `--bc` (a BaseCase made and quit by hand), `--cm` (the run_browser_test closure), `--dc` (the pure CDP `sb_cdp` fixture) or `--dm` (a pure CDP browser launched by hand). A language flag (`--en`, `--zh`, `--nl`, `--fr`, `--it`, `--ja`, `--ko`, `--pt`, `--ru`, `--es`) localises the strings it types and expects. `--rec` adds a recorder breakpoint for Recorder Mode, and `--uc` and `--cdp` write a basic test for UC Mode and for pure CDP.
+"""#
+    flag --url help="Page the test opens (default: https://example.com). A bare host such as wikipedia.org gets https://; the test is then the basic one." {
+        arg <URL>
+    }
+    flag "-b --basic" help="Leave the test body empty: it only opens the page." bool_value=#true
+    flag "-r --rec" help="Add a recorder breakpoint for Recorder Mode (also --record, --recorder)." bool_value=#true {
+        alias --record --recorder hide=#true
+    }
+    flag --uc help="UC Mode: the run_browser_test closure with the UC driver, a basic body and English." bool_value=#true
+    flag --cdp help="Pure CDP: the sb_cdp fixture, a basic body and English." bool_value=#true
+    flag --force help="Replace the file if it already exists." bool_value=#true
+    flag --en help="English strings"
+    flag --english hide=#true
+    flag --English hide=#true
+    flag --zh help="Chinese strings"
+    flag --chinese hide=#true
+    flag --Chinese hide=#true
+    flag --nl help="Dutch strings"
+    flag --dutch hide=#true
+    flag --Dutch hide=#true
+    flag --fr help="French strings"
+    flag --french hide=#true
+    flag --French hide=#true
+    flag --it help="Italian strings"
+    flag --italian hide=#true
+    flag --Italian hide=#true
+    flag --ja help="Japanese strings"
+    flag --japanese hide=#true
+    flag --Japanese hide=#true
+    flag --ko help="Korean strings"
+    flag --korean hide=#true
+    flag --Korean hide=#true
+    flag --pt help="Portuguese strings"
+    flag --portuguese hide=#true
+    flag --Portuguese hide=#true
+    flag --ru help="Russian strings"
+    flag --russian hide=#true
+    flag --Russian hide=#true
+    flag --es help="Spanish strings"
+    flag --spanish hide=#true
+    flag --Spanish hide=#true
+    flag --pf help="The rstest `sb` fixture (the default)"
+    flag --pytest-fixture hide=#true
+    flag --bc help="The BaseCase made and quit by hand"
+    flag --basecase hide=#true
+    flag --cm help="A closure run by run_browser_test"
+    flag --context-manager hide=#true
+    flag --dc help="The pure CDP `sb_cdp` fixture"
+    flag --driver-context hide=#true
+    flag --dm help="A pure CDP browser launched and closed by hand"
+    flag --driver-manager hide=#true
+    flag --cf help="Not ported: class fixtures have no Rust form (use --pf)"
+    flag --class-fixture hide=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="File to create, for example `tests/login.rs`."
+    complete file type=path:rs
+    complete url type=url
+    group language "--en" "--english" "--English" "--zh" "--chinese" "--Chinese" "--nl" "--dutch" "--Dutch" "--fr" "--french" "--French" "--it" "--italian" "--Italian" "--ja" "--japanese" "--Japanese" "--ko" "--korean" "--Korean" "--pt" "--portuguese" "--Portuguese" "--ru" "--russian" "--Russian" "--es" "--spanish" "--Spanish"
+    group syntax "--pf" "--pytest-fixture" "--bc" "--basecase" "--cm" "--context-manager" "--dc" "--driver-context" "--dm" "--driver-manager" "--cf" "--class-fixture"
+    example "sbrs mkfile tests/login.rs"
+}
+cmd commander help_heading=Tests help="Launch the Commander, a terminal app (needs a build with the `tui` feature)." {
+    alias gui
+    long_help #"""
+Launch the Commander, a terminal app (needs a build with the `tui` feature).
+
+Lists the tests and examples under PATH and runs the one you pick with `cargo test --test NAME` or `cargo run --example NAME`, then shows the end of the output. PATH is a project folder, a folder of test files or one test file; by default the `tests/` and `examples/` folders of the current folder. `-k FILTER` starts with the list narrowed to the names that contain FILTER, as `/` does in the app.
+
+Python's `gui` is the same command, and its window is a terminal app here.
+"""#
+    flag -k help="Start with the list narrowed to the names that contain FILTER." {
+        arg <FILTER>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[PATH]" help="A project folder, a folder of test files, or one test file."
+    complete path type=path
+    complete filter type=none
+    example "sbrs commander"
+    example "sbrs gui tests -k login"
+}
+cmd caseplans help_heading=Tests help="Launch the Case Plans Generator, a terminal app (needs a build with the `tui` feature)." {
+    alias case-plans
+    alias case_plans
+    long_help #"""
+Launch the Case Plans Generator, a terminal app (needs a build with the `tui` feature).
+
+Lists the tests under PATH and creates, edits and saves a case plan for each, `case_plans/<test>.md` next to its file, and writes a summary of the plans to `case_summary.md`. PATH is a folder of tests or one test file; by default the `tests/` and `examples/` folders of the current folder. `-k FILTER` starts with the list narrowed to the tests whose id contains FILTER, as `/` does in the app.
+
+The Python command opens a Tkinter window; this one runs in the terminal.
+"""#
+    flag -k help="Start with the list narrowed to the tests whose id contains FILTER." conflicts=--starter {
+        arg <FILTER>
+    }
+    flag --starter help="Write the starter checklist `CASE_PLANS.md` instead; this needs no `tui` feature." conflicts=PATH bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[PATH]" help="A folder of tests, or one test file."
+    complete path type=path
+    complete filter type=none
+    example "sbrs caseplans --starter"
+    example "sbrs case_plans tests -k login"
+}
+cmd bdd help_heading=Tests help="Launch the Behave Commander, a terminal app (needs a build with the `tui` feature)." {
+    long_help #"""
+Launch the Behave Commander, a terminal app (needs a build with the `tui` feature).
+
+Lists the `.feature` files under PATH with their scenarios, runs the ones you mark with `cargo test` and shows the results. PATH is a folder of feature files or one file; by default `features`.
+
+A scenario is matched to the test your project binds to it with rstest-bdd: one with no test named after it is reported as undefined. The Python command opens a Tkinter window; this one runs in the terminal.
+"""#
+    flag --new help="Prompt for a name, a title and scenarios and write a new feature file instead; this needs no `tui` feature." conflicts=PATH bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg "[PATH]" help="A folder of feature files, or one `.feature` file."
+    complete path type=path:feature
+    example "sbrs bdd features"
+}
+cmd print help_heading="Files and generators" help="Print a file, with a line number in front of every line if you ask for it." args_override_self=#false {
+    long_help #"""
+Print a file, with a line number in front of every line if you ask for it.
+
+The text is shown as it is: there is no syntax highlighting (Python's `sbase print` has it), and bytes that are not UTF-8 are shown as U+FFFD.
+"""#
+    flag "-n --line-numbers" help="Put the line number in front of every line." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="File to print."
+    complete file type=path
+    example "sbrs print tests/login.rs -n"
+}
+cmd extract-objects help_heading="Files and generators" help="Move the selectors of a Rust test into page objects in `page_objects.rs`." args_override_self=#false {
+    alias extract_objects
+    long_help #"""
+Move the selectors of a Rust test into page objects in `page_objects.rs`.
+
+Python's `sbase extract-objects`, for a Rust test. FILE is read for the string literals that are the selector of a call (`sb.click("#go")`, `sb.type_text("#user", "ada")`, `sb.assert_text("Hi", "h1")`, `sb.drag_and_drop(".a", ".b")`; `sbrs methods` lists the common calls), and each one becomes a constant of a module of `page_objects.rs` in the folder of FILE: one module for each page that the test opens, named with the words of its URL (`pub mod example_com_login`, and `page` before any `open`), one constant for each selector, named with the words of the selector (`pub const USER: &str = "#user";`, `_2` after a name that is taken). A `page_objects.rs` that is there is added to; one that `sbrs` did not write is refused. FILE is not changed: `inject-objects` does that.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The Rust test file whose selectors become page objects."
+    complete file type=path:rs
+    example "sbrs extract-objects tests/login.rs"
+}
+cmd inject-objects help_heading="Files and generators" help="Replace the selectors of a Rust test with the page objects of `page_objects.rs`." args_override_self=#false {
+    alias inject_objects
+    long_help #"""
+Replace the selectors of a Rust test with the page objects of `page_objects.rs`.
+
+Python's `sbase inject-objects`, for a Rust test. Every selector of FILE that has a page object (made by `extract-objects`) is written as `page_objects::<page>::NAME`, and `mod page_objects;` is declared above the first item of the file. A selector that has no page object stays as it is. With `-c`, the selector is added as a comment at the end of each line that changed, as `// "#user"`.
+"""#
+    flag "-c --comments" help="Add the selector as a comment, such as `// \"#user\"`, at the end of each line it replaced." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The Rust test file whose selectors are replaced by page objects."
+    complete file type=path:rs
+    example "sbrs inject-objects tests/login.rs -c"
+}
+cmd revert-objects help_heading="Files and generators" help="Put the selectors back where a Rust test uses page objects." args_override_self=#false {
+    alias revert_objects
+    long_help #"""
+Put the selectors back where a Rust test uses page objects.
+
+Python's `sbase revert-objects`, for a Rust test: the undo of `inject-objects`. Every `page_objects::<page>::NAME` of FILE is replaced by the selector it stands for, and the `mod page_objects;` line goes when the file uses no page object any more. Extract, inject and revert give the original file back byte for byte. With `-c` the comments that `inject-objects -c` appended are taken off as well (Python's `-c` keeps them); without it they stay. `page_objects.rs` is kept.
+"""#
+    flag "-c --comments" help="Also take off the comments that `inject-objects -c` appended to the lines it changed." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The Rust test file whose page objects are replaced by their selectors."
+    complete file type=path:rs
+    example "sbrs revert-objects tests/login.rs -c"
+}
+cmd objectify help_heading="Files and generators" help="Turn the selectors of a Rust test into page objects: extract-objects, then inject-objects." args_override_self=#false {
+    long_help #"""
+Turn the selectors of a Rust test into page objects: extract-objects, then inject-objects.
+
+Python's `sbase objectify`, for a Rust test: FILE is read as `extract-objects` reads it, the page objects are written to `page_objects.rs` next to it, and the selectors of FILE are replaced by them as `inject-objects` does (`-c` adds the selector as a comment to each line that changes). `revert-objects` undoes it. This replaces the starter `page_object.rs` that `sbrs objectify` used to write.
+"""#
+    flag "-c --comments" help="Add the selector as a comment, such as `// \"#user\"`, at the end of each line it replaced." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The Rust test file whose selectors are replaced by page objects."
+    complete file type=path:rs
+    example "sbrs objectify tests/login.rs -c"
+}
+cmd mkpres help_heading="Files and generators" help="Create a test that builds a slide deck." args_override_self=#false {
+    long_help #"""
+Create a test that builds a slide deck.
+
+The name follows the same rules as `mkfile`; `.rs` is added when missing. The test uses the rstest `sb` fixture and builds three slides with `create_presentation`, `add_slide` and `begin_presentation` (theme `serif`, transition `slide`). A language flag (`--en`, `--zh`, `--nl`, `--fr`, `--it`, `--ja`, `--ko`, `--pt`, `--ru`, `--es`) writes the text of the slides in that language. An existing file is never overwritten unless `--force` is given.
+"""#
+    flag --force help="Replace the file if it already exists." bool_value=#true
+    flag --en help="English strings"
+    flag --english hide=#true
+    flag --English hide=#true
+    flag --zh help="Chinese strings"
+    flag --chinese hide=#true
+    flag --Chinese hide=#true
+    flag --nl help="Dutch strings"
+    flag --dutch hide=#true
+    flag --Dutch hide=#true
+    flag --fr help="French strings"
+    flag --french hide=#true
+    flag --French hide=#true
+    flag --it help="Italian strings"
+    flag --italian hide=#true
+    flag --Italian hide=#true
+    flag --ja help="Japanese strings"
+    flag --japanese hide=#true
+    flag --Japanese hide=#true
+    flag --ko help="Korean strings"
+    flag --korean hide=#true
+    flag --Korean hide=#true
+    flag --pt help="Portuguese strings"
+    flag --portuguese hide=#true
+    flag --Portuguese hide=#true
+    flag --ru help="Russian strings"
+    flag --russian hide=#true
+    flag --Russian hide=#true
+    flag --es help="Spanish strings"
+    flag --spanish hide=#true
+    flag --Spanish hide=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="File to create, for example `tests/deck.rs`."
+    complete file type=path:rs
+    group language "--en" "--english" "--English" "--zh" "--chinese" "--Chinese" "--nl" "--dutch" "--Dutch" "--fr" "--french" "--French" "--it" "--italian" "--Italian" "--ja" "--japanese" "--Japanese" "--ko" "--korean" "--Korean" "--pt" "--portuguese" "--Portuguese" "--ru" "--russian" "--Russian" "--es" "--spanish" "--Spanish"
+    example "sbrs mkpres tests/deck.rs --es"
+}
+cmd mkchart help_heading="Files and generators" help="Create a test that shows a chart on a slide." args_override_self=#false {
+    long_help #"""
+Create a test that shows a chart on a slide.
+
+As `mkpres`, with a pie chart made by `create_pie_chart` and `add_data_point` and put on a slide with `extract_chart` (theme `sky`, transition `slide`).
+"""#
+    flag --force help="Replace the file if it already exists." bool_value=#true
+    flag --en help="English strings"
+    flag --english hide=#true
+    flag --English hide=#true
+    flag --zh help="Chinese strings"
+    flag --chinese hide=#true
+    flag --Chinese hide=#true
+    flag --nl help="Dutch strings"
+    flag --dutch hide=#true
+    flag --Dutch hide=#true
+    flag --fr help="French strings"
+    flag --french hide=#true
+    flag --French hide=#true
+    flag --it help="Italian strings"
+    flag --italian hide=#true
+    flag --Italian hide=#true
+    flag --ja help="Japanese strings"
+    flag --japanese hide=#true
+    flag --Japanese hide=#true
+    flag --ko help="Korean strings"
+    flag --korean hide=#true
+    flag --Korean hide=#true
+    flag --pt help="Portuguese strings"
+    flag --portuguese hide=#true
+    flag --Portuguese hide=#true
+    flag --ru help="Russian strings"
+    flag --russian hide=#true
+    flag --Russian hide=#true
+    flag --es help="Spanish strings"
+    flag --spanish hide=#true
+    flag --Spanish hide=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="File to create, for example `tests/chart.rs`."
+    complete file type=path:rs
+    group language "--en" "--english" "--English" "--zh" "--chinese" "--Chinese" "--nl" "--dutch" "--Dutch" "--fr" "--french" "--French" "--it" "--italian" "--Italian" "--ja" "--japanese" "--Japanese" "--ko" "--korean" "--Korean" "--pt" "--portuguese" "--Portuguese" "--ru" "--russian" "--Russian" "--es" "--spanish" "--Spanish"
+    example "sbrs mkchart tests/chart.rs --ja"
+}
+cmd convert help_heading="Files and generators" help="Convert an exported Selenium WebDriver test (Python) into a Rust test." args_override_self=#false {
+    long_help #"""
+Convert an exported Selenium WebDriver test (Python) into a Rust test.
+
+Python's `sbase convert` for a Selenium IDE or Katalon Recorder export: reads FILE.py as Selenium WebDriver code and writes FILE_SB.rs next to it. The original is kept, and an existing FILE_SB.rs is never replaced unless `--force` is given. What could not be converted stays as a placeholder comment in the file and is listed on standard error; if a statement could not be read at all the exit status is 1. `import-python` converts any Python source and writes where you say.
+"""#
+    flag --force help="Replace the converted file if it already exists." bool_value=#true
+    flag "-p --print" help="Print the converted Rust file to standard output (syntax-highlighted on a terminal)." bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The exported Selenium WebDriver test (a Selenium IDE or Katalon Recorder export)."
+    complete file type=path:py
+    example "sbrs convert login.py"
+}
+cmd mkrec help_heading="Record and replay" help="Create a new test file with the Recorder: record your actions in a browser, then save them as a test." {
+    alias codegen
+    alias record
+    long_help #"""
+Create a new test file with the Recorder: record your actions in a browser, then save them as a test.
+
+Python's `sbase mkrec` (also `codegen` and `record`). Starts a browser in Recorder Mode, opening --url first when it is given, and waits: type `c` and press Enter at the prompt, or press SHIFT+ESC in the browser with --ee. The recording is written to `recordings/NAME_rec.rs` and `recordings/NAME_rec.json`, shown, and copied to FILE.
+"""#
+    flag --overwrite help="Overwrite the file when it exists" bool_value=#true
+    flag --gherkin help="Also write the recording as a Gherkin feature (same as --rec-gherkin)" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="The test file to create (FILE.rs)"
+    complete file type=path:rs
+    example "sbrs mkrec new_test.rs --url seleniumbase.io/demo_page"
+}
+cmd recorder help_heading="Record and replay" help="Launch the Recorder, a terminal app (needs a build with the `tui` feature)." {
+    long_help #"""
+Launch the Recorder, a terminal app (needs a build with the `tui` feature).
+
+A form for the file name, the start page, the browser and the output format, and three actions. Record hands the terminal to `sbrs mkrec` and takes it back when the recording is over; Run starts the recorded test (`cargo test --test NAME`); Replay runs `recordings/NAME_rec.json` in a fresh browser (`sbrs replay`). `--url`, `--browser`, `--uc`, `--cdp`, `--ee`, `--rec-gherkin`, `--rec-script` and `--rec-sb-cdp` fill the form in when the app starts.
+
+Python's `sbase recorder` opens a Tkinter window; this one runs in the terminal.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    example "sbrs recorder"
+    example "sbrs recorder --uc --url seleniumbase.io"
+}
+cmd run-scenario help_heading=Tests help="Run a scenario file, the way to do several steps in one browser, and write an optional dashboard." {
+    flag --file help="Scenario file to run" required=#true {
+        arg <FILE>
+    }
+    flag --dashboard help="Optional path to write a scenario dashboard" {
+        arg <DASHBOARD>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete file type=path:json
+    complete dashboard type=path:html,htm
+    example "sbrs run-scenario --file scenario.json"
+}
+cmd completions help_heading="Info and setup" help="Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`)." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <SHELL> help="Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)" {
+        choices {
+            choice bash
+            choice zsh
+            choice fish
+            choice elvish
+            choice powershell
+            choice warp help="Warp Terminal TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice inshellisense help="Microsoft Inshellisense TypeScript completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice inshellisense-json help="Microsoft Inshellisense JSON completion spec (`withfig/autocomplete` `Fig.Spec`)."
+            choice carapace help="Carapace multi-shell YAML completion spec (`carapace-spec`)."
+            choice nushell help="Nushell typed `export extern` completion module." {
+                alias nu
+            }
+            choice warp-workflows help="Warp Terminal Workflows YAML (`~/.warp/workflows/sbrs.yaml`)."
+            choice fig help="Open-source `withfig/autocomplete` (`Fig.Spec`) TypeScript completion module (consumed by Warp Terminal and Microsoft Inshellisense)."
+            choice mcp-schema help="JSON MCP tool descriptor catalog generated via `usage-mcp-bridge`."
+            choice mcp-rmcp help="Generated `rmcp` MCP server Rust module via `usage-mcp-bridge`."
+            choice mcp-rust-sdk help="Generated `rust-mcp-sdk` MCP server Rust module via `usage-mcp-bridge`."
+            choice usage help="A usage spec (KDL) for jdx/usage and mise, which turn it into completions, Markdown and man pages."
+            choice man help="The man page of `sbrs` (roff), the same page as `man/man1/sbrs.1` of the repository: write it to a `man1` folder of `MANPATH` and `man sbrs` reads it."
+        }
+    }
+    example "sbrs completions zsh"
+}
+cmd import-python help_heading="Files and generators" help="Convert common SeleniumBase or Selenium Python code into a Rust test." {
+    flag "-o --output" help="Output file for the generated Rust test" {
+        arg <OUTPUT>
+    }
+    flag --source help="Source API to assume when converting Python code" default=auto {
+        arg <SOURCE> {
+            choices {
+                choice auto
+                choice selenium-base
+                choice selenium
+            }
+        }
+    }
+    flag --test-name help="Name of the generated test function" {
+        arg <TEST_NAME>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="Python source file to convert."
+    complete file type=path:py
+    complete output type=path:rs
+    complete test_name type=none
+    example "sbrs import-python login.py --output tests/login.rs"
+}
+cmd import-playwright help_heading="Files and generators" help="Convert Playwright tests or a script (JavaScript, TypeScript or Python) into Rust tests for the pure CDP engine." {
+    alias import-pw
+    flag "-o --output" help="Output file for the generated Rust tests" {
+        arg <OUTPUT>
+    }
+    flag --language help="Source language (default: from the file extension, else from the content)" {
+        arg <LANGUAGE> {
+            choices {
+                choice js help=JavaScript.
+                choice ts help=TypeScript.
+                choice python help="Input script written with Python Playwright."
+            }
+        }
+    }
+    flag --test-name help="Name of the test generated for a script without test titles (default: the file name)" {
+        arg <TEST_NAME>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="Playwright source file to convert."
+    complete file type=path:js,ts,py
+    complete output type=path:rs
+    complete test_name type=none
+    example "sbrs import-playwright login.spec.ts --output tests/login.rs"
+}
+cmd import-puppeteer help_heading="Files and generators" help="Convert Puppeteer scripts or tests (JavaScript, TypeScript) or a Chrome Recorder JSON export into Rust tests for the pure CDP engine." {
+    alias import-pptr
+    flag "-o --output" help="Output file for the generated Rust tests" {
+        arg <OUTPUT>
+    }
+    flag --language help="Source language (default: from the file extension, else from the content)" {
+        arg <LANGUAGE> {
+            choices {
+                choice js help=JavaScript.
+                choice ts help=TypeScript.
+                choice json help="A Chrome DevTools Recorder JSON export."
+            }
+        }
+    }
+    flag --test-name help="Name of the test generated for a script without test titles (default: the file name)" {
+        arg <TEST_NAME>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="Puppeteer source file (or Recorder `.json` export) to convert."
+    complete file type=path:js,ts,json
+    complete output type=path:rs
+    complete test_name type=none
+    example "sbrs import-puppeteer login.js --output tests/login.rs"
+}
+cmd download-file help_heading="Page commands" help="Download a file from a URL (browser download with an HTTP fallback)." {
+    flag "-o --output" help="Output file path (defaults to the URL file name in the current directory)" {
+        arg <OUTPUT>
+    }
+    flag --timeout help="Seconds to wait for the browser download before falling back to HTTP" default="30" {
+        arg <TIMEOUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL of the file to download"
+    complete url type=url
+    complete output type=path
+    complete timeout type=none
+    example "sbrs download-file https://example.com/report.pdf --output report.pdf"
+}
+cmd print-pdf help_heading="Page commands" help="Print a page to PDF and save it to disk." {
+    flag "-o --output" help="Output PDF file path" default=page.pdf {
+        arg <OUTPUT>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL to render as a PDF"
+    complete url type=url
+    complete output type=path:pdf
+    example "sbrs print-pdf https://example.com --output page.pdf"
+}
+cmd pdf-text help_heading="Page commands" help="Print the text extracted from a page or PDF URL." {
+    flag --save-pdf help="Also keep the intermediate PDF at this path" {
+        arg <SAVE_PDF>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL of the page or PDF to extract text from"
+    complete url type=url
+    complete save_pdf type=path:pdf
+    example "sbrs pdf-text https://example.com/report.pdf"
+}
+cmd assert-pdf-text help_heading="Page commands" help="Assert that a page or PDF URL contains the expected text." {
+    flag --text help="Text that must appear in the PDF" required=#true {
+        arg <TEXT>
+    }
+    flag --save-pdf help="Also keep the intermediate PDF at this path" {
+        arg <SAVE_PDF>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <URL> help="URL of the page or PDF to check"
+    complete url type=url
+    complete text type=none
+    complete save_pdf type=path:pdf
+    example "sbrs assert-pdf-text https://example.com/report.pdf --text Total"
+}
+cmd choose-file help_heading="Page commands" help="Upload a local file into a file input." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <SELECTOR> help="CSS selector of the <input type=file> element"
+    arg <FILE> help="Local file to upload"
+    complete selector type=none
+    complete file type=path
+    example "sbrs --url https://example.com/upload choose-file 'input[type=file]' ./photo.png"
+}
+cmd deferred help_heading="Page commands" help="Run several assertions, then report every failure at once." {
+    long_help #"""
+Run several assertions, then report every failure at once.
+
+The page they run on is the global --url, if there is one.
+"""#
+    flag --assert help="Assertion spec: element=<css>, text=<css>:<text>, title=<text>, or url=<text>" var=#true {
+        arg <SPEC>
+    }
+    flag --spec help="JSON file containing an array of assertion specs" {
+        arg <SPEC>
+    }
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete spec type=none
+    complete spec type=path:json
+    example "sbrs --url https://example.com deferred --assert element=p --assert 'text=p:This domain is for use in'"
+}
+cmd replay help_heading="Record and replay" help="Replay a recorded action file (recordings/NAME_rec.json) against a fresh browser." {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    arg <FILE> help="JSON or YAML action file (recordings/NAME_rec.json)"
+    complete file type=path:json,yaml
+    example "sbrs replay recordings/new_test_rec.json"
+}
+cmd devtools help_heading="Drivers, grid and servers" help="Launch Chrome with an open DevTools endpoint and print MCP client configs." {
+    long_help #"""
+Launch Chrome with an open DevTools endpoint and print MCP client configs.
+
+Starts Chrome with the Pure CDP engine (no chromedriver), prints the DevTools HTTP endpoint, the browser WebSocket URL and configs for Google's chrome-devtools-mcp and Microsoft's Playwright MCP, then keeps the browser running until Ctrl+C, which closes it and exits with 0. The global --browser (chrome, chromium, edge or another Chromium browser), --headless, --headed, --user-data-dir, --proxy, --user-agent, --locale, --ad-block, --extension-dir --proxy-list and --url (the page to open once the browser runs) apply as well.
+"""#
+    flag --port help="DevTools port on 127.0.0.1 (0 lets Chrome pick a free one)" default="9222" {
+        arg <PORT>
+    }
+    flag --browser-path help="Browser binary to launch, such as Microsoft Edge or another Chromium browser" {
+        arg <PATH>
+    }
+    flag --json help="Print the endpoint and configs as one line of JSON instead of text" bool_value=#true
+    flag "-h --help" help="Print help" action=help builtin=#true
+    complete port type=none
+    complete path type=executable
+    example "sbrs devtools --port 9222"
+}
+cmd plugin help_heading="Info and setup" help="List the built-in plugins, or show what one declares." subcommand_required=#true external_subcommand=#true {
+    long_help #"""
+List the built-in plugins, or show what one declares.
+
+Plugins run inside the browsers a command starts. Turn them on by name with the global options --plugin and --plugin-opt, the SB_PLUGINS variable, or the [plugins] table of the settings file; the command line wins over SB_PLUGINS, which wins over the file. `sbrs plugin list` shows the plugins this build has.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd list help="List the built-in and installed plugins, and whether they are enabled." {
+        alias ls
+        long_help #"""
+List the built-in and installed plugins, and whether they are enabled.
+
+Prints each built-in plugin's name, category and summary, and `yes` under ENABLED when the settings file, SB_PLUGINS or the global --plugin option turns it on, followed by any user plugins installed in the plugin directory.
+"""#
+        flag "-h --help" help="Print help" action=help builtin=#true
+        example "sbrs plugin list"
+        example "sbrs plugin ls"
+    }
+    cmd info help="Show what one plugin declares and what it may do." {
+        long_help #"""
+Show what one plugin declares and what it may do.
+
+Prints the plugin's category, phase, capabilities (with their risk, and whether the host enforces them), what it needs, its place among the other plugins and the options it was given. Exits with status 2 and lists the known names when there is no such plugin.
+"""#
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="The plugin's name, as `sbrs plugin list` shows it."
+        complete name run="sbrs __complete_word__ --candidates name --line={{ words | shell_join | shell_quote }}"
+        example "sbrs plugin info shield"
+    }
+    cmd run help="Run the task of a plugin on a browser it starts, and write its results as JSON lines." {
+        long_help #"""
+Run the task of a plugin on a browser it starts, and write its results as JSON lines.
+
+Only plugins that offer a task can be run, and the named plugin is turned on for this run without --plugin. The task reads its input from --input (a JSON file, or `-` for standard input; `{}` when there is none) and writes one JSON value per line to --out (default: standard output). Its summary goes to standard error. The global options --plugin, --plugin-opt, --headless, --proxy and the like shape the browser and the other plugins. Ctrl-C stops the task, closes the browser and exits with status 130. Exits with status 2 and lists the plugins that have a task when the name is not one of them.
+"""#
+        flag --input help="A JSON file with the task's input, or `-` to read it from standard input." {
+            arg <FILE>
+        }
+        flag --out help="Write the results to this file, one JSON value per line (default: standard output)." {
+            arg <FILE>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="The plugin whose task to run, as `sbrs plugin list` shows it."
+        complete file type=path
+        complete name run="sbrs __complete_word__ --candidates name --line={{ words | shell_join | shell_quote }}"
+        example "sbrs plugin run crawler --input crawl.json --out found.jsonl"
+    }
+    cmd install help="Install a plugin from a local directory, git URL, GitHub `owner/repo`, or catalog name." {
+        alias add
+        flag --name help="Override the installed plugin name." {
+            arg <NAME>
+        }
+        flag --force help="Reinstall even when the plugin already exists in the store." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <SOURCE> help="Local directory, git URL, `owner/repo`, or community catalog name."
+        complete source type=path
+        complete name type=none
+        example "sbrs plugin install ./my-plugin"
+        example "sbrs plugin install owasp"
+    }
+    cmd uninstall help="Uninstall an installed plugin from the user plugin directory." {
+        alias remove
+        alias rm
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="Plugin name."
+        complete name type=none
+        example "sbrs plugin uninstall my-plugin"
+    }
+    cmd upgrade help="Upgrade one installed plugin, or all installed plugins when NAME is omitted." {
+        alias update
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific plugin to upgrade (upgrades all installed plugins when omitted)."
+        complete name type=none
+        example "sbrs plugin upgrade"
+    }
+    cmd search help="Search built-in, community catalog, and installed plugins." {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[QUERY]" help="Search term matching name, category, or summary (lists all when omitted)."
+        complete query type=none
+        example "sbrs plugin search owasp"
+    }
+    cmd enable help="Enable a plugin in the user plugin store." {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="Plugin name."
+        complete name type=none
+        example "sbrs plugin enable my-plugin"
+    }
+    cmd disable help="Disable a plugin in the user plugin store." {
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <NAME> help="Plugin name."
+        complete name type=none
+        example "sbrs plugin disable my-plugin"
+    }
+    cmd directory help="Print (and optionally initialize) the user plugins directory." {
+        alias dir
+        flag --ensure help="Create the plugins directory and registry file if they do not exist." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        example "sbrs plugin directory"
+    }
+    cmd verify help="Verify installed plugins and active plugin configuration integrity." args_override_self=#false {
+        long_help #"""
+Verify installed plugins and active plugin configuration integrity.
+
+Checks the active built-in plugin selection and verifies that installed user plugins have intact manifests and source trees with no untracked directories. Exits with status 1 when any integrity check fails.
+"""#
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific plugin name to verify (verifies all when omitted)."
+        complete name type=none
+        example "sbrs plugin verify"
+        example "sbrs plugin verify --json"
+    }
+    cmd sync help="Synchronize the user plugin registry with installed directories and origins." args_override_self=#false {
+        long_help #"""
+Synchronize the user plugin registry with installed directories and origins.
+
+Refreshes local or remote installed plugins, restores missing copies when their origin is still available, and registers untracked plugin folders (or removes them with --prune).
+"""#
+        flag --prune help="Remove broken registry entries and untracked folders in the store." bool_value=#true
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific installed plugin to synchronize (synchronizes all when omitted)."
+        complete name type=none
+        example "sbrs plugin sync"
+        example "sbrs plugin sync --prune"
+    }
+    cmd audit help="Audit capabilities, risk tiers, seals, and trust origins of plugins." args_override_self=#false {
+        long_help #"""
+Audit capabilities, risk tiers, seals, and trust origins of plugins.
+
+Shows each plugin's declared capabilities, risk level, enforcement status, and whether any untrusted project file requests operator-only capabilities.
+"""#
+        flag --all help="Audit every built-in plugin even when specific plugins are enabled." bool_value=#true
+        flag --json help="Emit machine-readable JSON instead of text." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg "[NAME]" help="Specific built-in plugin to audit."
+        complete name run="sbrs __complete_word__ --candidates name --line={{ words | shell_join | shell_quote }}"
+        example "sbrs plugin audit"
+        example "sbrs plugin audit --all --json"
+    }
+    example "sbrs plugin list"
+}
+cmd trace help_heading="Record and replay" help="Look at a recorded trace." subcommand_required=#true {
+    long_help #"""
+Look at a recorded trace.
+
+A trace is the folder `Page::start_trace` writes: the actions of a run, a screenshot and a copy of the page after each one, the console and the network, and index.html, the viewer, which holds all of it. `sbrs trace show` opens that viewer.
+"""#
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd show help="Open the viewer of a trace folder in the system's default browser." {
+        long_help #"""
+Open the viewer of a trace folder in the system's default browser.
+
+FOLDER is the folder the trace was written to, or its index.html. The viewer loads nothing from the network, so no server is needed. Exits with status 2 when FOLDER is not a trace or its recording was not stopped (the viewer is written when it stops), and with status 1 when the browser cannot be started.
+"""#
+        flag --print help="Print the viewer's path instead of opening it." bool_value=#true
+        flag "-h --help" help="Print help" action=help builtin=#true
+        arg <FOLDER> help="The trace folder, or its index.html."
+        complete folder type=dir
+        example "sbrs trace show traces/checkout"
+    }
+    example "sbrs trace show traces/checkout"
+}
+cmd har help_heading="Record and replay" help="Convert recorded HAR 1.2 archives to Burp XML, Postman v2.1, cURL, or Netscape cookies." subcommand_required=#true {
+    flag "-h --help" help="Print help" action=help builtin=#true
+    cmd convert help="Convert a recorded HAR 1.2 file into Burp Suite XML, Postman v2.1, cURL, or Netscape cookies." args_override_self=#false {
+        flag --from help="Input HAR 1.2 JSON file to convert." required=#true {
+            arg <HAR>
+        }
+        flag --format help="Target export format (har, burp-xml, postman, curl, cookies)." required=#true {
+            arg <FORMAT> {
+                choices {
+                    choice har help="Standard HAR 1.2 JSON."
+                    choice burp-xml help="Burp Suite XML items export."
+                    choice postman help="Postman Collection v2.1 JSON."
+                    choice curl help="POSIX-escaped cURL commands."
+                    choice cookies help="Netscape HTTP Cookie File."
+                }
+            }
+        }
+        flag "-o --out" help="Destination file path; omit to print to stdout." {
+            arg <PATH>
+        }
+        flag --name help="Collection name used when exporting Postman Collection v2.1 JSON." {
+            arg <NAME>
+        }
+        flag "-h --help" help="Print help" action=help builtin=#true
+        complete har type=path:har,json
+        complete path type=path
+        complete name type=none
+        example "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
+        example "sbrs har convert --from capture.har --format postman --out collection.json"
+        example "sbrs har convert --from capture.har --format curl"
+    }
+    example "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
+}

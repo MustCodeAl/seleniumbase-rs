@@ -33,18 +33,34 @@ recalculation, layout, paint, and input dispatch share **one event loop**.
 Understanding the order inside a single turn explains why events race:
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 48, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    M["1. Macrotask<br/>(timer, network callback, click event)"] --> MI["2. Microtask Queue<br/>(Promise.then, queueMicrotask — drains completely)"]
-    MI --> RAF["3. Animation Frame<br/>(requestAnimationFrame callbacks)"]
-    RAF --> RENDER["4. Render Pipeline<br/>(Style to Layout to Paint to Composite)"]
+    M("`STEP 1
+**Macrotask**
+Timer, network callback,
+or click event`") --> MI("`STEP 2
+**Microtask Queue**
+Promise.then, queueMicrotask,
+drains completely`")
+    MI --> RAF("`STEP 3
+**Animation Frame**
+requestAnimationFrame
+callbacks`")
+    RAF --> RENDER("`STEP 4
+**Render Pipeline**
+Style to Layout to
+Paint to Composite`")
     RENDER --> M
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class M base
-    class MI remote
-    class RAF,RENDER accent
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class M blue
+    class MI violet
+    class RAF orange
+    class RENDER hero
+    linkStyle 3 stroke:#C53A23,stroke-width:2px
 ```
 
 1. **Macrotasks:** One callback runs at a time (`setTimeout`, `MessageChannel`,

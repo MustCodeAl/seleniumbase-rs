@@ -205,7 +205,9 @@ impl BaseCase {
     /// [`ErrorKind::InvalidConfig`] if `level` is not 0, 1, 2 or 3,
     /// `name` is not a plain name or the baseline cannot be read or written.
     pub async fn check_window(&mut self, name: &str, level: u8) -> Result<(), SeleniumBaseError> {
-        use crate::api::run_settings::{apply_check_level, check_level, check_page_structure};
+        use crate::api::run_settings::{
+            BaselineAction, apply_check_level, check_level, check_page_structure,
+        };
         let checked = check_level(f64::from(level))?;
         let dir = check_window_folder(self.test_name.as_deref(), name)?;
         // Python waits for the page to settle before it reads it.
@@ -215,9 +217,13 @@ impl BaseCase {
         let url = self.current_url().await?;
         let html = self.page_source().await?;
         let png = self.screenshot_as_png().await?;
-        let reset_baseline = self.run_settings.reset_visual_baseline();
+        let action = if self.run_settings.reset_visual_baseline() {
+            BaselineAction::Reset
+        } else {
+            BaselineAction::Compare
+        };
         let outcome = tokio::task::spawn_blocking(move || {
-            check_page_structure(&dir, &url, &html, &png, reset_baseline, checked)
+            check_page_structure(&dir, &url, &html, &png, action, checked)
         })
         .await
         .map_err(|error| {

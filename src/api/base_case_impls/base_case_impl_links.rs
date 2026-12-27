@@ -59,10 +59,7 @@ impl BaseCase {
     /// [`ErrorKind::CdpDriver`] if clicking fails.
     pub async fn click_partial_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
         self.record("click_partial_link", Some(text), None);
-        let element = self
-                    .session
-                    .find(Selector::partial_link_text(text))
-                    .await?;
+        let element = self.session.find(Selector::partial_link_text(text)).await?;
         let before = self.demo_page_before().await;
         element.click().await?;
         self.demo_pause_after(before).await;
@@ -78,10 +75,7 @@ impl BaseCase {
     /// Returns the WebDriver error if the lookup itself fails; a link that is
     /// simply absent is `Ok(false)`.
     pub async fn is_link_text_present(&self, text: &str) -> Result<bool, SeleniumBaseError> {
-        let links = self
-                    .session
-                    .find_all(Selector::link_text(text))
-                    .await?;
+        let links = self.session.find_all(Selector::link_text(text)).await?;
         Ok(!links.is_empty())
     }
 
@@ -94,11 +88,14 @@ impl BaseCase {
     ///
     /// Returns the WebDriver error if the lookup itself fails; a link that is
     /// simply absent is `Ok(false)`.
-    pub async fn is_partial_link_text_present(&self, text: &str) -> Result<bool, SeleniumBaseError> {
+    pub async fn is_partial_link_text_present(
+        &self,
+        text: &str,
+    ) -> Result<bool, SeleniumBaseError> {
         let links = self
-                    .session
-                    .find_all(Selector::partial_link_text(text))
-                    .await?;
+            .session
+            .find_all(Selector::partial_link_text(text))
+            .await?;
         Ok(!links.is_empty())
     }
 
@@ -202,10 +199,7 @@ impl BaseCase {
         text: &str,
         attribute: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
-        let el = self
-                    .session
-                    .find(Selector::partial_link_text(text))
-                    .await?;
+        let el = self.session.find(Selector::partial_link_text(text)).await?;
         Self::markup_attribute(&el, attribute).await
     }
 
@@ -216,9 +210,9 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] if the link has no
     /// `href` attribute, or the errors of [`link_attribute`](Self::link_attribute).
     pub async fn href_from_link_text(&mut self, text: &str) -> Result<String, SeleniumBaseError> {
-        self.link_attribute(text, "href")
-            .await?
-            .ok_or_else(|| SeleniumBaseError::assertion_failed(format!("Link '{}' has no href", text)))
+        self.link_attribute(text, "href").await?.ok_or_else(|| {
+            SeleniumBaseError::assertion_failed(format!("Link '{}' has no href", text))
+        })
     }
 
     /// Returns the HTTP status code for `url`.
@@ -257,7 +251,10 @@ impl BaseCase {
     /// status is 404, [`ErrorKind::Unsupported`] if the HTTP client
     /// cannot be constructed, or [`ErrorKind::Network`] if the request
     /// fails.
-    pub async fn assert_link_status_code_is_not_404(&self, url: &str) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_link_status_code_is_not_404(
+        &self,
+        url: &str,
+    ) -> Result<(), SeleniumBaseError> {
         let code = http_status_code(url).await?;
         if code == 404 {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -280,14 +277,24 @@ impl BaseCase {
     ///
     /// Returns the errors of [`all_links`](Self::all_links) if reading links from the page fails.
     pub async fn print_unique_links_with_status_codes(&self) -> Result<(), SeleniumBaseError> {
+        use std::io::Write as _;
+
         let (http, other): (Vec<String>, Vec<String>) = unique_links(self.all_links().await?)
             .into_iter()
             .partition(|link| is_http_link(link));
-        for (link, status) in check_links(http).await {
-            println!("{}", format_link_status(&link, &status));
+        let checked = check_links(http).await;
+        let mut stdout = std::io::stdout().lock();
+        for (link, status) in checked {
+            if let Err(error) = writeln!(stdout, "{}", format_link_status(&link, &status)) {
+                tracing::debug!(%error, "failed to write link status to stdout");
+                return Ok(());
+            }
         }
         for link in other {
-            println!("{link} -> skipped (not an HTTP link)");
+            if let Err(error) = writeln!(stdout, "{link} -> skipped (not an HTTP link)") {
+                tracing::debug!(%error, "failed to write skipped link to stdout");
+                return Ok(());
+            }
         }
         Ok(())
     }
@@ -323,9 +330,16 @@ mod tests_links {
 
     #[test]
     fn unique_links_drops_blanks_and_repeats_but_keeps_page_order() {
-        let links = ["https://b", "", "https://a", "https://b", "https://a", "https://c"]
-            .map(String::from)
-            .to_vec();
+        let links = [
+            "https://b",
+            "",
+            "https://a",
+            "https://b",
+            "https://a",
+            "https://c",
+        ]
+        .map(String::from)
+        .to_vec();
         assert_eq!(unique_links(links), ["https://b", "https://a", "https://c"]);
     }
 
@@ -334,15 +348,30 @@ mod tests_links {
         for link in ["http://a/", "https://a/x", "HTTPS://A/"] {
             assert!(is_http_link(link), "{link}");
         }
-        for link in ["mailto:a@b.c", "javascript:void(0)", "tel:+1", "ftp://a", "#top", "/relative", ""] {
+        for link in [
+            "mailto:a@b.c",
+            "javascript:void(0)",
+            "tel:+1",
+            "ftp://a",
+            "#top",
+            "/relative",
+            "",
+        ] {
             assert!(!is_http_link(link), "{link}");
         }
     }
 
     #[test]
     fn a_failed_check_prints_its_reason_instead_of_a_fake_status_zero() {
-        assert_eq!(format_link_status("https://a/", &Ok(200)), "https://a/ -> 200");
-        let failed = Err(SeleniumBaseError::network("https://a/", 0, "connection refused"));
+        assert_eq!(
+            format_link_status("https://a/", &Ok(200)),
+            "https://a/ -> 200"
+        );
+        let failed = Err(SeleniumBaseError::network(
+            "https://a/",
+            0,
+            "connection refused",
+        ));
         let line = format_link_status("https://a/", &failed);
         assert!(line.starts_with("https://a/ -> error ("), "{line}");
         assert!(line.contains("connection refused"), "{line}");

@@ -23,7 +23,7 @@
 #![cfg(feature = "test-util")]
 
 use std::io::{Read, Write};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::api::tour::ShepherdTheme;
 use seleniumbase_rs::{BaseCase, BrowserConfig};
@@ -146,12 +146,15 @@ async fn a_two_step_shepherd_tour_with_an_interval_ends_by_itself() {
         .await
         .unwrap();
 
-    let started = Instant::now();
-    sb.play_tour()
-        .interval(Duration::from_millis(500))
-        .await
-        .expect("the tour plays to its end");
-    let played = started.elapsed();
+    let started = jiff::Timestamp::now();
+    tokio::time::timeout(Duration::from_secs(90), async {
+        sb.play_tour().interval(Duration::from_millis(500)).await
+    })
+    .await
+    .expect("the tour finished within 90 s")
+    .expect("the tour plays to its end");
+    let played = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+        .unwrap_or(Duration::ZERO);
 
     // Each of the two steps is shown for the interval; the library loads
     // first, so this is a floor and not an exact time.
@@ -159,7 +162,6 @@ async fn a_two_step_shepherd_tour_with_an_interval_ends_by_itself() {
         played >= Duration::from_millis(1000),
         "played for {played:?}"
     );
-    assert!(played < Duration::from_secs(90), "played for {played:?}");
     let over = sb
         .execute_script("return !Shepherd.activeTour;")
         .await
@@ -253,19 +255,20 @@ async fn an_exported_tour_plays_when_it_is_run_in_the_console_of_a_page() {
     );
     sb.execute_script(&console).await.expect("the script runs");
 
-    let started = Instant::now();
-    let mut shown = false;
-    while started.elapsed() < Duration::from_secs(30) {
-        if sb
-            .is_element_visible(".introjs-tooltip")
-            .await
-            .unwrap_or(false)
-        {
-            shown = true;
-            break;
+    let shown = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if sb
+                .is_element_visible(".introjs-tooltip")
+                .await
+                .unwrap_or(false)
+            {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    })
+    .await
+    .is_ok();
     assert!(shown, "the exported tour showed its first step");
     let text = sb
         .execute_script("return document.querySelector('.introjs-tooltiptext').textContent;")
@@ -303,19 +306,20 @@ async fn bootstrap_driverjs_and_hopscotch_tours_end_by_themselves_with_an_interv
             .unwrap();
     }
     for name in ["bootstrap", "driverjs", "hopscotch"] {
-        let started = Instant::now();
-        sb.play_tour()
-            .name(name)
-            .interval(Duration::from_secs(1))
-            .await
-            .unwrap_or_else(|error| panic!("the {name} tour plays to its end: {error}"));
-        let played = started.elapsed();
+        let started = jiff::Timestamp::now();
+        tokio::time::timeout(Duration::from_secs(90), async {
+            sb.play_tour()
+                .name(name)
+                .interval(Duration::from_secs(1))
+                .await
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{name} did not finish within 90 s"))
+        .unwrap_or_else(|error| panic!("the {name} tour plays to its end: {error}"));
+        let played = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+            .unwrap_or(Duration::ZERO);
         assert!(
             played >= Duration::from_secs(1),
-            "{name} played for {played:?}"
-        );
-        assert!(
-            played < Duration::from_secs(90),
             "{name} played for {played:?}"
         );
     }

@@ -3,6 +3,12 @@ title: "Sessions"
 description: "Start and end the WebDriver session of the Tauri plugin: POST /session and DELETE /session/{sessionId}."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Sessions): Start and end the WebDriver session of the Tauri plugin: POST /session and DELETE /session/(sessionId). Badges/requirements: POST, Verified on macOS. Topics covered: New session; Delete session. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 The endpoint holds one session at a time. Paths follow
 `http://127.0.0.1:4445/{token}`; see the [overview](/ecosystem/tauri-api/overview)
 for the reply format and the errors.

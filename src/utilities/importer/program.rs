@@ -7,16 +7,53 @@
 //! teardown: the `after` hooks), plus the statements outside any test that
 //! become file-level placeholder comments.
 
+use std::borrow::{Borrow, Cow};
 use std::collections::{HashMap, HashSet};
+use std::ops::Deref;
+use std::rc::Rc;
 
 use super::parser::{Arg, Expr, FnBody, Function, Pattern, Stmt, StmtKind};
 use super::translate::Obj;
 
+/// A statement borrowed from the parsed AST, or a synthetic expression statement
+/// created for an expression-bodied arrow function (`() => expr`).
+#[derive(Debug)]
+pub(super) enum StmtRef<'a> {
+    Borrowed(&'a Stmt),
+    Owned(Rc<Stmt>),
+}
+
+impl StmtRef<'_> {
+    fn share(&self) -> Self {
+        match self {
+            Self::Borrowed(stmt) => Self::Borrowed(stmt),
+            Self::Owned(stmt) => Self::Owned(Rc::clone(stmt)),
+        }
+    }
+}
+
+impl Deref for StmtRef<'_> {
+    type Target = Stmt;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Borrowed(stmt) => stmt,
+            Self::Owned(stmt) => stmt,
+        }
+    }
+}
+
+impl Borrow<Stmt> for StmtRef<'_> {
+    fn borrow(&self) -> &Stmt {
+        self
+    }
+}
+
 /// How a test gets its page.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum PageBinding {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PageBinding<'a> {
     /// A fixture parameter with this name (`async ({ page }) =>`, `def test_x(page)`).
-    Name(String),
+    Name(&'a str),
     /// A global `page` (jest-puppeteer, jest-playwright).
     Global,
     /// The code opens it (`browser.newPage()`).
@@ -24,37 +61,37 @@ pub(super) enum PageBinding {
 }
 
 /// One test to generate.
-#[derive(Clone, Debug)]
-pub(super) struct Case {
+#[derive(Debug)]
+pub(super) struct Case<'a> {
     /// The group titles and the test title; empty for a script.
-    pub(super) title: Vec<String>,
+    pub(super) title: Vec<&'a str>,
     /// Why it is ignored, if the source skipped it.
-    pub(super) skip: Option<String>,
-    pub(super) page: PageBinding,
+    pub(super) skip: Option<Cow<'a, str>>,
+    pub(super) page: PageBinding<'a>,
     /// Other names to bind first: fixtures such as `context`, or a script
     /// function's `playwright` parameter.
-    pub(super) objects: Vec<(String, Obj)>,
-    pub(super) setup: Vec<Stmt>,
-    pub(super) body: Vec<Stmt>,
-    pub(super) teardown: Vec<Stmt>,
+    pub(super) objects: Vec<(&'a str, Obj)>,
+    pub(super) setup: Vec<StmtRef<'a>>,
+    pub(super) body: Vec<StmtRef<'a>>,
+    pub(super) teardown: Vec<StmtRef<'a>>,
 }
 
 /// The cases of a file and its statements outside any test.
 #[derive(Debug, Default)]
-pub(super) struct Structure {
-    pub(super) cases: Vec<Case>,
-    pub(super) todos: Vec<(Stmt, String)>,
+pub(super) struct Structure<'a> {
+    pub(super) cases: Vec<Case<'a>>,
+    pub(super) todos: Vec<(&'a Stmt, String)>,
 }
 
 /// What a top-level or group-level statement is.
 enum Role<'a> {
     Test {
-        title: Option<String>,
+        title: Option<&'a str>,
         func: Option<&'a Function>,
         skip: Option<String>,
     },
     Describe {
-        title: Option<String>,
+        title: Option<&'a str>,
         func: Option<&'a Function>,
         skip: Option<String>,
     },
@@ -93,9 +130,9 @@ fn last_function(args: &[Arg]) -> Option<&Function> {
     })
 }
 
-fn title_of(args: &[Arg]) -> Option<String> {
+fn title_of(args: &[Arg]) -> Option<&str> {
     match args.first() {
-        Some(Arg::Pos(Expr::Str(title))) => Some(title.clone()),
+        Some(Arg::Pos(Expr::Str(title))) => Some(title.as_str()),
         _ => None,
     }
 }
@@ -181,15 +218,15 @@ fn role(stmt: &Stmt) -> Role<'_> {
 }
 
 /// The statements of a function body; an expression body becomes one statement.
-fn body_of(func: &Function, line: usize) -> Vec<Stmt> {
+fn body_of<'a>(func: &'a Function, line: usize) -> Vec<StmtRef<'a>> {
     match &func.body {
-        FnBody::Block(stmts) => stmts.clone(),
-        FnBody::Expr(expr) => vec![Stmt {
+        FnBody::Block(stmts) => stmts.iter().map(StmtRef::Borrowed).collect(),
+        FnBody::Expr(expr) => vec![StmtRef::Owned(Rc::new(Stmt {
             line,
             start: func.start,
             end: func.end,
             kind: StmtKind::Expr(expr.as_ref().clone()),
-        }],
+        }))],
     }
 }
 
@@ -221,20 +258,23 @@ enum PageScope {
 }
 
 /// The page binding and the other fixtures of a test function.
-fn fixtures(func: &Function, page_scope: PageScope) -> (PageBinding, Vec<(String, Obj)>) {
+fn fixtures<'a>(
+    func: &'a Function,
+    page_scope: PageScope,
+) -> (PageBinding<'a>, Vec<(&'a str, Obj)>) {
     let mut objects = Vec::new();
     let mut page = None;
     for param in &func.params {
-        let names: Vec<&str> = match &param.name {
+        let names: Vec<&'a str> = match &param.name {
             Some(name) => vec![name.as_str()],
             None => param.fields.iter().map(String::as_str).collect(),
         };
         for name in names {
             match name {
-                "page" => page = Some(PageBinding::Name(name.to_owned())),
-                "context" => objects.push((name.to_owned(), Obj::Context)),
-                "browser" => objects.push((name.to_owned(), Obj::Browser)),
-                "playwright" => objects.push((name.to_owned(), Obj::Launcher)),
+                "page" => page = Some(PageBinding::Name(name)),
+                "context" => objects.push((name, Obj::Context)),
+                "browser" => objects.push((name, Obj::Browser)),
+                "playwright" => objects.push((name, Obj::Launcher)),
                 _ => {}
             }
         }
@@ -249,20 +289,20 @@ fn fixtures(func: &Function, page_scope: PageScope) -> (PageBinding, Vec<(String
     (page, objects)
 }
 
-#[derive(Clone, Default)]
-struct Group {
-    titles: Vec<String>,
-    setup: Vec<Stmt>,
-    teardown: Vec<Stmt>,
+#[derive(Default)]
+struct Group<'a> {
+    titles: Vec<&'a str>,
+    setup: Vec<StmtRef<'a>>,
+    teardown_scopes: Vec<Vec<StmtRef<'a>>>,
     skip: Option<String>,
 }
 
-fn push_todo(out: &mut Structure, stmt: &Stmt, reason: impl Into<String>) {
-    out.todos.push((stmt.clone(), reason.into()));
+fn push_todo<'a>(out: &mut Structure<'a>, stmt: &'a Stmt, reason: impl Into<String>) {
+    out.todos.push((stmt, reason.into()));
 }
 
 /// The structure of a JavaScript or TypeScript file.
-pub(super) fn js(stmts: &[Stmt]) -> Structure {
+pub(super) fn js(stmts: &[Stmt]) -> Structure<'_> {
     let mut out = Structure::default();
     let has_tests = stmts
         .iter()
@@ -273,33 +313,39 @@ pub(super) fn js(stmts: &[Stmt]) -> Structure {
         } else {
             PageScope::NotDeclared
         };
-        walk_group(stmts, Group::default(), page_scope, &mut out);
+        let mut group = Group::default();
+        walk_group(stmts, &mut group, page_scope, &mut out);
     } else {
         js_script(stmts, &mut out);
     }
     out
 }
 
-fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut Structure) {
+fn walk_group<'a>(
+    stmts: &'a [Stmt],
+    group: &mut Group<'a>,
+    page_scope: PageScope,
+    out: &mut Structure<'a>,
+) {
     // Hooks apply to every test of their group, wherever they are written,
     // so they are gathered first. Inner teardown runs before outer teardown.
+    let setup_len = group.setup.len();
     let mut teardown = Vec::new();
     for stmt in stmts {
         match role(stmt) {
             Role::Before(Some(func)) => group.setup.extend(body_of(func, stmt.line)),
             Role::After(Some(func)) => teardown.extend(body_of(func, stmt.line)),
-            Role::Use => group.setup.push(stmt.clone()),
+            Role::Use => group.setup.push(StmtRef::Borrowed(stmt)),
             Role::Other => match &stmt.kind {
                 StmtKind::Decl(_) | StmtKind::Assign { .. } | StmtKind::Ignored => {
-                    group.setup.push(stmt.clone());
+                    group.setup.push(StmtRef::Borrowed(stmt));
                 }
                 _ => {}
             },
             _ => {}
         }
     }
-    teardown.append(&mut group.teardown);
-    group.teardown = teardown;
+    group.teardown_scopes.push(teardown);
     for stmt in stmts {
         match role(stmt) {
             Role::Test { title, func, skip } => {
@@ -312,16 +358,24 @@ fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut
                     continue;
                 };
                 let (page, objects) = fixtures(func, page_scope);
-                let mut titles = group.titles.clone();
+                let mut titles = Vec::with_capacity(group.titles.len() + 1);
+                titles.extend_from_slice(&group.titles);
                 titles.push(title);
                 out.cases.push(Case {
                     title: titles,
-                    skip: skip.or_else(|| group.skip.clone()),
+                    skip: skip
+                        .map(Cow::Owned)
+                        .or_else(|| group.skip.as_deref().map(|s| Cow::Owned(s.to_owned()))),
                     page,
                     objects,
-                    setup: group.setup.clone(),
+                    setup: group.setup.iter().map(StmtRef::share).collect(),
                     body: body_of(func, stmt.line),
-                    teardown: group.teardown.clone(),
+                    teardown: group
+                        .teardown_scopes
+                        .iter()
+                        .rev()
+                        .flat_map(|scope| scope.iter().map(StmtRef::share))
+                        .collect(),
                 });
             }
             Role::Describe { title, func, skip } => {
@@ -333,14 +387,15 @@ fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut
                     );
                     continue;
                 };
-                let mut inner = group.clone();
-                inner.titles.push(title.unwrap_or_default());
-                if let Some(skip) = skip {
-                    inner.skip = Some(skip);
-                }
+                group.titles.push(title.unwrap_or_default());
+                let replaced_skip = skip.map(|new_skip| group.skip.replace(new_skip));
                 if let FnBody::Block(body) = &func.body {
-                    walk_group(body, inner, page_scope, out);
+                    walk_group(body, group, page_scope, out);
                 }
+                if let Some(prev_skip) = replaced_skip {
+                    group.skip = prev_skip;
+                }
+                group.titles.pop();
             }
             Role::Before(None) | Role::After(None) => push_todo(
                 out,
@@ -365,6 +420,8 @@ fn walk_group(stmts: &[Stmt], mut group: Group, page_scope: PageScope, out: &mut
             },
         }
     }
+    group.teardown_scopes.pop();
+    group.setup.truncate(setup_len);
 }
 
 /// An immediately called function: `(async () => {...})()`, also with
@@ -415,7 +472,7 @@ fn called_function(expr: &Expr) -> Option<&str> {
     }
 }
 
-fn js_script(stmts: &[Stmt], out: &mut Structure) {
+fn js_script<'a>(stmts: &'a [Stmt], out: &mut Structure<'a>) {
     let functions: HashMap<&str, &Function> = stmts
         .iter()
         .filter_map(|stmt| match &stmt.kind {
@@ -438,10 +495,10 @@ fn js_script(stmts: &[Stmt], out: &mut Structure) {
                         body.extend(body_of(func, stmt.line));
                     }
                 } else {
-                    body.push(stmt.clone());
+                    body.push(StmtRef::Borrowed(stmt));
                 }
             }
-            _ => body.push(stmt.clone()),
+            _ => body.push(StmtRef::Borrowed(stmt)),
         }
     }
     for stmt in stmts {
@@ -473,8 +530,8 @@ fn js_script(stmts: &[Stmt], out: &mut Structure) {
 
 /// Whether the statements open a page (`new_page()` / `newPage()`), looking
 /// inside `with` blocks.
-fn opens_page(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|stmt| match &stmt.kind {
+fn opens_page<S: Borrow<Stmt>>(stmts: &[S]) -> bool {
+    stmts.iter().any(|stmt| match &stmt.borrow().kind {
         StmtKind::Assign { value, .. } => is_new_page(value),
         StmtKind::Decl(declarators) => declarators
             .iter()
@@ -498,7 +555,7 @@ fn is_new_page(expr: &Expr) -> bool {
 
 /// What a pytest decorator does to a test: skip it, or nothing; `Err` for a
 /// decorator that changes the test in a way that is not converted.
-fn pytest_decorator(decorator: &Expr) -> Result<Option<String>, String> {
+fn pytest_decorator(decorator: &Expr) -> Result<Option<Cow<'_, str>>, String> {
     let (target, args) = match decorator {
         Expr::Call { callee, args } => (callee.as_ref(), args.as_slice()),
         other => (other, &[][..]),
@@ -509,13 +566,15 @@ fn pytest_decorator(decorator: &Expr) -> Result<Option<String>, String> {
     match (root, props.as_slice()) {
         ("pytest", ["mark", "skip"]) => {
             let reason = args.iter().find_map(|arg| match arg {
-                Arg::Kw(key, Expr::Str(reason)) if key == "reason" => Some(reason.clone()),
-                Arg::Pos(Expr::Str(reason)) => Some(reason.clone()),
+                Arg::Kw(key, Expr::Str(reason)) if key == "reason" => {
+                    Some(Cow::Borrowed(reason.as_str()))
+                }
+                Arg::Pos(Expr::Str(reason)) => Some(Cow::Borrowed(reason.as_str())),
                 _ => None,
             });
-            Ok(Some(reason.unwrap_or_else(|| {
-                "skipped with pytest.mark.skip in the source".to_owned()
-            })))
+            Ok(Some(reason.unwrap_or(Cow::Borrowed(
+                "skipped with pytest.mark.skip in the source",
+            ))))
         }
         (
             "pytest",
@@ -530,7 +589,7 @@ fn pytest_decorator(decorator: &Expr) -> Result<Option<String>, String> {
 }
 
 /// The structure of a Python file.
-pub(super) fn python(stmts: &[Stmt]) -> Structure {
+pub(super) fn python(stmts: &[Stmt]) -> Structure<'_> {
     let mut out = Structure::default();
     let functions: HashMap<&str, &Function> = stmts
         .iter()
@@ -553,8 +612,8 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
             StmtKind::Assign {
                 target: Expr::Ident(_),
                 value: Expr::Str(_) | Expr::Num(_) | Expr::Bool(_),
-            } => setup.push(stmt.clone()),
-            _ => loose.push(stmt.clone()),
+            } => setup.push(stmt),
+            _ => loose.push(stmt),
         }
     }
     let mut used: HashSet<&str> = HashSet::new();
@@ -569,11 +628,11 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
         }
         let (page, objects) = fixtures(func, PageScope::DeclaredInGroup);
         out.cases.push(Case {
-            title: vec![(*name).clone()],
+            title: vec![name.as_str()],
             skip,
             page,
             objects,
-            setup: setup.clone(),
+            setup: setup.iter().copied().map(StmtRef::Borrowed).collect(),
             body: body_of(func, stmt.line),
             teardown: Vec::new(),
         });
@@ -581,7 +640,8 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
     }
     if tests.is_empty() {
         let mut objects = Vec::new();
-        let body = resolve_entries(&loose, &functions, &mut used, &mut objects, 0);
+        let loose_refs: Vec<StmtRef<'_>> = loose.iter().copied().map(StmtRef::Borrowed).collect();
+        let body = resolve_entries(&loose_refs, &functions, &mut used, &mut objects, 0);
         let meaningful = body
             .iter()
             .any(|stmt| !matches!(stmt.kind, StmtKind::Ignored | StmtKind::Comment(_)));
@@ -591,7 +651,7 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
                 skip: None,
                 page: PageBinding::Opened,
                 objects,
-                setup,
+                setup: setup.into_iter().map(StmtRef::Borrowed).collect(),
                 body,
                 teardown: Vec::new(),
             });
@@ -635,47 +695,63 @@ pub(super) fn python(stmts: &[Stmt]) -> Structure {
 /// by the body of the function that opens the page (codegen's `run`), and
 /// functions that only call others (`main`) are followed through.
 fn resolve_entries<'a>(
-    stmts: &[Stmt],
+    stmts: &[StmtRef<'a>],
     functions: &HashMap<&'a str, &'a Function>,
     used: &mut HashSet<&'a str>,
-    objects: &mut Vec<(String, Obj)>,
+    objects: &mut Vec<(&'a str, Obj)>,
     depth: usize,
-) -> Vec<Stmt> {
+) -> Vec<StmtRef<'a>> {
     let mut out = Vec::new();
     if depth > 16 {
-        return stmts.to_vec();
+        return stmts.iter().map(StmtRef::share).collect();
     }
     for stmt in stmts {
-        match &stmt.kind {
-            StmtKind::IfMain(body) => {
-                out.extend(resolve_entries(body, functions, used, objects, depth + 1));
+        match stmt {
+            StmtRef::Borrowed(Stmt {
+                kind: StmtKind::IfMain(body),
+                ..
+            }) => {
+                let refs: Vec<StmtRef<'a>> = body.iter().map(StmtRef::Borrowed).collect();
+                out.extend(resolve_entries(&refs, functions, used, objects, depth + 1));
             }
-            StmtKind::With { body, .. } if !opens_page(body) => {
-                out.extend(resolve_entries(body, functions, used, objects, depth + 1));
+            StmtRef::Borrowed(Stmt {
+                kind: StmtKind::With { body, .. },
+                ..
+            }) if !opens_page(body) => {
+                let refs: Vec<StmtRef<'a>> = body.iter().map(StmtRef::Borrowed).collect();
+                out.extend(resolve_entries(&refs, functions, used, objects, depth + 1));
             }
-            StmtKind::Expr(expr) => {
-                let target = called_function(expr)
-                    .and_then(|name| functions.get_key_value(name).map(|(k, f)| (*k, *f)));
-                match target {
-                    Some((name, func)) if !used.contains(name) => {
-                        used.insert(name);
-                        let body = body_of(func, stmt.line);
-                        if opens_page(&body) {
-                            for param in &func.params {
-                                if let Some(param) = &param.name {
-                                    objects.push((param.clone(), Obj::Launcher));
+            other => match &other.kind {
+                StmtKind::Expr(expr) => {
+                    let target = called_function(expr)
+                        .and_then(|name| functions.get_key_value(name).map(|(k, f)| (*k, *f)));
+                    match target {
+                        Some((name, func)) if !used.contains(name) => {
+                            used.insert(name);
+                            let body = body_of(func, other.line);
+                            if opens_page(&body) {
+                                for param in &func.params {
+                                    if let Some(param) = &param.name {
+                                        objects.push((param.as_str(), Obj::Launcher));
+                                    }
                                 }
+                                out.extend(body);
+                            } else {
+                                out.extend(resolve_entries(
+                                    &body,
+                                    functions,
+                                    used,
+                                    objects,
+                                    depth + 1,
+                                ));
                             }
-                            out.extend(body);
-                        } else {
-                            out.extend(resolve_entries(&body, functions, used, objects, depth + 1));
                         }
+                        Some(_) => {}
+                        None => out.push(other.share()),
                     }
-                    Some(_) => {}
-                    None => out.push(stmt.clone()),
                 }
-            }
-            _ => out.push(stmt.clone()),
+                _ => out.push(other.share()),
+            },
         }
     }
     out

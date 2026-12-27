@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use super::super::Rule;
 use super::super::policy::BrowserPolicy;
 use super::super::types::ColorScheme;
-use super::layers::{AssembledOptions, Layer, Layers, ProxySpec};
+use super::layers::{AssembledOptions, Layer, Layers, ProxySpec, SwitchState};
 use super::types::{BrowserSource, ProfileMode, Proxy, Redacted, WorkerOverrides};
 use crate::base::config::BrowserConfig;
 use crate::base::options::{
@@ -459,7 +459,12 @@ impl LaunchOptions {
             ));
         }
         self.push_network_and_tls_args(&mut args);
-        self.push_window_and_locale_args(&mut args, maximized);
+        let window_mode = if maximized {
+            WindowMode::Maximized
+        } else {
+            WindowMode::Normal
+        };
+        self.push_window_and_locale_args(&mut args, window_mode);
         args.extend(super::switches::switch_arguments(&self.switches, headless));
 
         if !self.extensions.is_empty() || !self.extension_archives.is_empty() {
@@ -506,14 +511,17 @@ impl LaunchOptions {
         }
     }
 
-    fn push_window_and_locale_args(&self, args: &mut Vec<String>, maximized: bool) {
+    fn push_window_and_locale_args(&self, args: &mut Vec<String>, window_mode: WindowMode) {
         if let Some(user_agent) = &self.user_agent {
             args.push(format!("--user-agent={user_agent}"));
         }
         if let Some(lang) = &self.lang {
             args.push(format!("--lang={lang}"));
         }
-        if let Some((width, height)) = self.window_size.filter(|_| !maximized) {
+        if let Some((width, height)) = self
+            .window_size
+            .filter(|_| window_mode == WindowMode::Normal)
+        {
             args.push(format!("--window-size={width},{height}"));
         }
         if let Some((x, y)) = self.window_position {
@@ -522,9 +530,23 @@ impl LaunchOptions {
     }
 
     /// Finds a browser binary according to these launch options.
+    #[cfg(test)]
     pub(super) fn resolve_binary(&self) -> Result<PathBuf, SeleniumBaseError> {
-        match &self.source {
-            BrowserSource::Path(path) => {
+        self.source.resolve_binary()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WindowMode {
+    Normal,
+    Maximized,
+}
+
+impl BrowserSource {
+    /// Finds a browser binary on disk for this launch source (blocking filesystem probe).
+    pub(super) fn resolve_binary(&self) -> Result<PathBuf, SeleniumBaseError> {
+        match self {
+            Self::Path(path) => {
                 if path.exists() {
                     Ok(path.clone())
                 } else {
@@ -534,7 +556,7 @@ impl LaunchOptions {
                     ))
                 }
             }
-            BrowserSource::Chromium => {
+            Self::Chromium => {
                 let on_path = ["chromium", "chromium-browser", "chrome-headless-shell"]
                     .into_iter()
                     .find_map(|name| which::which(name).ok());
@@ -548,13 +570,13 @@ impl LaunchOptions {
                         )
                     })
             }
-            BrowserSource::Kind(kind) => crate::base::binaries::locate(*kind).ok_or_else(|| {
+            Self::Kind(kind) => crate::base::binaries::locate(*kind).ok_or_else(|| {
                 SeleniumBaseError::browser_launch(
                     kind.as_str(),
                     format!("no {kind} binary was found; install it or set executable_path"),
                 )
             }),
-            BrowserSource::Chrome => find_system_chrome().ok_or_else(|| {
+            Self::Chrome => find_system_chrome().ok_or_else(|| {
                 SeleniumBaseError::browser_launch(
                     "google-chrome",
                     "no Chrome was found; install it, enable use_chromium, or set executable_path",
@@ -562,7 +584,9 @@ impl LaunchOptions {
             }),
         }
     }
+}
 
+impl LaunchOptions {
     /// Returns proxy credentials configured via the proxy or PAC URL, if any.
     pub(crate) fn proxy_credentials(&self) -> Option<(String, String)> {
         self.proxy
@@ -1471,7 +1495,12 @@ impl LaunchOptionsBuilder {
     /// WebDriver engine and are logged at debug level and left out.
     #[must_use]
     pub fn switch(mut self, switch: LaunchSwitch, on: bool) -> Self {
-        self.given.set.set_switch(switch, on);
+        let state = if on {
+            SwitchState::On
+        } else {
+            SwitchState::Off
+        };
+        self.given.set.set_switch_state(switch, state);
         self
     }
 
@@ -1531,7 +1560,7 @@ impl LaunchOptionsBuilder {
     /// ```
     #[must_use]
     pub fn browser_config(mut self, config: &BrowserConfig) -> Self {
-        self.given.config = Layer::from_config(config);
+        self.given.config = Layer::from_config(config.clone());
         self
     }
 

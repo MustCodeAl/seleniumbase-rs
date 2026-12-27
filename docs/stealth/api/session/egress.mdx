@@ -4,6 +4,12 @@ sidebarTitle: "Egress"
 description: "Proxy specs, the rotating pool, countries and locales, and URL redaction."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::proxy): Proxy specs, the rotating pool, countries and locales, and URL redaction. Badges/requirements: Experimental, Layer: session, struct. Topics covered: Constants and type aliases; `egress::geo`; `egress::pool`; `egress::redact`; `egress::route`; Related. Key APIs/items on this page: `ProxyRoute`, `ProxyKey`, `RedactedUrl`, `DEFAULT_QUARANTINE_AFTER`, `DEFAULT_QUARANTINE_SECS`, `MAX_STICKY_SITES`, `RotationStrategy::StickyPerSite`, `SENSITIVE_QUERY_KEYS`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
 `egress` is where a scrape leaves the machine. `route` parses a proxy spec into a `ProxyRoute` and a `ProxyKey` that carries no credentials. `pool` rotates those keys. `geo` maps a country to a language and a time zone. `redact` builds a `RedactedUrl` so a log cannot echo a password.

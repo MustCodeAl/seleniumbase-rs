@@ -1,11 +1,7 @@
-use std::fmt::Write as _;
-
-use super::super::emit::{Line, rust_str};
+use super::super::emit::rust_str;
 use super::super::parser::{Arg, Expr, FnBody, StmtKind};
 use super::Translator;
-use super::tables::{
-    Args, EmitTarget, Ev, Lit, TResult, Ty, check_options, code, option, regex_text,
-};
+use super::tables::{Args, Ev, Lit, TResult, Ty, check_options, code, regex_text};
 
 /// Whether a network waiter observes responses or requests.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -251,97 +247,9 @@ impl Translator<'_> {
         }
         Err(format!("this `{}()` call is not converted", kind.label()))
     }
-
-    /// Translates static `page.route(glob, r => r.abort() | r => r.fulfill(...))`.
-    pub(super) fn page_route(&mut self, args: &Args<'_>, target: EmitTarget) -> TResult<Ev> {
-        let url_glob = self.literal_text(args.need(0, "the route URL")?, "route URL")?;
-        let handler = args.need(1, "the route handler")?;
-        let Expr::Function(func) = handler else {
-            return Err("request interception (`route()`) is not converted".to_owned());
-        };
-        let route_param = func
-            .params
-            .first()
-            .and_then(|p| p.name.as_deref())
-            .ok_or_else(|| "request interception (`route()`) is not converted".to_owned())?;
-        let body = single_arrow_expr(&func.body)
-            .map(strip_await)
-            .ok_or_else(|| "request interception (`route()`) is not converted".to_owned())?;
-        let Expr::Call {
-            callee,
-            args: call_args,
-        } = body
-        else {
-            return Err("request interception (`route()`) is not converted".to_owned());
-        };
-        let Expr::Member { object, property } = callee.as_ref() else {
-            return Err("request interception (`route()`) is not converted".to_owned());
-        };
-        if !matches!(object.as_ref(), Expr::Ident(id) if id == route_param) {
-            return Err("request interception (`route()`) is not converted".to_owned());
-        }
-        let call_args = Args::new(call_args)?;
-        let rule = match property.as_str() {
-            "abort" => {
-                if !call_args.pos.is_empty() || !call_args.kw.is_empty() {
-                    return Err("request interception (`route()`) is not converted".to_owned());
-                }
-                self.needs.sb_cdp.insert("Rule");
-                format!("Rule::block().url({})", rust_str(&url_glob))
-            }
-            "fulfill" => {
-                let response = self.route_fulfill_response(&call_args)?;
-                self.needs.sb_cdp.insert("Rule");
-                self.needs.sb_cdp.insert("Response");
-                format!("Rule::fulfill({response}).url({})", rust_str(&url_glob))
-            }
-            _ => return Err("request interception (`route()`) is not converted".to_owned()),
-        };
-        let line = Line::Code(format!(
-            "let _intercept = page.intercept(vec![{rule}]).await?;"
-        ));
-        Ok(self.emit_or_defer(vec![line], target))
-    }
-
-    fn route_fulfill_response(&mut self, args: &Args<'_>) -> TResult<String> {
-        let options = args.options(0)?;
-        check_options(
-            "fulfill",
-            &options,
-            &["status", "body", "contentType", "headers"],
-        )?;
-        let status: u16 = match option(&options, "status") {
-            Some(expr) => {
-                let raw = self.whole_number(expr, "status")?;
-                u16::try_from(raw)
-                    .ok()
-                    .ok_or_else(|| format!("status {raw} exceeds u16::MAX"))?
-            }
-            None => 200,
-        };
-        let body = match option(&options, "body") {
-            Some(expr) => self.text(expr)?,
-            None => "\"\"".to_owned(),
-        };
-        let mut resp = format!("Response::new({status}, {body})");
-        if let Some(ct) = option(&options, "contentType") {
-            let ct = self.text(ct)?;
-            let _ = write!(resp, ".header(\"content-type\", {ct})");
-        }
-        if let Some(headers_expr) = option(&options, "headers") {
-            let Expr::Object(entries) = headers_expr else {
-                return Err("route fulfill headers must be an object literal".to_owned());
-            };
-            for (key, value) in entries {
-                let val = self.text(value)?;
-                let _ = write!(resp, ".header({}, {val})", rust_str(key));
-            }
-        }
-        Ok(resp)
-    }
 }
 
-fn single_arrow_expr(body: &FnBody) -> Option<&Expr> {
+pub(super) fn single_arrow_expr(body: &FnBody) -> Option<&Expr> {
     match body {
         FnBody::Expr(expr) => Some(expr.as_ref()),
         FnBody::Block(stmts) => match stmts.as_slice() {
@@ -355,7 +263,7 @@ fn single_arrow_expr(body: &FnBody) -> Option<&Expr> {
     }
 }
 
-fn strip_await(mut expr: &Expr) -> &Expr {
+pub(super) fn strip_await(mut expr: &Expr) -> &Expr {
     while let Expr::Await(inner) = expr {
         expr = inner.as_ref();
     }

@@ -4,6 +4,12 @@ sidebarTitle: "HybridSession"
 description: "HybridSession: one identity in plain HTTP or in Chromium CDP / Firefox WebDriver BiDi."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (session::hybrid): HybridSession: one identity in plain HTTP or in Chromium CDP / Firefox WebDriver BiDi. Badges/requirements: Experimental, Feature: network, struct, method. Topics covered: Constants and type aliases; `session::hybrid`; `session::hybrid::builder`; `session::hybrid::error`; `session::hybrid::fetch`; Related. Key APIs/items on this page: `HybridSession`, `Identity`, `HttpSession`, `MitmProxy`, `BiDi`, `DEFAULT_ATTEMPTS`, `MITM_SHUTDOWN_GRACE`, `session::hybrid`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `HybridSession` keeps one `Identity` and moves it between `HttpSession` and a real browser behind `MitmProxy` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`). A challenge escalates to the browser. A clearance demotes back to plain HTTP.

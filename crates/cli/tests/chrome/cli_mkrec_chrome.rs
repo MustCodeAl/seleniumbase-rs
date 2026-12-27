@@ -11,9 +11,10 @@
 use super::sbrs as support;
 
 use std::process::{Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use support::{SBRS, command_in, stderr, stdout};
+use tokio::io::AsyncReadExt;
 
 /// A page that clicks `#go` after a second, and from two seconds on presses SHIFT+ESC every
 /// half second (the Recorder arms its listener on each look, so one press could come too soon).
@@ -37,37 +38,52 @@ setTimeout(() => setInterval(() => {
 </script>
 "##;
 
-/// Waits for `child`, which must end within `limit`; kills it otherwise.
-fn finish_within(mut child: std::process::Child, limit: Duration) -> Output {
-    let start = Instant::now();
-    loop {
-        if child.try_wait().expect("poll sbrs").is_some() {
-            return child.wait_with_output().expect("collect output");
-        }
-        if start.elapsed() >= limit {
+/// Waits for `child`, which must end within `limit`; asks it to stop and then kills it otherwise.
+async fn finish_within(mut child: tokio::process::Child, limit: Duration) -> Output {
+    let mut stdout_pipe = child.stdout.take().expect("piped stdout");
+    let mut stderr_pipe = child.stderr.take().expect("piped stderr");
+    let stdout_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        let _ = stdout_pipe.read_to_end(&mut buf).await;
+        buf
+    });
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        let _ = stderr_pipe.read_to_end(&mut buf).await;
+        buf
+    });
+    match tokio::time::timeout(limit, child.wait()).await {
+        Ok(status) => Output {
+            status: status.expect("wait on sbrs"),
+            stdout: stdout_task.await.expect("collect stdout"),
+            stderr: stderr_task.await.expect("collect stderr"),
+        },
+        Err(_) => {
             // Ask it to stop (it closes its browser), so a failed run leaves nothing behind.
-            let _ = std::process::Command::new("kill")
-                .args(["-TERM", &child.id().to_string()])
-                .status();
-            std::thread::sleep(Duration::from_secs(10));
-            let _ = child.kill();
-            let _ = child.wait();
+            if let Some(pid) = child.id() {
+                let _ = tokio::process::Command::new("kill")
+                    .args(["-TERM", &pid.to_string()])
+                    .status()
+                    .await;
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(10), child.wait()).await;
+            let _ = child.kill().await;
+            let _ = child.wait().await;
             panic!("sbrs mkrec did not end in {limit:?}");
         }
-        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
-fn a_self_driving_page_is_recorded_until_shift_esc() {
+async fn a_self_driving_page_is_recorded_until_shift_esc() {
     let dir = tempfile::tempdir().expect("temp dir");
     let page = dir.path().join("page.html");
     std::fs::write(&page, PAGE).expect("write the page");
     let url = format!("file://{}", page.display());
 
-    let mut command = command_in(SBRS, dir.path(), &[]);
+    let mut command = tokio::process::Command::from(command_in(SBRS, dir.path(), &[]));
     let child = command
         .args(["--headless", "mkrec", "login.rs", "--ee", "--url", &url])
         .stdin(Stdio::null())
@@ -75,7 +91,7 @@ fn a_self_driving_page_is_recorded_until_shift_esc() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("sbrs runs");
-    let output = finish_within(child, Duration::from_secs(240));
+    let output = finish_within(child, Duration::from_secs(240)).await;
 
     let out = stdout(&output);
     assert!(output.status.success(), "{out}\n{}", stderr(&output));

@@ -3,6 +3,12 @@ title: "Scripts"
 description: "Run JavaScript, sync and async, in the current frame of the Tauri app's page through the plugin's WebDriver endpoint."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Scripts): Run JavaScript, sync and async, in the current frame of the Tauri app's page through the plugin's WebDriver endpoint. Badges/requirements: Verified on macOS: sync and async, also in a frame, POST. Topics covered: Execute script; Execute async script; Results; Errors. Key APIs/items on this page: `Function`, `NodeList`, `HTMLCollection`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Run JavaScript in the app's window. A script runs in the current frame (the
 [frame entered](/ecosystem/tauri-api/frames), or the top page): its `window`
 and `document`. Paths follow `http://127.0.0.1:4445/{token}`; see the

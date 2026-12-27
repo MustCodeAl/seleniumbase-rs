@@ -19,9 +19,11 @@ All pages are in `pages/common/`.
 | `sbrs-prompt.md` | Chrome version and driver state for a shell prompt |
 | `sbrs-pdf-text.md` | text of a page or PDF |
 | `sbrs-plugin.md` | `sbrs plugin list`, `info` and `run`, and the global `--plugin` and `--plugin-opt` |
+| `sbrs-completions.md` | shell, Warp, Inshellisense, Carapace, Nushell, and man-page generation |
 | `sbrs-mcp.md` | the `sbrs-mcp` binary |
+| `sbrs-dev.md` | the `sbrs-dev` plugin authoring CLI |
 
-The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.18.0 and from
+The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.18.1 and from
 `docs/ecosystem/mcp/server.mdx`. When a command changes, regenerate the matching page from its
 help rather than from memory.
 

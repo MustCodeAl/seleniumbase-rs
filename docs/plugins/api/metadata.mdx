@@ -4,6 +4,12 @@ sidebarTitle: "Metadata"
 description: "Reference for Metadata, what a plugin declares about itself (category, version, summary, capabilities, ordering edges, phase, seals and budgets), and for Category, Phase, Seals and Budgets."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Metadata): Reference for Metadata, what a plugin declares about itself (category, version, summary, capabilities, ordering edges, phase, seals and budgets), and for Category, Phase, Seals and Budgets. Badges/requirements: struct, non_exhaustive. Topics covered: Metadata; Metadata::new; Metadata::legacy; Metadata::is_declared; Metadata::version; Metadata::summary. Key APIs/items on this page: `Metadata`, `Plugin::metadata`, `Configurable::describe`, `seleniumbase_rs_plugin`, `seleniumbase_rs_plugin::Metadata`, `Metadata::new`, `Normal`, `PluginError::MissingDependency`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 A plugin says what it is and what it needs by returning a `Metadata` from
 `Plugin::metadata` (and, for a configurable plugin, from
 `Configurable::describe`). The set orders, checks, grants and audits plugins

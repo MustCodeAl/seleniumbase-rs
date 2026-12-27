@@ -18,17 +18,17 @@
 //! assert_eq!(settings.pause_for(PauseKind::Full), Duration::from_millis(500));
 //! ```
 
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 use serde_json::{Value, json};
 
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 use crate::artifacts::{confined_path, safe_stem};
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 use crate::base::html::BeautifulSoup;
 #[cfg(doc)]
 use crate::error::ErrorKind;
@@ -144,12 +144,14 @@ mod seconds {
         deserializer: D,
     ) -> Result<Option<Duration>, D::Error> {
         Option::<f64>::deserialize(deserializer)?
-            .map(|seconds| {
-                Duration::try_from_secs_f64(seconds).map_err(|_| {
-                    D::Error::custom(format!(
+            .map(|seconds| match Duration::try_from_secs_f64(seconds) {
+                Ok(duration) => Ok(duration),
+                Err(error) => {
+                    tracing::debug!(%error, seconds, "invalid duration in RunSettings");
+                    Err(D::Error::custom(format!(
                         "expected a number of seconds, 0 or more, not {seconds}"
-                    ))
-                })
+                    )))
+                }
             })
             .transpose()
     }
@@ -517,7 +519,7 @@ impl RunSettings {
 /// # Errors
 ///
 /// Returns [`ErrorKind::InvalidConfig`] for any other value.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
     (0..=3)
         .find(|&allowed| f64::from(allowed) == level)
@@ -534,14 +536,14 @@ pub(crate) fn check_level(level: f64) -> Result<u8, SeleniumBaseError> {
 /// # Errors
 ///
 /// Returns [`ErrorKind::InvalidConfig`] if `name` is not a plain name.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) fn baseline_dir(name: &str) -> Result<PathBuf, SeleniumBaseError> {
     let name = if name.is_empty() { "default" } else { name };
     confined_path(&test_baseline_folder(), name)
 }
 
 /// The running test's folder of visual baselines: `visual_baseline/<test>`.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) fn test_baseline_folder() -> PathBuf {
     // Python's test id is the test's name. Rust has no such thing, but the
     // test harness names the thread that runs a test after it.
@@ -558,13 +560,13 @@ pub(crate) fn test_baseline_folder() -> PathBuf {
 /// Unlike `check_window`'s folder, which keeps Python's name (the test
 /// function alone), it tells apart tests of the same name in other modules
 /// or test files, so none compares its screenshot with another's.
-#[cfg(all(feature = "visual", any(feature = "webdriver", test)))]
+#[cfg(all(feature = "visual", feature = "webdriver"))]
 pub(crate) fn visual_match_folder() -> PathBuf {
     Path::new("visual_baseline").join(crate::common::test_id::current_test_id())
 }
 
 /// The files of a baseline that must all be there for it to be compared.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 const BASELINE_FILES: [&str; 5] = [
     "baseline.png",
     "page_url.txt",
@@ -574,7 +576,7 @@ const BASELINE_FILES: [&str; 5] = [
 ];
 
 /// What each level of `tags_level_N.txt` fails on, as Python words it.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 const LEVEL_FAILURES: [&str; 3] = [
     "HTML tags don't match the baseline!",
     "HTML tag attribute names don't match the baseline!",
@@ -585,7 +587,7 @@ const LEVEL_FAILURES: [&str; 3] = [
 /// `[tag, [attribute names]]` and `[tag, [[name, value]]]`, attributes sorted
 /// by name. These are the entries of Python's `tags_level_1.txt` to
 /// `tags_level_3.txt`.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) fn tag_levels(html: &str) -> Result<[Vec<Value>; 3], SeleniumBaseError> {
     let mut levels: [Vec<Value>; 3] = Default::default();
     for node in BeautifulSoup::parse(html).find_all("body *")? {
@@ -606,7 +608,7 @@ pub(crate) fn tag_levels(html: &str) -> Result<[Vec<Value>; 3], SeleniumBaseErro
 
 /// An attribute's value as BeautifulSoup gives it: a list of words for the
 /// attributes that hold a list (`class`, `rel` on a link, ...), else a string.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 fn attribute_value(tag: &str, name: &str, value: &str) -> Value {
     let is_list = matches!(
         (tag, name),
@@ -628,7 +630,7 @@ fn attribute_value(tag: &str, name: &str, value: &str) -> Value {
 }
 
 /// `scheme://host[:port]` of `url`, as Python's `get_domain_url` gives it.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 fn domain(url: &str) -> String {
     match reqwest::Url::parse(url) {
         Ok(parsed) if parsed.origin().is_tuple() => parsed.origin().ascii_serialization(),
@@ -638,7 +640,7 @@ fn domain(url: &str) -> String {
 }
 
 /// Where the entries first differ, if they do.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
     match saved.iter().zip(current).position(|(old, new)| old != new) {
         Some(at) => Some(format!(
@@ -656,7 +658,7 @@ fn first_difference(saved: &[Value], current: &[Value]) -> Option<String> {
     }
 }
 
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 fn write_baseline(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), SeleniumBaseError> {
     std::fs::write(dir.join(file), bytes).map_err(|e| {
         SeleniumBaseError::invalid_config(format!("failed to write {file} of the baseline: {e:#}"))
@@ -664,12 +666,22 @@ fn write_baseline(dir: &Path, file: &str, bytes: &[u8]) -> Result<(), SeleniumBa
     })
 }
 
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
     std::fs::read_to_string(dir.join(file)).map_err(|e| {
         SeleniumBaseError::invalid_config(format!("failed to read {file} of the baseline: {e:#}"))
             .with_source(e)
     })
+}
+
+/// Whether [`check_page_structure`] compares against the existing baseline or overwrites it.
+#[cfg(feature = "webdriver")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BaselineAction {
+    /// Compare against the stored baseline (saving one if missing).
+    Compare,
+    /// Overwrite the stored baseline with the current page structure.
+    Reset,
 }
 
 /// Saves the structure of the page in `dir` as the baseline, or compares it
@@ -679,17 +691,19 @@ fn read_baseline(dir: &Path, file: &str) -> Result<String, SeleniumBaseError> {
 ///
 /// Returns [`ErrorKind::AssertionFailed`] for a difference and another
 /// error if the baseline cannot be read or written.
-#[cfg(any(feature = "webdriver", test))]
+#[cfg(feature = "webdriver")]
 pub(crate) fn check_page_structure(
     dir: &Path,
     url: &str,
     html: &str,
     png: &[u8],
-    reset: bool,
+    action: BaselineAction,
     level: u8,
 ) -> Result<(), SeleniumBaseError> {
     let current = tag_levels(html)?;
-    if reset || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file()) {
+    if action == BaselineAction::Reset
+        || !BASELINE_FILES.iter().all(|file| dir.join(file).is_file())
+    {
         std::fs::create_dir_all(dir).map_err(|e| {
             SeleniumBaseError::invalid_config(format!(
                 "failed to create the baseline folder: {e:#}"

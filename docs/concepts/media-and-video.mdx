@@ -4,6 +4,12 @@ sidebarTitle: "Media and video"
 description: "Containers and codecs, the video element and its events, progressive download versus HLS and DASH streaming with Media Source Extensions and adaptive bitrate, autoplay policies, DRM with EME and Widevine, WebVTT captions, proprietary codecs in Chrome versus Chromium, and how to control and check playback from tests with seleniumbase-rs."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How audio and video work on the web): Containers and codecs, the video element and its events, progressive download versus HLS and DASH streaming with Media Source Extensions and adaptive bitrate, autoplay policies, DRM with EME and Widevine, WebVTT captions, proprietary codecs in Chrome versus Chromium, and how to control and check playback from tests with seleniumbase-rs. Topics covered: Containers and codecs; The video element; How the data arrives; Autoplay policies; Protected video: EME, CDMs and Widevine; Captions: WebVTT. Key APIs/items on this page: `SourceBuffer`, `MediaSource`, `Fetch`, `Media`, `NotAllowedError`, `Page::evaluate`, `Page::wait_for_function`, `Page::evaluate_as`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** A video on a page is a `video` element that the browser fills with
@@ -94,26 +100,32 @@ Instead the page runs a player library that uses **Media Source Extensions**
 `SourceBuffer` of a `MediaSource` object, which the `video` element plays.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#7C3AED", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#F5F3FF", "labelBoxBorderColor": "#7C3AED", "labelTextColor": "#4C1D95", "loopTextColor": "#4C1D95", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) App Script
         participant P as Player script
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Origin
         participant S as Server or CDN
+    end
+    box rgb(240, 253, 250) Media Pipeline
         participant M as MediaSource
         participant V as video element
     end
-    P->>S: GET the manifest (.m3u8 or .mpd)
-    S-->>P: list of qualities and segments
-    P->>M: create a MediaSource
-    P->>V: set src to a blob: URL for it
-    loop every few seconds
-        P->>S: GET the next segment
-        S-->>P: segment bytes
-        P->>M: appendBuffer
-        M-->>V: more video to play
+    rect rgb(248, 250, 252)
+        P->>S: GET the manifest (.m3u8 or .mpd)
+        S-->>P: list of qualities and segments
+        P->>M: create a MediaSource
+        P->>V: set src to a blob: URL for it
+        loop every few seconds
+            P->>S: GET the next segment
+            S-->>P: segment bytes
+            P->>M: appendBuffer
+            M-->>V: more video to play
+        end
+        Note over P: if the speed drops, ask for a lower quality
     end
-    Note over P: if the speed drops, ask for a lower quality
 ```
 
 *Why a streaming video's `src` is a `blob:` address and not the file's URL.*
@@ -148,17 +160,37 @@ to a **Content Decryption Module** (CDM), and the CDM talks to a **license serve
 that returns the keys. The decrypted video never leaves the CDM as readable bytes.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 50, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    V["video element<br/>encrypted segments"] --> E["EME<br/>navigator.requestMediaKeySystemAccess"]
-    E --> C["CDM<br/>Widevine, PlayReady, FairPlay"]
-    C -- "license request" --> L["License server"]
-    L -- "keys" --> C
-    C --> D["Decrypted picture,<br/>sent straight to the screen"]
+    V("`MEDIA INPUT
+**video element**
+Encrypted segments`") --> E("`BROWSER API
+**EME**
+requestMediaKeySystemAccess`")
+    E --> C("`DECRYPTION MODULE
+**CDM**
+Widevine, PlayReady, FairPlay`")
+    C -->|"license request"| L("`KEY AUTHORITY
+**License server**
+Issues decryption keys`")
+    L -->|"keys"| C
+    C --> D("`DISPLAY
+**Decrypted picture**
+Sent straight to screen`")
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class V,E,C,D base
-    class L remote
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef heroOk fill:#047857,stroke:#065F46,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class V slate
+    class E blue
+    class C violet
+    class L amber
+    class D heroOk
+    linkStyle 2 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 3 stroke:#D97706,stroke-width:2px,color:#92400E
+    linkStyle 4 stroke:#059669,stroke-width:2px
 ```
 
 *The page never sees the keys or the clear video.*

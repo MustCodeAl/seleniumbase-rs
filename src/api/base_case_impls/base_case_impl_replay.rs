@@ -1,4 +1,4 @@
-use crate::api::recording::{CommandError, ReplayReport, revealed};
+use crate::api::recording::{CommandError, ReplayReport, parse_drag_offset, revealed};
 
 impl BaseCase {
     /// Replays a list of recorded actions against this test case.
@@ -47,11 +47,15 @@ async fn call(sb: &mut BaseCase, command: &RecordedCommand) -> Result<bool, Stri
     use RecordedCommand as Cmd;
     match command {
         Cmd::Captcha { .. }
-        | Cmd::DragAndDropWithOffset { .. }
         | Cmd::DownloadFile { .. }
         | Cmd::SaveAsPdfToLogs
         | Cmd::SaveScreenshotToFolder { .. }
         | Cmd::Unknown { .. } => return Ok(false),
+        Cmd::DragAndDropWithOffset { offset, .. }
+            if parse_drag_offset(offset.as_deref()).is_none() =>
+        {
+            return Ok(false);
+        }
         Cmd::Malformed { error, .. } => return Err(error.to_string()),
         _ => {}
     }
@@ -191,6 +195,10 @@ async fn call_scrolls_and_pointer(
             Ok(dest) => ran(sb.drag_and_drop(source, &dest).await),
             Err(err) => Err(err),
         },
+        Cmd::DragAndDropWithOffset { selector, offset } => {
+            let (x, y) = parse_drag_offset(offset.as_deref()).unwrap_or((0, 0));
+            ran(sb.drag_and_drop_with_offset(selector, x, y).await)
+        }
         Cmd::HoverAndClick {
             hover_selector,
             click_selector,

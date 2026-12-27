@@ -1,7 +1,7 @@
 # sbrs plugin
 
 > List the built-in browser plugins, inspect declarations, or run a plugin task.
-> Built-ins include `shield`, `block-resources`, `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser`, `json-capture`, `proxy-health`, `response-cache`, `imap`, and `tor`.
+> Built-ins include `shield` (with `tor` options), `browser` (with `crx` extension options), `block-resources`, `fetcher`, `extractor`, `batcher`, `crawler`, `json-capture`, `proxy-health`, `response-cache`, and `imap`.
 > Enable a plugin with `--plugin`, `SB_PLUGINS`, or `[plugins]` in `sbase_config.toml`.
 > More information: <https://mustcodeal-seleniumbase-rs.docs7.io/plugins/selecting>.
 
@@ -17,17 +17,17 @@
 
 `sbrs --plugin {{shield}} --plugin {{block-resources}} open {{https://example.com}}`
 
-- Set a plugin option with a TOML value:
+- Set a plugin option with a TOML value (for example, enable Tor routing in `shield`):
 
-`sbrs --plugin {{shield}} --plugin-opt '{{shield.level}}="{{strict}}"' open {{https://example.com}}`
+`sbrs --plugin {{shield}} --plugin-opt '{{shield.level}}="{{strict}}"' --plugin-opt '{{shield.tor}}={{true}}' open {{https://example.com}}`
+
+- Load a `.crx` or `.zip` browser extension through the `browser` plugin:
+
+`sbrs --plugin {{browser}} --plugin-opt '{{browser.crx_zip}}="{{path/to/ext.zip}}"' open {{https://example.com}}`
 
 - Enable plugins through the environment:
 
 `SB_PLUGINS={{shield,block-resources}} sbrs open {{https://example.com}}`
-
-- Start a browser for DevTools MCP clients with a plugin enabled:
-
-`sbrs --plugin {{shield}} devtools`
 
 - Run a plugin task (`browser`, `fetcher`, `extractor`, `batcher`, `crawler`, or `imap`) with JSON input and JSON lines output:
 

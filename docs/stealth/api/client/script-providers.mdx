@@ -4,6 +4,12 @@ sidebarTitle: "Scripts & providers"
 description: "Complete API reference for seleniumbase_rs_stealth::client::{script, providers}: StealthScriptBundle, all 43 StealthScriptOptions setters, EvasionProvider, EvasionRegistry, EvasionContext, EvasionConfig, default_registry, session_registry, and 34 built-in providers."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (42-Surface Script Bundle & 34 Evasion Providers): Complete API reference for seleniumbase_rs_stealth::client::(script, providers): StealthScriptBundle, all 43 StealthScriptOptions setters, EvasionProvider, EvasionRegistry, EvasionContext, EvasionConfig, default_registry, session_registry, and 34 built-in providers. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthScriptBundle` (`client::script`); `StealthScriptOptions` (`client::script`); Pluggable evasion passes (`client::providers`). Key APIs/items on this page: `client::script`, `client::providers`, `StealthScriptBundle`, `StealthScriptOptions::all()`, `Fingerprint`, `GeneratedFingerprint`, `ProfileFingerprint`, `StealthScriptOptions`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `client::script` and `client::providers` assemble self-contained IIFE stealth scripts with native `Function.prototype.toString` masking and deterministic per-seed noise.

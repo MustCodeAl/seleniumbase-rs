@@ -2,16 +2,17 @@
 //! fixes it.
 //!
 //! The check reads each client's config through the same readers `clients` and `install` use,
-//! and the fix is written through the same editors (`mcp_dock_lib_rs::perform` with
-//! [`Task::Repair`]), so the rest of a file keeps its bytes, the old file is kept as
+//! and the fix is written through the same editors (`mcp_dock_lib_rs::execute` with
+//! [`DockAction::Repair`]), so the rest of a file keeps its bytes, the old file is kept as
 //! `FILE.bak-mcp-install`, and a file that cannot be parsed is reported and never rewritten.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use mcp_dock_lib_rs::storage::atomic::canonicalize_or_warn;
 use mcp_dock_lib_rs::{
-    Client, ClientReport, Env, Job, Scope, Task, check_name, fsx, parse_clients, perform,
+    Client, ClientReport, DockAction, Env, InstallPlan, Scope, check_name, execute, parse_clients,
     registered,
 };
 
@@ -165,7 +166,7 @@ impl<'a> Probe<'a> {
 
 /// `path` with its links resolved, or as it is when it cannot be (a program that is not there).
 fn resolved(path: &Path) -> PathBuf {
-    fsx::canonicalize_or_warn(path)
+    canonicalize_or_warn(path)
 }
 
 /// What an entry's command turns out to be.
@@ -375,7 +376,7 @@ pub fn repair(env: &Env, request: &RepairRequest, out: &mut dyn Write, err: &mut
             };
             found = true;
             tally.configs += 1;
-            let job = Job {
+            let job = InstallPlan {
                 env,
                 scope,
                 dry_run: request.dry_run,
@@ -471,7 +472,7 @@ impl Outcome {
 /// Fixes what `examination` found in one config and prints the config, each finding with what
 /// became of it, and what a dry run would write or run. Returns the exit status for this config.
 fn settle(
-    job: &Job<'_>,
+    job: &InstallPlan<'_>,
     client: Client,
     examination: &Examination,
     tally: &mut Tally,
@@ -483,11 +484,11 @@ fn settle(
         .iter()
         .any(|issue| issue.finding.is_fixable());
     let report: Option<ClientReport> = fixable.then(|| {
-        let task = Task::Repair {
+        let task = DockAction::Repair {
             write: &examination.write,
             remove: &examination.remove,
         };
-        perform(job, client, &task)
+        execute(job, client, &task)
     });
     let applied = report
         .as_ref()

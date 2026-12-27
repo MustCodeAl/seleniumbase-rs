@@ -1,14 +1,15 @@
 //! Run-wide settings (re-exported from `base::run_settings`) and `BaseCase` integration tests.
 
-#[cfg(all(feature = "visual", any(feature = "webdriver", test)))]
+#[cfg(all(feature = "visual", feature = "webdriver"))]
 pub(crate) use crate::base::run_settings::visual_match_folder;
+#[cfg(feature = "webdriver")]
+pub(crate) use crate::base::run_settings::{
+    BaselineAction, HEADLESS_MESSAGE_CAP, apply_check_level, baseline_dir, check_level,
+    check_page_structure,
+};
 pub use crate::base::run_settings::{
     DEFAULT_DEMO_PAUSE, DEFAULT_HIGHLIGHT_LOOPS, DEFAULT_MESSAGE_DURATION, DEFAULT_VERIFY_DELAY,
     MIN_TIMEOUT_MULTIPLIER, PauseKind, RunSettings, RunSettingsBuilder,
-};
-#[cfg(any(feature = "webdriver", test))]
-pub(crate) use crate::base::run_settings::{
-    HEADLESS_MESSAGE_CAP, apply_check_level, baseline_dir, check_level, check_page_structure,
 };
 
 #[cfg(all(test, feature = "webdriver"))]
@@ -81,7 +82,14 @@ mod base_case_tests {
         html: &str,
         level: u8,
     ) -> Result<(), SeleniumBaseError> {
-        check_page_structure(dir.path(), url, html, b"png", false, level)
+        check_page_structure(
+            dir.path(),
+            url,
+            html,
+            b"png",
+            BaselineAction::Compare,
+            level,
+        )
     }
 
     /// Whether the check at `level` fails with a difference.
@@ -117,7 +125,8 @@ mod base_case_tests {
             let dir = tempfile::tempdir().unwrap();
             let nested = dir.path().join("test").join("home");
 
-            check_page_structure(&nested, URL, PAGE, b"png", false, level).unwrap();
+            check_page_structure(&nested, URL, PAGE, b"png", BaselineAction::Compare, level)
+                .unwrap();
 
             assert_eq!(std::fs::read(nested.join("baseline.png")).unwrap(), b"png");
             assert_eq!(
@@ -137,7 +146,15 @@ mod base_case_tests {
     fn a_repainted_page_with_the_same_structure_is_not_a_difference() {
         let dir = baseline();
 
-        check_page_structure(dir.path(), URL, PAGE, b"another picture", false, 3).unwrap();
+        check_page_structure(
+            dir.path(),
+            URL,
+            PAGE,
+            b"another picture",
+            BaselineAction::Compare,
+            3,
+        )
+        .unwrap();
 
         assert_eq!(
             std::fs::read(dir.path().join("baseline.png")).unwrap(),
@@ -225,7 +242,8 @@ mod base_case_tests {
         let dir = baseline();
         assert!(check(&dir, URL, &changed, 1).is_err());
 
-        check_page_structure(dir.path(), URL, &changed, b"new", true, 1).expect("reset");
+        check_page_structure(dir.path(), URL, &changed, b"new", BaselineAction::Reset, 1)
+            .expect("reset");
         check(&dir, URL, &changed, 3).expect("the changed page is the baseline now");
         assert_eq!(
             std::fs::read(dir.path().join("baseline.png")).unwrap(),

@@ -14,10 +14,39 @@ Cargo.lock.bak
 *.swo
 *~
 
-# Documentation and examples (not needed at runtime)
-docs/
+# Documentation, examples, desktop apps, and helper scripts (not needed in CLI image,
+# except the two files embedded by `src/mcp/dev` via `include_str!`)
+docs/*
+!docs/guides/
+docs/guides/*
+!docs/guides/help/
+docs/guides/help/*
+!docs/guides/help/common-problems.mdx
 examples/
+apps/
+benches/
+contrib/
+docker/
+parity/*
+!parity/api.toml
+plugins/
+scripts/
+tools/
 *.md
+!README.md
+
+# Non-golden tests (keep tests/golden/ which is compiled into sbrs templates)
+tests/offline/
+tests/chrome/
+tests/benchmarks/
+tests/standalone/
+tests/fixtures/
+tests/integration/
+*.snap
+
+# Node / Playwright artifacts
+node_modules/
+crates/playwright/node_modules/
 
 # OS files
 .DS_Store
@@ -29,9 +58,17 @@ latest_logs/
 downloaded_drivers/
 
 # Tool state and agent worktrees (gigabytes of build output, never part of the image)
+.agents/
 .claude/
-.tokensave/
+.codex/
+.cursor/
+.deslop/
+.gemini/
+.ohmyrust/
 .serena/
+.tokensave/
+.unsloppy/
+anti-slop/
 book/
 
 # Files the local docker build wrapper leaves behind

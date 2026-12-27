@@ -4,6 +4,12 @@ sidebarTitle: "Fingerprint API"
 description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint: Fingerprint, FingerprintBuilder, presets, accessors, setters, JSON/file I/O, validation, diffing, Dimension, and supporting types."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Fingerprint API (v2 Identity Model)): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint: Fingerprint, FingerprintBuilder, presets, accessors, setters, JSON/file I/O, validation, diffing, Dimension, and supporting types. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `Fingerprint`; `FingerprintBuilder`; Core enums, errors & supporting structs. Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `Fingerprint`, `FingerprintBuilder`, `compare_to()`, `from_json()`, `to_json_pretty()`, `to_builder()`, `Fingerprint::default()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="blue">Layer 1: identity</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
 `seleniumbase_rs_stealth::identity::fingerprint` (`src/identity/fingerprint/mod.rs`, `compare.rs`, `file.rs`) defines `Fingerprint`, its immutable v2 configuration model, `FingerprintBuilder`, cross-field validation (`validate()`), comparison (`diff()`, `compare_to()`), JSON file persistence (`from_json()`, `to_json_pretty()`, `load()`, `save()`), and all top-level persona types.

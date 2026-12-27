@@ -5,6 +5,12 @@ description: "Authenticated CDP discovery and CdpStealthConfig for app-owned CEF
 keywords: ["tauri", "cdp", "chromium", "cef", "webview2", "stealth", "debugger"]
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Chromium CDP): Authenticated CDP discovery and CdpStealthConfig for app-owned CEF or WebView2, including fingerprint stealth and seleniumbase-rs plugins. Badges/requirements: GET. Topics covered: Discover the endpoint; Rust configuration: CdpStealthConfig; Client attachment and stealth. Key APIs/items on this page: `CdpStealthConfig`, `SBRS_AUTOMATION_TOKEN`, `Origin`, `debugging_port`, `SBRS_CDP_PORT`, `stealth_args`, `extra_args`, `CdpStealthConfig::default()`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+
+</Visibility>
+
 Discover the debugger of an app that owns its Chromium runtime: CEF on
 macOS/Linux or WebView2 on Windows. Paths follow
 `http://127.0.0.1:4445/{token}`; the [overview](/ecosystem/tauri-api/overview)

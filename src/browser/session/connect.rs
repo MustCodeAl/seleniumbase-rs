@@ -71,7 +71,12 @@ impl BrowserSession {
         } else {
             None
         };
-        let real_webdriver = is_real_webdriver(&driver);
+        let real_webdriver = reuse::is_real_webdriver(&driver);
+        if real_webdriver
+            && let Some(wait) = crate::config::RuntimeConfig::configured_implicit_wait_from_env()
+        {
+            driver.set_implicit_wait_timeout(wait).await?;
+        }
 
         let mut session = Self {
             driver: Some(driver),
@@ -127,7 +132,7 @@ impl BrowserSession {
             }
         };
         let cdp = config.is_cdp_enabled().then(|| CdpClient::new(&driver));
-        let real_webdriver = is_real_webdriver(&driver);
+        let real_webdriver = reuse::is_real_webdriver(&driver);
         Ok(Self {
             driver: Some(driver),
             cdp,
@@ -269,16 +274,4 @@ async fn place_window(driver: &WebDriver, config: &BrowserConfig) -> Result<(), 
         driver.maximize_window().await?;
     }
     Ok(())
-}
-
-/// Returns whether the connected WebDriver reported a non-empty W3C
-/// `browserVersion` capability (true for every real browser driver; false for
-/// minimal unit-test mock servers whose `New Session` reply omits it).
-fn is_real_webdriver(driver: &WebDriver) -> bool {
-    driver
-        .handle()
-        .capabilities()
-        .get("browserVersion")
-        .and_then(Value::as_str)
-        .is_some_and(|version| !version.is_empty())
 }

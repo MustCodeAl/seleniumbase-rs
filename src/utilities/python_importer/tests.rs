@@ -430,7 +430,15 @@ fn gap3_parameterized_tests_become_rstest_cases_and_set_up_runs_first() {
 
 #[test]
 fn gap3_an_if_whose_condition_cannot_be_translated_does_not_run_its_body() {
-    let result = in_class("if self.headed:\n    self.activate_demo_mode()");
+    let translated = in_class("if self.headed:\n    self.activate_demo_mode()");
+    assert!(
+        translated.diagnostics.is_empty(),
+        "{:?}",
+        translated.diagnostics
+    );
+    assert_has(&translated, &["if sb.is_headed() {"]);
+
+    let result = in_class("if self.custom_unmapped_flag:\n    self.activate_demo_mode()");
     assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
     assert_has(&result, &["TODO(source line 6)", "if false {"]);
 }

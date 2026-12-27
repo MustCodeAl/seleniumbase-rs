@@ -110,10 +110,10 @@ mod tests;
 pub mod tui;
 
 pub use commands::breakpoint_prompt;
-#[cfg(all(test, feature = "webdriver"))]
-pub(crate) use commands::breakpoint_prompt_with;
 pub(crate) use commands::folder_name;
-use commands::{PageInfo, PauseContext, banner_async, parse, save_screenshot};
+#[cfg(all(test, feature = "webdriver"))]
+pub(crate) use commands::{BreakpointPolicy, TerminalAttachment, breakpoint_prompt_with};
+use commands::{ColorMode, PageInfo, PauseContext, banner_async, parse, save_screenshot};
 
 /// The environment variable that turns `breakpoint()` off: `0`, `false`, `no`
 /// or `off`, as Python's `PYTHONBREAKPOINT=0` does.
@@ -427,13 +427,18 @@ impl<I: LineInput, W: Write + Send> DebugPrompt<I, W> {
         let _turn = TURN.lock().await;
         let folder = self.logs_dir.join(folder_name(test_id));
         let info = PageInfo::read(page).await;
+        let color = if self.color {
+            ColorMode::Colored
+        } else {
+            ColorMode::Plain
+        };
         let banner = banner_async(
             kind,
             test_id.to_owned(),
             message.to_owned(),
             info,
             scene.clone(),
-            self.color,
+            color,
         )
         .await?;
         self.say(&banner)?;

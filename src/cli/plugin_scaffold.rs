@@ -284,10 +284,16 @@ fn generate_cargo_toml(name: &str, opts: &PluginScaffoldOptions) -> String {
         backend_features = format!(", \"{b}\"");
     }
 
-    let bin_section = if opts.focus == "cli" || opts.template == "cli" {
+    let is_cli = opts.focus == "cli" || opts.template == "cli";
+    let bin_section = if is_cli {
         format!("\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n")
     } else {
         String::new()
+    };
+    let tokio_features = if is_cli {
+        r#"["macros", "rt-multi-thread"]"#
+    } else {
+        r#"["macros", "rt"]"#
     };
 
     format!(
@@ -300,7 +306,7 @@ license = "MIT"
 {bin_section}
 [dependencies]
 seleniumbase-rs = {{ version = "0.9", features = ["plugins-builtin"{backend_features}] }}
-tokio = {{ version = "1.40", features = ["full"] }}
+tokio = {{ version = "1", features = {tokio_features} }}
 serde = {{ version = "1.0", features = ["derive"] }}
 serde_json = "1.0"
 tracing = "0.1"
@@ -483,7 +489,7 @@ run = "sbrs doctor"
 
     format!(
         r#"[tools]
-rust = "1.100.1"
+rust = "1.101"
 
 [tool_alias]
 sbrs = "github:MustCodeAl/seleniumbase-rs"
@@ -516,7 +522,7 @@ depends = ["fmt", "lint", "test"]
 }
 
 fn generate_dockerfile() -> String {
-    r#"FROM rust:1.100-bookworm AS builder
+    r#"FROM rust:1.101-bookworm AS builder
 WORKDIR /app
 COPY . .
 RUN cargo test --no-run
@@ -540,7 +546,7 @@ services:
 }
 
 fn generate_gitlab_ci() -> String {
-    r#"image: rust:1.100-bookworm
+    r#"image: rust:1.101-bookworm
 
 stages:
   - test
@@ -566,7 +572,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.101.0
           components: clippy, rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
@@ -746,7 +752,7 @@ mod tests {
             .iter()
             .find(|(p, _)| p.ends_with(".mise.toml"))
             .expect(".mise.toml generated");
-        assert!(content.contains("rust = \"1.100.1\""));
+        assert!(content.contains("rust = \"1.101\""));
         assert!(content.contains("[tool_alias]"));
         assert!(content.contains("[tasks.fmt]"));
         assert!(content.contains("[tasks.lint]"));

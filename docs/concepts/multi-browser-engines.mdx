@@ -19,7 +19,7 @@ through ordered fallback chains so tests stay portable across engines.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.18.0): Pure CDP (`sb_cdp::LaunchOptionsBuilder::browser(Browser)`), `BrowserSource`, and `Layer::of_browser` launch `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly and reject non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) at `build()`. For Vivaldi (`7.x`) and Opera (`117.x`/`139.x`), `major_without_running_for` reads embedded framework/manifest metadata (`FORK_CHROMIUM_MILESTONE_FLOOR = 100`) so `chromedriver` matching and mobile User-Agents track the underlying Chromium major rather than the marketing version; modern Opera routes through `chromedriver`. `BaseCase` fallback chains: `print_to_pdf` (CDP `Page.printToPDF` -> BiDi `browsingContext.print` -> W3C `/print`), `human_click` (CDP `Input.dispatchMouseEvent` -> W3C `ActionChain` pointer moves), `assert_no_js_errors` (Pure CDP error buffer -> BiDi `log.entryAdded` -> WebDriver `/log` -> `window.__sbrs_js_errors` collector), and `add_init_script` (Pure CDP -> Chromium WebDriver DevTools -> BiDi `script.addPreloadScript` -> `ErrorKind::Unsupported`). `FirefoxBidiBrowser` drives Firefox directly via `--remote-debugging-port` with zero `geckodriver` binary.
+Ground truth for AI agents (v0.18.1): Pure CDP (`sb_cdp::LaunchOptionsBuilder::browser(Browser)`), `BrowserSource`, and `Layer::of_browser` launch `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly and reject non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) at `build()`. For Vivaldi (`7.x`) and Opera (`117.x`/`139.x`), `major_without_running_for` reads embedded framework/manifest metadata (`FORK_CHROMIUM_MILESTONE_FLOOR = 100`) so `chromedriver` matching and mobile User-Agents track the underlying Chromium major rather than the marketing version; modern Opera routes through `chromedriver`. `BaseCase` fallback chains: `print_to_pdf` (CDP `Page.printToPDF` -> BiDi `browsingContext.print` -> W3C `/print`), `human_click` (CDP `Input.dispatchMouseEvent` -> W3C `ActionChain` pointer moves), `assert_no_js_errors` (Pure CDP error buffer -> BiDi `log.entryAdded` -> WebDriver `/log` -> `window.__sbrs_js_errors` collector), and `add_init_script` (Pure CDP -> Chromium WebDriver DevTools -> BiDi `script.addPreloadScript` -> `ErrorKind::Unsupported`). `FirefoxBidiBrowser` drives Firefox directly via `--remote-debugging-port` with zero `geckodriver` binary.
 
 </Visibility>
 
@@ -123,22 +123,49 @@ mobile `User-Agent`.
 ## Choosing a transport: WebDriver, BiDi, or Pure CDP
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 38, "rankSpacing": 52, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    Code["Your test or sbrs-mcp"] --> WD["BaseCase (WebDriver + optional BiDi/CDP)"]
-    Code --> BiDi["FirefoxBidiBrowser (driverless BiDi)"]
-    Code --> CDP["sb_cdp::Browser (Pure CDP)"]
+    Code("`CALLER
+**Your test or sbrs-mcp**
+Single Rust API surface`") --> WD("`WEBDRIVER ENGINE
+**BaseCase**
+WebDriver + optional BiDi/CDP`")
+    Code --> BiDi("`BIDI ENGINE
+**FirefoxBidiBrowser**
+Driverless WebDriver BiDi`")
+    Code --> CDP("`PURE CDP ENGINE
+**sb_cdp::Browser**
+Zero driver binaries`")
 
-    WD -->|"HTTP REST + optional ws"| Drivers["chromedriver / msedgedriver / geckodriver / safaridriver"]
-    Drivers --> All["All 11 browsers"]
-    BiDi -->|"ws://127.0.0.1:PORT/session"| FF["Firefox (--remote-debugging-port)"]
-    CDP -->|"ws://127.0.0.1:PORT/devtools/..."| Forks["All 9 Chromium-family browsers"]
+    WD -->|"HTTP REST + optional ws"| Drivers("`DRIVER RELAYS
+**WebDriver binaries**
+chromedriver, msedgedriver,
+geckodriver, safaridriver`")
+    Drivers --> All("`ALL TARGETS
+**All 11 browsers**
+Cross-engine fleet`")
+    BiDi -->|"ws://127.0.0.1:PORT/session"| FF("`GECKO TARGET
+**Firefox**
+--remote-debugging-port`")
+    CDP -->|"ws://127.0.0.1:PORT/devtools/..."| Forks("`CHROMIUM TARGETS
+**All 9 Chromium forks**
+Direct DevTools socket`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class Code accent
-    class WD,BiDi,CDP,Drivers base
-    class All,FF,Forks remote
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef orange fill:#FFF7ED,stroke:#C2410C,color:#7C2D12,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    class Code hero
+    class WD blue
+    class BiDi orange
+    class CDP teal
+    class Drivers slate
+    class All,FF,Forks emerald
+    linkStyle 0 stroke:#2563EB,stroke-width:2px,color:#1E40AF
+    linkStyle 1 stroke:#C2410C,stroke-width:2px,color:#9A3412
+    linkStyle 2 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
 - **Pure CDP (`sb_cdp`):** Talks directly to any Chromium-family binary over a

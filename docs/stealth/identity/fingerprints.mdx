@@ -3,6 +3,12 @@ title: "Fingerprints"
 sidebarTitle: "Fingerprints"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Fingerprints): Topics covered: One setting, five states; Fingerprint presets; Randomised identities; Building a custom fingerprint; Consistency; What is spoofed. Key APIs/items on this page: `Fingerprint`, `Spoof`, `Natural`, `Random`, `Value`, `Off`, `Mimic`, `FingerprintBuilder::build`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 A `Fingerprint` says what the browser claims to be. It holds one `Spoof` per
 setting, so for each one you say whether the browser's own value, a drawn
 value, a given value or nothing is wanted. How the claims are delivered is the

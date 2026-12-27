@@ -4,6 +4,12 @@ sidebarTitle: "antibot-detector"
 description: "Multi-signal detection plugin identifying Cloudflare, DataDome, Akamai, Kasada, PerimeterX, Imperva, AWS WAF, FingerprintJS, reCAPTCHA, and hCaptcha."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (antibot-detector Plugin): Multi-signal detection plugin identifying Cloudflare, DataDome, Akamai, Kasada, PerimeterX, Imperva, AWS WAF, FingerprintJS, reCAPTCHA, and hCaptcha. Badges/requirements: Community plugin, no unsafe. Topics covered: Supported providers; Install; Usage. Key APIs/items on this page: `BotProtectionKind`, `ProtectionCategory`, `SignalKind`, `Cloudflare`, `cf_clearance`, `__cf_bm`, `__cfwaitingroom`, `DataDome`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
 `antibot-detector` (`plugins/antibot-detector` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) performs multi-signal static and runtime analysis over page HTML, scripts, iframes, cookies, and response headers to classify anti-bot vendors, WAFs, CAPTCHAs, and fingerprinting scripts.

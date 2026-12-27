@@ -426,12 +426,18 @@ fn flags_of(row: &OptionSpec) -> String {
 /// # Examples
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use seleniumbase_rs::config::env_vars::variables;
 ///
 /// let all = variables();
-/// let browser = all.iter().find(|variable| variable.name == "SB_BROWSER").unwrap();
+/// let browser = all
+///     .iter()
+///     .find(|variable| variable.name == "SB_BROWSER")
+///     .ok_or("missing SB_BROWSER variable")?;
 /// assert_eq!(browser.default, "chrome");
 /// assert!(browser.flag.contains("--firefox"));
+/// # Ok(())
+/// # }
 /// ```
 #[must_use]
 pub fn variables() -> Vec<Variable> {
@@ -669,12 +675,13 @@ impl<'a> EnvVars<'a> {
     pub(crate) fn switch(&self, name: &str) -> Result<Option<bool>, SeleniumBaseError> {
         self.text(name)
             .map(|value| {
-                crate::config::text::parse_bool(&value).map_err(|_| {
+                crate::config::text::parse_bool(&value).map_err(|error| {
                     refusal(
                         name,
                         &value,
                         "expected true, 1, yes, on, false, 0, no or off",
                     )
+                    .with_source(error)
                 })
             })
             .transpose()

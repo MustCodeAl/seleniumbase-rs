@@ -4,6 +4,12 @@ sidebarTitle: "TLS server"
 description: "EphemeralCa: an in-memory P-256 CA, one leaf per host, never written to disk."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::tls_server): EphemeralCa: an in-memory P-256 CA, one leaf per host, never written to disk. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `tls_server::ca`; `tls_server`; Functions; Related. Key APIs/items on this page: `tls_server`, `MitmProxy`, `EphemeralCa`, `ALPN_HTTP1`, `DEFAULT_HANDSHAKE_TIMEOUT`, `DEFAULT_LEAF_CAPACITY`, `MAX_LEAF_CAPACITY`, `CaOptions`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `tls_server` is the certificate authority `MitmProxy` uses. `EphemeralCa` is an in-memory P-256 CA. It issues one leaf per host, pinned by SPKI, and never writes a key to disk.

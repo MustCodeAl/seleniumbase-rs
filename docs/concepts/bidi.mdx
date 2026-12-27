@@ -18,7 +18,7 @@ driverless Firefox sessions via `FirefoxBidiBrowser`.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.18.0): W3C BiDi works both alongside WebDriver (`config.session.bidi = true`, `BrowserSession` / `BaseCase`) and directly without `geckodriver` via `FirefoxBidiBrowser` (`src/firefox_bidi/mod.rs`, `ws://127.0.0.1:<port>/session`). `BaseCase` / `BrowserSession` and `FirefoxBidiBrowser` expose `script.addPreloadScript`, `emulation.setTimezoneOverride`, `emulation.setGeolocationOverride`, `emulation.setLocaleOverride`, `emulation.setForcedColorsModeThemeOverride`, `permissions.setPermission`, `browsingContext.setViewport`, `browsingContext.print`, `browsingContext.captureScreenshot` (`origin: "document"`), `browser.createUserContext`, and `network.continueWithAuth` (`ContinueWithAuthWire` fixing `camelCase` `"provideCredentials"`). `BrowserPolicy::ad_block` and `Rule` intercepts run on `network.addIntercept` (`beforeRequestSent`) with `resource_type_from_bidi` mapping BiDi `request.destination` / `initiatorType` (and `ws://`/`wss://`) to `ResourceType`.
+Ground truth for AI agents (v0.18.1): W3C BiDi works both alongside WebDriver (`config.session.bidi = true`, `BrowserSession` / `BaseCase`) and directly without `geckodriver` via `FirefoxBidiBrowser` (`src/firefox_bidi/mod.rs`, `ws://127.0.0.1:<port>/session`). `BaseCase` / `BrowserSession` and `FirefoxBidiBrowser` expose `script.addPreloadScript`, `emulation.setTimezoneOverride`, `emulation.setGeolocationOverride`, `emulation.setLocaleOverride`, `emulation.setForcedColorsModeThemeOverride`, `permissions.setPermission`, `browsingContext.setViewport`, `browsingContext.print`, `browsingContext.captureScreenshot` (`origin: "document"`), `browser.createUserContext`, and `network.continueWithAuth` (`ContinueWithAuthWire` fixing `camelCase` `"provideCredentials"`). `BrowserPolicy::ad_block` and `Rule` intercepts run on `network.addIntercept` (`beforeRequestSent`) with `resource_type_from_bidi` mapping BiDi `request.destination` / `initiatorType` (and `ws://`/`wss://`) to `ResourceType`.
 
 </Visibility>
 
@@ -27,26 +27,43 @@ Ground truth for AI agents (v0.18.0): W3C BiDi works both alongside WebDriver (`
 WebDriver BiDi (Bidirectional) is the next-generation cross-browser automation protocol standardized by the W3C. While classic WebDriver operates as a request-response HTTP protocol, WebDriver BiDi establishes a persistent, full-duplex WebSocket connection between the test harness and the browser.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 54, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    subgraph Classic["Classic WebDriver (HTTP/1.1)"]
-        ClientA["Client"] -->|"POST /session/{id}/element"| DriverA["Driver"]
+    subgraph Classic["`**Classic WebDriver (HTTP/1.1)**`"]
+        ClientA("`CALLER
+**Client**
+Sends one request at a time`") -->|"POST /session/{id}/element"| DriverA("`RELAY
+**Driver**
+HTTP server process`")
         DriverA -->|"200 OK (Element ID)"| ClientA
         ClientA -.->|"Poll loop"| DriverA
     end
 
-    subgraph BiDi["WebDriver BiDi (WebSocket)"]
-        ClientB["Client"] <-->|"ws://localhost:9222/session"| DriverB["Browser Engine"]
+    subgraph BiDi["`**WebDriver BiDi (WebSocket)**`"]
+        ClientB("`CALLER
+**Client**
+Subscribes to live streams`") <-->|"ws://localhost:9222/session"| DriverB("`ENGINE
+**Browser Engine**
+Native bidirectional socket`")
         DriverB -->|"push: log.entryAdded"| ClientB
         DriverB -->|"push: network.responseCompleted"| ClientB
         ClientB -->|"command: session.subscribe"| DriverB
     end
 
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    classDef remote fill:#1E3A5F,stroke:#3B82F6,color:#F8FAFC,stroke-width:1.5px
-    class ClientA,DriverA,ClientB base
-    class DriverB remote
-    style Classic fill:none,stroke:#64748B,stroke-width:1.5px,stroke-dasharray:4 4
-    style BiDi fill:none,stroke:#CE422B,stroke-width:1.5px,stroke-dasharray:4 4
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef amber fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class ClientA slate
+    class DriverA amber
+    class ClientB teal
+    class DriverB hero
+    style Classic fill:#F8FAFC,stroke:#64748B,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#334155
+    style BiDi fill:#FFFBF7,stroke:#C53A23,stroke-width:1.75px,stroke-dasharray:6 4,rx:14px,ry:14px,color:#991B1B
+    linkStyle 2 stroke:#D97706,stroke-width:1.75px,color:#92400E
+    linkStyle 3 stroke:#0D9488,stroke-width:2px,color:#115E59
+    linkStyle 4 stroke:#C53A23,stroke-width:2px,color:#991B1B
+    linkStyle 5 stroke:#C53A23,stroke-width:2px,color:#991B1B
 ```
 
 ---

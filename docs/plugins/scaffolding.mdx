@@ -111,6 +111,12 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
+<Visibility for="agents">
+
+Summary for AI exports (Plugin Scaffolding): Generate a ready-to-build plugin crate with sbrs-dev plugin new, the Rust plugin_scaffold API, or the dev MCP server. Topics covered: CLI command (`sbrs-dev plugin new`); Generated directory structure; Programmatic Rust API; MCP `dev` server tool (`scaffold_plugin`). Key APIs/items on this page: `seleniumbase_rs::cli::plugin_scaffold`, `Plugin`, `before_launch`, `on_browser`, `on_page_created`, `on_close`, `scaffold_plugin`, `PascalCase`. Crate: `seleniumbase-rs-plugins` v0.16.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+
+</Visibility>
+
 `sbrs-dev plugin new` generates a ready-to-build Rust plugin crate with tests, optional CLI entry points, CI or container configurations, and AI coding assistant rules. When run with no `<NAME>` (with the `tui` feature enabled), it launches an interactive terminal wizard by default. The same generator is exposed programmatically in `seleniumbase_rs::cli::plugin_scaffold` and as a read-only inspection tool on the `dev` MCP server (`sbrs-mcp --server dev`).
 
 For low-level `Plugin` trait hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) in a standalone `seleniumbase-rs-plugin` crate, see [Writing your own plugin](/plugins/writing-your-own).

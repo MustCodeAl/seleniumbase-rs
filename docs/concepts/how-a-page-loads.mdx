@@ -4,6 +4,12 @@ sidebarTitle: "How a page loads"
 description: "What happens between typing a URL and a page you can click, and how the browser draws it: DNS, TLS, HTTP, parsing HTML into the DOM, CSS, JavaScript and the lifecycle events, what 'page loaded' really means, why automation needs waits, then the rendering pipeline (style, layout, paint, composite), reflow and repaint, animations, Core Web Vitals, the Performance API and Lighthouse."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (How a web page loads and renders): What happens between typing a URL and a page you can click, and how the browser draws it: DNS, TLS, HTTP, parsing HTML into the DOM, CSS, JavaScript and the lifecycle events, what 'page loaded' really means, why automation needs waits, then the rendering pipeline (style, layout, paint, composite), reflow and repaint, animations, Core Web Vitals, the Performance API and Lighthouse. Topics covered: From URL to bytes; From HTML to something you can click; From bytes to pixels; Reflow and repaint; The events, and what "loaded" means; Why automation needs waits. Key APIs/items on this page: `XMLHttpRequest`, `DOMContentLoaded`, `Network`, `Page::goto`, `Locator`, `PerformanceObserver`, `BaseCase::wait_for_ready_state_complete`, `BaseCase::execute_script`. Conceptual reference for `seleniumbase-rs` v0.18.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+
+</Visibility>
+
 <Info>
 
 **In short:** a page does not arrive; it is *assembled*. The browser finds a
@@ -57,24 +63,30 @@ new URL. The `#results` fragment is never sent: it is for the browser only.
 ## From HTML to something you can click
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#2563EB", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#EFF6FF", "labelBoxBorderColor": "#2563EB", "labelTextColor": "#1E3A8A", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
-    box rgba(206, 66, 43, 0.08)
+    autonumber
+    box rgb(255, 247, 237) Origin
         participant S as Server
     end
-    box rgba(100, 116, 139, 0.09)
+    box rgb(239, 246, 255) Document Engine
         participant P as Browser parser
         participant N as Network
+    end
+    box rgb(240, 253, 250) Compositor
         participant R as Rendering
     end
-    S-->>P: HTML bytes start to arrive
-    P->>P: build the DOM, element by element
-    P->>N: found a stylesheet, a script, images: fetch them
-    N-->>P: CSS arrives
-    P->>R: DOM plus CSS
-    R->>R: layout, then paint on screen
-    N-->>P: JavaScript arrives and runs
-    P->>P: the script changes the DOM
-    P->>R: layout and paint again
+    rect rgb(248, 250, 252)
+        S-->>P: HTML bytes start to arrive
+        P->>P: build the DOM, element by element
+        P->>N: found a stylesheet, a script, images: fetch them
+        N-->>P: CSS arrives
+        P->>R: DOM plus CSS
+        R->>R: layout, then paint on screen
+        N-->>P: JavaScript arrives and runs
+        P->>P: the script changes the DOM
+        P->>R: layout and paint again
+    end
 ```
 
 *The steps overlap: the browser starts parsing before the download ends.*
@@ -110,16 +122,38 @@ something you can see. It does that in five steps, called the **rendering
 pipeline**.
 
 ```mermaid
+%%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 34, "rankSpacing": 44, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
-    A["1. Parse<br/>HTML to DOM, CSS to CSSOM"] --> B["2. Style<br/>which rules apply to each element"]
-    B --> C["3. Layout<br/>size and position of every box"]
-    C --> D["4. Paint<br/>draw text, colours, borders into layers"]
-    D --> E["5. Composite<br/>the GPU stacks the layers on screen"]
+    A("`STEP 1
+**Parse**
+HTML to DOM,
+CSS to CSSOM`") --> B("`STEP 2
+**Style**
+Match rules to
+each element`")
+    B --> C("`STEP 3
+**Layout**
+Size and position
+of every box`")
+    C --> D("`STEP 4
+**Paint**
+Draw text, colours,
+borders into layers`")
+    D --> E("`DONE
+**Composite**
+GPU stacks layers
+on screen`")
 
-    classDef accent fill:#CE422B,stroke:#991B1B,color:#FFFFFF,stroke-width:2px
-    classDef base fill:#1E293B,stroke:#475569,color:#F8FAFC,stroke-width:1.5px
-    class A accent
-    class B,C,D,E base
+    classDef slate fill:#F8FAFC,stroke:#94A3B8,color:#0F172A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef violet fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
+    classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
+    class A slate
+    class B blue
+    class C teal
+    class D violet
+    class E hero
 ```
 
 *The rendering pipeline. Later steps depend on earlier ones.*

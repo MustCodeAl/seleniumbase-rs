@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::core::test_run::{
@@ -29,9 +29,7 @@ pub(crate) const ROOT_VARIABLE: &str = "SB_REPORT_ROOT";
 
 /// A run id nobody else has: the process, and the time in milliseconds.
 pub(crate) fn new_run_id() -> String {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis());
+    let millis = jiff::Timestamp::now().as_millisecond().max(0);
     format!("sbrs-{}-{millis}", std::process::id())
 }
 
@@ -213,13 +211,19 @@ pub(crate) async fn show_report(page: &Path) -> Result<(), SeleniumBaseError> {
         .url(file_url(page))
         .build()?;
     let browser = Browser::launch(options).await?;
+    let mut events = browser.events();
     println!("*** Close the html report window to continue. ***");
     while browser.is_connected() {
         match browser.list_pages().await {
             Ok(pages) if !pages.is_empty() => {}
             _ => break,
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        if matches!(
+            tokio::time::timeout(Duration::from_millis(500), events.next()).await,
+            Ok(None)
+        ) {
+            break;
+        }
     }
     // The window is gone, or the browser; log at debug if close reports an error.
     if let Err(error) = browser.close().await {

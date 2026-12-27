@@ -1,0 +1,160 @@
+---
+title: "Error Handling, Hints & Recovery"
+sidebarTitle: "Error handling"
+description: "How SeleniumBaseError works in practice: matching ErrorKind and ErrorRemediation without parsing error strings, attaching step context, handling sbrs exit codes, and capturing traces on failure."
+keywords: ["error handling", "SeleniumBaseError", "ErrorKind", "ErrorRemediation", "sb_context", "exit codes", "retry"]
+---
+
+<Visibility for="agents">
+
+Summary for AI exports: Every fallible call in `seleniumbase-rs` returns `Result<T, SeleniumBaseError>` (`seleniumbase_rs::Result<T>`). `SeleniumBaseError` is an opaque three-word struct (Send + Sync); inspect `error.kind()` (`ErrorKind`), `error.remediation()` (`ErrorRemediation`: `Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, `Terminal`), `error.hint()`, `error.category()`, and `error.exit_code()` (sync methods, no `.await`). Wrap calls with `ResultExt::sb_context("step name")` (`use seleniumbase_rs::prelude::*;`) without losing the inner `ErrorKind`, `remediation()`, or `exit_code()`. Never match error messages by string. Enable feature `error-backtrace` with `RUST_BACKTRACE=1` for captured backtraces.
+
+</Visibility>
+
+Every fallible browser, network, and configuration call in `seleniumbase-rs` returns `seleniumbase_rs::Result<T>`, an alias for `std::result::Result<T, SeleniumBaseError>`. Rather than matching on fragile error strings, match on `error.kind()` and `error.remediation()`.
+
+## Inspecting an error (all sync)
+
+Every inspector on `SeleniumBaseError` is synchronous (no `.await`). Even when you wrap a failure with `sb_context`, the predicates and advice automatically look through the context wrapper to the root cause.
+
+| Method | Return type | What it gives you |
+| --- | --- | --- |
+| `error.kind()` | `&ErrorKind` | Exact variant (`ElementNotFound`, `WaitTimeout`, `StrictModeViolation`, `Captcha`, `BrowserDisconnected`, `InvalidConfig`, `AssertionFailed`, etc.). |
+| `error.remediation()` | `ErrorRemediation` | Actionable recovery bucket: `Retry`, `RestartSession`, `SolveChallenge`, `FixInput`, or `Terminal`. |
+| `error.hint()` | `Option<String>` | Concrete fix hint (for example, the failing selector and likely typo, or a Chrome/chromedriver mismatch command). |
+| `error.category()` | `&'static str` | Stable snake_case identifier for metrics and structured logs (such as `"element_not_found"`). |
+| `error.exit_code()` | `i32` | Deterministic CLI exit status (`1`–`7`) shared with `sbrs`. |
+
+## Branching on `ErrorRemediation`
+
+Use `ErrorRemediation` in workers, scrapers, or retry loops so transient failures retry, crashed browsers restart cleanly, and bad selectors fail immediately instead of burning retries.
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+use std::time::Duration;
+
+async fn fetch_heading(page: &CdpPage, url: &str) -> Result<String> {
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        match load_once(page, url).await {
+            Ok(text) => return Ok(text),
+            Err(err) => match err.remediation() {
+                ErrorRemediation::Retry if attempts < 3 => {
+                    tracing::warn!(attempt = attempts, category = err.category(), "retrying: {err}");
+                    seleniumbase_rs::tokio::time::sleep(Duration::from_millis(300 * attempts)).await;
+                }
+                ErrorRemediation::SolveChallenge => {
+                    tracing::warn!("blocked by challenge: {err}");
+                    return Err(err);
+                }
+                ErrorRemediation::RestartSession => {
+                    tracing::error!("browser died; caller should acquire a fresh session");
+                    return Err(err);
+                }
+                ErrorRemediation::FixInput | ErrorRemediation::Terminal | _ => {
+                    return Err(err);
+                }
+            },
+        }
+    }
+}
+
+async fn load_once(page: &CdpPage, url: &str) -> Result<String> {
+    page.goto(url).await.sb_context("opening landing page")?;
+    page.locator("h1").text().await.sb_context("reading page heading")
+}
+```
+
+### What maps to each remediation bucket
+
+| `ErrorRemediation` | Covered `ErrorKind` variants | Recommended caller action |
+| --- | --- | --- |
+| `Retry` | `WaitTimeout`, `StaleElement`, `ElementNotInteractable`, `Navigation`, `Network`, `Download`, and transient `DriverErrorKind` | Re-locate or retry with short backoff. |
+| `RestartSession` | `BrowserDisconnected`, `SessionNotStarted`, `DriverErrorKind::BrowserLaunch` | Close the dead handle and launch or lease a fresh browser. |
+| `SolveChallenge` | `Captcha` | Invoke a challenge handler or escalate for manual review. |
+| `FixInput` | `InvalidSelector`, `StrictModeViolation`, `InvalidConfig`, `Parse`, `Json`, `Unsupported` | Do not retry; fix the selector, config, or input data. |
+| `Terminal` | `AssertionFailed`, `ElementNotFound`, `Authentication`, `Io`, `Database`, `Plugin`, `CdpDriver`, `Pdf`, `Screenshot` | Record the failure artifact and stop. |
+
+## Adding step context with `sb_context`
+
+In a multi-step checkout or onboarding test, a raw `element not found: button.primary` error does not tell you which screen failed. Attach a short step name with `ResultExt::sb_context` (included in `prelude::*`):
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+
+async fn submit_order(page: &CdpPage) -> Result<()> {
+    page.locator("#shipping-next")
+        .click()
+        .await
+        .sb_context("advancing past shipping step")?;
+
+    page.locator("#place-order")
+        .click()
+        .await
+        .sb_context("confirming final order")?;
+
+    Ok(())
+}
+```
+
+Formatting with `{}` prints `confirming final order: element not found: #place-order (strategy: css selector)`, while `error.exit_code()`, `error.remediation()`, and `error.hint()` still resolve from the underlying `ElementNotFound` cause.
+
+## Matching specific `ErrorKind` variants
+
+When a workflow needs fine-grained handling (such as distinguishing a strict-mode multi-match from a missing element), match on `error.kind()`:
+
+```rust,no_run
+use seleniumbase_rs::prelude::*;
+
+fn explain_failure(err: &SeleniumBaseError) {
+    match err.kind() {
+        ErrorKind::StrictModeViolation { selector, count } => {
+            eprintln!("Selector `{selector}` matched {count} elements; narrow it or call .first().");
+        }
+        ErrorKind::ElementNotFound { selector, strategy } => {
+            eprintln!("Could not find `{selector}` using {strategy}.");
+        }
+        ErrorKind::WaitTimeout(_) => {
+            eprintln!("Timed out waiting for condition: {err}");
+        }
+        _ => eprintln!("Failure ({}): {err}", err.category()),
+    }
+    if let Some(hint) = err.hint() {
+        eprintln!("Hint: {hint}");
+    }
+}
+```
+
+## CLI exit codes (`sbrs`)
+
+Both `SeleniumBaseError::exit_code()` and the `sbrs` binary map error categories to stable exit statuses so CI scripts can distinguish test failures from environment problems:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Test or assertion failed (`AssertionFailed`) |
+| `2` | Invalid input, selector, or configuration (`InvalidSelector`, `StrictModeViolation`, `InvalidConfig`, `Parse`) |
+| `3` | Element missing, stale, or wait timed out (`ElementNotFound`, `WaitTimeout`, `StaleElement`) |
+| `4` | Browser or driver failure (`BrowserLaunch`, `BrowserDisconnected`, `SessionNotStarted`, `CdpDriver`, `WebDriver`) |
+| `5` | Network, navigation, or challenge failure (`Network`, `Navigation`, `Captcha`, `Download`) |
+| `6` | Local file, screenshot, PDF, or database I/O failure |
+| `7` | MCP server or protocol error |
+| `130` / `143` | Interrupted by `Ctrl-C` (`SIGINT`) or `SIGTERM` |
+
+## Capturing backtraces
+
+Backtrace capture is off by default so hot error paths stay fast. Enable the `error-backtrace` Cargo feature when diagnosing deep call stacks, then run with `RUST_BACKTRACE=1`:
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1", features = ["error-backtrace"] }
+```
+
+When enabled, `error.backtrace()` returns `Option<&std::backtrace::Backtrace>`.
+
+## See also
+
+- [Troubleshooting](/guides/help/common-problems) for concrete solutions to startup, selector, and container errors.
+- [Errors, config & browser API](/api/error-config-browser) for the complete `ErrorKind` variant reference.
+- [Tracing and Logging](/guides/configure-runs/tracing) for `init_tracing()`, `RUST_LOG`, and `SB_LOG_LEVEL`.

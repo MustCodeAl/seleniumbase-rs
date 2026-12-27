@@ -1,0 +1,294 @@
+---
+title: "Recipes: Everyday Browser Tasks"
+sidebarTitle: "Cookbook"
+description: "Copy-pasteable async Rust functions for common browser automation tasks: session cookie reuse, waiting on JSON API responses, downloads and uploads, iframes and Shadow DOM, table scraping, offline mocks, and virtual timers."
+keywords: ["cookbook", "recipes", "examples", "cookies", "api", "downloads", "shadow dom", "iframes", "mock", "virtual clock"]
+---
+
+Each recipe below is a self-contained `async fn` using the exact imports and `.await?` syntax of `seleniumbase-rs` `v0.18.0`. Drop any function into a project built on the [Cheat Sheet starter templates](/guides/get-started/quick-reference#starter-templates-you-can-copy).
+
+<Visibility for="agents">
+
+Cookbook conventions (v0.18.0):
+- Every example uses `seleniumbase_rs::tokio` and `seleniumbase_rs::json::{json, Value}` rather than external `tokio` or `serde_json` crate imports.
+- Sub-handles on `sb_cdp::Page` (`page.locator(sel)`, `page.cookies()`, `page.api()`, `page.clock()`, `page.expect()`) are **sync**; terminal operations on them (`click().await?`, `save(...).await?`, `get(...).await?`, `fast_forward(...).await?`) are **async** (`.await?`).
+- On `ApiResponse`, all status/body/JSON assertions (`assert_status_ok()?`, `assert_json_path(path, &val)?`, `json()?`) are **sync** (`Result<...>`, no `.await`).
+
+</Visibility>
+
+## 1. Sign in once and reuse cookies across runs
+
+Logging in through an MFA or SSO form on every test slows suites down. Sign in once, write the cookie jar to disk, and reload it in later sessions before opening authenticated routes.
+
+<CodeGroup>
+
+```rust,no_run Pure CDP
+use std::path::Path;
+
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::Result;
+
+pub async fn save_login_session(
+    page: &Page,
+    user: &str,
+    pass: &str,
+    cookie_file: &Path,
+) -> Result<()> {
+    page.goto("https://app.example.com/login").await?;
+    page.locator("#email").fill(user).await?;
+    page.locator("#password").fill(pass).await?;
+    page.locator("button[type='submit']").click().await?;
+    page.expect().to_contain_url("/dashboard").await?;
+
+    // `page.cookies()` is sync; `.save(...)` is async.
+    page.cookies().save(cookie_file, None).await?;
+    Ok(())
+}
+
+pub async fn open_with_saved_session(page: &Page, cookie_file: &Path) -> Result<()> {
+    // Load cookies into the browser jar before navigating to the protected page.
+    page.cookies().load(cookie_file, None).await?;
+    page.goto("https://app.example.com/dashboard").await?;
+    page.locator("#account-menu").expect().to_be_visible().await
+}
+```
+
+```rust,no_run BaseCase (WebDriver)
+use seleniumbase_rs::{BaseCase, Result};
+
+pub async fn save_and_restore_webdriver_cookies(sb: &mut BaseCase) -> Result<()> {
+    sb.open("https://seleniumbase.io/simple/login").await?;
+    sb.type_text("#username", "demo_user").await?;
+    sb.type_text("#password", "secret_pass").await?;
+    sb.click("#log-in").await?;
+    sb.assert_text("Welcome!", "h1").await?;
+
+    // Writes to `saved_cookies/login_cookies.txt` under the active run folder.
+    sb.save_cookies("login_cookies.txt").await?;
+
+    sb.delete_all_cookies().await?;
+    sb.load_cookies("login_cookies.txt").await?;
+    sb.refresh().await?;
+    sb.assert_text("Welcome!", "h1").await
+}
+```
+
+</CodeGroup>
+
+## 2. Wait for an XHR/fetch response and verify backend state
+
+Start `page.wait_for_response(...)` concurrently with the click that triggers the request using `tokio::try_join!`, then reuse the browser's live session cookies via `page.api()` to verify the REST endpoint directly.
+
+```rust,no_run
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::{tokio, Result};
+
+pub async fn create_invoice_and_verify_api(page: &Page) -> Result<()> {
+    page.goto("https://app.example.com/invoices/new").await?;
+    page.locator("#customer").fill("Acme Corp").await?;
+    page.locator("#amount").fill("250.00").await?;
+
+    let (network_event, ()) = tokio::try_join!(
+        page.wait_for_response(|res| {
+            res.url.contains("/api/invoices") && res.status == 201
+        }),
+        page.locator("#create-invoice").click(),
+    )?;
+    assert_eq!(network_event.mime_type, "application/json");
+
+    // `page.api()` is sync and shares the tab's cookies.
+    // `.get(...)` is `.await?`; `ApiResponse` assertions are sync (`?`, no `.await`).
+    let api = page.api().base_url("https://app.example.com");
+    let latest = api.get("/api/invoices/latest").await?;
+    latest
+        .assert_status_ok()?
+        .assert_json_path("customer", &json!("Acme Corp"))?;
+    Ok(())
+}
+```
+
+## 3. Download reports and upload files
+
+`page.download_by_click` configures Chromium's download directory, clicks the trigger element, ignores partial `.crdownload` files, and returns the completed `PathBuf`. For `<input type="file">` uploads on WebDriver, use `BaseCase::choose_file`.
+
+<CodeGroup>
+
+```rust,no_run Download a file (Pure CDP)
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::Result;
+
+pub async fn export_csv_report(page: &Page, out_dir: &Path) -> Result<PathBuf> {
+    page.goto("https://app.example.com/reports").await?;
+    let saved_path = page.download_by_click("#export-csv", out_dir).await?;
+    page.assert_downloaded_file("monthly-report.csv", Duration::from_secs(10))
+        .await?;
+    Ok(saved_path)
+}
+```
+
+```rust,no_run Upload a file (BaseCase)
+use std::path::Path;
+
+use seleniumbase_rs::{BaseCase, Result};
+
+pub async fn upload_profile_photo(sb: &mut BaseCase, avatar: &Path) -> Result<()> {
+    sb.open("https://app.example.com/settings/profile").await?;
+    sb.choose_file("input[type='file']#avatar", avatar).await?;
+    sb.click("#save-profile").await?;
+    sb.assert_text_visible("Profile updated", "#flash-banner").await
+}
+```
+
+</CodeGroup>
+
+## 4. Reach inside iframes and Shadow DOM components
+
+In Pure CDP, chaining `.locator(child)` onto an `<iframe>` locator automatically pierces into that frame (including cross-origin frames). For open Shadow DOM roots, join shadow boundaries with `::shadow` in either engine.
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::Result;
+
+pub async fn fill_embedded_payment_and_shadow_coupon(page: &Page) -> Result<()> {
+    page.goto("https://shop.example.com/checkout").await?;
+
+    // Pierce an iframe by chaining `.locator(...)` onto the iframe selector.
+    let card_frame = page.locator("iframe#payment-frame");
+    card_frame.locator("#cardholder-name").fill("Ada Lovelace").await?;
+
+    // Pierce nested open shadow roots with `::shadow`.
+    page.locator("checkout-drawer::shadow promo-box::shadow input.code")
+        .fill("RUST20")
+        .await?;
+    page.locator("checkout-drawer::shadow promo-box::shadow button.apply")
+        .click()
+        .await?;
+
+    page.locator("checkout-drawer::shadow .discount-line")
+        .expect()
+        .to_contain_text("-$20.00")
+        .await
+}
+```
+
+## 5. Scrape structured rows from an HTML table
+
+`all_waiting().await?` waits for at least one matching row to render, then returns a `Vec<Locator>` pinned to each row so you can read cells without fragile index arithmetic.
+
+```rust,no_run
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::Result;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct InvoiceRow {
+    pub id: String,
+    pub status: String,
+    pub total: String,
+}
+
+pub async fn read_invoice_table(page: &Page) -> Result<Vec<InvoiceRow>> {
+    page.goto("https://app.example.com/invoices").await?;
+    let rows = page.locator("table#invoices tbody tr").all_waiting().await?;
+
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = row.locator("td.col-id").text().await?;
+        let status = row.locator("td.col-status").text().await?;
+        let total = row.locator("td.col-total").text().await?;
+        out.push(InvoiceRow { id, status, total });
+    }
+    Ok(out)
+}
+```
+
+## 6. Stub flaky third-party requests or test page helpers without Chrome
+
+Use `page.intercept` to stub external APIs and block heavy analytics during real-browser runs. When unit-testing your own Rust page helpers in CI without launching Chrome at all, enable the `test-util` Cargo feature and call `Browser::new_mocked()`.
+
+<CodeGroup>
+
+```rust,no_run Stub network responses in Chrome
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::sb_cdp::{Page, ResourceType, Response, Rule};
+use seleniumbase_rs::Result;
+
+pub async fn checkout_with_stubbed_shipping(page: &Page) -> Result<()> {
+    let guard = page
+        .intercept(vec![
+            Rule::block().resource_type(ResourceType::Image),
+            Rule::fulfill(Response::json(
+                200,
+                &json!({ "rates": [{ "id": "express", "cents": 999 }] }),
+            ))
+            .url("*/api/shipping/quotes*"),
+        ])
+        .await?;
+
+    page.goto("https://shop.example.com/shipping").await?;
+    page.locator("[data-rate='express']").expect().to_contain_text("$9.99").await?;
+
+    guard.stop().await?;
+    Ok(())
+}
+```
+
+```rust,no_run Offline unit test with Browser::new_mocked (feature "test-util")
+use seleniumbase_rs::json::json;
+use seleniumbase_rs::sb_cdp::Browser;
+use seleniumbase_rs::{tokio, Result};
+
+async fn read_trimmed_heading(page: &seleniumbase_rs::sb_cdp::Page) -> Result<String> {
+    Ok(page.title().await?.trim().to_owned())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    // Requires `features = ["test-util"]` in Cargo.toml. Launches zero child processes.
+    let (browser, mock) = Browser::new_mocked();
+    mock.reply(
+        "Runtime.evaluate",
+        json!({ "result": { "value": "  Orders Dashboard  " } }),
+    );
+
+    let page = browser.default_page().await?;
+    assert_eq!(read_trimmed_heading(&page).await?, "Orders Dashboard");
+    assert!(!mock.calls_to("Runtime.evaluate").is_empty());
+    Ok(())
+}
+```
+
+</CodeGroup>
+
+## 7. Advance JavaScript timers instantly with `VirtualClock`
+
+Testing a 60-second session-timeout banner or a debounced search input should never stall a test suite for 60 real seconds. Install `page.clock()` and fast-forward virtual time deterministically.
+
+```rust,no_run
+use std::time::Duration;
+
+use seleniumbase_rs::sb_cdp::Page;
+use seleniumbase_rs::Result;
+
+pub async fn session_expiry_modal_appears_after_idle(page: &Page) -> Result<()> {
+    // Install virtual time before loading the page's timers.
+    page.clock().pause_at(1_700_000_000_000).await?;
+    page.goto("https://app.example.com/workspace").await?;
+
+    // Advance virtual timers by 15 minutes in milliseconds of wall-clock time.
+    page.clock().fast_forward(Duration::from_secs(15 * 60)).await?;
+    page.locator("#session-expired-modal")
+        .expect()
+        .to_be_visible()
+        .await
+}
+```
+
+## Next steps
+
+- [Cheat Sheet](/guides/get-started/quick-reference) for the three call shapes and Python-to-Rust lookup table.
+- [Best Practices for Reliable Tests](/guides/write-tests/best-practices) for selector durability, failure artifacts, and concurrency isolation.
+- [Security & Passive OWASP Auditing](/guides/production/security-testing) for header/cookie policies, proxy CA pinning, and SARIF reporting.

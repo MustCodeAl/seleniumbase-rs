@@ -279,13 +279,16 @@ pub struct MasterTime {
 /// # Examples
 ///
 /// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use jiff::{civil::date, tz::TimeZone};
 /// use seleniumbase_rs::core::log_helper::master_time;
 ///
-/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned_datetime(TimeZone::UTC).unwrap();
+/// let now = date(2026, 10, 22).at(15, 24, 1, 0).to_zoned_datetime(TimeZone::UTC)?;
 /// let time = master_time(&now);
 /// assert_eq!(time.date, "Thursday, 22 October 2026");
 /// assert_eq!(time.time, "3:24:01 PM  (UTC+00:00)");
+/// # Ok(())
+/// # }
 /// ```
 #[must_use]
 pub fn master_time(now: &ZonedDateTime) -> MasterTime {
@@ -319,24 +322,40 @@ pub struct FailureInfo {
     pub exception: String,
 }
 
+/// Borrowed view of [`FailureInfo`] for zero-clone rendering of log files.
+pub(crate) struct FailureInfoRef<'a> {
+    pub(crate) test_id: &'a str,
+    pub(crate) last_page: Option<&'a str>,
+    pub(crate) duration: Duration,
+    pub(crate) browser: Option<&'a str>,
+    pub(crate) driver: Option<&'a str>,
+    pub(crate) traceback: Option<&'a str>,
+    pub(crate) exception: &'a str,
+}
+
+impl FailureInfo {
+    fn as_ref(&self) -> FailureInfoRef<'_> {
+        FailureInfoRef {
+            test_id: &self.test_id,
+            last_page: self.last_page.as_deref(),
+            duration: self.duration,
+            browser: self.browser.as_deref(),
+            driver: self.driver.as_deref(),
+            traceback: self.traceback.as_deref(),
+            exception: &self.exception,
+        }
+    }
+}
+
 /// The lines of an info file above the traceback.
-fn header(info: &FailureInfo, time: &MasterTime) -> Vec<String> {
+fn header(info: &FailureInfoRef<'_>, time: &MasterTime) -> Vec<String> {
     vec![
-        info.test_id.clone(),
+        info.test_id.to_owned(),
         RULE.to_owned(),
-        format!(
-            "Last Page: {}",
-            info.last_page.as_deref().unwrap_or("(Unknown Page)")
-        ),
+        format!("Last Page: {}", info.last_page.unwrap_or("(Unknown Page)")),
         format!(" Duration: {:.2}s", info.duration.as_secs_f64()),
-        format!(
-            "  Browser: {}",
-            info.browser.as_deref().unwrap_or("(Unknown Browser)")
-        ),
-        format!(
-            "   Driver: {}",
-            info.driver.as_deref().unwrap_or("(Unknown Driver)")
-        ),
+        format!("  Browser: {}", info.browser.unwrap_or("(Unknown Browser)")),
+        format!("   Driver: {}", info.driver.unwrap_or("(Unknown Driver)")),
         format!("Timestamp: {}  (Unix Timestamp)", time.timestamp),
         format!("     Date: {}", time.date),
         format!("     Time: {}", time.time),
@@ -344,12 +363,9 @@ fn header(info: &FailureInfo, time: &MasterTime) -> Vec<String> {
     ]
 }
 
-/// The text of `basic_test_info.txt`: the lines Python writes, joined with
-/// `\r\n`.
-#[must_use]
-pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
+pub(crate) fn render_failure_info_ref(info: &FailureInfoRef<'_>, time: &MasterTime) -> String {
     let mut lines = header(info, time);
-    if let Some(traceback) = &info.traceback {
+    if let Some(traceback) = info.traceback {
         lines.push("Traceback:".to_owned());
         lines.extend(traceback.lines().map(|line| format!("  {line}")));
     }
@@ -359,6 +375,33 @@ pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
     text
 }
 
+pub(crate) fn render_failure_info_now(info: &FailureInfoRef<'_>) -> String {
+    render_failure_info_ref(info, &master_time(&ZonedDateTime::now()))
+}
+
+pub(crate) fn render_skipped_info_now(info: &FailureInfoRef<'_>, reason: &str) -> String {
+    let mut lines = header(info, &master_time(&ZonedDateTime::now()));
+    lines.push(format!("Skip Reason: {reason}"));
+    let mut text = lines.join("\r\n");
+    text.push_str("\r\n");
+    text
+}
+
+pub(crate) fn write_basic_info_text(dir: &Path, text: &str) -> io::Result<PathBuf> {
+    write_file(dir, BASIC_INFO_FILE, text.as_bytes())
+}
+
+pub(crate) fn write_skip_reason_text(dir: &Path, text: &str) -> io::Result<PathBuf> {
+    write_file(dir, SKIP_REASON_FILE, text.as_bytes())
+}
+
+/// The text of `basic_test_info.txt`: the lines Python writes, joined with
+/// `\r\n`.
+#[must_use]
+pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
+    render_failure_info_ref(&info.as_ref(), time)
+}
+
 /// Writes `basic_test_info.txt` into `dir`, which is created first, and
 /// returns its path.
 ///
@@ -366,8 +409,8 @@ pub fn render_failure_info(info: &FailureInfo, time: &MasterTime) -> String {
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathBuf> {
-    let text = render_failure_info(info, &master_time(&ZonedDateTime::now()));
-    write_file(dir, BASIC_INFO_FILE, text.as_bytes())
+    let text = render_failure_info_now(&info.as_ref());
+    write_basic_info_text(dir, &text)
 }
 
 /// Writes `skip_reason.txt` into `dir`: the header of the info file and the
@@ -377,11 +420,8 @@ pub fn log_test_failure_data(dir: &Path, info: &FailureInfo) -> io::Result<PathB
 ///
 /// Returns the I/O error if the folder or the file cannot be written.
 pub fn log_skipped_test_data(dir: &Path, info: &FailureInfo, reason: &str) -> io::Result<PathBuf> {
-    let mut lines = header(info, &master_time(&ZonedDateTime::now()));
-    lines.push(format!("Skip Reason: {reason}"));
-    let mut text = lines.join("\r\n");
-    text.push_str("\r\n");
-    write_file(dir, SKIP_REASON_FILE, text.as_bytes())
+    let text = render_skipped_info_now(&info.as_ref(), reason);
+    write_skip_reason_text(dir, &text)
 }
 
 /// Writes `page_source.html` into `dir`: `source` with a charset and a

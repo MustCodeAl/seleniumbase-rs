@@ -50,6 +50,8 @@ struct Seen {
     website_logins: Vec<String>,
     /// The paths served, in order.
     served: Vec<String>,
+    /// Wakes a test waiting for the proxy to observe a request.
+    changed: Arc<tokio::sync::Notify>,
 }
 
 /// Reads one request head, `None` when the connection ends first.
@@ -101,13 +103,14 @@ async fn serve(mut tcp: TcpStream, seen: Arc<Mutex<Seen>>) {
     let expected = format!("Basic {}", STANDARD.encode(format!("{USER}:{PASSWORD}")));
     let mut buffered = Vec::new();
     while let Some(head) = read_head(&mut tcp, &mut buffered).await {
-        let answer = {
+        let (answer, changed) = {
             let mut state = seen.lock().expect("the test lock");
+            let changed = Arc::clone(&state.changed);
             let website_login = header(&head, "authorization");
             if let Some(login) = website_login {
                 state.website_logins.push(login.to_owned());
             }
-            if header(&head, "proxy-authorization") == Some(expected.as_str()) {
+            let answer = if header(&head, "proxy-authorization") == Some(expected.as_str()) {
                 state.proxy_logins += 1;
                 let path = path_of(&head);
                 state.served.push(path.clone());
@@ -132,8 +135,10 @@ async fn serve(mut tcp: TcpStream, seen: Arc<Mutex<Seen>>) {
                 "HTTP/1.1 407 Proxy Authentication Required\r\n\
                  Proxy-Authenticate: Basic realm=\"proxy\"\r\nContent-Length: 0\r\n\r\n"
                     .to_owned()
-            }
+            };
+            (answer, changed)
         };
+        changed.notify_waiters();
         if tcp.write_all(answer.as_bytes()).await.is_err() {
             return;
         }
@@ -171,14 +176,20 @@ fn config(port: u16) -> BrowserConfig {
 /// Waits until the window's title is `want`, or says what it was.
 async fn title_becomes(sb: &mut BaseCase, want: &str) -> Result<(), String> {
     let mut last = String::new();
-    for _ in 0..50 {
-        last = sb.title().await.unwrap_or_default();
-        if last == want {
-            return Ok(());
+    let reached = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            last = sb.title().await.unwrap_or_default();
+            if last == want {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+    })
+    .await;
+    match reached {
+        Ok(()) => Ok(()),
+        Err(_) => Err(format!("the title stayed {last:?}, wanted {want:?}")),
     }
-    Err(format!("the title stayed {last:?}, wanted {want:?}"))
 }
 
 #[tokio::test]
@@ -267,17 +278,23 @@ async fn a_website_that_asks_for_a_password_never_gets_the_proxy_account() {
 
     // The "website" answers `401` once the proxy has its password.
     let _loaded = sb.open(&format!("http://{SITE}/site-auth")).await;
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while std::time::Instant::now() < deadline {
-        let ready = {
-            let guard = seen.lock().expect("the test lock");
-            guard.proxy_logins >= 1 && guard.website_prompts >= 1
-        };
-        if ready {
-            break;
+    let changed = Arc::clone(&seen.lock().expect("the test lock").changed);
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let notified = changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let ready = {
+                let guard = seen.lock().expect("the test lock");
+                guard.proxy_logins >= 1 && guard.website_prompts >= 1
+            };
+            if ready {
+                break;
+            }
+            notified.await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    })
+    .await;
     let _ = sb.execute_script("return document.readyState;").await;
     sb.quit().await.expect("quit");
     proxy.abort();

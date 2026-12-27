@@ -277,13 +277,15 @@ async fn the_shadow_helpers_wait_with_the_timeout_of_the_case() -> Result<()> {
 
         // And they give up when the timeout is out.
         sb.set_timeout(1).await?;
-        let started = std::time::Instant::now();
+        let started = jiff::Timestamp::now();
         assert!(
             sb.assert_shadow_text("Never", "app-shell::shadow #status")
                 .await
                 .is_err()
         );
-        assert!(started.elapsed() >= Duration::from_millis(900));
+        let waited = Duration::try_from(jiff::Timestamp::now().duration_since(started))
+            .unwrap_or(Duration::ZERO);
+        assert!(waited >= Duration::from_millis(900), "waited {waited:?}");
         assert!(
             sb.assert_shadow_element("app-shell::shadow #nope")
                 .await
@@ -327,14 +329,12 @@ async fn a_selector_that_ends_on_a_shadow_root_is_refused_at_once() -> Result<()
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
         sb.set_timeout(5).await?;
-        let started = std::time::Instant::now();
-        let error = sb
-            .text("app-shell ::shadow")
+        let error = tokio::time::timeout(Duration::from_secs(3), sb.text("app-shell ::shadow"))
             .await
+            .expect("it waited")
             .expect_err("a selector must end inside a shadow root")
             .to_string();
         assert!(error.contains("cannot end on a shadow root"), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(3), "it waited");
         assert!(sb.click("app-shell::shadow").await.is_err());
         Ok(())
     })

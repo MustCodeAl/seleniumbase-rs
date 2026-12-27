@@ -111,8 +111,20 @@ async fn started(output_dir: &Path) -> (Host<Cdp>, String) {
     )
     .await
     .expect("Chrome starts");
-    // The fixture throws from a timer; give it a moment.
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // The fixture throws from a timer; wait until the error is recorded.
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let messages = json_of(&host, "get_console_messages", json!({})).await;
+            if messages["page_errors"]
+                .to_string()
+                .contains("boom from the fixture")
+            {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     (host, base)
 }
 
@@ -296,16 +308,21 @@ async fn console_messages_and_failed_requests_are_collected() {
     call(&host, "manage_history", json!({ "action": "reload" }))
         .await
         .unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let mut recorded = json_of(&host, "get_failed_requests", json!({})).await;
-    while std::time::Instant::now() < deadline {
-        let failures = recorded["recorded"]["failures"].to_string();
-        if failures.contains("/missing.js") && failures.contains("404") {
-            break;
+    let recorded = match tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let recorded = json_of(&host, "get_failed_requests", json!({})).await;
+            let failures = recorded["recorded"]["failures"].to_string();
+            if failures.contains("/missing.js") && failures.contains("404") {
+                return recorded;
+            }
+            tokio::task::yield_now().await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        recorded = json_of(&host, "get_failed_requests", json!({})).await;
-    }
+    })
+    .await
+    {
+        Ok(recorded) => recorded,
+        Err(_) => json_of(&host, "get_failed_requests", json!({})).await,
+    };
     let failures = recorded["recorded"]["failures"].to_string();
     assert!(
         failures.contains("/missing.js") && failures.contains("404"),

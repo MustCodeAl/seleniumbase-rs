@@ -3,6 +3,12 @@ title: "Proxies and network"
 sidebarTitle: "Proxies and network"
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Proxies and network): Topics covered: A proxy for the browser; Proxy passwords; WebRTC; QUIC; An address that fits the claims; Intercepting proxy presets and SPKI pinning. Key APIs/items on this page: `Proxy::parse`, `LaunchOptions`, `BrowserConfig`, `Proxy`, `Debug`, `Display`, `RTCPeerConnection`, `is_clean()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 What a site sees of the network has to fit the fingerprint: an address in the
 country the browser claims, no leak of the machine's own addresses through
 WebRTC, and a proxy login that only the proxy ever receives.

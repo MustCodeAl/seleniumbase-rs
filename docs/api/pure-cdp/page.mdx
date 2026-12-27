@@ -4,9 +4,15 @@ sidebarTitle: "Page"
 description: "Navigate a tab, run JavaScript, and read the page. Locators cover the elements."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (Pure CDP: Page): Navigate a tab, run JavaScript, and read the page. Locators cover the elements. Topics covered: Synchronous handle & sub-handle getters (no `.await`); Async tab lifecycle & recorders (`.await?`); Navigation (`.await?`); What the tab shows (`.await?`); Scripts and styles (`.await?`); Accessibility (`axe-core`, `.await?`). Key APIs/items on this page: `Locator`, `Page`, `Browser`, `Duration`, `ResilientLocator`, `PageExpect`, `Mouse`, `Keyboard`. Crate: `seleniumbase-rs` (`sb_cdp`) or standalone `seleniumbase-rs-cdp` (`use seleniumbase_rs::prelude::*;`). Sync (no `.await`): builders (`LaunchOptions::builder`, `PoolOptions::builder`), lazy handles (`page.locator`, `loc.first`, `loc.nth`, `loc.strict`, `page.expect`, `page.cookies`, `page.window`, `page.emulation`, `page.api`, `page.clock`), and `ApiResponse`. Fallible async (`.await?`): browser/tab/DOM/network/assertion actions. Infallible async (bare `.await`, no `?`): `lease.release()`, `pool.stats()`, `pool.close()`, `events.next()`. Zero `get_*` getters exist.
+
+</Visibility>
+
 <Note>
 
-Methods are listed as `name(arguments)`, called on a `Page`. End an async call with `.await?`. Almost every method returns `Result`. Selectors and the reading guide are in [Reading the API reference](/api/api_reference#reading-this-page). Elements are a [Locator](/api/pure-cdp/locator), not methods on the page.
+Each table below separates **synchronous** handle constructors and getters (no `.await`) from **asynchronous** CDP methods (`.await?`). Elements are queried and acted on via a lazy [Locator](/api/pure-cdp/locator) (`page.locator(selector)` is sync; actions on that `Locator` are `.await?`).
 
 </Note>
 
@@ -14,72 +20,90 @@ A `Page` is one tab: a cheap handle you clone. Get one from [Browser](/api/pure-
 
 There is no public method that switches into a frame, and none that accepts or dismisses a JavaScript dialog (`alert`, `confirm`, `prompt`). A locator searches into frames on its own, including frames of another origin (a plain locator stops at the first frame that holds a match; a strict one counts every frame). A raw DevTools command goes through `execute`.
 
-## The handle
+## Synchronous handle & sub-handle getters (no `.await`)
 
-| Method | Description |
-|--------|-------------|
-| `id()` | DevTools target id of the tab. |
-| `devtools_target()` | Returns `(DevToolsEndpoint, String)`: this page's browser DevTools endpoint and target id. |
-| `browser()` | The `Browser` that owns it. |
-| `timeout()` | How long this handle waits, as a `Duration`. |
-| `with_timeout(timeout)` | A handle to the same tab with a different wait. |
-| `locator(selector)` | A lazy `Locator`. Nothing is looked up until it is used. |
-| `expect()` | A `PageExpect` for the title and URL. See [Locator](/api/pure-cdp/locator). |
-| `mouse()` | The tab's `Mouse`. See [Input](/api/pure-cdp/input). |
-| `keyboard()` | The tab's `Keyboard`. |
-| `human(behavior)` | A `Human` pointer that follows `behavior`. |
-| `api()` | An `ApiClient` bound to this tab's live cookies for REST and GraphQL requests. |
-| `clock()` | A `VirtualClock` handle to freeze, resume, or fast-forward browser time. See [State](/api/pure-cdp/state#virtual-clock). |
-| `start_video()` / `start_video_with(options)` | Starts CDP screencast capture (`VideoRecorder`). See [Network](/api/pure-cdp/network#video-capture). |
-| `start_js_coverage()` / `start_js_coverage_with(options)` | Starts V8 precise JavaScript coverage (`JsCoverageRecorder`). See [State](/api/pure-cdp/state#javascript-code-coverage). |
-| `add_virtual_authenticator(options)` | Attaches a virtual WebAuthn/passkey authenticator (`VirtualAuthenticator`). See [State](/api/pure-cdp/state#passkeys-and-webauthn). |
-| `replay_har(har)` / `replay_har_with(har, options)` / `replay_har_file(path, options)` | Replays recorded HAR 1.2 responses offline through request interception (`HarReplayer`). See [Network](/api/pure-cdp/network#offline-har-replay). |
-| `bring_to_front()` | Brings the tab to the foreground. |
-| `close()` | Closes the tab and waits until the browser no longer lists it. |
-| `events()` | An `Events` handle for this tab's DevTools events. |
-| `execute(method, params)` | Sends one DevTools command. `params` and the result are JSON `Value`s. |
+These methods create lightweight handles or inspect local tab metadata without sending a network command. Do **not** add `.await` to them.
 
-## Navigation
+| Call | Returns | Description |
+|------|---------|-------------|
+| `page.id()` | `&str` | DevTools target ID of the tab. |
+| `page.devtools_target()` | `(DevToolsEndpoint, String)` | Browser DevTools endpoint and this tab's target ID. |
+| `page.browser()` | `&Browser` | The `Browser` that owns this tab. |
+| `page.timeout()` | `Duration` | Default action and assertion wait budget on this handle. |
+| `page.with_timeout(timeout)` | `Page` | Clone of this tab handle with a custom `Duration` wait budget. |
+| `page.locator(selector)` | `Locator` | Lazy `Locator`; queries the DOM only when an async action or read is awaited. |
+| `page.resilient_locator(candidates)` | `ResilientLocator` | Lazy multi-selector fallback locator. |
+| `page.expect()` | `PageExpect` | Retrying assertion builder for page title and URL (`page.expect().to_have_url(u).await?`). |
+| `page.mouse()` | `Mouse` | Trusted pointer input handle. See [Input](/api/pure-cdp/input). |
+| `page.keyboard()` | `Keyboard` | Trusted keyboard input handle. |
+| `page.human(behavior)` | `Human` | Human-paced pointer and typing handle. |
+| `page.cookies()` | `Cookies` | Tab cookie jar handle. See [State](/api/pure-cdp/state#cookies). |
+| `page.local_storage()` / `page.session_storage()` | `Storage` | Origin `localStorage` or `sessionStorage` handle. |
+| `page.window()` | `Window` | Browser window bounds and state handle. |
+| `page.emulation()` | `Emulation` | Timezone, locale, geolocation, device, media, and network emulation handle. |
+| `page.api()` | `ApiClient` | In-test HTTP/GraphQL client sharing this tab's live cookies. |
+| `page.clock()` | `VirtualClock` | Virtual time controller (`clock.pause_at(ms).await?`). |
+| `page.events()` | `Events` | Stream handle for tab-scoped DevTools events (`events.next().await`). |
+| `page.save_data_to_logs(data)?` | `Result<()>` | Synchronously writes `data` into a timestamped log file under `latest_logs/`. |
+| `page.append_data_to_logs(data)?` | `Result<()>` | Synchronously appends a line of `data` to the active log file under `latest_logs/`. |
+| `page.is_skipped()` / `page.skip_reason()` | `bool` / `Option<String>` | Checks whether `skip_test` marked this tab's test skipped. |
 
-`goto` navigates and waits for the load. A URL with no scheme is opened over HTTPS. A navigation that the browser reports as aborted because a download started is not an error. A same-document change (a `#fragment`) does not wait for a load event. With the `plugins` feature, each plugin's `before_navigate` runs first and may cancel the navigation or send it elsewhere.
+## Async tab lifecycle & recorders (`.await?`)
 
-| Method | Description |
-|--------|-------------|
-| `goto(url)` | Opens `url` and waits for the load. |
-| `goto_if_not_url(url)` | `goto`, unless the tab is already on that address. `https://example.com` and `https://example.com/` count as the same page. |
-| `reload()` | Reloads and waits for the load. |
-| `hard_reload()` | Reloads, bypassing the cache, and waits for the load. |
-| `back()` | Goes back one step. Does nothing at the start of the history. |
-| `forward()` | Goes forward one step. Does nothing at the end of the history. |
-| `wait_for_load()` | Waits until the page has loaded. |
-| `wait_for_function(expression)` | Waits until the JavaScript expression is truthy, within the page timeout. |
-| `wait_for_any(locators, state)` | Waits until one locator reaches a `State`. Returns that locator's index (`usize`). |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `page.start_video().await?` / `start_video_with(options).await?` | `VideoRecorder` | Starts CDP screencast capture. See [Network](/api/pure-cdp/network#video-capture). |
+| `page.start_js_coverage().await?` / `start_js_coverage_with(options).await?` | `JsCoverageRecorder` | Starts V8 precise JavaScript coverage. See [State](/api/pure-cdp/state#javascript-code-coverage). |
+| `page.add_virtual_authenticator(options).await?` | `VirtualAuthenticator` | Attaches a virtual WebAuthn/passkey authenticator. See [State](/api/pure-cdp/state#passkeys-and-webauthn). |
+| `page.replay_har(&har).await?` / `replay_har_with(&har, options).await?` / `replay_har_file(path, options).await?` | `HarReplayer` | Replays recorded HAR 1.2 responses offline via request interception. |
+| `page.bring_to_front().await?` | `()` | Brings the tab to the foreground. |
+| `page.close().await?` | `()` | Closes the tab and waits until the browser no longer lists it. |
+| `page.execute(method, params).await?` | `Value` | Sends one raw DevTools command (`params` and return value are `serde_json::Value`). |
+
+## Navigation (`.await?`)
+
+`goto` navigates and waits for the load event. A URL with no scheme is opened over HTTPS. A navigation aborted because a download started is treated as `Ok(())`. Same-document `#fragment` jumps return without waiting for a full reload.
+
+| Call | Description |
+|------|-------------|
+| `page.goto(url).await?` | Opens `url` and waits for load. |
+| `page.goto_if_not_url(url).await?` | Calls `goto` unless the tab is already on `url` (`https://example.com` and `https://example.com/` match). |
+| `page.reload().await?` | Reloads and waits for load. |
+| `page.hard_reload().await?` | Reloads bypassing cache and waits for load. |
+| `page.back().await?` | Moves back one history entry (no-op at the beginning of history). |
+| `page.forward().await?` | Moves forward one history entry (no-op at the end of history). |
+| `page.wait_for_load().await?` | Waits until `document.readyState === "complete"`. |
+| `page.wait_for_network_idle().await?` | Waits until no network requests remain in flight for 500 ms within the page timeout. |
+| `page.wait_for_function(expression).await?` | Polls until the JavaScript expression evaluates truthy within the page timeout. |
+| `page.wait_for_any(locators, state).await?` | Waits until one locator reaches `State` and returns its `usize` index. |
 
 `State` is `Present` (in the DOM), `Visible` (rendered with a non-zero size), `Hidden` (nothing visible; hidden matches may still exist) or `Absent` (gone from the DOM).
 
-## What the tab shows
+## What the tab shows (`.await?`)
 
-| Method | Description |
-|--------|-------------|
-| `url()` | Current URL (`window.location.href`). |
-| `title()` | Document title. |
-| `content()` | Current HTML, including changes scripts have made (`document.documentElement.outerHTML`). |
-| `origin()` | Document origin, such as `https://example.com`. |
-| `user_agent()` | `navigator.userAgent`. |
-| `locale_code()` | `navigator.language`, or the first of `navigator.languages` when that is empty. |
-| `screen_rect()` | The monitor (`window.screen`) as a `ScreenRect`: width, height, available size and origin, colour depth and pixel depth. Not the browser window. |
-| `info()` | `PageInfo`: target id, URL and title. |
-| `is_online()` | Whether the browser reports network access (`navigator.onLine`). |
-| `active_element_css()` | A short CSS selector for the focused element, or `body` when nothing is focused. |
-| `active_element()` | A `Locator` for the element that was focused when this was called. It does not follow focus afterwards. |
-| `click_active_element()` | Calls `click()` on `document.activeElement`. The page sees a click, not a mouse move. |
-| `human_click(selector)` | Clicks an element using curved Bézier cursor movement and randomized human-like dwell timing. |
-| `human_type(selector, text)` | Types text into an element with humanized typing cadence and inter-keystroke delays. |
-| `js_errors()` | Uncaught script errors and unhandled rejections in the current document, oldest first. Cleared on navigation. A failed image load is not included. |
-| `assert_no_js_errors()` | Fails with `AssertionFailed` if `js_errors` is not empty. |
-| `scroll(to)` | Scrolls the page. `to` is a `Scroll`: `Top`, `Bottom`, `To(pixels)`, `By(pixels)`, `PageDown(fraction)` or `PageUp(fraction)`. |
-| `screenshot()` | Viewport PNG bytes (`Vec<u8>`). |
-| `pdf()` | The page printed to PDF bytes, with backgrounds. |
+Every inspection method below queries the live page over CDP and returns `Result<T, SeleniumBaseError>`.
+
+| Call | Returns | Description |
+|------|---------|-------------|
+| `page.url().await?` | `String` | Current URL (`window.location.href`). |
+| `page.title().await?` | `String` | Document title. |
+| `page.content().await?` | `String` | Current serialized DOM HTML (`document.documentElement.outerHTML`). |
+| `page.origin().await?` | `String` | Document origin, such as `https://example.com`. |
+| `page.user_agent().await?` | `String` | `navigator.userAgent`. |
+| `page.locale_code().await?` | `String` | `navigator.language` (or first entry of `navigator.languages`). |
+| `page.screen_rect().await?` | `ScreenRect` | Monitor metrics from `window.screen`. |
+| `page.info().await?` | `PageInfo` | Target ID, URL, and title snapshot. |
+| `page.is_online().await?` | `bool` | Browser network status (`navigator.onLine`). |
+| `page.active_element_css().await?` | `String` | Short CSS selector for the focused element (`"body"` if none). |
+| `page.active_element().await?` | `Locator` | Snapshot `Locator` pointing to the currently focused element. |
+| `page.click_active_element().await?` | `()` | Calls `click()` on `document.activeElement`. |
+| `page.human_click(selector).await?` | `()` | Clicks an element along a curved Bezier path with humanized dwell timing. |
+| `page.human_type(selector, text).await?` | `()` | Types text with humanized inter-keystroke cadence. |
+| `page.js_errors().await?` | `Vec<String>` | Uncaught script errors and unhandled promise rejections in the current document. |
+| `page.assert_no_js_errors().await?` | `()` | Fails with `AssertionFailed` when `js_errors` is non-empty. |
+| `page.scroll(to).await?` | `()` | Scrolls by `Scroll` (`Top`, `Bottom`, `To(px)`, `By(px)`, `PageDown(f)`, `PageUp(f)`). |
+| `page.screenshot().await?` | `Vec<u8>` | Viewport PNG bytes. |
+| `page.pdf().await?` | `Vec<u8>` | Printed PDF bytes with background graphics. |
 
 <Note>
 
@@ -87,29 +111,29 @@ For structured extraction (`html_to_markdown`, `PageMetadata::from_html`, `extra
 
 </Note>
 
-## Scripts and styles
+## Scripts and styles (`.await?`)
 
-`evaluate` runs JavaScript in the page and returns a JSON `Value`. `evaluate_as` deserializes that value into `T`. A Content Security Policy does not block `evaluate`. It can block a tag.
+`evaluate` runs JavaScript in the page and returns a JSON `Value`. `evaluate_as::<T>` deserializes that value into `T`. Content Security Policy headers do not block `evaluate`, though they can block injected `<script>` tags.
 
-| Method | Description |
-|--------|-------------|
-| `evaluate(expression)` | Runs JavaScript. Returns a `Value`. |
-| `evaluate_as(expression)` | Same, deserialized into the caller's type. |
-| `add_script_tag(source)` | Adds a `<script>` to the current document and waits for it. `TagSource::url(url)` loads a file, up to the page timeout. `TagSource::content(code)` runs inline. |
-| `add_style_tag(source)` | Adds a stylesheet the same way: a `<link>` for a URL, a `<style>` for content. |
-| `add_init_script(source)` | Runs `source` in every document this tab loads from now on, before the page's own scripts, including frames. Returns an `InitScriptId`. The document already open is left as it is. |
-| `remove_init_script(id)` | Stops that init script for documents loaded from now on. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `page.evaluate(expression).await?` | `Value` | Evaluates JavaScript and returns `serde_json::Value`. |
+| `page.evaluate_as::<T>(expression).await?` | `T` | Evaluates JavaScript and deserializes into `T: DeserializeOwned`. |
+| `page.add_script_tag(source).await?` | `()` | Appends `<script>` (`TagSource::url(url)` or `TagSource::content(code)`) and awaits load. |
+| `page.add_style_tag(source).await?` | `()` | Appends `<link rel="stylesheet">` or `<style>` and awaits load. |
+| `page.add_init_script(source).await?` | `InitScriptId` | Evaluates `source` before page scripts on every future document load in this tab (including frames). |
+| `page.remove_init_script(id).await?` | `()` | Removes a previously registered init script. |
 
-## Accessibility (`axe-core`)
+## Accessibility (`axe-core`, `.await?`)
 
 `seleniumbase-rs` bundles pinned `axe-core` (`AXE_CORE_VERSION = "4.14.1"`, MPL-2.0) and evaluates it directly inside the page, so audits work offline and under strict `script-src` Content Security Policies.
 
-| Method | Description |
-|--------|-------------|
-| `assert_accessibility()` | Runs `axe-core` with `AccessibilityOptions::default()` (`WcagLevel::Wcag22Aa`) and fails with `AssertionFailed` if any violation is found. |
-| `assert_accessibility_with(&options)` | Runs `axe-core` with custom `AccessibilityOptions` and fails if any violation meets `minimum_impact` (or any violation when unset). |
-| `accessibility_report()` | Runs default WCAG 2.2 AA checks and returns an `AccessibilityReport` without failing on violations. |
-| `accessibility_report_with(&options)` | Runs custom checks and returns an `AccessibilityReport`. |
+| Call | Returns | Description |
+|------|---------|-------------|
+| `page.assert_accessibility().await?` | `()` | Runs `axe-core` at `WcagLevel::Wcag22Aa` and fails with `AssertionFailed` if any violation is found. |
+| `page.assert_accessibility_with(&options).await?` | `()` | Runs `axe-core` with custom `AccessibilityOptions` and fails if any violation meets `minimum_impact`. |
+| `page.accessibility_report().await?` | `AccessibilityReport` | Runs default WCAG 2.2 AA checks and returns the full report without failing. |
+| `page.accessibility_report_with(&options).await?` | `AccessibilityReport` | Runs custom checks and returns `AccessibilityReport` (`report.save_json(path)?` is sync). |
 
 `AccessibilityOptions::builder()` configures: `wcag_level(WcagLevel)` (`Wcag2A`, `Wcag2Aa`, `Wcag2Aaa`, `Wcag21A`, `Wcag21Aa`, `Wcag22Aa`, `All`), `best_practices(bool)`, `extra_tag(tag)` / `extra_tags(iter)`, `enable_rule(id)` / `enabled_rules(iter)`, `disable_rule(id)` / `disabled_rules(iter)`, `include(css)` / `exclude(css)`, `minimum_impact(AccessibilityImpact)` (`Minor`, `Moderate`, `Serious`, `Critical`), `iframes(bool)`, `frame_wait(Duration)`, `include_passes(bool)`, and `source(AccessibilitySource)` (`Bundled`, `Script(String)`, `Url(String)`).
 
@@ -140,9 +164,9 @@ async fn audit_page(page: &Page) -> seleniumbase_rs::Result<()> {
 
 | Type | Key methods |
 |------|-------------|
-| `ApiClient` | `new()`, `from_cookies(cookies)`, `base_url(url)`, `header(name, val)`, `bearer_token(token)`, `timeout(duration)`, `request(method, url)`, `get(url)`, `post(url, &json)`, `put(url, &json)`, `patch(url, &json)`, `delete(url)`, `graphql(url, query, variables)`. |
-| `ApiRequestBuilder` | `header(name, val)`, `query(key, val)`, `json(&val)`, `body(text)`, `send().await? -> ApiResponse`. |
-| `ApiResponse` | `status()`, `url()`, `headers()`, `into_headers()`, `header(name)`, `body()`, `json()`, `json_as::<T>()`, `json_path(path)`, `assert_status(code)`, `assert_status_ok()`, `assert_header(name, val)`, `assert_header_contains(name, sub)`, `assert_body_contains(sub)`, `assert_json_path(path, &val)`, `assert_json_contains(&val)`. |
+| `ApiClient` | Sync builders: `new()`, `from_cookies(cookies)`, `base_url(url)`, `header(name, val)`, `bearer_token(token)`, `timeout(duration)`, `request(method, url)`. Async senders: `get(url).await?`, `post(url, &json).await?`, `put(url, &json).await?`, `patch(url, &json).await?`, `delete(url).await?`, `graphql(url, query, variables).await?`. |
+| `ApiRequestBuilder` | Sync builders: `header(name, val)`, `query(key, val)`, `json(&val)`, `body(text)`. Async sender: `send().await? -> ApiResponse`. |
+| `ApiResponse` *(all sync)* | Readers: `status()`, `url()`, `headers()`, `into_headers()`, `header(name)`, `body()`, `json()?`, `json_as::<T>()?`, `json_path(path)`. Assertions (`Result<&Self>`): `assert_status(code)?`, `assert_status_ok()?`, `assert_header(name, val)?`, `assert_header_contains(name, sub)?`, `assert_body_contains(sub)?`, `assert_json_path(path, &val)?`, `assert_json_contains(&val)?`. |
 
 ```rust,no_run
 use seleniumbase_rs::json::json;
@@ -163,12 +187,12 @@ async fn verify_backend(page: &Page) -> seleniumbase_rs::Result<()> {
 }
 ```
 
-## Web Vitals budgets
+## Web Vitals budgets (`.await?`)
 
-| Method | Description |
-|--------|-------------|
-| `web_vitals()` | Evaluates a `PerformanceObserver` / `PerformanceNavigationTiming` probe and returns `WebVitals` (`lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, `ttfb_ms`, each `Option<f64>`). |
-| `assert_web_vitals(&budget)` | Captures Web Vitals and verifies them against `WebVitalsBudget`, returning `WebVitalsReport` (`vitals`, `passed`, `violations`) or failing with `AssertionFailed`. |
+| Call | Description |
+|------|-------------|
+| `page.web_vitals().await?` | Evaluates a `PerformanceObserver` / `PerformanceNavigationTiming` probe and returns `WebVitals` (`lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, `ttfb_ms`, each `Option<f64>`). |
+| `page.assert_web_vitals(&budget).await?` | Captures Web Vitals and verifies them against `WebVitalsBudget`, returning `WebVitalsReport` (`vitals`, `passed`, `violations`) or failing with `AssertionFailed`. |
 
 Build budgets with `WebVitalsBudget::new()` or `WebVitalsBudget::good()` (`LCP <= 2500ms`, `CLS <= 0.1`, `INP <= 200ms`), and chain `max_lcp_ms`, `max_cls`, `max_inp_ms`, `max_fcp_ms`, and `max_ttfb_ms`.
 
@@ -183,13 +207,13 @@ async fn check_perf(page: &Page) -> seleniumbase_rs::Result<()> {
 }
 ```
 
-## Security headers and cookies
+## Security headers and cookies (`.await?`)
 
-| Method | Description |
-|--------|-------------|
-| `security_headers()` | Fetches HTTP response headers for the current page URL using active session cookies (`BTreeMap<String, String>`). |
-| `assert_security_headers(&policy)` | Verifies response headers against `SecurityHeaderPolicy`, returning `SecurityHeaderReport` (`url`, `headers`, `passed`, `findings`) or failing with `AssertionFailed`. |
-| `assert_cookie_security(&policy)` | Audits all browser cookies against `CookieSecurityPolicy`, returning `CookieSecurityReport` (`checked_count`, `passed`, `findings`) or failing with `AssertionFailed`. |
+| Call | Description |
+|------|-------------|
+| `page.security_headers().await?` | Fetches HTTP response headers for the current page URL using active session cookies (`BTreeMap<String, String>`). |
+| `page.assert_security_headers(&policy).await?` | Verifies response headers against `SecurityHeaderPolicy`, returning `SecurityHeaderReport` (`url`, `headers`, `passed`, `findings`) or failing with `AssertionFailed`. |
+| `page.assert_cookie_security(&policy).await?` | Audits all browser cookies against `CookieSecurityPolicy`, returning `CookieSecurityReport` (`checked_count`, `passed`, `findings`) or failing with `AssertionFailed`. |
 
 - `SecurityHeaderPolicy`: presets `new()`, `baseline()` (CSP, `X-Frame-Options`, `X-Content-Type-Options: nosniff`), and `strict()` (all six standard security headers); builders `require_csp`, `require_hsts`, `require_x_frame_options`, `require_x_content_type_options`, `require_referrer_policy`, `require_permissions_policy`, and `require_header(name, expected_substring)`.
 - `CookieSecurityPolicy`: presets `new()` and `strict()` (`Secure`, `HttpOnly`, `SameSite` in `{Strict, Lax}`); builders `require_secure`, `require_http_only`, `allowed_same_site`, `require_path`, `expected_domain`, and `ignore_cookie`.
@@ -217,18 +241,19 @@ A challenge page that shows no widget (an interstitial such as "Just a moment...
 
 ## Messenger, fingerprint, WebRTC, breakpoint
 
-| Method | Description |
-|--------|-------------|
-| `activate_messenger()` | Loads the in-page messenger. A navigation drops it. The methods below load it themselves when it is missing. |
-| `set_messenger_theme(settings)` | How later messages look and where they sit. `settings` converts into `MessengerSettings` (`MessengerTheme` or `MessengerLocation` change one part). |
-| `post_message(message, options)` | Shows `message` as text, not HTML. `options` is `MessageOptions`. When pause is set, the call waits out the message duration. |
-| `apply_fingerprint(fingerprint)` | Extension method via `seleniumbase_rs_stealth::client::apply::PageFingerprintExt`: applies a `Fingerprint` to this tab. What a plan contains is on [State](/api/pure-cdp/state). |
-| `capture_fingerprint()` | Extension method via `PageFingerprintExt` (`seleniumbase-rs-stealth`): reads what this tab shows a page, as a `CapturedFingerprint`. Prefer an `https:` page or `about:blank` for a full reading. `captured.contradictions()` lists where the page disagrees with itself; see [Consistency](/stealth/identity/fingerprints#consistency). |
-| `compare_fingerprint(expected)` | Extension method via `PageFingerprintExt` (`seleniumbase-rs-stealth`): captures, then compares with `expected`. Returns a `FingerprintComparison`. |
-| `shield_webrtc()` | Relay-only WebRTC in this tab, now and on later pages. No host, `.local` or public candidate, and no STUN server. |
-| `webrtc_report()` | Gathers local ICE candidates (no STUN server) into a `WebRtcReport`. The page must be allowed to use WebRTC. |
-| `breakpoint(message)` | Pauses for a person at the terminal: `c` continues, `s` saves a screenshot, `src` saves the page source, `q` stops the test. Skipped when stdin is not a terminal, and when `SB_BREAKPOINTS` is `0`. |
-| `is_skipped()` / `skip_reason()` | Reports whether `skip_test` marked this page's test skipped, and the recorded reason (`Option<String>`). |
-| `gui_click_captcha()` / `gui_captcha_plan()` *(feature `gui`)* | Attempts the first supported CAPTCHA widget with the OS pointer, or computes its `ClickPlan` without clicking. |
+| Call | Description |
+|------|-------------|
+| `page.activate_messenger().await?` | Loads the in-page messenger overlay (reloaded automatically by `post_message` after navigation). |
+| `page.set_messenger_theme(settings).await?` | Configures messenger theme and screen location (`MessengerSettings`, `MessengerTheme`, or `MessengerLocation`). |
+| `page.post_message(message, options).await?` | Displays `message` as escaped text (`MessageOptions`). |
+| `page.apply_fingerprint(&fingerprint).await?` | Extension via `seleniumbase_rs_stealth::client::apply::PageFingerprintExt`: applies a `Fingerprint` to this tab. |
+| `page.apply_stealth_layer(&layer).await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): applies a `StealthLayer` to this tab. |
+| `page.capture_fingerprint().await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): captures a `CapturedFingerprint` from the live tab. |
+| `page.compare_fingerprint(&expected).await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): captures and compares against `expected` (`FingerprintComparison`). |
+| `page.shield_webrtc().await?` | Enforces relay-only WebRTC in this tab now and across future navigations. |
+| `page.webrtc_report().await?` | Gathers local ICE candidates into a `WebRtcReport`. |
+| `page.breakpoint(message).await?` | Interactive terminal pause (`c` continue, `s` screenshot, `src` save HTML, `q` abort; skipped when non-TTY or `SB_BREAKPOINTS=0`). |
+| `page.is_skipped()` / `page.skip_reason()` *(sync)* | Reports whether `skip_test` marked this page's test skipped, and the recorded reason (`Option<String>`). |
+| `page.gui_click_captcha().await?` / `page.gui_captcha_plan().await?` *(feature `gui`)* | Clicks the first supported CAPTCHA widget with the OS pointer, or returns its `ClickPlan` without clicking. |
 
 Cookies, storage, window bounds, emulation, virtual clock, JS code coverage, and virtual WebAuthn authenticators are on [State](/api/pure-cdp/state). Network interception, HAR recording/replay, tracing, CI video capture, and downloads are on [Network](/api/pure-cdp/network).

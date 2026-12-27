@@ -318,6 +318,42 @@ pub(super) struct Line {
     pub(super) event: Event,
 }
 
+#[derive(Serialize)]
+struct LineRef<'a> {
+    v: u32,
+    #[serde(flatten)]
+    event: &'a EventRef<'a>,
+}
+
+/// Borrowed event payload serialized into `results.jsonl` without cloning owned fields.
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub(super) enum EventRef<'a> {
+    Start {
+        id: &'a str,
+        display: &'a str,
+        suite: &'a str,
+        pid: u32,
+        at: &'a str,
+    },
+    End {
+        id: &'a str,
+        result: &'a TestResult,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        browser: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        driver: Option<&'a str>,
+        at: &'a str,
+    },
+}
+
+/// Whether recording an event clears `finalized_at` on `run.json`.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum RunReopen {
+    Reopen,
+    Keep,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub(super) enum Event {
@@ -445,21 +481,26 @@ pub(super) fn read_events(dir: &Path) -> Result<Vec<Line>> {
     Ok(events)
 }
 
-pub(super) fn append_event(dir: &Path, event: Event) -> Result<()> {
+pub(super) fn serialize_event(dir: &Path, event: &EventRef<'_>) -> Result<String> {
     let path = dir.join(RESULTS_FILE);
-    let mut text = serde_json::to_string(&Line {
+    let mut text = serde_json::to_string(&LineRef {
         v: FORMAT_VERSION,
         event,
     })
     .sb_context(format!("cannot write {}", path.display()))?;
     text.push('\n');
+    Ok(text)
+}
+
+pub(super) fn append_event_line(dir: &Path, line: &str) -> Result<()> {
+    let path = dir.join(RESULTS_FILE);
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
         .map_err(|error| io_error("cannot open", &path, &error))?;
     // One write, so a line is never split between two processes.
-    file.write_all(text.as_bytes())
+    file.write_all(line.as_bytes())
         .map_err(|error| io_error("cannot write", &path, &error))
 }
 

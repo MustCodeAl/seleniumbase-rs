@@ -10,9 +10,9 @@ pub use crate::base::plugin_host_runtime::{build, build_with, builtin_registry};
 pub use task::{check_task, run_task, run_task_on, run_task_until};
 pub use test_hooks::{test_end, test_start};
 
-#[cfg(feature = "plugins")]
+#[cfg(all(feature = "plugins", feature = "webdriver"))]
 pub(crate) use crate::base::plugin_convert as convert;
-#[cfg(feature = "plugins")]
+#[cfg(all(feature = "plugins", feature = "webdriver"))]
 pub(crate) use crate::base::plugin_guard as guard;
 #[cfg(all(feature = "mcp-server", feature = "plugin-imap"))]
 pub(crate) use crate::base::plugin_timer::TokioTimer;

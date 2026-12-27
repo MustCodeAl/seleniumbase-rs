@@ -489,10 +489,15 @@ def render_multi_engine_matrix_section(dataset: BenchDataset, mode: str = "headl
     return "\n".join(lines)
 
 
-def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless") -> str:
+def render_rust_cdp_linux_section(
+    dataset: BenchDataset,
+    mode: str = "headless",
+    *,
+    browser_label: str = "Chromium",
+) -> str:
     rust_cdp = dataset.engine("rust_sb_cdp", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for rust-cdp-linux section")
+        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for rust-cdp section")
 
     lines = [
         "### One tab, one command at a time",
@@ -521,7 +526,7 @@ def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless")
         "| --- | ---: | ---: | ---: | ---: |",
     ])
     for op_key, label in (
-        ("launch_browser", "Launch Chromium to a DevTools connection"),
+        ("launch_browser", f"Launch {browser_label} to a DevTools connection"),
         ("first_page", "First page attached and loaded"),
     ):
         op = ops.get(op_key)
@@ -537,9 +542,9 @@ def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless")
     if isinstance(by_browsers, dict) and by_browsers:
         lines.extend([
             "",
-            "Resident memory (RSS) of the Rust driving process alone (excluding Chromium processes):",
+            f"Resident memory (RSS) of the Rust driving process alone (excluding {browser_label} processes):",
             "",
-            "| Chromium processes driven | Resident memory (RSS) |",
+            f"| {browser_label} processes driven | Resident memory (RSS) |",
             "| ---: | ---: |",
         ])
         for count in sorted(by_browsers, key=lambda key: int(key)):
@@ -549,9 +554,9 @@ def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless")
     if isinstance(concurrent, list) and concurrent:
         lines.extend([
             "",
-            "### Concurrent tabs in one Chromium",
+            f"### Concurrent tabs in one {browser_label}",
             "",
-            "Each tab clicks a button 150 times concurrently inside one Chromium instance:",
+            f"Each tab clicks a button 150 times concurrently inside one {browser_label} instance:",
             "",
             "| Tabs | Total clicks | Wall time | Clicks / second |",
             "| ---: | ---: | ---: | ---: |",
@@ -564,6 +569,10 @@ def render_rust_cdp_linux_section(dataset: BenchDataset, mode: str = "headless")
             lines.append(f"| {tabs} | {clicks:,} | {format_latency_ms(wall_ms)} | {cps:,.0f} |")
 
     return "\n".join(lines)
+
+
+def render_rust_cdp_desktop_section(dataset: BenchDataset, mode: str = "headless") -> str:
+    return render_rust_cdp_linux_section(dataset, mode=mode, browser_label="Chrome")
 
 
 def render_readme_summary_section(dataset: BenchDataset, mode: str = "headless") -> str:
@@ -612,6 +621,7 @@ SECTION_SPECS = {
     "rust-vs-python": ("headless", render_rust_vs_python_section),
     "multi-engine-matrix": ("headless", render_multi_engine_matrix_section),
     "rust-cdp-linux": ("headless", render_rust_cdp_linux_section),
+    "rust-cdp-desktop": ("headless", render_rust_cdp_desktop_section),
     "readme-summary": ("headless", render_readme_summary_section),
     "headed_comparison": ("headed", render_headed_comparison_section),
     "headed_rust_vs_python": ("headed", render_headed_rust_vs_python_section),
@@ -699,6 +709,8 @@ def update_mdx_markers(
     text: str,
     dataset: BenchDataset,
     file_label: str = "document.mdx",
+    *,
+    only_sections: set[str] | None = None,
 ) -> tuple[str, list[str]]:
     """Replace content inside `{/* bench:START:<id> */}` ... `{/* bench:END:<id> */}` blocks."""
     validate_mdx_markers(text, file_label=file_label)
@@ -728,6 +740,11 @@ def update_mdx_markers(
                 f"(expected `{end_marker}`)"
             )
 
+        if only_sections is not None and section_id not in only_sections:
+            out.extend(lines[index : end_index + 1])
+            index = end_index + 1
+            continue
+
         section_mode, renderer = SECTION_SPECS[section_id]
         if not dataset.has_mode(section_mode):
             out.extend(lines[index : end_index + 1])
@@ -751,13 +768,20 @@ def sync_files(
     input_dir: pathlib.Path,
     targets: list[pathlib.Path],
     write: bool,
+    *,
+    only_sections: set[str] | None = None,
 ) -> tuple[int, list[str]]:
     dataset = load_bench_dataset(input_dir)
     diffs: list[str] = []
 
     for path in targets:
         original = path.read_text(encoding="utf-8")
-        updated, section_ids = update_mdx_markers(original, dataset, file_label=str(path))
+        updated, section_ids = update_mdx_markers(
+            original,
+            dataset,
+            file_label=str(path),
+            only_sections=only_sections,
+        )
         if not section_ids:
             continue
         if original != updated:
@@ -771,7 +795,7 @@ def sync_files(
             )
             diffs.append(diff)
             if write:
-                path.write_text(updated, encoding="utf-8")
+                path.write_text(updated, encoding="utf-8", newline="\n")
 
     if not write and diffs:
         return 1, diffs
@@ -798,6 +822,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=pathlib.Path,
         default=None,
         help="MDX file(s) to update (default: docs/why-rust/benchmarks.mdx and docs/README.mdx).",
+    )
+    parser.add_argument(
+        "--section",
+        dest="sections",
+        action="append",
+        choices=sorted(SECTION_SPECS),
+        default=None,
+        help="Limit updates to one or more specific bounded bench section IDs (repeatable).",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -827,10 +859,12 @@ def main(argv: list[str] | None = None) -> int:
         for error in errors:
             sys.stderr.write(f"error: {error}\n")
         return exit_code
+    only_sections = set(args.sections) if args.sections else None
     exit_code, diffs = sync_files(
         input_dir=args.input_dir,
         targets=targets,
         write=not args.check,
+        only_sections=only_sections,
     )
     for diff in diffs:
         sys.stdout.write(diff)

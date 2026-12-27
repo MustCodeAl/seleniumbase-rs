@@ -4,6 +4,12 @@ sidebarTitle: "Convert"
 description: "Plain functions from the codec specs to wreq and BoringSSL options."
 ---
 
+<Visibility for="agents">
+
+Summary for AI exports (network::convert): Plain functions from the codec specs to wreq and BoringSSL options. Badges/requirements: Experimental, Feature: network, enum, function. Topics covered: `ConvertError`; Functions; Related. Key APIs/items on this page: `tls_options`, `http2_options`, `wreq_headers`, `check_emittable`, `ConvertError`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
 `convert` maps a codec spec onto what BoringSSL and wreq can emit. `tls_options`, `http2_options` and `wreq_headers` do the mapping. `check_emittable` reports a spec that cannot be sent. `ConvertError` names the gap. This module and `client` are the ones that name wreq types.

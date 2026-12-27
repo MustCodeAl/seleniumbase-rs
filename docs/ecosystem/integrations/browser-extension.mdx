@@ -110,11 +110,17 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
-Browser extensions for [seleniumbase-rs](https://github.com/MustCodeAl/seleniumbase-rs), the Rust port of
-SeleniumBase. One source tree builds Manifest V3 extensions for Chrome (also Edge and other Chromium
-browsers) and Firefox.
+<Visibility for="agents">
 
-<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-browser-extension" />
+Summary for AI exports: `MustCodeAl/seleniumbase-rs-companion` (v0.1.3) holds the Manifest V3 Chrome/Edge/Firefox browser extension (Recorder, Inspector, Fingerprint Page tab, In-Browser Script Converter for Selenium IDE/Playwright/Puppeteer/Python, Live HTTP/WebSocket/NativeMessaging Bridge, DevTools Recorder export) PLUS the external IDE, Neovim, and Raycast integrations under `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`. Build with Bun (`bun install && bun run build`). Not a Rust crate or npm package.
+
+</Visibility>
+
+Browser extensions and external IDE/launcher integrations for [seleniumbase-rs](https://github.com/MustCodeAl/seleniumbase-rs), the Rust port of
+SeleniumBase. One source tree builds Manifest V3 extensions for Chrome (also Edge and other Chromium
+browsers) and Firefox, including the Recorder, Inspector, Fingerprint Page tab, In-Browser Script Converter, and Live Bridge, while `integrations/` holds ready-to-use configs and extensions for Antigravity, JetBrains/RustRover, Neovim, VS Code, Zed, and Raycast (see [IDE Integrations & Raycast](/ecosystem/integrations/ide-integrations)).
+
+<GitHub.Repo repo="MustCodeAl/seleniumbase-rs-companion" />
 
 The extension is written in strict TypeScript and built with [Bun](https://bun.sh); the built `dist/` holds
 plain JavaScript for each browser.
