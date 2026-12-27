@@ -12,6 +12,7 @@
 [![Built with AI](https://img.shields.io/badge/Built%20with-AI-1a85d4)](./AGENTS.md)
 [![Built with TokenSave](https://img.shields.io/badge/Built%20with-TokenSave-0d9488)](https://github.com/tokensave-dev/tokensave-cli)
 [![Unsloppy](https://img.shields.io/badge/unsloppy-clean-10b981)](https://github.com/MustCodeAl/unsloppy)
+[![MCP Badge](https://lobehub.com/badge/mcp/mustcodeal-seleniumbase-rs)](https://lobehub.com/mcp/mustcodeal-seleniumbase-rs)
 
 [Quick start](#quick-start) · [Install](#installation) · [Docs](./docs/README.mdx) · [Examples](#examples) · [Status](#project-status)
 
