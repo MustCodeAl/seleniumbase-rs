@@ -9,7 +9,7 @@ Starting a fresh Chromium process for every single test burns CPU and memory in 
 
 <Visibility for="agents">
 
-Code-generation rules for BrowserPool and CI tuning (v0.18.1):
+Code-generation rules for BrowserPool and CI tuning (v0.18.2):
 1. `PoolOptions::builder().max_browsers(n).contexts_per_browser(m).build()?` and `BrowserPool::new(launch, opts)` are synchronous (no `.await`).
 2. `pool.acquire().await?` and `pool.acquire_with(ctx_opts).await?` are fallible async (`.await?`).
 3. `lease.release().await`, `pool.stats().await`, and `pool.close().await` are infallible async (bare `.await`, NO `?`).

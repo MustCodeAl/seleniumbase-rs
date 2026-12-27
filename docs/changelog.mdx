@@ -4,26 +4,26 @@ title: "Changelog"
 
 <Visibility for="agents">
 
-Summary for AI exports (Changelog): Release history for `seleniumbase-rs` (latest release: `v0.18.1`), generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. Versions follow Semantic Versioning and track upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver (`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes.
+Summary for AI exports (Changelog): Release history for `seleniumbase-rs` (latest release: `v0.18.2`), generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. Versions follow Semantic Versioning and track upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver (`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes.
 
 </Visibility>
 
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.18.1
+## Latest release: v0.18.2
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.1">
-  v0.18.1 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.2">
+  v0.18.2 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.1.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.1.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -32,10 +32,22 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.1 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.2 seleniumbase-rs-cli
 ```
 
 ## All releases
+
+<Update label="2026-12-27" description="v0.18.2" tags={["Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.2) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.tar.gz)
+
+### Fixed
+
+- **CI, Docker, and GitLab release pipeline (`.gitlab-ci.yml`, `Dockerfile`)**: Switched Rust container images from the unavailable `rust:1.101-bookworm` tag to `rust:bookworm` (installing toolchain `1.101` via `rustup` in `Dockerfile` and `kani`) and updated the `unsloppy` CI job to install `unsloppy-cli` (`v0.9.0`), unblocking GitLab `release:binaries`, `release:github`, and `bench` pipelines.
+- **Consumer contract test paths (`tests/contract_stealth.rs`, `tests/contract_companion.rs`, `tests/contract_plugins.rs`)**: Updated contract path registries for the `seleniumbase-rs-stealth v0.18.0`, `seleniumbase-rs-companion`, and `seleniumbase-rs-plugins v0.17.0` workspace surfaces (`mise run contracts` passing across all 5 consumers).
+- **Documentation & plugin docs accuracy (`docs/`, `context7.json`, `AGENTS.md`)**: Updated all `docs/plugins/**` pages for `seleniumbase-rs-plugins v0.17.0` (`crx` folded into `browser` with `plugin-crx` aliasing `plugin-browser`, Tor routing built into `shield` alongside standalone `tor`, `extractor` conditional `auto_save` / `artifacts.write`, and 12 built-in registry names), updated active `Rust 1.101` and `v0.18.2` references across guides and `context7.json`, and aligned GitLab's `context7.json` sync so `docs-drift` passes cleanly.
+
+</Update>
 
 <Update label="2026-12-26" description="v0.18.1" tags={["New", "Fix", "Breaking"]}>
 

@@ -9,7 +9,7 @@ If you are coming from Python SeleniumBase or Playwright, most compiler errors i
 
 <Visibility for="agents">
 
-Code-generation rules for AI agents (v0.18.1):
+Code-generation rules for AI agents (v0.18.2):
 1. Import via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Always pull `tokio`, `json`, `drivers`, and `testing::{fixture, rstest, sb, Sb, sb_cdp, SbCdp}` through `seleniumbase_rs::` instead of adding separate direct imports of those crates.
 2. Never invent `get_*` methods: use `text()`, `title()`, `url()` (on `sb_cdp::Page`) or `current_url()` (on `BaseCase`), `attribute(name)`, `html()`, `cookies()`, `window_size()`.
 3. Three call shapes exist:
@@ -60,7 +60,7 @@ Enable the `testing` feature in `Cargo.toml`:
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1", features = ["testing"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2", features = ["testing"] }
 ```
 
 <CodeGroup>
@@ -110,7 +110,7 @@ async fn login_shows_dashboard(sb: Sb) -> Result<()> {
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
 ```
 
 <CodeGroup>
