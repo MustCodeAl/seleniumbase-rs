@@ -38,6 +38,7 @@
     reason = "compile-time API surface verification for companion crate"
 )]
 const _: () = {
+    use seleniumbase_rs::json::json;
     use seleniumbase_rs::tokio;
 };
 
