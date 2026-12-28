@@ -9,7 +9,7 @@
 [![Docs](https://img.shields.io/badge/docs-docs7.io-1a85d4)](https://mustcodeal-seleniumbase-rs.docs7.io)
 [![Parity](https://img.shields.io/badge/SeleniumBase%204.60.4-parity-199f43)](https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE)
-[![MCP Badge](https://lobehub.com/badge/mcp/mustcodeal-seleniumbase-rs)](https://lobehub.com/mcp/mustcodeal-seleniumbase-rs)
+[![MCP Badge](https://lobehub.com/badge/mcp/mustcodeal-seleniumbase-rs?style=flat)](https://lobehub.com/mcp/mustcodeal-seleniumbase-rs)
 
 [Quick start](#quick-start) · [Install](#installation) · [CLI](#cli-and-test-importers) · [MCP & AI agents](#ai-agents-and-mcp) · [Docs](https://mustcodeal-seleniumbase-rs.docs7.io) · [Status](#project-status)
 
