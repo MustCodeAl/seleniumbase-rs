@@ -260,17 +260,20 @@ async fn the_page_tools_read_a_real_page_on_the_pure_cdp_engine() {
         "the typed text is in the field:\n{after}"
     );
 
-    // A ref to an element inside a shadow root cannot be selected on this engine.
+    // A ref to an element inside an open shadow root resolves via `::shadow`.
     let shadow = ref_of(&data, "button", "Inside the shadow");
-    let error = call(
+    let clicked = call(
         &host,
         "click_element",
-        json!({ "selector": format!("ref={shadow}"), "timeout": 0.1 }),
+        json!({ "selector": format!("ref={shadow}"), "timeout": 1.0 }),
     )
     .await
-    .unwrap_err()
-    .to_string();
-    assert!(error.contains("inside a shadow root"), "{error}");
+    .expect("clicking a shadow-root ref works on Pure CDP");
+    let clicked_text = format!("{clicked:?}");
+    assert!(
+        clicked_text.contains("::shadow #shadow-btn"),
+        "expected shadow click confirmation, got {clicked_text}"
+    );
 
     // A ref from before the page changed is refused, and a made-up one too.
     let stale = call(

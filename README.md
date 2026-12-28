@@ -17,7 +17,7 @@
 
 `seleniumbase-rs` brings Python SeleniumBase to Rust. You get two browser engines under one roof, and you pick whichever fits the job:
 
-- **Pure CDP (`sb_cdp` / `seleniumbase-rs-cdp`)** talks to Chromium directly over a single WebSocket with no `chromedriver` binary, sub-millisecond DOM reads, ~8.7 MiB of driving-process RAM, and an offline mock browser for fast unit tests.
+- **Pure CDP (`sb_cdp` / `seleniumbase-rs-cdp`)** talks to Chromium directly over a single WebSocket with no `chromedriver` binary, sub-millisecond DOM reads, ~9.8 MiB of driving-process RAM, and an offline mock browser for fast unit tests.
 - **`BaseCase` (WebDriver)** gives you the classic SeleniumBase workflow across Chrome, Edge, Firefox, Safari, Brave, and Selenium Grid, plus Undetected-Chrome (`DriverMode::Uc`) and driverless Firefox BiDi.
 
 Both engines share five capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) and re-export `tokio`, `json`, and `testing`, so one dependency in `Cargo.toml` is enough to start writing tests.
@@ -63,7 +63,7 @@ async fn main() -> Result<()> {
 
 ### Library
 
-Add the crate from GitHub with a release tag (not yet on crates.io). Building requires Rust `1.100` and a system C compiler ([platform prerequisites](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#what-you-need)):
+Add the crate from GitHub with a release tag (not yet on crates.io). Building requires Rust `1.101` and a system C compiler ([platform prerequisites](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#what-you-need)):
 
 ```toml
 [dependencies]
