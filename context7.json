@@ -5,12 +5,7 @@
   "projectTitle": "SeleniumBaseRust",
   "description": "SeleniumBaseRust (seleniumbase-rs v0.18.2): Rust port of Python SeleniumBase 4.60.4 for browser automation and testing. Includes BaseCase on WebDriver (Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chromium, cft, chs with auto-downloaded drivers and W3C WebDriver BiDi), driverless Pure CDP (sb_cdp and seleniumbase-rs-cdp: Browser, Page, Locator, multi-browser Chromium launching, WCAG axe-core 4.14.1 audits, HarReplayer, HarExportFormat, VirtualClock, VideoRecorder, JsCoverageRecorder, VirtualAuthenticator, ApiClient, WebVitals, security header/cookie assertions, ProxyPreset & TlsSettings), UC/stealth modes, Stealthy Playwright Mode (seleniumbase-rs-playwright), MCP servers (sbrs-mcp on Actix Web 4 with unsloppy_check), the sbrs CLI (including sbrs test --watch, sbrs trace show, sbrs har convert, and multi-browser sbrs drivers/prompt/doctor/install), built-in and community plugins (seleniumbase-rs-plugins v0.17.0 with crx extension loading built into browser, Tor routing built into shield, owasp passive Top 10/recon/PTK SARIF auditing, zap, burp, visual-cloud, and LaunchSettings::trusted_ca_spkis), and Playwright/Puppeteer/Python test importers.",
   "branch": "main",
-  "folders": [
-    "docs",
-    "examples",
-    "crates/cdp",
-    "crates/playwright"
-  ],
+  "folders": ["docs", "examples", "crates/cdp", "crates/playwright"],
   "excludeFolders": [
     "target",
     "docs/adr",
@@ -63,11 +58,7 @@
     "Migrate existing suites with sbrs import-playwright, sbrs import-puppeteer, and sbrs import-python; unmapped statements stay as explicit TODO comments."
   ],
   "previousVersions": [
-    {
-      "tag": "v0.18.2"
-    },
-    {
-      "tag": "v0.18.1"
-    }
+    { "tag": "v0.18.2" },
+    { "tag": "v0.18.1" }
   ]
 }
