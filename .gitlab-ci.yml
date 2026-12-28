@@ -242,7 +242,7 @@ gate:
     - mise exec -- cargo clippy -p seleniumbase-rs --no-default-features -- -D warnings
     - mise exec -- cargo clippy -p seleniumbase-rs-cdp --all-targets -- -D warnings
     - mise exec -- cargo clippy --all-targets --features "$FEATURES" -- -D warnings
-    - mise exec -- cargo clippy --all-targets --features "mcp-server mcp-tokensave test-util testing bdd profiling" -- -D warnings
+    - mise exec -- cargo clippy --all-targets --features "mcp-server test-util testing bdd profiling" -- -D warnings
 
 # The rest of "Build and check": the whole test suite and rustdoc, a second run on Linux of what
 # every push passed on the lead's machine. A run takes an hour or more (the doctests are most of
@@ -690,7 +690,14 @@ bench:
 
       pkill -f chromium || true
 
-      mise exec -- python3 -I -B scripts/update_benchmarks_doc.py --input-dir bench_output --write
+      mise exec -- python3 -I -B scripts/update_benchmarks_doc.py \
+        --input-dir bench_output \
+        --section rust-vs-python \
+        --section multi-engine-matrix \
+        --section headed_comparison \
+        --section rust-cdp-linux \
+        --section readme-summary \
+        --write
       git diff -- docs/why-rust/benchmarks.mdx docs/README.mdx > bench_output/benchmarks-update.patch
 
       if [ -s bench_output/benchmarks-update.patch ] && [ -n "${GH_PAT:-}" ] && { [ "$CI_PIPELINE_SOURCE" = "schedule" ] || [ "${SB_AUTO_UPDATE_BENCH_PR:-false}" = "true" ]; }; then
