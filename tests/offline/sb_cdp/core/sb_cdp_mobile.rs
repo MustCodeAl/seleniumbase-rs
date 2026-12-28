@@ -92,7 +92,8 @@ async fn chosen_metrics_and_a_chosen_agent_replace_the_defaults() {
 
 #[test_log::test(tokio::test)]
 async fn a_plain_launch_emulates_no_device() {
-    let (_browser, mock) = launched(LaunchOptions::default()).await;
+    let options = LaunchOptions::builder().headless(false).build().unwrap();
+    let (_browser, mock) = launched(options).await;
 
     assert!(
         mock.calls_to("Emulation.setDeviceMetricsOverride")

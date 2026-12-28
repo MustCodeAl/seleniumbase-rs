@@ -464,6 +464,8 @@ impl BrowserCore {
     pub(crate) fn new_mocked() -> (Self, super::mock::MockCtrl) {
         let ctrl = super::mock::MockCtrl::new();
         let client = Arc::new(Client::mocked(ctrl.clone()));
+        let mut options = LaunchOptions::default();
+        options.headless = Some(false);
         let browser = Self::from_parts(
             client,
             None,
@@ -471,7 +473,7 @@ impl BrowserCore {
             None,
             (LOCAL_HOST.to_owned(), 0),
             MOCK_WS_URL.to_owned(),
-            LaunchOptions::default(),
+            options,
         );
         (browser, ctrl)
     }
@@ -479,6 +481,8 @@ impl BrowserCore {
     /// Creates a browser core driving a single page over a caller's channel.
     pub(crate) fn over_channel(transport: impl CdpTransport) -> (Self, CdpInbox) {
         let (client, inbox) = Client::over_channel(transport);
+        let mut options = LaunchOptions::default();
+        options.headless = Some(false);
         let browser = Self::from_parts(
             Arc::new(client),
             None,
@@ -486,7 +490,7 @@ impl BrowserCore {
             None,
             (LOCAL_HOST.to_owned(), 0),
             CHANNEL_WS_URL.to_owned(),
-            LaunchOptions::default(),
+            options,
         );
         browser.inner.attached.store(true, Ordering::SeqCst);
         (browser, inbox)
