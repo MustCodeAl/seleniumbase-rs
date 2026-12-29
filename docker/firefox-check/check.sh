@@ -1,4 +1,5 @@
 #!/bin/sh
+# check-agent-ignore-length
 # Drives a real geckodriver with curl and prints every request and response.
 #
 # It installs a temporary add-on as an unpacked directory and then as an .xpi
@@ -17,37 +18,37 @@ STATUS=0
 say() { printf '\n== %s\n' "$*"; }
 
 fail() {
-    printf '\nFAILED: %s\n' "$*" >&2
-    exit 1
+  printf '\nFAILED: %s\n' "$*" >&2
+  exit 1
 }
 
 # call METHOD PATH [BODY]: sends the request, prints it and what came back, and
 # leaves the HTTP status in STATUS and the body in OUT.
 call() {
-    method=$1
-    path=$2
-    body=${3-}
-    printf '>>> %s %s %s\n' "$method" "$path" "$body"
-    if [ -n "$body" ]; then
-        STATUS=$(curl -sS -o "$OUT" -w '%{http_code}' -X "$method" \
-            -H 'content-type: application/json' -d "$body" "$DRIVER$path")
-    else
-        STATUS=$(curl -sS -o "$OUT" -w '%{http_code}' -X "$method" "$DRIVER$path")
-    fi
-    printf '<<< HTTP %s %s\n' "$STATUS" "$(cat "$OUT")"
+  method=$1
+  path=$2
+  body=${3-}
+  printf '>>> %s %s %s\n' "$method" "$path" "$body"
+  if [ -n "$body" ]; then
+    STATUS=$(curl -sS -o "$OUT" -w '%{http_code}' -X "$method" \
+      -H 'content-type: application/json' -d "$body" "$DRIVER$path")
+  else
+    STATUS=$(curl -sS -o "$OUT" -w '%{http_code}' -X "$method" "$DRIVER$path")
+  fi
+  printf '<<< HTTP %s %s\n' "$STATUS" "$(cat "$OUT")"
 }
 
 ok() {
-    [ "$STATUS" = 200 ] || fail "expected HTTP 200 for: $*"
+  [ "$STATUS" = 200 ] || fail "expected HTTP 200 for: $*"
 }
 
 # mark SESSION: prints the add-on's mark on the page the browser is on, as a JSON
 # value. The request and response go to stderr so that `$(mark ...)` is the value.
 mark() {
-    call POST "/session/$1/execute/sync" \
-        '{"script":"return document.documentElement.getAttribute(\"data-sbrs-addon\");","args":[]}' >&2
-    ok reading the page
-    jq -c .value "$OUT"
+  call POST "/session/$1/execute/sync" \
+    '{"script":"return document.documentElement.getAttribute(\"data-sbrs-addon\");","args":[]}' >&2
+  ok reading the page
+  jq -c .value "$OUT"
 }
 
 say "versions"
@@ -60,16 +61,16 @@ echo '<!doctype html><title>page</title><p>page</p>' >/tmp/site/index.html
 python3 -m http.server 8000 --bind 127.0.0.1 --directory /tmp/site >/tmp/http.log 2>&1 &
 geckodriver --host 127.0.0.1 --port 4444 --log warn >/tmp/geckodriver.log 2>&1 &
 for _ in $(seq 1 50); do
-    if curl -fsS "$DRIVER/status" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 0.2
+  if curl -fsS "$DRIVER/status" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.2
 done
 curl -fsS "$DRIVER/status" >/dev/null || fail "geckodriver did not start: $(cat /tmp/geckodriver.log)"
 
 say "new headless Firefox session"
 call POST /session \
-    '{"capabilities":{"alwaysMatch":{"browserName":"firefox","moz:firefoxOptions":{"args":["-headless"]}}}}'
+  '{"capabilities":{"alwaysMatch":{"browserName":"firefox","moz:firefoxOptions":{"args":["-headless"]}}}}'
 ok creating the session
 SESSION=$(jq -r .value.sessionId "$OUT")
 echo "session id: $SESSION"

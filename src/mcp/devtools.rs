@@ -17,17 +17,19 @@ mod environment;
 mod exports;
 mod selectors;
 
-pub(super) use environment::redact_setting;
+pub(super) use environment::{build_info, redact_setting};
 pub(super) use exports::is_test_name;
 
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::ctx::{Ctx, ProbeFuture, ToolDef};
 use super::failure::shorten;
+use super::network_watch::FailureDrain;
 use super::schema::{Prop, Schema};
 use super::tool::{Args, Effect, ToolError};
+use super::tool_def::ProbeFuture;
+use super::{Ctx, ToolDef};
 use crate::error::SeleniumBaseError;
 use crate::utils::selectors::SelectorRef;
 
@@ -69,9 +71,9 @@ pub(crate) trait DevSession: Send + Sync + 'static {
     fn watch_network(&mut self) -> impl Future<Output = Result<bool, SeleniumBaseError>> + Send;
 
     /// The failed requests recorded since [`watch_network`](Self::watch_network)
-    /// and how many older ones were dropped, emptying the log when `clear` is
-    /// set; `None` when nothing is being recorded.
-    fn network_failures(&mut self, clear: bool) -> Option<(Vec<Value>, usize)>;
+    /// and how many older ones were dropped, draining or keeping the log per
+    /// `drain`; `None` when nothing is being recorded.
+    fn network_failures(&mut self, drain: FailureDrain) -> Option<(Vec<Value>, usize)>;
 }
 
 /// `selector` tagged with the strategy both engines use for it, the form the
@@ -94,10 +96,28 @@ pub(crate) fn tagged(selector: &str) -> Value {
 ///
 /// The script's header comment stays behind: it is for people, not the page.
 fn expression(op: &str, args: &Value) -> String {
-    let body = SCRIPT
-        .find("(function")
-        .map_or(SCRIPT, |start| &SCRIPT[start..]);
-    format!("{}({}, {args})", body.trim_end(), Value::from(op))
+    use std::fmt::Write as _;
+    static BODY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let body = BODY.get_or_init(|| {
+        let stripped = SCRIPT
+            .find("(function")
+            .map_or(SCRIPT, |start| &SCRIPT[start..])
+            .trim_end();
+        stripped
+            .replace(
+                "// @include dom_a11y.js",
+                crate::js_code::dom_a11y::DOM_A11Y_JS,
+            )
+            .replace(
+                "// @include selector_core.js",
+                crate::js_code::selector_core::SELECTOR_CORE_JS,
+            )
+    });
+    let mut out = String::with_capacity(body.len() + op.len() + 128);
+    out.push_str(body);
+    out.push('(');
+    let _ = write!(out, "{}, {args})", Value::from(op));
+    out
 }
 
 /// Runs operation `op` of the page script and returns its answer, always as
@@ -147,14 +167,6 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
         .collect()
 }
 
-/// The developer tools of [`tools`] called `names`, for a server that offers
-/// only some of them. Each keeps its single definition above.
-pub(super) fn tools_named<S: DevSession>(names: &[&str]) -> Vec<ToolDef<S>> {
-    let mut tools = tools::<S>();
-    tools.retain(|tool| names.contains(&tool.name()));
-    tools
-}
-
 /// The developer tools that need no browser.
 pub(super) fn environment_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
     vec![ToolDef::new(
@@ -183,7 +195,10 @@ pub(super) fn plugin_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
              and names the cargo feature that adds them (plugins-builtin).",
             Effect::Inspect,
             Schema::new(),
-            |ctx, _| std::future::ready(Ok(ctx.list_plugins().into())),
+            |ctx, _| {
+                let text = crate::cli::plugin_cmd::list(ctx.plugin_selection());
+                std::future::ready(Ok(text.into()))
+            },
         ),
         ToolDef::new(
             "plugin_info",
@@ -196,7 +211,10 @@ pub(super) fn plugin_tools<S: Send + 'static>() -> Vec<ToolDef<S>> {
             |ctx, args| {
                 std::future::ready(
                     args.str("name")
-                        .and_then(|name| ctx.plugin_info(name))
+                        .and_then(|name| {
+                            crate::cli::plugin_cmd::info(name, ctx.plugin_selection())
+                                .map_err(|error| ToolError::invalid("name", format!("{error:#}")))
+                        })
                         .map(Into::into),
                 )
             },
@@ -270,6 +288,10 @@ mod tests {
             "{}",
             &expression[..40]
         );
+        assert!(!expression.contains("// @include dom_a11y.js"));
+        assert!(!expression.contains("// @include selector_core.js"));
+        assert!(expression.contains("function sbRoleOf("));
+        assert!(expression.contains("function sbLooksGenerated("));
         assert!(expression.ends_with("})(\"state\", {\"raw\":\"a\\\"b\"})"));
     }
 }

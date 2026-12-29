@@ -107,7 +107,7 @@ hidden: true
     - [CLI (cli)](api/cli.mdx)
   - [Stealth API: core (Layer 0)](stealth/api/core/overview.mdx)
     - [Binary patching & process launch](stealth/api/core/patcher-process.mdx)
-    - [UC stealth, CdpReactor & DevTools client](stealth/api/core/uc-reactor-cdp.mdx)
+    - [UC stealth & DevTools client](stealth/api/core/uc-reactor-cdp.mdx)
     - [Humanized input & WebRTC shield](stealth/api/core/human-webrtc.mdx)
   - [Stealth API: identity](stealth/api/identity/overview.mdx)
   - [Fingerprint API](stealth/api/identity/fingerprint.mdx)

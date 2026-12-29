@@ -36,16 +36,21 @@ const VIEWER_CSS: &str = include_str!("viewer.css");
 pub(super) fn script_json(value: &Value) -> Result<String, SeleniumBaseError> {
     let json = serde_json::to_string(value)?;
     let mut safe = String::with_capacity(json.len());
-    for ch in json.chars() {
-        match ch {
-            '<' => safe.push_str("\\u003c"),
-            '>' => safe.push_str("\\u003e"),
-            '&' => safe.push_str("\\u0026"),
-            '\u{2028}' => safe.push_str("\\u2028"),
-            '\u{2029}' => safe.push_str("\\u2029"),
-            other => safe.push(other),
-        }
+    let mut last = 0;
+    for (idx, ch) in json.char_indices() {
+        let escaped = match ch {
+            '<' => "\\u003c",
+            '>' => "\\u003e",
+            '&' => "\\u0026",
+            '\u{2028}' => "\\u2028",
+            '\u{2029}' => "\\u2029",
+            _ => continue,
+        };
+        safe.push_str(&json[last..idx]);
+        safe.push_str(escaped);
+        last = idx + ch.len_utf8();
     }
+    safe.push_str(&json[last..]);
     Ok(safe)
 }
 
@@ -53,12 +58,15 @@ pub(super) fn script_json(value: &Value) -> Result<String, SeleniumBaseError> {
 /// 'none'`), the one script is allowed by its hash, inline styles are allowed
 /// (the viewer's and a snapshot's), and images are allowed only as `data:` URIs
 /// (the screenshots).
-fn policy() -> String {
-    let hash = base64::engine::general_purpose::STANDARD
-        .encode(digest(&SHA256, VIEWER_JS.as_bytes()).as_ref());
-    format!(
-        "default-src 'none'; script-src 'sha256-{hash}'; style-src 'unsafe-inline'; img-src data:"
-    )
+fn policy() -> &'static str {
+    static POLICY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    POLICY.get_or_init(|| {
+        let hash = base64::engine::general_purpose::STANDARD
+            .encode(digest(&SHA256, VIEWER_JS.as_bytes()).as_ref());
+        format!(
+            "default-src 'none'; script-src 'sha256-{hash}'; style-src 'unsafe-inline'; img-src data:"
+        )
+    })
 }
 
 /// The viewer for `data` (see `Trace` for its shape) as the text of an HTML file.
@@ -95,15 +103,19 @@ pub(super) fn screenshot_len(len: usize) -> usize {
 }
 
 /// The bytes `text` takes inside the viewer's data, quotes included: the
-/// length of the same escaping [`script_json`] applies.
+/// exact length of the escaping `serde_json` + [`script_json`] apply, without allocating.
 pub(super) fn text_len(text: &str) -> usize {
-    match script_json(&Value::String(text.to_owned())) {
-        Ok(json) => json.len(),
-        Err(error) => {
-            tracing::debug!(%error, "trace viewer could not escape text to compute length");
-            usize::MAX
-        }
+    let mut len: usize = 2; // opening and closing JSON quotes
+    for ch in text.chars() {
+        let delta = match ch {
+            '"' | '\\' | '\x08' | '\x0c' | '\n' | '\r' | '\t' => 2,
+            c if (c as u32) < 0x20 => 6,
+            '<' | '>' | '&' | '\u{2028}' | '\u{2029}' => 6,
+            other => other.len_utf8(),
+        };
+        len = len.saturating_add(delta);
     }
+    len
 }
 
 #[cfg(test)]

@@ -28,8 +28,7 @@ page server listen on loopback inside the container.
 
 ## The bodies geckodriver accepted
 
-`last-run.txt` is the full output (geckodriver 0.37.1, Firefox 153.4.0 ESR, on
-2026-10-11). The requests, below `/session/{id}`:
+Captured against geckodriver 0.37.1 and Firefox 153.4.0 ESR (2026-10-11). The requests, below `/session/{id}`:
 
 | Request | Body | Answer |
 | --- | --- | --- |

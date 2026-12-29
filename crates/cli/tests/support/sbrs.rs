@@ -1,12 +1,6 @@
 //! Runs the real `sbrs` binary in a folder of its own, with an `SB_*`
 //! environment that holds only what a test sets.
 
-// A test that includes this file uses only some of what it offers.
-#![allow(
-    dead_code,
-    reason = "shared test harness; each test binary uses a subset"
-)]
-
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -27,6 +21,9 @@ pub fn command_in(program: &str, dir: &Path, env: &[(&str, &str)]) -> Command {
             command.env_remove(name);
         }
     }
+    // Keep offline CLI tests isolated from the host user's shared driver cache
+    // unless a test explicitly sets `SB_DRIVERS_CACHE_DIR` in `env`.
+    command.env("SB_DRIVERS_CACHE_DIR", "");
     for (name, value) in env {
         command.env(name, value);
     }
@@ -49,18 +46,4 @@ pub fn stdout(output: &Output) -> String {
 /// What the process wrote to standard error.
 pub fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-/// The words of a line, for checks that do not depend on how wide a column is.
-pub fn words(line: &str) -> Vec<&str> {
-    line.split_whitespace().collect()
-}
-
-/// The line of a plugin table that starts with `name`, as its words.
-pub fn row<'a>(table: &'a str, name: &str) -> Vec<&'a str> {
-    table
-        .lines()
-        .map(words)
-        .find(|words| words.first() == Some(&name))
-        .unwrap_or_else(|| panic!("no row for {name} in:\n{table}"))
 }

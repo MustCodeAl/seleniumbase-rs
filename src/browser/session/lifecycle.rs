@@ -72,11 +72,18 @@ impl BrowserSession {
         };
 
         if let Some((driver_url, debugger_addr)) = uc_reattach {
+            // Re-attaching creates a fresh WebDriver session id; discard any
+            // reuse lease so Drop never returns a leaked session id to the pool.
+            if let Some(lease) = self.reuse.take() {
+                lease.discard();
+            }
             if let Some(driver) = self.driver.take() {
                 if self.attached_debugger {
                     // Already attached via debuggerAddress: deleting the
                     // session detaches chromedriver without closing Chrome.
-                    driver.quit().await?;
+                    if let Err(error) = driver.quit().await {
+                        tracing::debug!(%error, "failed to detach debugger session before UC reattach");
+                    }
                 } else {
                     // Initial session launched by chromedriver: leaking avoids
                     // sending DELETE /session which would terminate Chrome.
@@ -88,31 +95,33 @@ impl BrowserSession {
             self.driver = Some(driver);
             self.attached_debugger = true;
         } else {
+            let was_attached = self.attached_debugger;
+            self.attached_debugger = false;
+            // Discard any reuse lease BEFORE quitting so a failed quit() on a
+            // crashed browser never returns a dead session to the reuse pool.
+            if let Some(lease) = self.reuse.take() {
+                lease.discard();
+            }
             if let Some(driver) = self.driver.take() {
-                if self.attached_debugger
+                if was_attached
                     && let Err(error) = CdpClient::new(&driver)
                         .execute("Browser.close", serde_json::json!({}))
                         .await
                 {
                     tracing::debug!(%error, "failed to close attached CDP browser before reconnecting");
                 }
-                driver.quit().await?;
+                if let Err(error) = driver.quit().await {
+                    tracing::debug!(%error, "failed to quit previous WebDriver session before reconnecting");
+                }
             }
-            self.attached_debugger = false;
-            // A reused browser has just been closed: it leaves the registry, which
-            // stops its driver. The new session is this test's own.
-            if let Some(lease) = self.reuse.take() {
-                lease.discard();
+            if let Some(mut previous) = self.driver_process.take() {
+                previous.kill();
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
             let display = self.virtual_display.as_ref().map(XvfbProcess::display);
             let (driver, process) = connect_driver(config, display).await?;
             self.driver = Some(driver);
-            if let Some(process) = process
-                && let Some(mut previous) = self.driver_process.replace(process)
-            {
-                previous.kill();
-            }
+            self.driver_process = process;
         }
         self.invalidate_direct_ws();
         self.direct_ws_supported.store(

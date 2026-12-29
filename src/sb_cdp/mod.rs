@@ -92,10 +92,12 @@ mod context_options;
 pub(crate) mod core;
 #[path = "session/coverage.rs"]
 mod coverage;
+#[path = "session/device_emulation.rs"]
+mod device_emulation;
 #[path = "session/download.rs"]
 mod download;
 #[path = "proto/endpoint.rs"]
-pub(crate) mod endpoint;
+pub mod endpoint;
 #[path = "actions/expect.rs"]
 pub(crate) mod expect;
 mod frames;
@@ -125,6 +127,8 @@ pub(crate) mod messenger;
 #[cfg(any(test, feature = "test-util"))]
 #[path = "proto/mock.rs"]
 mod mock;
+#[path = "actions/network_mock.rs"]
+mod network_mock;
 #[path = "dom/page.rs"]
 mod page;
 #[cfg(feature = "plugins")]
@@ -135,7 +139,7 @@ pub(crate) mod plugin_hooks;
 mod plugin_network;
 #[path = "session/policy.rs"]
 mod policy;
-#[path = "session/pool.rs"]
+#[path = "session/pool/mod.rs"]
 mod pool;
 #[path = "proto/proxy_auth.rs"]
 mod proxy_auth;
@@ -201,7 +205,12 @@ pub use coverage::{
     ScriptCoverage,
 };
 #[doc(inline)]
-pub use endpoint::{CHROME_DEVTOOLS_MCP_VERSION, DevToolsEndpoint, PLAYWRIGHT_MCP_VERSION};
+pub use device_emulation::{DeviceEmulation, DeviceFormFactor, EmulationGuard, TouchSupport};
+#[doc(inline)]
+pub use endpoint::{
+    CHROME_DEVTOOLS_MCP_VERSION, DevToolsEndpoint, PLAYWRIGHT_MCP_VERSION, probe_list,
+    probe_version,
+};
 #[doc(inline)]
 pub use expect::{LocatorExpect, PageExpect};
 #[doc(inline)]
@@ -235,6 +244,8 @@ pub use messenger::{
 #[cfg(any(test, feature = "test-util"))]
 #[doc(inline)]
 pub use mock::{Call, MockCtrl};
+#[doc(inline)]
+pub use network_mock::NetworkMock;
 #[doc(inline)]
 pub use page::Page;
 #[cfg(feature = "webdriver")]

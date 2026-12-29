@@ -1,0 +1,21 @@
+[package]
+name = "seleniumbase-rs-converter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+homepage = "https://mustcodeal-seleniumbase-rs.docs7.io"
+documentation = "https://docs.rs/seleniumbase-rs-converter"
+description = "Pure-Rust test script converter (Selenium IDE, Playwright, Puppeteer, Python SeleniumBase) and code generator (BaseCase, sb_cdp, Chrome DevTools Replay)."
+keywords = ["browser", "automation", "converter", "codegen", "testing"]
+categories = ["development-tools::testing", "web-programming"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json.workspace = true
+thiserror = "2.0"

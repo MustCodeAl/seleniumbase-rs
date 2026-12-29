@@ -446,12 +446,15 @@ impl Page {
                 Value::String(value.as_ref().to_owned()),
             );
         }
-        self.execute("Network.enable", json!({})).await?;
-        self.execute(
-            "Network.setExtraHTTPHeaders",
-            json!({ "headers": header_map }),
-        )
-        .await?;
+        self.core()
+            .execute_ordered(vec![
+                ("Network.enable", json!({})),
+                (
+                    "Network.setExtraHTTPHeaders",
+                    json!({ "headers": header_map }),
+                ),
+            ])
+            .await?;
         Ok(())
     }
 
@@ -829,21 +832,6 @@ fn parse_network_response(params: &Value) -> NetworkResponseEvent {
     }
 }
 
-fn resource_type_from_cdp(name: &str) -> ResourceType {
-    match name {
-        "Document" => ResourceType::Document,
-        "Stylesheet" => ResourceType::Stylesheet,
-        "Image" => ResourceType::Image,
-        "Media" => ResourceType::Media,
-        "Font" => ResourceType::Font,
-        "Script" => ResourceType::Script,
-        "XHR" => ResourceType::Xhr,
-        "Fetch" => ResourceType::Fetch,
-        "WebSocket" => ResourceType::WebSocket,
-        _ => ResourceType::Other,
-    }
-}
-
 fn parse_network_request(params: &Value) -> Request {
     let req = &params["request"];
     let resource_name = params["type"]
@@ -853,7 +841,7 @@ fn parse_network_request(params: &Value) -> Request {
     Request {
         url: req["url"].as_str().unwrap_or_default().to_owned(),
         method: req["method"].as_str().unwrap_or("GET").to_owned(),
-        resource_type: resource_type_from_cdp(resource_name),
+        resource_type: ResourceType::from_protocol(resource_name),
         headers: parse_headers(&req["headers"]),
     }
 }

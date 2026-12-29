@@ -4,10 +4,10 @@ use serde_json::Value;
 
 use super::Cdp;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::json_output;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![
@@ -71,12 +71,8 @@ async fn manage_cookies(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> 
             let (path, name) = ctx.cookie_file(args.str_or("filename", "cookies.txt")?)?;
 
             if action == "save" {
-                if let Some(dir) = path.parent() {
-                    tokio::fs::create_dir_all(dir)
-                        .await
-                        .map_err(SeleniumBaseError::from)?;
-                }
-                let saved = cookies.save(&path, None).await?;
+                let safe_path = ctx.ensure_confined_write_path(&path).await?;
+                let saved = cookies.save(&safe_path, None).await?;
                 Ok(format!("Saved {saved} cookies to {name}").into())
             } else {
                 match tokio::fs::try_exists(&path).await {

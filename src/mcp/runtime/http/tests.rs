@@ -3,8 +3,8 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
 use super::gate::{Gate, Refusal, digest, same_digest, starts_session};
 use super::session::Registry;
 use super::*;
-use crate::mcp::ctx::{Closeable, Settings};
 use crate::mcp::host::Host;
+use crate::mcp::{Closeable, Settings};
 
 const LOCAL: &str = "127.0.0.1:8931";
 

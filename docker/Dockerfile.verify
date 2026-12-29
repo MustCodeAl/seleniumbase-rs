@@ -8,7 +8,9 @@
 # Build it with `docker build -f docker/Dockerfile.verify -t seleniumbase-rs:verify-tools .`
 # and run the suites with `docker/verify-linux.sh`, which says how. Remove it with
 # `docker rmi seleniumbase-rs:verify-tools` when you are done.
-FROM rust:1.101-bookworm
+FROM rust:trixie
+
+RUN rustup toolchain install 1.101 --profile minimal && rustup default 1.101
 
 # chromium and chromium-driver: the real-browser tests. ca-certificates: registry downloads.
 # xvfb and xauth: virtual display for the few tests that need a headed browser (`-e SBRS_XVFB=1`).

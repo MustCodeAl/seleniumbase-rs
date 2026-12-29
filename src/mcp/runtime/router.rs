@@ -23,7 +23,7 @@ pub use rmcp_router::{
     ConflictPolicy, McpRouter, McpServer, RouterError, RouterManifest, Separator,
 };
 
-use super::ctx::Closeable;
+use super::Closeable;
 use super::host::Host;
 use crate::error::SeleniumBaseError;
 
@@ -319,10 +319,10 @@ mod tests {
 
     use super::*;
     use crate::error::ErrorKind;
-    use crate::mcp::ctx::{Ctx, Settings, ToolDef};
     use crate::mcp::resources::{ResourceBody, ResourceDef};
     use crate::mcp::schema::{Prop, Schema};
     use crate::mcp::tool::{Args, Effect, Output};
+    use crate::mcp::{Ctx, Settings, ToolDef};
 
     #[derive(Debug)]
     struct StandIn {

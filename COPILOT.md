@@ -1,72 +1,91 @@
 # SeleniumBase Rust Port — Copilot / AI Agent Guide
 
-This file is the single source of truth for AI agents working on this repository. Read it first before making changes.
+Read `AGENTS.md` and `CLAUDE.md` alongside this file before making changes.
 
 ## What this project is
 
-A Rust port of the Python [SeleniumBase](https://github.com/seleniumbase/SeleniumBase) testing framework. It provides a `BaseCase` API, undetected/stealth browser modes, CDP automation, an `sbrs` CLI, an MCP server, and migration tools.
+A Rust port of Python [SeleniumBase](https://github.com/seleniumbase/SeleniumBase) 4.60.4 (`edition = "2024"`, `rust-version = "1.101"`, MIT, not published on crates.io). It ships two browser engines in one workspace:
 
-The experimental stealth scraping layer (wire fingerprints, TLS and HTTP/2 impersonation, formerly the `scrape` and `impersonate` features) is not in this repository: since 0.3.0 it lives in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
+- **WebDriver (`BaseCase`)**: `src/browser/` and `src/api/` backed by `thirtyfour` (enabled by default via `default = ["webdriver"]`), supporting Chrome, Edge, Firefox, Safari, Brave, Opera, Vivaldi, Chromium, and W3C WebDriver BiDi (`src/firefox_bidi/`).
+- **Pure CDP (`sb_cdp` / `crates/cdp`)**: `src/sb_cdp/` drives Chromium directly over CDP with no driver binary. Disable default features (`default-features = false`) or depend on `seleniumbase-rs-cdp` for zero `thirtyfour` dependencies.
+
+Stealth fingerprinting, JS evasion providers, wire-level TLS/HTTP/2/HTTP/3 impersonation, `MitmProxy`, `HttpSession`, and `HybridSession` live in sibling [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), built solely on this crate's public API (`sb_cdp`, `undetected`). Built-in and community browser plugins live in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins).
 
 ## Quick verification commands
 
-Run these after any non-trivial change:
+Use `mise` tasks and `mbx` (`~/Library/Caches/mbx`, allow `target/` symlinks; never set `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`; keep `CARGO_BUILD_JOBS=2` and avoid concurrent heavy builds):
+
+```bash
+export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+mise run unsloppy-changed   # strict static checks on uncommitted changes
+mise run unsloppy-gate      # full static + build/lint/deny/shear gate (.unsloppy/receipt.json)
+mise run check-docs         # docs metadata, layout trees, parity docs, changelog, and script tests
+mise run mdx                # Docs7 MDX compilation and docs/docs.json navigation check
+mise run gate-release       # complete release gate across all feature matrices
+```
+
+Core Cargo gate commands (when running individual checks):
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --features s3,azure,gcp,mcp-server -- -D warnings
-cargo test --features mcp-server
-cargo deny --workspace check  # advisories, licenses, bans, sources
-mdbook build              # book.toml lives at the repository root
+cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
+cargo nextest run --features "mcp-server test-util testing bdd"
+cargo test --doc --features "mcp-server test-util testing bdd"
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
+cargo deny --workspace check
+cargo audit
 ```
 
-The crate declares `rust-version = "1.99"`, the newest stable release when it was
-last raised. Raise it deliberately and keep the `msrv` CI job and the
-`Dockerfile` base image in step with it.
+The workspace declares `rust-version = "1.101"` and `edition = "2024"`. Keep `Cargo.toml`, `rust-toolchain.toml`, `mise.toml`, `.gitlab-ci.yml`, the `msrv` CI job, and `Dockerfile` in step when bumping the toolchain.
 
 ## Layout
 
-| Directory | Purpose |
-|-----------|---------|
-| `src/api/` | `BaseCase` and capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`). |
-| `src/api/base_case_impls/` | Modular `BaseCase` method implementations. |
-| `src/browser/` | `BrowserConfig`, `BrowserSession`, launcher/downloader. |
-| `src/evasion/` | Anti-detection: CDP wrappers, evasions, fingerprint profiles, binary patcher, reactor. |
-| `src/profile_payloads/` | External browser profile JSON parsing and conversion. |
-| `src/macros.rs` | The two user-facing macros, `selector!` and `sb_test!`. |
-| `src/testing/` | Feature `testing`: the rstest `sb` and `sb_cdp` fixtures for `cargo test` (reruns, time limit, evidence on failure, debug prompts); `testing/bdd` (feature `bdd`) runs Gherkin scenarios through rstest-bdd. |
-| `src/utilities/` | Python importer, Selenium IDE parser, Grid helpers. |
-| `src/mcp/` | The MCP servers (`cdp`, `driver`, `sb` and the browserless `dev`) and their tools; `src/mcp/dev/` holds the `dev` server. |
-| `src/cli/` | The library half of the command line (commands, scaffold, scripts). |
-| `crates/cli/src/mcp_server.rs` | `sbrs-mcp` MCP server (package `seleniumbase-rs-cli`, gated by its `mcp-server` feature, on by default). |
-| `crates/cli/src/mcp_install/` | `sbrs-mcp install`, `uninstall` and `clients`: registers the server with MCP clients (their config locations and formats, JSON edited as text, Codex's `config.toml`). |
-| `crates/cli/src/sbrs.rs` | Main `sbrs` CLI binary (package `seleniumbase-rs-cli`), declared with the `usage` derives; `completions/sbrs.usage.kdl` and `docs/help/cli_reference.md` are generated from it. |
-| `docs/` | The Docs7 site and the mdBook source. Add a new page to `docs/docs.json` (the menu) and to `SUMMARY.md`; `mise run mdx` builds every page. |
-| `examples/` | Runnable examples. Add new examples to `Cargo.toml` automatically via filename. |
+| Directory / Crate | Purpose |
+|---|---|
+| `src/api/` | `BaseCase`, capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`), and `base_case_impls/`. |
+| `src/browser/` | `BrowserConfig`, `BrowserSession`, `Element`, launcher, driver installers/downloaders, and launch options (`src/foundation/base/options/`). |
+| `src/sb_cdp/` | Driverless Pure CDP engine (`Browser`, `Page`, `Locator`, `BrowserContext`, `BrowserPool`, `HarRecorder`, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, `human`, `mock`). Held to `clippy::pedantic`. |
+| `src/ext/undetected/` | Publicly `crate::undetected`: Layer 0 stealth (`patcher`, `dprocess`, `reactor`, `uc`). Full stealth/evasion/wire layers live in `seleniumbase-rs-stealth`. |
+| `src/firefox_bidi/` | W3C WebDriver BiDi client and event support. |
+| `src/mcp/` | Embedded MCP servers (`cdp`, `driver`, `sb`, `dev`) on `rmcp`, `axum 0.8` Streamable HTTP, and `rmcp-router`, plus `mcp::client`. Held to `clippy::pedantic`. |
+| `src/testing/` | Feature `testing`: `rstest` `sb` and `sb_cdp` fixtures (`Sb`, `SbCdp`); feature `bdd`: Gherkin scenarios via `rstest-bdd`. Held to `clippy::pedantic`. |
+| `src/cli/` | Library half of `sbrs` (scaffolding, scripts, Python/Playwright/Puppeteer/Selenium IDE importers, plugin commands; no CLI parser). |
+| `src/foundation/` | Core types re-exported at the root (`error`, `core`, `common`, `base`, `cookie`, `json`, `macros`, `resources`, `storage`). |
+| `src/ext/` | `plugins` (reporting/logging), `plugin_host` (`PluginSet` resolution), and `undetected`. |
+| `src/config/`, `src/utilities/`, `src/utils/` | Layered `Settings`, retry/Grid/importer helpers, selectors, shadow DOM, URLs, bundled extensions. |
+| `crates/cdp/` | `seleniumbase-rs-cdp`: lean Pure CDP facade (default member, zero `thirtyfour`). |
+| `crates/cli/` | `seleniumbase-rs-cli`: `sbrs`, `sbrs-mcp` (46-client installer & `audit` via `mcp-dock-lib-rs`), and `sbrs-dev` built with `usage-rs`. Generates `completions/sbrs.usage.kdl`, `man/man1/*.1`, and `docs/ecosystem/cli/reference.mdx`. |
+| `crates/playwright/` | `seleniumbase-rs-playwright` (non-default member): Stealthy Playwright Mode sidecar (`PlaywrightSidecar`) via `rustwright`. |
+| `crates/own-imports/` | Non-default test crate proving re-exports and generated templates compile with only `seleniumbase-rs`. |
+| `docs/` | Docs7 site (`docs/docs.json` menu, built via `mise run mdx`, synced via `mise run sync-docs`) and mdBook source (`book.toml`, `docs/SUMMARY.md`). |
+| `parity/` | `api.toml` and `upstream.toml` tracking Python SeleniumBase 4.60.4 parity; regenerate `docs/why-rust/parity.mdx` with `mise run parity-docs`. |
+| `examples/` | Runnable examples declared in `Cargo.toml` and mirrored in `Dockerfile` (verified by `tests/offline/config_policy/dockerfile_skeleton.rs`). |
 
 ## Conventions
 
-- **Error type**: `crate::Result<T>` is an alias for `Result<T, SeleniumBaseError>`.
-- **Async runtime**: Tokio. Tests use `#[tokio::test]`.
-- **Selectors**: Use `crate::SelectorRef` (CSS, XPath, Id, LinkText, PartialLinkText).
-- **Stealth additions**: Add JS evasions to `src/evasion/evasions.rs`, flags to `src/evasion/fingerprint.rs`, launch args to `src/evasion/options.rs` or `src/evasion/patcher.rs::engine_spoofing_args`, and expose via crate root if user-facing.
-- **Macros**: `#[macro_export]` so they live at the crate root (`selector!`, `sb_test!`). Import as `use seleniumbase_rs::{selector, sb_test};`.
-- **MCP tools**: Add a `ToolDef` in `src/mcp/` (see "Adding an MCP Tool" in `CONTRIBUTING.md`).
-- **Documentation**: Every public API needs a rustdoc example. Every new feature needs a tutorial or help page and an entry in `docs/SUMMARY.md`.
-- **Feature flags**: `s3`, `azure`, `gcp`, `mcp-server`, `mcp-client`, `plugins`, `pdf`, `turso`, `tui`, `gui`, `ocr`, `visual`, `testing`, `bdd`, `allure`. Keep default builds minimal (the library's default features are empty).
+- **API guidelines (R1–R50)**: Follow `.agents/rules/api-guidelines.md` and `docs/design/api_guidelines_audit.mdx`. Never add `get_*` getters (`text()`, `title()`, `url()`, `attribute()`, `html()`, `cookies()`).
+- **Error handling**: Return typed `crate::Result<T>` (`Result<T, SeleniumBaseError>` via `thiserror`). Zero `unwrap()`, `expect()`, `panic!()`, or `unsafe` in library code; use `#[expect(lint, reason = "...")]` instead of `#[allow]`.
+- **Async runtime**: Tokio (`seleniumbase_rs::tokio` in docs, examples, and generated tests). Never hold `std::sync::Mutex` across `.await` or run blocking `std::fs` inside async code.
+- **Selectors & macros**: Public methods accept `impl Into<Selector>` (`SelectorRef` for CSS, XPath, Id, LinkText, PartialLinkText). `selector!` and `sb_test!` are `#[macro_export]` at the crate root.
+- **Feature flags**: `default = ["webdriver"]`. Optional features stay off by default: `cli`, `testing`, `bdd`, `mcp-server`, `mcp-client`, `plugins`, `plugins-builtin`, `plugin-*`, `pdf`, `s3`, `turso`, `tui`, `gui`, `visual`, `allure`, `profiling`, `test-util`, `full-tracing`, `tokio-console`, `error-backtrace`. (GCS/Azure cloud logging and OCR live in `seleniumbase-rs-plugins`.)
+- **Generated files**:
+  - After CLI changes (`crates/cli/src/sbrs.rs`): run `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec` and `... --bin sbrs-mcp man_page`.
+  - After `BaseCase` / `sb_cdp` public API changes: run `SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index`.
+  - After `parity/api.toml` changes: run `mise run parity-docs`.
+  - After adding any `[[bin]]`, `[[bench]]`, `[[example]]`, or `[[test]]` in `Cargo.toml`: update the skeleton step in `Dockerfile`.
 
 ## Common gotchas
 
-- `seleniumbase-rs-plugin` and `seleniumbase-rs-plugins-builtin` (the `plugins` feature) are git dependencies, both pinned to the same `rev` (`tests/plugin_features.rs` checks). `cargo publish` uses their `version` from crates.io, so `cargo publish --dry-run` fails until they are there. `rustwright` (the bridge crate `crates/playwright`, not a feature of the library) comes from crates.io.
-- `BrowserConfig` no longer derives `Eq` because it contains `Fingerprint` with `f64` fields.
+- All `seleniumbase-rs-plugin*` git dependencies in `Cargo.toml` must stay pinned to the exact same `rev` (`tests/offline/reporting_plugins/plugin_features.rs` fails if they diverge).
 - `rand` 0.10 uses `RngExt` for `random_range`; do not switch to `rand::Rng`.
-- The `macros` module is re-exported through `src/lib.rs` as `pub mod macros;`, but macro-exported macros are at the crate root.
+- Keep CLI dependencies (`usage-rs`, `color-eyre`, `mcp-dock-lib-rs`) strictly inside `crates/cli` (`tests/offline/config_policy/library_manifest.rs` enforces this).
+- Real-Chrome tests under `tests/chrome/` are `#[ignore]`d and must run one binary at a time (`-- --ignored --test-threads=1`).
 
 ## How to add a new feature
 
-1. Implement in the appropriate `src/` module.
-2. Add rustdoc and at least one unit test.
-3. Add or update an example in `examples/`.
-4. Add or update a doc page in `docs/` and link it from `README.md` and `docs/SUMMARY.md`.
-5. Update MCP tools if the feature is remotely callable.
-6. Run the verification commands above.
+1. Stub signatures and write failing tests first (mocked/offline unit tests under `tests/offline/` or inline `#[cfg(test)]`).
+2. Implement in the appropriate `src/` module following R1–R50, with rustdoc (`# Errors` where fallible).
+3. Add or update an example in `examples/` (and mirror it in `Dockerfile` if adding a new `[[example]]`).
+4. Update `parity/api.toml` (if mapping a Python SeleniumBase API), docs in `docs/` (`docs/docs.json` + `docs/SUMMARY.md`), and `CHANGELOG.md`.
+5. Update MCP tools in `src/mcp/` if the capability should be remotely callable.
+6. Run `mise run unsloppy-changed`, `mise run check-docs`, and the relevant Cargo / `mise run gate-release` checks.

@@ -19,12 +19,12 @@ use std::fmt::Write as _;
 
 use serde_json::{Map, Value, json};
 
-use super::ctx::{Ctx, ToolDef};
 use super::devtools::{DevSession, bounded, page_op, tagged};
 use super::refs::{RefEntry, RefFuture, RefProbe, RefTable};
 use super::schema::{Prop, Schema};
 use super::support::nonempty;
 use super::tool::{Args, Effect, Output, ToolError};
+use super::{Ctx, ToolDef};
 use crate::utils::shadow::split_shadow_selector;
 
 /// The most characters `read_page_text` may be asked for.
@@ -91,6 +91,22 @@ pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
                 .optional(
                     "include_hidden",
                     Prop::boolean("Also list nodes that are not visible").default(false),
+                )
+                .optional(
+                    "find",
+                    Prop::string(
+                        "Case-insensitive substring filter returning only matching nodes and their ancestor chain",
+                    ),
+                )
+                .optional(
+                    "viewport",
+                    Prop::boolean("Only include elements intersecting the current viewport (cannot combine with find)")
+                        .default(false),
+                )
+                .optional(
+                    "full",
+                    Prop::boolean("Also include readable static text blocks, not just interactive/landmark elements")
+                        .default(false),
                 ),
             page_snapshot::<S>,
         )
@@ -257,6 +273,15 @@ async fn page_snapshot<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output,
         MAX_SNAPSHOT_NODES,
     )?;
     let include_hidden = args.bool_or("include_hidden", /* default = */ false)?;
+    let find = nonempty(&args, "find")?.map(str::to_owned);
+    let viewport = args.bool_or("viewport", /* default = */ false)?;
+    let full = args.bool_or("full", /* default = */ false)?;
+    if find.is_some() && viewport {
+        return Err(ToolError::invalid(
+            "viewport",
+            "cannot combine find with viewport=true",
+        ));
+    }
     let (scope, scope_parts) = scope_payload(nonempty(&args, "scope")?);
     let outline = mode == "outline";
     let mut payload = json!({
@@ -264,12 +289,14 @@ async fn page_snapshot<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output,
         "depth": depth,
         "max_nodes": max_nodes,
         "include_hidden": include_hidden,
+        "viewport": viewport,
+        "full": full,
     });
     if let Some(parts) = scope_parts {
         payload["scope_parts"] = Value::Array(parts);
     }
     let page = run(&ctx, if outline { "outline" } else { "snapshot" }, &payload).await?;
-    Ok(snapshot_output(&ctx, &page, outline))
+    Ok(snapshot_output(&ctx, &page, outline, find.as_deref()))
 }
 
 async fn read_page_text<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
@@ -297,7 +324,7 @@ async fn read_page_text<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output
         }),
     )
     .await?;
-    let (text, data) = ctx.record_page_text(&page);
+    let (text, data) = ctx.refs().record_page_text(&page);
     Ok(Output::Structured { text, data })
 }
 
@@ -567,12 +594,72 @@ fn node_data(node: &Map<String, Value>) -> Value {
 
 /// Numbers the refs of a snapshot, stores them for the next call, and draws
 /// the snapshot.
-fn snapshot_output<S: Send + 'static>(ctx: &Ctx<S>, page: &Value, outline: bool) -> Output {
+fn contains_ascii_ci(haystack: &str, needle_lower: &str) -> bool {
+    let n = needle_lower.as_bytes();
+    if n.is_empty() {
+        return true;
+    }
+    let h = haystack.as_bytes();
+    h.len() >= n.len()
+        && h.windows(n.len()).any(|window| {
+            window
+                .iter()
+                .zip(n)
+                .all(|(a, b)| a.to_ascii_lowercase() == *b)
+        })
+}
+
+fn filter_nodes_by_find(nodes: Vec<Map<String, Value>>, needle: &str) -> Vec<Map<String, Value>> {
+    let lower = needle.to_ascii_lowercase();
+    let ascii = lower.is_ascii();
+    let mut keep = vec![false; nodes.len()];
+    let mut ancestors: Vec<usize> = Vec::new();
+    for (idx, node) in nodes.iter().enumerate() {
+        let depth = node
+            .get("d")
+            .and_then(Value::as_u64)
+            .and_then(|d| usize::try_from(d).ok())
+            .unwrap_or(0);
+        ancestors.truncate(depth);
+        let matched = ["name", "role", "value", "href", "tag"]
+            .into_iter()
+            .any(|key| {
+                let text = str_field(node, key);
+                if ascii {
+                    contains_ascii_ci(text, &lower)
+                } else {
+                    text.to_lowercase().contains(&needle.to_lowercase())
+                }
+            });
+        if matched {
+            for &anc in &ancestors {
+                keep[anc] = true;
+            }
+            keep[idx] = true;
+        }
+        ancestors.push(idx);
+    }
+    nodes
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, node)| keep[idx].then_some(node))
+        .collect()
+}
+
+fn snapshot_output<S: Send + 'static>(
+    ctx: &Ctx<S>,
+    page: &Value,
+    outline: bool,
+    find: Option<&str>,
+) -> Output {
     let mut nodes: Vec<Map<String, Value>> = page["nodes"].as_array().map_or_default(|list| {
         list.iter()
             .filter_map(|node| node.as_object().cloned())
             .collect()
     });
+    if let Some(needle) = find {
+        nodes = filter_nodes_by_find(nodes, needle);
+    }
     let mut entries = Vec::new();
     for node in &mut nodes {
         let selector = str_field(node, "selector").to_owned();

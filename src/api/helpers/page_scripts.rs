@@ -8,6 +8,8 @@
 //! that send them, lets the tests run them in a real page (those tests are
 //! `#[ignore]`d, because they need Chrome) and check what the page did.
 
+use crate::js_code::quote;
+
 /// What `find_text`, `find_exact_text` and `find_non_empty_text` look for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TextMatch {
@@ -133,16 +135,6 @@ pub(crate) const AD_BLOCK_SELECTORS: &[&str] = &[
     "ytd-video-masthead-ad-v3-renderer",
 ];
 
-/// `s` as a JSON string literal, which is also a JavaScript one. JSON lets the
-/// line and paragraph separators through; JavaScript before ES2019 ends a
-/// string at them, so they are written as escapes.
-fn literal(s: &str) -> String {
-    serde_json::to_string(s)
-        .unwrap_or_else(|_| "\"\"".to_owned())
-        .replace('\u{2028}', "\\u2028")
-        .replace('\u{2029}', "\\u2029")
-}
-
 /// Sets the text of the element `css` picks: its `value` when it is an
 /// `<input>` or `<textarea>` (firing `input` and `change`), its `textContent`
 /// otherwise. Returns `false` when no element matches.
@@ -160,8 +152,8 @@ pub(crate) fn set_text_script(css: &str, text: &str) -> String {
              el.textContent = text; \
          }} \
          return true;",
-        css = literal(css),
-        text = literal(text)
+        css = quote(css),
+        text = quote(text)
     )
 }
 
@@ -173,7 +165,7 @@ pub(crate) fn bring_to_front_script(css: &str) -> String {
          if (!el) {{ return false; }} \
          el.style.zIndex = '999999'; \
          return true;",
-        css = literal(css)
+        css = quote(css)
     )
 }
 
@@ -191,7 +183,7 @@ pub(crate) fn select_by_index_script(css: &str, index: usize) -> String {
          select.dispatchEvent(new Event('input', {{ bubbles: true }})); \
          select.dispatchEvent(new Event('change', {{ bubbles: true }})); \
          return 'ok';",
-        css = literal(css)
+        css = quote(css)
     )
 }
 
@@ -202,22 +194,26 @@ pub(crate) fn console_log_expression_script(expression: &str) -> String {
 
 /// Returns a page script calling `console.log(...)` with `text` escaped as a JS string literal.
 pub(crate) fn console_log_string_script(text: &str) -> String {
-    format!("console.log({});", literal(text))
+    format!("console.log({});", quote(text))
 }
 
 /// Removes every element [`AD_BLOCK_SELECTORS`] picks. Returns how many.
-pub(crate) fn ad_block_script() -> String {
-    let selectors = serde_json::to_string(AD_BLOCK_SELECTORS).unwrap_or_else(|_| "[]".to_owned());
-    format!(
-        "var selectors = {selectors}; \
-         var removed = 0; \
-         selectors.forEach(function (selector) {{ \
-             try {{ \
-                 document.querySelectorAll(selector).forEach(function (el) {{ el.remove(); removed++; }}); \
-             }} catch (e) {{}} \
-         }}); \
-         return removed;"
-    )
+pub(crate) fn ad_block_script() -> &'static str {
+    static SCRIPT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SCRIPT.get_or_init(|| {
+        let selectors =
+            serde_json::to_string(AD_BLOCK_SELECTORS).unwrap_or_else(|_| "[]".to_owned());
+        format!(
+            "var selectors = {selectors}; \
+             var removed = 0; \
+             selectors.forEach(function (selector) {{ \
+                 try {{ \
+                     document.querySelectorAll(selector).forEach(function (el) {{ el.remove(); removed++; }}); \
+                 }} catch (e) {{}} \
+             }}); \
+             return removed;"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -244,11 +240,12 @@ mod tests {
         ] {
             let mut rest = script.clone();
             for arg in args {
+                let quoted = quote(arg);
                 assert!(
-                    rest.contains(&literal(arg)),
+                    rest.contains(&quoted),
                     "{arg:?} is not a literal in {script}"
                 );
-                rest = rest.replace(&literal(arg), "");
+                rest = rest.replace(&quoted, "");
             }
             assert!(
                 !rest.contains("pwned"),
@@ -259,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_literal_holds_no_raw_line_or_paragraph_separator() {
-        let written = literal("a\u{2028}b\u{2029}c\nd");
+        let written = quote("a\u{2028}b\u{2029}c\nd");
         assert_eq!(written, "\"a\\u2028b\\u2029c\\nd\"");
     }
 
@@ -448,13 +445,19 @@ mod tests {
              <div id=aria aria-label='Ads'>x</div><div id=keep class='ad'>a real class named ad</div>",
         )
         .await;
-        let removed = page.evaluate(as_call(&ad_block_script())).await.unwrap();
-        assert!(removed.as_u64().unwrap() >= 2, "{removed}");
+        let removed = page
+            .evaluate(as_call(ad_block_script()))
+            .await
+            .expect("ad_block_script evaluation succeeds");
+        assert!(
+            removed.as_u64().expect("removed count is u64") >= 2,
+            "{removed}"
+        );
         let left = page
             .evaluate("['adn','aria','keep'].filter(function (i) { return document.getElementById(i); }).join()")
             .await
-            .unwrap();
+            .expect("remaining elements evaluation succeeds");
         assert_eq!(left, "keep");
-        browser.close().await.unwrap();
+        browser.close().await.expect("browser closes cleanly");
     }
 }

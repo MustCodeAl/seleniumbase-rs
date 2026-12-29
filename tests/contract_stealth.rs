@@ -155,7 +155,7 @@ mod imports {
         use seleniumbase_rs::sb_cdp::human::humanize::Rng;
     };
     const _: () = {
-        use seleniumbase_rs::undetected::{dprocess, patcher, reactor};
+        use seleniumbase_rs::undetected::{dprocess, patcher};
     };
 
     // Items the stealth tests and examples import, which need `test-util`.

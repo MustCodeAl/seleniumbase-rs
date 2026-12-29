@@ -44,9 +44,10 @@ use std::str::FromStr;
 
 use reqwest::Client;
 
-use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver_async, find_executable_async};
+use crate::base::binaries::DOWNLOADS_DIR;
 use crate::base::driver_access::{CodeSignature, make_runnable_async};
 use crate::base::options::DriverVersion;
+use crate::browser::binary_async::{downloaded_driver_async, find_executable_async};
 use crate::browser::chrome_for_testing::{
     downloaded_for_major_async, fetch_bytes, http_client, install_archive,
 };

@@ -15,7 +15,7 @@ puppeteer-extra plugins do for Puppeteer. The design is
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.3): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in plugins wired via `seleniumbase-rs` features (`seleniumbase-rs-plugins` v0.17.0) are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`, plus standalone `tor` name), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, referrer rules, and built-in Chromium `.crx`/`.zip`/MV3 extension loading via `browser.crx`; feature `plugin-crx` aliases `plugin-browser`), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor` (with optional `auto_save` artifacts), `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`), `json-capture`, `proxy-health`, `response-cache`, plus built-in feature hooks for community plugins `block-resources` and `imap`. Standalone community/workspace plugins (`block-resources`, `checkout`, `imap`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.17.0, including `LaunchSettings::trusted_ca_spkis` and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
+Summary for AI exports (v0.19.0): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in plugins wired via `seleniumbase-rs` features (`seleniumbase-rs-plugins` v0.17.0) are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`, plus standalone `tor` name), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, referrer rules, and built-in Chromium `.crx`/`.zip`/MV3 extension loading via `browser.crx`; feature `plugin-crx` aliases `plugin-browser`), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor` (with optional `auto_save` artifacts), `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`), `json-capture`, `proxy-health`, `response-cache`, plus built-in feature hooks for community plugins `block-resources` and `imap`. Standalone community/workspace plugins (`block-resources`, `checkout`, `imap`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.17.0, including `LaunchSettings::trusted_ca_spkis` and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
 
 </Visibility>
 
@@ -57,7 +57,7 @@ yourself to use it in code; the plugins are also examples of how to write one.
 **Community plugins** (standalone crates in the same repository, see [Community plugins](/plugins/community/overview)): [`block-resources`](/plugins/community/block-resources), [`checkout`](/plugins/community/checkout), [`imap`](/plugins/community/imap), [`antibot-detector`](/plugins/community/antibot-detector), [`behavior-dataset`](/plugins/community/behavior-dataset), [`burp`](/plugins/community/burp), [`cloud-logging`](/plugins/community/cloud-logging), [`langchain`](/plugins/community/langchain), [`ocr`](/plugins/community/ocr), [`owasp`](/plugins/community/owasp), [`visual-cloud`](/plugins/community/visual-cloud), and [`zap`](/plugins/community/zap).
 
 {/* auto-sync:START plugin-inventory */}
-- **Pinned `seleniumbase-rs-plugins` revision**: `cce4aac34f22debfaf60f5ce69bf466cf8e01f6d`
+- **Pinned `seleniumbase-rs-plugins` revision**: `170d960491cfa5ed86d1a6d7b3eb255244e3fa52`
 - **Built-in plugin features (`Cargo.toml`)**: `plugin-batcher`, `plugin-block-resources`, `plugin-browser`, `plugin-crawler`, `plugin-crx`, `plugin-extractor`, `plugin-fetcher`, `plugin-imap`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-shield`, `plugin-tor`
 {/* auto-sync:END plugin-inventory */}
 
@@ -68,56 +68,56 @@ for each built-in plugin.
 <CodeGroup>
 
 ```bash shield
-cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-shield --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash block-resources
-cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-block-resources --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash fetcher
-cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-fetcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash extractor
-cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-extractor --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash batcher
-cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-batcher --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash crawler
-cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-crawler --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash browser
-cargo add seleniumbase-rs-plugin-browser --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-browser --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash json-capture
-cargo add seleniumbase-rs-plugin-json-capture --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-json-capture --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash proxy-health
-cargo add seleniumbase-rs-plugin-proxy-health --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-proxy-health --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash response-cache
-cargo add seleniumbase-rs-plugin-response-cache --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-response-cache --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash imap
-cargo add seleniumbase-rs-plugin-imap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+cargo add seleniumbase-rs-plugin-imap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash community crates
 cargo add seleniumbase-rs-plugin-checkout antibot-detector seleniumbase-rs-plugin-owasp seleniumbase-rs-plugin-zap seleniumbase-rs-plugin-burp \
-  --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d
+  --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
 ```bash wasm (framework feature)
-cargo add seleniumbase-rs-plugin --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d --features wasm
+cargo add seleniumbase-rs-plugin --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52 --features wasm
 ```
 
 </CodeGroup>

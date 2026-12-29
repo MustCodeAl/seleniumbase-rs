@@ -6,7 +6,7 @@ description: "Every sbrs command with its arguments and flags, generated from th
 
 <Visibility for="agents">
 
-Summary for AI exports (CLI reference): Every `sbrs` command with its arguments and flags, generated from the parser (sbrs 0.18.3 (seleniumbase-rs)). Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.3 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
+Summary for AI exports (CLI reference): Every `sbrs` command with its arguments and flags, generated from the parser (sbrs 0.19.0 (seleniumbase-rs)). Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.0 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
 
 </Visibility>
 
@@ -16,7 +16,7 @@ Generated from the usage spec of `sbrs` (`completions/sbrs.usage.kdl`) by `SB_UP
 
 </Info>
 
-<Badge>sbrs 0.18.3 (seleniumbase-rs)</Badge>
+<Badge>sbrs 0.19.0 (seleniumbase-rs)</Badge>
 
 A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper.
 
@@ -164,6 +164,14 @@ sbrs [FLAGS] <SUBCOMMAND>
 | [`sbrs screenshot`](#sbrs-screenshot) | Capture a screenshot of the current page. |
 | [`sbrs select-option`](#sbrs-select-option) | Select an option from a dropdown. |
 | [`sbrs send-keys`](#sbrs-send-keys) | Send keystrokes to an element. |
+| [`sbrs session`](#sbrs-session) | Manage persistent named Pure CDP browser sessions (`open`, `list`, `snapshot`, `click`, `fill`, `eval`, `close`). |
+| [`sbrs session click`](#sbrs-session-click) | Click an element (CSS/XPath/link selector or snapshot ref like `e1` / `@e1`) in a session. |
+| [`sbrs session close`](#sbrs-session-close) | Close (or detach from) one or all registered browser sessions. |
+| [`sbrs session eval`](#sbrs-session-eval) | Evaluate a JavaScript expression in a session and print the result. |
+| [`sbrs session fill`](#sbrs-session-fill) | Fill an input or textarea in a session with VALUE. |
+| [`sbrs session list`](#sbrs-session-list) | List registered browser sessions and check whether each endpoint is reachable. |
+| [`sbrs session open`](#sbrs-session-open) | Launch or attach a persistent named browser session and navigate to URL. |
+| [`sbrs session snapshot`](#sbrs-session-snapshot) | Print an accessibility and interactive-element snapshot with stable refs (`e1`, `e2`, ...). |
 | [`sbrs set-local-storage-item`](#sbrs-set-local-storage-item) | Set a local storage key/value pair. |
 | [`sbrs smoke`](#sbrs-smoke) | Run a smoke test against a URL. |
 | [`sbrs smooth-scroll-to`](#sbrs-smooth-scroll-to) | Smoothly scroll an element into view. |
@@ -5083,6 +5091,265 @@ Keys to send to the element
 
 ```bash Examples
 sbrs --url https://example.com send-keys --css '#name' --text hello
+```
+
+## sbrs session
+
+Manage persistent named Pure CDP browser sessions (`open`, `list`, `snapshot`, `click`, `fill`, `eval`, `close`).
+
+Keeps detached Chromium browsers running across CLI invocations, storing session metadata in `~/.cache/sbrs/sessions.json` (or `$SBRS_SESSION_DIR/sessions.json`).
+
+```bash Usage
+sbrs session <SUBCOMMAND>
+```
+
+```bash Examples
+sbrs session open https://example.com --name work --headless
+sbrs session snapshot --name work
+```
+
+### sbrs session click
+
+Click an element (CSS/XPath/link selector or snapshot ref like `e1` / `@e1`) in a session.
+
+```bash Usage
+sbrs session click [--name <NAME>] <SELECTOR>
+```
+
+**Arguments**
+
+<ParamField path="SELECTOR" type="string" required>
+
+CSS/XPath/link selector or snapshot ref (`e1`, `@e1`) to click.
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Registered session name (default: the active default session).
+
+</ParamField>
+
+```bash Examples
+sbrs session click '#submit'
+sbrs session click e1 --name work
+```
+
+### sbrs session close
+
+Close (or detach from) one or all registered browser sessions.
+
+```bash Usage
+sbrs session close [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Registered session name to close (default: the active default session).
+
+</ParamField>
+
+<ParamField query="--all" type="boolean">
+
+Close or detach every registered session.
+
+</ParamField>
+
+<ParamField query="--detach" type="boolean">
+
+Remove the session from the registry without shutting down the browser process.
+
+</ParamField>
+
+```bash Examples
+sbrs session close
+sbrs session close --name work --detach
+sbrs session close --all
+```
+
+### sbrs session eval
+
+Evaluate a JavaScript expression in a session and print the result.
+
+```bash Usage
+sbrs session eval [--name <NAME>] [--json] <EXPR>
+```
+
+**Arguments**
+
+<ParamField path="EXPR" type="string" required>
+
+JavaScript expression to evaluate in the active page.
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Registered session name (default: the active default session).
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Print the evaluated value as JSON.
+
+</ParamField>
+
+```bash Examples
+sbrs session eval 'document.title'
+sbrs session eval '({ title: document.title, url: location.href })' --json
+```
+
+### sbrs session fill
+
+Fill an input or textarea in a session with VALUE.
+
+```bash Usage
+sbrs session fill [--name <NAME>] <SELECTOR> <VALUE>
+```
+
+**Arguments**
+
+<ParamField path="SELECTOR" type="string" required>
+
+CSS/XPath/link selector or snapshot ref (`e1`, `@e1`) of the input or textarea.
+
+</ParamField>
+
+<ParamField path="VALUE" type="string" required>
+
+Text value to fill into the element.
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Registered session name (default: the active default session).
+
+</ParamField>
+
+```bash Examples
+sbrs session fill '#email' user@example.com
+sbrs session fill e2 'hello world' --name work
+```
+
+### sbrs session list
+
+List registered browser sessions and check whether each endpoint is reachable.
+
+```bash Usage
+sbrs session list [--json] [--prune]
+```
+
+**Flags**
+
+<ParamField query="--json" type="boolean">
+
+Print the session list and liveness status as JSON.
+
+</ParamField>
+
+<ParamField query="--prune" type="boolean">
+
+Remove unreachable sessions from the registry.
+
+</ParamField>
+
+```bash Examples
+sbrs session list
+sbrs session list --json
+```
+
+### sbrs session open
+
+Launch or attach a persistent named browser session and navigate to URL.
+
+Starts a detached Chromium process with remote debugging enabled (or attaches when `--port` already serves a DevTools endpoint), navigates to URL, and records the session in `~/.cache/sbrs/sessions.json` (or `$SBRS_SESSION_DIR/sessions.json`). Global browser options such as `--headless`, `--headed`, `--browser`, `--user-data-dir`, `--proxy`, `--user-agent`, `--locale`, `--ad-block`, and `--extension-dir` apply here as well.
+
+```bash Usage
+sbrs session open [FLAGS] <URL>
+```
+
+**Arguments**
+
+<ParamField path="URL" type="string" required>
+
+URL or local file path to open in the session.
+
+</ParamField>
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Session name in the local registry (default: `default`).
+
+</ParamField>
+
+<ParamField query="--port <PORT>" type="string">
+
+DevTools debugging port on 127.0.0.1 (0 or omitted picks a free port; an active DevTools port is attached).
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Print the registered session metadata as JSON.
+
+</ParamField>
+
+```bash Examples
+sbrs session open https://example.com --name work --headless
+sbrs session open https://example.com --port 9222
+```
+
+### sbrs session snapshot
+
+Print an accessibility and interactive-element snapshot with stable refs (`e1`, `e2`, ...).
+
+Connects to the named or default session over CDP and lists interactive page controls (or all visible landmarks and content with `--full`). Captured refs are persisted on the session so follow-up `click` and `fill` calls can target `e1` or `@e1`.
+
+```bash Usage
+sbrs session snapshot [FLAGS]
+```
+
+**Flags**
+
+<ParamField query="--name <NAME>" type="string">
+
+Registered session name (default: the active default session).
+
+</ParamField>
+
+<ParamField query="--find <TEXT>" type="string">
+
+Case-insensitive substring filter applied across role, name, tag, selector, and link target.
+
+</ParamField>
+
+<ParamField query="--full" type="boolean">
+
+Include non-interactive landmarks, headings, and text elements in addition to controls.
+
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+
+Print the snapshot as structured JSON.
+
+</ParamField>
+
+```bash Examples
+sbrs session snapshot
+sbrs session snapshot --name work --find login --json
 ```
 
 ## sbrs set-local-storage-item

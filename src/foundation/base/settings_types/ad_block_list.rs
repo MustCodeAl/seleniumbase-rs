@@ -392,10 +392,7 @@ impl<'de> Deserialize<'de> for AdBlockList {
 
 /// Whether a hosts-file line starts with a loopback or unspecified address.
 fn is_loopback_address(word: &str) -> bool {
-    matches!(
-        word,
-        "0.0.0.0" | "127.0.0.1" | "::" | "::1" | "0:0:0:0:0:0:0:0"
-    )
+    crate::base::net_host::is_loopback_or_unspecified_ip(word)
 }
 
 /// Lower-cases a host and strips a leading `*.` or `.` and a trailing `.`.

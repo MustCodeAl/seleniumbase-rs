@@ -88,7 +88,7 @@ crate with the same revision:
 
 ```sh Terminal
 cargo add --git https://github.com/MustCodeAl/seleniumbase-rs-plugins \
-    --rev cce4aac34f22debfaf60f5ce69bf466cf8e01f6d \
+    --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52 \
     seleniumbase-rs-plugin-foo
 ```
 
@@ -302,7 +302,7 @@ plugin on. A name that is enabled but not in the build is listed below the table
 
 ```text
 $ sbrs --plugin shield --plugin-opt 'shield.level="strict"' plugin info shield
-shield 0.17.0
+shield 0.19.1
 Turns off browser telemetry, WebRTC address leaks and third-party cookies; keeps no profile (clear_between_tests and sweep_stale_profiles are not active yet)
 
 category      privacy
@@ -357,7 +357,7 @@ in the pure CDP and the WebDriver engine:
 
 ```sh Terminal
 sbrs-mcp --server cdp --plugin shield
-sbrs-mcp --server driver --plugin shield --plugin-opt 'shield.level="strict"'
+sbrs-mcp --server sb --plugin shield --plugin-opt 'shield.level="strict"'
 ```
 
 ```json MCP client config

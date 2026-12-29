@@ -7,11 +7,11 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use super::Cdp;
-use crate::mcp::ctx::{Ctx, ToolDef};
 #[cfg(feature = "plugins")]
 use crate::mcp::failure::shorten;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 /// The most results of a plugin task that an answer carries; the count says how many there were.
 #[cfg(feature = "plugins")]
@@ -193,7 +193,7 @@ async fn plugin_task(ctx: &Ctx<Cdp>, args: &Args) -> Result<Output, ToolError> {
 
     let name = args.str("name")?;
     let others = args.opt_str("plugins")?;
-    let selection = ctx.with_plugins(|plugins| task_selection(plugins, name, others))?;
+    let selection = task_selection(ctx.plugin_selection(), name, others)?;
     let input: Value = match args.opt_str("input")? {
         Some(text) => serde_json::from_str(text)
             .map_err(|error| ToolError::invalid("input", format!("not JSON: {error:#}")))?,

@@ -3,6 +3,8 @@
 
 pub use crate::base::binaries;
 #[cfg(feature = "webdriver")]
+pub(crate) mod binary_async;
+#[cfg(feature = "webdriver")]
 pub mod chrome_for_testing;
 #[cfg(feature = "webdriver")]
 pub mod chromium_snapshots;
@@ -21,8 +23,7 @@ pub use crate::base::downloads;
 pub use crate::base::driver_access;
 #[cfg(feature = "webdriver")]
 pub mod driver_install;
-#[cfg(feature = "webdriver")]
-pub mod driver_version;
+pub use crate::base::driver_version;
 #[cfg(feature = "webdriver")]
 pub mod element;
 

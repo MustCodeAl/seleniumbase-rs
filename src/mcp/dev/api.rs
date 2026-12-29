@@ -9,28 +9,36 @@
 
 #[cfg(test)]
 mod index_gen;
+mod parity;
 
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::NoBrowser;
-use crate::error::closest_match;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::json_output;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The index of public methods, written by `index_gen`.
-const INDEX_JSON: &str = include_str!("api_index.json");
+pub(super) const INDEX_JSON: &str = include_str!("api_index.json");
 
-/// The manifest of Python names, `parity/api.toml`.
-const PARITY_TOML: &str = include_str!("../../../parity/api.toml");
+/// Compact summary of `parity/api.toml` for the `sbrs://dev/parity` resource.
+pub(super) fn parity_summary() -> Value {
+    parity::summary()
+}
+
+/// Iterates over every `(surface, name, entry)` in the embedded `parity/api.toml` manifest.
+pub(super) fn parity_entries()
+-> impl Iterator<Item = (&'static str, &'static str, &'static toml::Table)> {
+    parity::all_entries()
+}
 
 /// Most entries one call returns.
-const MAX_LIMIT: usize = 50;
+pub(super) const MAX_LIMIT: usize = 50;
 
 /// One public method in the index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +64,18 @@ pub(super) struct ApiEntry {
 
 /// Pre-lowercased view of an [`ApiEntry`] built once at first search so
 /// `find_api` never re-lowercases non-ASCII doc strings on every call.
-struct IndexedEntry {
-    entry: ApiEntry,
-    name_lower: String,
-    owner_lower: String,
-    doc_lower: String,
+#[derive(Debug)]
+pub(super) struct IndexedEntry {
+    pub(super) entry: ApiEntry,
+    pub(super) name_lower: String,
+    pub(super) owner_lower: String,
+    pub(super) doc_lower: String,
+}
+
+/// Returns the cached embedded API index entries with pre-lowercased search fields.
+#[must_use]
+pub(super) fn indexed_entries() -> &'static [IndexedEntry] {
+    indexed()
 }
 
 /// The embedded index with pre-lowercased search fields.
@@ -125,23 +140,7 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                 ),
             |_, args| std::future::ready(find_api(&args)),
         ),
-        ToolDef::new(
-            "parity_lookup",
-            "Parity Lookup",
-            "Look up a Python SeleniumBase 4.60.4 name (a BaseCase or sb.cdp method, a Driver() \
-             method, a command, an option or an upstream MCP tool) and say what this library has \
-             for it: its status (implemented, composed, not-applicable, planned), the Rust path, \
-             and notes on any difference in behavior. With no exact match, lists close names.",
-            Effect::Inspect,
-            Schema::new().required(
-                "python_name",
-                Prop::string(
-                    "The Python name, such as `click`, `self.assert_text`, `sb.cdp.gui_click_x_y` \
-                     or `uc_open_with_reconnect`",
-                ),
-            ),
-            |_, args| std::future::ready(parity_lookup(&args)),
-        ),
+        parity::tool(),
     ]
 }
 
@@ -414,160 +413,6 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
     json_output(result)
 }
 
-/// The parsed manifest, in file order of its sections.
-fn parity() -> &'static toml::Table {
-    static PARITY: OnceLock<toml::Table> = OnceLock::new();
-    PARITY.get_or_init(|| {
-        PARITY_TOML.parse().unwrap_or_else(|error| {
-            tracing::error!(%error, "embedded parity manifest TOML failed to parse");
-            toml::Table::new()
-        })
-    })
-}
-
-/// What a section of the manifest lists, in words.
-fn surface_meaning(surface: &str) -> &'static str {
-    match surface {
-        "basecase" => "a method of Python BaseCase and SB() (self.click, sb.click)",
-        "cdp" => "a method of Python CDP Mode (sb.cdp.click)",
-        "driver" => "a method of Python Driver()",
-        "cli" => "a Python SeleniumBase command (sbase, seleniumbase)",
-        "options_pytest" => "a pytest option of Python SeleniumBase",
-        "options_sb" => "a keyword argument of Python SB()",
-        "options_driver" => "a keyword argument of Python Driver()",
-        "mcp_cdp" => "a tool of the upstream cdp MCP server",
-        "mcp_driver" => "a tool of the upstream driver MCP server",
-        "mcp_sb" => "a tool of the upstream sb MCP server",
-        _ => "a Python name",
-    }
-}
-
-/// `raw` as a bare Python name, and the section it is limited to, when the
-/// prefix says so: `self.click` and `sb.click()` are `click`; `sb.cdp.click`
-/// is `click` in `cdp`; `sbase mkdir` is `mkdir` in `cli`.
-fn normalize(raw: &str) -> (String, Option<&'static str>) {
-    let mut name = raw.trim();
-    name = name.split('(').next().unwrap_or(name).trim();
-    name = name.trim_start_matches("await ").trim();
-    let mut section = None;
-    loop {
-        let before = name.len();
-        for prefix in ["self.", "sb.", "SB.", "BaseCase.", "sb_cdp."] {
-            name = name.strip_prefix(prefix).unwrap_or(name);
-        }
-        if let Some(rest) = name.strip_prefix("cdp.") {
-            name = rest;
-            section = Some("cdp");
-        } else if let Some(rest) = name.strip_prefix("driver.") {
-            name = rest;
-            section = Some("driver");
-        }
-        for prefix in ["sbase ", "seleniumbase ", "sbrs "] {
-            if let Some(rest) = name.strip_prefix(prefix) {
-                name = rest.trim();
-                section = Some("cli");
-            }
-        }
-        if name.len() == before {
-            break;
-        }
-    }
-    (name.to_owned(), section)
-}
-
-/// One entry of the manifest as the tool shows it.
-fn entry_json(surface: &str, name: &str, entry: &toml::Table) -> Value {
-    let mut shown = Map::new();
-    shown.insert("python_name".into(), Value::from(name));
-    shown.insert("section".into(), Value::from(surface));
-    shown.insert("is".into(), Value::from(surface_meaning(surface)));
-    for key in ["status", "rust", "note", "reason", "divergence"] {
-        if let Some(text) = entry.get(key).and_then(toml::Value::as_str) {
-            shown.insert(key.into(), Value::from(text));
-        }
-    }
-    Value::Object(shown)
-}
-
-/// Every entry of the manifest as `(section, name, entry)`.
-fn entries(table: &toml::Table) -> impl Iterator<Item = (&str, &str, &toml::Table)> {
-    table.iter().flat_map(|(surface, names)| {
-        names
-            .as_table()
-            .into_iter()
-            .flat_map(move |names| names.iter())
-            .filter_map(move |(name, entry)| {
-                entry
-                    .as_table()
-                    .map(|entry| (surface.as_str(), name.as_str(), entry))
-            })
-    })
-}
-
-/// The answer for `raw` from `table`: exact matches, close names and the
-/// nearest spelling.
-pub(super) fn lookup(table: &toml::Table, raw: &str) -> Value {
-    let (name, section) = normalize(raw);
-    let in_section = |surface: &str| section.is_none_or(|wanted| wanted == surface);
-    let exact: Vec<Value> = entries(table)
-        .filter(|(surface, entry_name, _)| in_section(surface) && *entry_name == name)
-        .map(|(surface, name, entry)| entry_json(surface, name, entry))
-        .collect();
-    let lower = name.to_lowercase();
-    let exact = if exact.is_empty() {
-        entries(table)
-            .filter(|(surface, entry_name, _)| in_section(surface) && folded_eq(entry_name, &lower))
-            .map(|(surface, name, entry)| entry_json(surface, name, entry))
-            .collect()
-    } else {
-        exact
-    };
-    let mut result = json!({
-        "python_name": raw,
-        "looked_up": name,
-        "python_version": crate::UPSTREAM_SELENIUMBASE_VERSION,
-        "found": !exact.is_empty(),
-        "matches": exact,
-    });
-    if result["found"] == Value::Bool(true) {
-        return result;
-    }
-    let close: Vec<Value> = entries(table)
-        .filter(|(surface, entry_name, _)| {
-            in_section(surface)
-                && !lower.is_empty()
-                && (entry_name.to_lowercase().contains(&lower)
-                    || (entry_name.len() >= 4 && lower.contains(&entry_name.to_lowercase())))
-        })
-        .take(10)
-        .map(|(surface, name, entry)| entry_json(surface, name, entry))
-        .collect();
-    let nearest = closest_match(
-        &name,
-        entries(table)
-            .filter(|(surface, _, _)| in_section(surface))
-            .map(|(_, name, _)| name),
-    );
-    result["close_matches"] = Value::from(close);
-    if let Some(nearest) = nearest {
-        result["did_you_mean"] = Value::from(nearest);
-    }
-    result["note"] = Value::from(format!(
-        "No Python SeleniumBase {} name matches exactly. The close matches contain the name, \
-         or look like a typo of it; find_api searches the Rust methods by name or by what they do.",
-        crate::UPSTREAM_SELENIUMBASE_VERSION,
-    ));
-    result
-}
-
-fn parity_lookup(args: &Args) -> Result<Output, ToolError> {
-    let raw = args.str("python_name")?;
-    if raw.trim().is_empty() {
-        return Err(ToolError::invalid("python_name", "give a Python name"));
-    }
-    json_output(lookup(parity(), raw))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,107 +592,6 @@ mod tests {
                 .iter()
                 .any(|e| e.owner == "Page" && e.engine == "cdp")
         );
-    }
-
-    fn manifest() -> toml::Table {
-        r#"
-[basecase."click"]
-status = "implemented"
-rust = "BaseCase::click"
-
-[basecase."assert_text"]
-status = "implemented"
-rust = "BaseCase::assert_text"
-
-[basecase."uc_open_with_reconnect"]
-status = "composed"
-rust = "BaseCase::uc_open"
-note = "Reconnects after the page loads."
-divergence = "The reconnect time is fixed."
-
-[cdp."click"]
-status = "implemented"
-rust = "Page::click"
-
-[cli."mkdir"]
-status = "implemented"
-rust = "sbrs mkdir"
-
-[basecase."get_pdf_text"]
-status = "planned"
-note = "Needs the pdf feature."
-"#
-        .parse()
-        .unwrap()
-    }
-
-    #[test]
-    fn prefixes_and_calls_are_stripped_from_a_python_name() {
-        assert_eq!(normalize("self.click"), ("click".into(), None));
-        assert_eq!(normalize("sb.click('#a')"), ("click".into(), None));
-        assert_eq!(
-            normalize("await sb.assert_text(x)"),
-            ("assert_text".into(), None)
-        );
-        assert_eq!(normalize("sb.cdp.click"), ("click".into(), Some("cdp")));
-        assert_eq!(normalize("sbase mkdir"), ("mkdir".into(), Some("cli")));
-        assert_eq!(normalize("  click  "), ("click".into(), None));
-    }
-
-    #[test]
-    fn an_exact_name_gives_the_status_and_the_rust_path_in_every_section() {
-        let table = manifest();
-        let answer = lookup(&table, "self.click");
-        assert_eq!(answer["found"], true);
-        let sections: Vec<&str> = answer["matches"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|m| m["section"].as_str().unwrap())
-            .collect();
-        assert_eq!(sections, ["basecase", "cdp"]);
-        assert_eq!(answer["matches"][0]["rust"], "BaseCase::click");
-        assert_eq!(answer["matches"][0]["status"], "implemented");
-        assert_eq!(
-            answer["python_version"],
-            crate::UPSTREAM_SELENIUMBASE_VERSION
-        );
-
-        let only_cdp = lookup(&table, "sb.cdp.click");
-        assert_eq!(only_cdp["matches"].as_array().unwrap().len(), 1);
-        assert_eq!(only_cdp["matches"][0]["rust"], "Page::click");
-    }
-
-    #[test]
-    fn notes_and_divergence_come_with_the_entry() {
-        let answer = lookup(&manifest(), "uc_open_with_reconnect");
-        assert_eq!(answer["matches"][0]["status"], "composed");
-        assert_eq!(
-            answer["matches"][0]["note"],
-            "Reconnects after the page loads."
-        );
-        assert_eq!(
-            answer["matches"][0]["divergence"],
-            "The reconnect time is fixed."
-        );
-    }
-
-    #[test]
-    fn with_no_exact_name_the_answer_lists_close_ones_and_the_nearest_spelling() {
-        let answer = lookup(&manifest(), "asert_text");
-        assert_eq!(answer["found"], false);
-        assert_eq!(answer["did_you_mean"], "assert_text");
-
-        let answer = lookup(&manifest(), "reconnect");
-        assert_eq!(answer["found"], false);
-        let close = answer["close_matches"].as_array().unwrap();
-        assert_eq!(close[0]["python_name"], "uc_open_with_reconnect");
-    }
-
-    #[test]
-    fn the_embedded_manifest_knows_click() {
-        let answer = lookup(parity(), "click");
-        assert_eq!(answer["found"], true, "{answer}");
     }
 
     #[tokio::test]

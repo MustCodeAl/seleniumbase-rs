@@ -264,7 +264,7 @@ mod tests {
         CapabilityOverrides, CdpEventCapture, LaunchSwitch, PageLoadStrategy, ProxyAddress,
     };
     use crate::sb_cdp::launch::bridge::unused_settings;
-    use crate::sb_cdp::launch::layers::{ProxyValidation, parse_proxy, proxy_spec};
+    use crate::sb_cdp::launch::layers::{ProxyValidation, parse_proxy};
     use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
     use crate::sb_cdp::launch::types::Proxy;
 
@@ -319,10 +319,15 @@ mod tests {
 
     #[test]
     fn a_login_stays_in_the_proxy_the_browser_is_given_without_it() {
-        let address: ProxyAddress = "socks5h://10.0.0.1:1080".parse().unwrap();
-        assert_eq!(proxy_spec(&address), "socks5://10.0.0.1:1080");
-        let address: ProxyAddress = "https://alice:s3:cret@proxy.example:8443".parse().unwrap();
-        let proxy = Proxy::parse(&proxy_spec(&address)).unwrap();
+        let address: ProxyAddress = "socks5h://10.0.0.1:1080"
+            .parse()
+            .expect("valid socks5h address");
+        let socks_proxy = Proxy::from(&address);
+        assert_eq!(socks_proxy.server(), "socks5://10.0.0.1:1080");
+        let address: ProxyAddress = "https://alice:s3:cret@proxy.example:8443"
+            .parse()
+            .expect("valid https proxy address");
+        let proxy = Proxy::from(&address);
         assert_eq!(proxy.server(), "https://proxy.example:8443");
         assert_eq!(proxy.credentials(), Some(("alice", "s3:cret")));
     }

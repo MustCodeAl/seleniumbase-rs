@@ -1,10 +1,10 @@
 //! Cookies, `localStorage` and `sessionStorage`.
 
+use super::storage_windows as w;
 use crate::api::base_case::BaseCase;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::Effect;
-use crate::mcp::webdriver as w;
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![

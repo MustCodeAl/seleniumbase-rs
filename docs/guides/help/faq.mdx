@@ -37,7 +37,7 @@ Start with Pure CDP (`sb_cdp`) for new projects: it talks to Chromium directly o
 
 <Accordion title="Is seleniumbase-rs on crates.io?" icon="cube">
 
-Not yet. Add it as a pinned git tag dependency (`seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }`) or build from source ([Building](/guides/get-started/building)). Every workspace crate already has standalone packaging metadata prepared for a future crates.io release.
+Not yet. Add it as a pinned git tag dependency (`seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.0" }`) or build from source ([Building](/guides/get-started/building)). Every workspace crate already has standalone packaging metadata prepared for a future crates.io release.
 
 </Accordion>
 
@@ -199,7 +199,7 @@ That depends on the target site's terms of service and applicable law in your ju
 <Accordion title="How complete is the Python SeleniumBase port?" icon="list-check">
 
 {/* auto-sync:START faq-parity */}
-Every upstream SeleniumBase `4.60.4` API has a tracked status in [the parity table](/why-rust/parity): **1116** implemented, **208** composed, **53** not-applicable, and **0** planned (**1377** total, synced `2026-12-21`).
+Every upstream SeleniumBase `4.60.4` API has a tracked status in [the parity table](/why-rust/parity): **1090** implemented, **234** composed, **53** not-applicable, and **0** planned (**1377** total, synced `2026-12-21`).
 {/* auto-sync:END faq-parity */}
 
 Most unit and integration tests run offline against mocked CDP/WebDriver servers, with real-Chrome suites kept as `#[ignore]`d tests (`mise run chrome`). See the root `README.md` for live build and parity summaries.

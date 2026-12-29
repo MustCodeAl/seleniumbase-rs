@@ -36,6 +36,9 @@ jobs:
   browser-smoke:
     name: Browser smoke tests
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,6 +56,17 @@ jobs:
           version: "2.6.1"
           cache-key-suffix: browser-smoke
           save-on-pull-request: true
+
+      - name: Install mold linker
+        run: |
+          MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+          mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+          ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          mold --version
 
       # The default build has no `gui` feature, so GTK and X11 are not needed.
       - name: Install build dependencies
@@ -80,9 +94,6 @@ jobs:
             features: ""
             cache_key: default
           - os: ubuntu-latest
-            features: "s3"
-            cache_key: s3
-          - os: ubuntu-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf
           # The `sb` fixtures and the Gherkin steps: the mock-driven tests of `testing` and `bdd`.
@@ -97,9 +108,6 @@ jobs:
             features: ""
             cache_key: default
           - os: macos-latest
-            features: "s3"
-            cache_key: s3
-          - os: macos-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf
           - os: macos-latest
@@ -108,9 +116,6 @@ jobs:
           - os: windows-latest
             features: ""
             cache_key: default
-          - os: windows-latest
-            features: "s3"
-            cache_key: s3
           - os: windows-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf
@@ -135,6 +140,22 @@ jobs:
           version: "2.6.1"
           cache-key-suffix: check-${{ matrix.cache_key }}
           save-on-pull-request: true
+
+      - name: Install mold linker (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+          mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+          ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          {
+            echo 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold'
+            echo 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold'
+          } >> "$GITHUB_ENV"
+          export PATH="$HOME/.local/bin:$PATH"
+          mold --version
 
       - name: Install GUI build dependencies (Linux)
         if: runner.os == 'Linux'
@@ -207,6 +228,9 @@ jobs:
   library:
     name: Library alone (default features)
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -227,6 +251,17 @@ jobs:
           version: "2.6.1"
           cache-key-suffix: library
           save-on-pull-request: true
+
+      - name: Install mold linker
+        run: |
+          MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+          mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+          ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          mold --version
 
       - name: Verify Pure CDP without WebDriver and standalone CDP crate
         run: |
@@ -298,6 +333,9 @@ jobs:
   msrv:
     name: Minimum supported Rust version
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -316,6 +354,17 @@ jobs:
           version: "2.6.1"
           cache-key-suffix: msrv
           save-on-pull-request: true
+
+      - name: Install mold linker
+        run: |
+          MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+          mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+          ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          mold --version
 
       - name: Install GUI build dependencies
         run: |

@@ -11,6 +11,7 @@ use toml::Table;
 const LIBRARY: &str = include_str!("../../../Cargo.toml");
 const CDP: &str = include_str!("../../../crates/cdp/Cargo.toml");
 const CLI: &str = include_str!("../../../crates/cli/Cargo.toml");
+const CONVERTER: &str = include_str!("../../../crates/converter/Cargo.toml");
 const PLAYWRIGHT: &str = include_str!("../../../crates/playwright/Cargo.toml");
 
 /// Crates only the command line may use. A library user must not build them.
@@ -303,6 +304,7 @@ fn publishable_workspace_crates_have_required_crates_io_metadata_and_assets() {
         ("", LIBRARY),
         ("crates/cdp", CDP),
         ("crates/cli", CLI),
+        ("crates/converter", CONVERTER),
         ("crates/playwright", PLAYWRIGHT),
     ] {
         let manifest = parse(raw);

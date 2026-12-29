@@ -20,6 +20,7 @@ pub(crate) mod tls;
 pub(crate) mod tui_kit;
 #[cfg(any(test, feature = "test-util"))]
 pub mod webdriver_mock;
+pub(crate) mod zip_util;
 
 #[cfg(any(feature = "pdf", feature = "cli", feature = "mcp-server"))]
 /// Connect timeout shared by HTTP file downloaders (PDF, Selenium Server jar, MCP download).

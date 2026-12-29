@@ -8,7 +8,7 @@ use super::error_explain::{
     explain, json_error, placeholder, plain, rebuild,
 };
 use crate::config::plugins::PluginSelection;
-use crate::mcp::ctx::Settings as ServerSettings;
+use crate::mcp::Settings as ServerSettings;
 use crate::mcp::tool::{Output, ToolError};
 
 async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {

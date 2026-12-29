@@ -37,6 +37,11 @@ mod imports {
     //! The plugin API as `src/` imports it.
 
     const _: () = {
+        use seleniumbase_rs_cert_trust::{
+            CertTrustError, spki_sha256_pin_from_cert_bytes, spki_sha256_pin_from_der,
+            spki_sha256_pin_from_pem, spki_sha256_pins_from_bytes, spki_sha256_pins_from_pem,
+            validate_spki_sha256_pin,
+        };
         use seleniumbase_rs_plugin::{
             BrowserFamily, BrowserHandle, BrowserId, Capability, CapabilitySet, Category, Clock,
             Configurable, ContextHandle, ContextId, ContextSettings, Descriptor, Enforcement,
@@ -57,6 +62,12 @@ mod imports {
         browser: &dyn seleniumbase_rs_plugin::BrowserHandle,
     ) -> seleniumbase_rs_plugin::Result<()> {
         let _ = seleniumbase_rs_plugin::BrowserFamily::Chromium;
+        let _ = seleniumbase_rs_plugin::BrowserFamily::Firefox;
+        let _ = seleniumbase_rs_plugin::HostInfo::webdriver_firefox_bidi();
+        let _ = seleniumbase_rs_plugin::HostKind::WebDriverFirefoxBidi;
+        let mut launch_settings = seleniumbase_rs_plugin::LaunchSettings::default();
+        launch_settings.set_family(seleniumbase_rs_plugin::BrowserFamily::Firefox);
+        let _: seleniumbase_rs_plugin::BrowserFamily = launch_settings.family();
         let _ = seleniumbase_rs_plugin::Engine::Cdp;
         let _ = seleniumbase_rs_plugin::Category::Core;
         let _ = seleniumbase_rs_plugin::NavOrigin::Mcp;

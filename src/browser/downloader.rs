@@ -1,9 +1,6 @@
-use std::fs::{self, File};
-use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
-use zip::ZipArchive;
 
 use crate::base::driver_access::{CodeSignature, make_runnable};
 use crate::browser::chrome_for_testing::MILESTONE_LISTING;
@@ -205,51 +202,16 @@ fn unpack_chromedriver(
     dest_dir: &Path,
     download_url: &str,
 ) -> Result<PathBuf, SeleniumBaseError> {
-    let reader = Cursor::new(bytes);
-    let mut archive = ZipArchive::new(reader).map_err(|e| {
-        SeleniumBaseError::new(
-            ErrorKind::Download {
-                url: download_url.to_owned(),
-                reason: "failed to open ZIP archive".to_owned(),
-            },
-            e,
-        )
-    })?;
-
-    for index in 0..archive.len() {
-        let mut file = archive.by_index(index).map_err(|e| {
-            SeleniumBaseError::new(
-                ErrorKind::Download {
-                    url: download_url.to_owned(),
-                    reason: "failed to read ZIP entry".to_owned(),
-                },
-                e,
-            )
-        })?;
-        let file_name = file
-            .enclosed_name()
-            .and_then(|path| path.file_name().map(ToOwned::to_owned));
-
-        let Some(file_name) = file_name else {
-            continue;
-        };
-
-        if file_name == "chromedriver" || file_name == "chromedriver.exe" {
-            let dest_path = dest_dir.join(&file_name);
-            // Replace the file instead of overwriting it in place: macOS caches
-            // a binary's signature per file, and a new binary written into the
-            // same file is killed for not matching it.
-            match fs::remove_file(&dest_path) {
-                Ok(()) => {}
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err.into()),
-            }
-            let mut outfile = File::create(&dest_path)?;
-            io::copy(&mut file, &mut outfile)?;
-            // Executable, and free of the macOS quarantine flag if the archive had one.
-            make_runnable(&dest_path, CodeSignature::Keep)?;
-            return Ok(dest_path);
-        }
+    let extracted = crate::common::zip_util::extract_single_zip_file(
+        bytes,
+        dest_dir,
+        crate::common::zip_util::ZipErrorDomain::Download { url: download_url },
+        |name| name == "chromedriver" || name == "chromedriver.exe",
+    )?;
+    if let Some(dest_path) = extracted {
+        // Executable, and free of the macOS quarantine flag if the archive had one.
+        make_runnable(&dest_path, CodeSignature::Keep)?;
+        return Ok(dest_path);
     }
 
     Err(SeleniumBaseError::download(
@@ -282,7 +244,7 @@ mod tests {
 
     // (the real network is never reached; the platform is named, so the machine does not matter)
 
-    use std::io::Write as _;
+    use std::io::{Cursor, Write as _};
 
     use httpmock::prelude::*;
 

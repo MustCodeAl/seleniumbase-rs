@@ -5,7 +5,7 @@
 # geckodriver accepts. See README.md for how to build and run it.
 #
 # No EXPOSE: geckodriver is only reached from inside the container.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # geckodriver's linux-aarch64 release and the SHA-256 GitHub lists for that
 # asset (`gh release view v0.37.1 --repo mozilla/geckodriver --json assets`).

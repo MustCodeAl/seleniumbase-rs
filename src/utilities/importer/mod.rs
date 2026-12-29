@@ -48,7 +48,8 @@ mod emit;
 mod lexer;
 mod parser;
 mod program;
-pub(crate) mod pyconv;
+/// Python-to-Rust AST converter shared by `python_importer` and web/CLI tooling.
+pub mod pyconv;
 mod recorder;
 mod script_import;
 pub(crate) mod script_import_options;

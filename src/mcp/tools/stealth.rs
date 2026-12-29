@@ -2,9 +2,9 @@
 //!
 //! Exposes chromedriver patching for MCP servers.
 
-use super::ctx::{Ctx, ToolDef};
 use super::schema::{Prop, Schema};
 use super::tool::{Args, Effect, Output, ToolError};
+use super::{Ctx, ToolDef};
 use crate::{ChromedriverPatcher, EnginePatch};
 
 /// The stealth tools, for a server whose session type is `S`.

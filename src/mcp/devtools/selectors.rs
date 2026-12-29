@@ -4,10 +4,10 @@ use serde_json::{Value, json};
 
 use super::{DevSession, bounded, page_op, selector_prop, tagged};
 use crate::error::selector_advice;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
     vec![

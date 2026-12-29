@@ -1,11 +1,9 @@
-//! Browser extensions that ship inside the crate, and the one SeleniumBase
-//! writes for authenticated proxies.
+//! Browser extensions that ship inside the crate.
 //!
 //! The Chromium archives are SeleniumBase's own, embedded unchanged:
 //!
 //! | Constant | Extension (manifest v3) | What it does |
 //! |---|---|---|
-//! | [`AD_BLOCK_BYTES`] | Simple Ad Blocker 1.0.0 | Blocks requests to `doubleclick.net` and `googleadservices.com` |
 //! | [`DISABLE_CSP_BYTES`] | Disable CSP 1.0.0 | Removes the `Content-Security-Policy` response headers |
 //! | [`RECORDER_BYTES`] | SeleniumBase Recorder 1.0.0 | Saves the page's actions to `sessionStorage` with CSS selectors |
 //! | [`SBASE_EXT_BYTES`] | SBase Extension 1.0.0 | Does nothing; for testing extension loading |
@@ -15,34 +13,23 @@
 //! from an archive, so unpack one first with [`extract_extension`].
 //!
 //! Nothing in this crate builds the archives. They are binary files checked in
-//! under `src/utils/extensions/assets/`, byte for byte the ones in Python
-//! SeleniumBase's `seleniumbase/extensions/`; the source of each is inside it,
-//! as plain JavaScript and JSON. Replace one by copying a new archive over
-//! the old, and run this module's tests, which check that every archive is a
-//! readable zip, that its `manifest.json` parses and that every file the
-//! manifest names is in the archive.
-//!
-//! [`write_proxy_auth_extension`] and [`proxy_auth_extension`] are
-//! different: they generate a small extension each time, because it has to
-//! carry the proxy's credentials.
+//! under `src/foundation/base/helpers/extensions/assets/`, byte for byte the
+//! ones in Python SeleniumBase's `seleniumbase/extensions/`; the source of each
+//! is inside it, as plain JavaScript and JSON. Replace one by copying a new
+//! archive over the old, and run this module's tests, which check that every
+//! archive is a readable zip, that its `manifest.json` parses and that every
+//! file the manifest names is in the archive.
 
-use std::fs::{self, File};
-use std::io::{self, Cursor, Read};
 use std::path::Path;
 
-use crate::error::{ErrorKind, SeleniumBaseError};
+use crate::common::zip_util::{ZipErrorDomain, unpack_zip_bounded};
+use crate::error::SeleniumBaseError;
 
-pub mod ad_block;
 pub mod disable_csp;
-pub mod proxy_auth;
 pub mod recorder;
 pub mod sbase_ext;
 
-pub use ad_block::AD_BLOCK_BYTES;
 pub use disable_csp::DISABLE_CSP_BYTES;
-pub use proxy_auth::{
-    proxy_auth_background_js, proxy_auth_extension, proxy_auth_manifest, write_proxy_auth_extension,
-};
 pub use recorder::RECORDER_BYTES;
 pub use sbase_ext::{FIREFOX_ADDON_BYTES, SBASE_EXT_BYTES};
 
@@ -67,11 +54,11 @@ const MAX_UNPACKED_BYTES: u64 = 64 * 1024 * 1024;
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::utils::extensions::{extract_extension, AD_BLOCK_BYTES};
+/// use seleniumbase_rs::utils::extensions::{DISABLE_CSP_BYTES, extract_extension};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let dir = std::env::temp_dir().join(format!("sb-doc-ad-block-{}", std::process::id()));
-/// extract_extension(AD_BLOCK_BYTES, &dir)?;
+/// let dir = std::env::temp_dir().join(format!("sb-doc-disable-csp-{}", std::process::id()));
+/// extract_extension(DISABLE_CSP_BYTES, &dir)?;
 /// assert!(dir.join("manifest.json").is_file());
 /// # std::fs::remove_dir_all(&dir)?;
 /// # Ok(())
@@ -82,58 +69,13 @@ pub fn extract_extension(archive: &[u8], dest: &Path) -> Result<(), SeleniumBase
 }
 
 fn extract_with_limit(archive: &[u8], dest: &Path, limit: u64) -> Result<(), SeleniumBaseError> {
-    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::InvalidConfig("the extension is not a readable zip".to_owned()),
-            error,
-        )
-    })?;
-    fs::create_dir_all(dest)?;
-    let mut written: u64 = 0;
-    for index in 0..zip.len() {
-        let mut entry = zip.by_index(index).map_err(|error| {
-            SeleniumBaseError::new(
-                ErrorKind::InvalidConfig(format!(
-                    "entry {index} of the extension could not be read"
-                )),
-                error,
-            )
-        })?;
-        let Some(relative) = entry.enclosed_name() else {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "the extension has an entry that leaves its folder: {}",
-                entry.name().map_or_else(
-                    |error| format!("<unreadable name: {error}>"),
-                    std::borrow::Cow::into_owned,
-                )
-            )));
-        };
-        if is_archiver_litter(&relative) {
-            continue;
-        }
-        let target = dest.join(&relative);
-        if entry.is_dir() {
-            fs::create_dir_all(&target)?;
-            continue;
-        }
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        // Read at most one byte past what is left, so a lying size header
-        // cannot get past the limit.
-        let room = limit - written;
-        let copied = io::copy(
-            &mut (&mut entry).take(room + 1),
-            &mut File::create(&target)?,
-        )?;
-        written += copied;
-        if written > limit {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "the extension unpacks to more than {limit} bytes"
-            )));
-        }
-    }
-    Ok(())
+    unpack_zip_bounded(
+        archive,
+        dest,
+        limit,
+        ZipErrorDomain::Config { label: "extension" },
+        is_archiver_litter,
+    )
 }
 
 /// Whether `path` is something macOS's archiver adds to a zip.
@@ -148,7 +90,8 @@ fn is_archiver_litter(path: &Path) -> bool {
 mod tests {
     use crate::error::ErrorKind;
     use std::collections::BTreeSet;
-    use std::io::Write;
+    use std::fs;
+    use std::io::{Cursor, Read, Write};
 
     use serde_json::Value;
     use zip::write::SimpleFileOptions;
@@ -156,9 +99,8 @@ mod tests {
     use super::*;
 
     /// Every embedded archive, with the name used in the failure message.
-    fn assets() -> [(&'static str, &'static [u8]); 5] {
+    fn assets() -> [(&'static str, &'static [u8]); 4] {
         [
-            ("ad_block.zip", AD_BLOCK_BYTES),
             ("disable_csp.zip", DISABLE_CSP_BYTES),
             ("recorder.zip", RECORDER_BYTES),
             ("sbase_ext.zip", SBASE_EXT_BYTES),
@@ -257,8 +199,7 @@ mod tests {
                 .collect()
         };
         // (archive, manifest version, extension version, permissions)
-        let expected: [(&str, u64, &str, &[&str]); 5] = [
-            ("ad_block.zip", 3, "1.0.0", &["declarativeNetRequest"]),
+        let expected: [(&str, u64, &str, &[&str]); 4] = [
             (
                 "disable_csp.zip",
                 3,

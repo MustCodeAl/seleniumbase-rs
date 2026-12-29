@@ -16,7 +16,7 @@ mod tests;
 use super::NoBrowser;
 #[cfg(doc)]
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::Effect;
 

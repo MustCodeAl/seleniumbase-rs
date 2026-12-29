@@ -132,7 +132,7 @@ cmd plugin help_heading="Info and setup" help="Manage plugins." {
 }
 """,
     )
-    for profile, count in [("cdp", 2), ("driver", 3), ("sb", 4), ("dev", 1)]:
+    for profile, count in [("cdp", 2), ("sb", 4), ("dev", 1)]:
         _write(
             root / "src" / "mcp" / profile / "mod.rs",
             f'const SERVER_NAME: &str = "seleniumbase-{profile}";\n',
@@ -320,7 +320,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertIn("seleniumbase-rs-cli", crate_names)
         self.assertGreater(len(meta.cli_commands), 50)
         self.assertEqual(
-            [s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"]
+            [s.profile for s in meta.mcp_servers], ["cdp", "sb", "dev"]
         )
         self.assertGreater(meta.api_index.total, 500)
         self.assertGreater(meta.parity_totals.total, 1000)

@@ -7,10 +7,10 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use super::SESSION_WAIT;
-use crate::mcp::ctx::{Ctx, OUTPUT_DIR_VAR};
 use crate::mcp::failure::shorten;
 use crate::mcp::support::json_output;
 use crate::mcp::tool::{Output, ToolError};
+use crate::mcp::{Ctx, OUTPUT_DIR_VAR};
 
 /// Whether `path` is a folder that can be written to, by its permissions.
 async fn is_writable_folder(path: &std::path::Path) -> bool {
@@ -157,10 +157,9 @@ pub(super) async fn diagnose_environment<S: Send + 'static>(
     let (versions, version_problem) = version_check(driver_major, chrome_major);
     problems.extend(version_problem);
 
-    let probs = &mut problems;
-    let (output_dir, (exists, writable, free)) = ctx
-        .with_output_dir(|dir| async move { check_output_dir(&dir, probs).await })
-        .await;
+    let dir = ctx.output_dir().to_path_buf();
+    let output_dir = dir.display().to_string();
+    let (exists, writable, free) = check_output_dir(&dir, &mut problems).await;
     let variable =
         |name: &str| std::env::var_os(name).map(|value| value.to_string_lossy().into_owned());
     let settings = sb_settings(std::env::vars_os().map(|(name, value)| {
@@ -217,7 +216,7 @@ const LOW_DISK: u64 = 1024 * 1024 * 1024;
 /// The cargo features that change what this library can do, with whether this
 /// build has each. A feature that is off makes the calls that need it fail
 /// with an error that names it.
-const FEATURES: [(&str, bool); 26] = [
+const FEATURES: [(&str, bool); 25] = [
     ("webdriver", cfg!(feature = "webdriver")),
     ("mcp-server", cfg!(feature = "mcp-server")),
     ("profiling", cfg!(feature = "profiling")),
@@ -248,12 +247,11 @@ const FEATURES: [(&str, bool); 26] = [
     ("turso", cfg!(feature = "turso")),
     ("tui", cfg!(feature = "tui")),
     ("gui", cfg!(feature = "gui")),
-    ("s3", cfg!(feature = "s3")),
     ("error-backtrace", cfg!(feature = "error-backtrace")),
 ];
 
 /// What this build is: the library version and the features it has and lacks.
-fn build_info() -> Value {
+pub(in crate::mcp) fn build_info() -> Value {
     let names = |wanted: bool| -> Vec<&str> {
         FEATURES
             .iter()

@@ -4,6 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::base::proxy_parse::{format_proxy_spec, parse_lenient_proxy};
 use crate::error::SeleniumBaseError;
 
 /// An HTTP or SOCKS proxy, with optional credentials.
@@ -36,28 +37,20 @@ impl Proxy {
     ///
     /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if the server part is empty.
     pub fn parse(spec: &str) -> Result<Self, SeleniumBaseError> {
-        // A scheme prefix such as "http://" stays on the server part.
-        let (scheme, rest) = match spec.split_once("://") {
-            Some((scheme, rest)) => (Some(scheme), rest),
-            None => (None, spec),
-        };
-        let (credentials, host) = match rest.rsplit_once('@') {
-            Some((auth, host)) => {
-                let (user, pass) = auth.split_once(':').unwrap_or((auth, ""));
-                (Some((user.to_owned(), pass.to_owned())), host)
-            }
-            None => (None, rest),
-        };
-        if host.trim().is_empty() {
-            return Err(SeleniumBaseError::invalid_config(
-                "a proxy needs a server, such as host:port",
-            ));
-        }
-        let server = scheme.map_or_else(|| host.to_owned(), |scheme| format!("{scheme}://{host}"));
+        let (server, credentials) = parse_lenient_proxy(spec)?;
         Ok(Self {
             server,
             credentials,
         })
+    }
+
+    /// Constructs a proxy directly from already-parsed server and credentials.
+    #[must_use]
+    pub(crate) fn from_parts(server: String, credentials: Option<(String, String)>) -> Self {
+        Self {
+            server,
+            credentials,
+        }
     }
 
     /// The `host:port` (with scheme, if one was given) Chrome connects to.
@@ -87,18 +80,7 @@ impl Proxy {
     /// [`Display`](fmt::Display) or [`Debug`](fmt::Debug).
     #[must_use]
     pub(crate) fn to_spec(&self) -> String {
-        let Some((user, pass)) = &self.credentials else {
-            return self.server.clone();
-        };
-        let auth = if pass.is_empty() {
-            user.clone()
-        } else {
-            format!("{user}:{pass}")
-        };
-        match self.server.split_once("://") {
-            Some((scheme, host)) => format!("{scheme}://{auth}@{host}"),
-            None => format!("{auth}@{}", self.server),
-        }
+        format_proxy_spec(&self.server, self.credentials())
     }
 }
 

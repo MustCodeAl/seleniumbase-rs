@@ -18,7 +18,8 @@
 //! let scrambled = obfuscate("selenium");
 //! assert_eq!(scrambled, "ZnJ5cmF2aHo=");
 //! // Anyone can reverse it, and without a key:
-//! assert_eq!(unobfuscate(&scrambled).unwrap(), "selenium");
+//! assert_eq!(unobfuscate(&scrambled)?, "selenium");
+//! # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 //! ```
 
 use base64::Engine;
@@ -52,6 +53,37 @@ pub fn rot13(input: &str) -> String {
         .collect()
 }
 
+/// Encodes raw bytes as standard Base64 with `=` padding.
+fn base64_encode_bytes(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Decodes standard Base64 into raw bytes, ignoring surrounding whitespace.
+fn base64_decode_bytes(input: &str) -> Result<Vec<u8>, SeleniumBaseError> {
+    base64::engine::general_purpose::STANDARD
+        .decode(input.trim())
+        .map_err(|e| SeleniumBaseError::invalid_config(format!("bad base64: {e:#}")).with_source(e))
+}
+
+/// Converts decoded bytes into UTF-8 text.
+fn decode_utf8(bytes: Vec<u8>) -> Result<String, SeleniumBaseError> {
+    String::from_utf8(bytes).map_err(|e| {
+        SeleniumBaseError::invalid_config(format!("invalid utf8: {e:#}")).with_source(e)
+    })
+}
+
+/// XORs `input` with the repeating `key` bytes (a no-op when `key` is empty).
+fn xor_bytes(input: &[u8], key: &[u8]) -> Vec<u8> {
+    if key.is_empty() {
+        return input.to_vec();
+    }
+    input
+        .iter()
+        .zip(key.iter().cycle())
+        .map(|(&a, &b)| a ^ b)
+        .collect()
+}
+
 /// Encodes the UTF-8 bytes of `input` as Base64 (the standard alphabet, with
 /// `=` padding). This is an encoding, not protection.
 ///
@@ -62,7 +94,7 @@ pub fn rot13(input: &str) -> String {
 /// ```
 #[must_use]
 pub fn base64_encode(input: &str) -> String {
-    base64::engine::general_purpose::STANDARD.encode(input.as_bytes())
+    base64_encode_bytes(input.as_bytes())
 }
 
 /// Decodes standard Base64 into UTF-8 text.
@@ -78,18 +110,12 @@ pub fn base64_encode(input: &str) -> String {
 /// ```
 /// use seleniumbase_rs::common::obfuscate::base64_decode;
 ///
-/// assert_eq!(base64_decode("aGVsbG8=\n").unwrap(), "hello");
+/// assert_eq!(base64_decode("aGVsbG8=\n")?, "hello");
 /// assert!(base64_decode("not base64!").is_err());
+/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 /// ```
 pub fn base64_decode(input: &str) -> Result<String, SeleniumBaseError> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(input.trim())
-        .map_err(|e| {
-            SeleniumBaseError::invalid_config(format!("bad base64: {e:#}")).with_source(e)
-        })?;
-    String::from_utf8(bytes).map_err(|e| {
-        SeleniumBaseError::invalid_config(format!("invalid utf8: {e:#}")).with_source(e)
-    })
+    decode_utf8(base64_decode_bytes(input)?)
 }
 
 /// Scrambles `input` with ROT13, then Base64. The reverse is [`unobfuscate`].
@@ -111,6 +137,28 @@ pub fn obfuscate(input: &str) -> String {
 pub fn unobfuscate(input: &str) -> Result<String, SeleniumBaseError> {
     let decoded = base64_decode(input)?;
     Ok(rot13(&decoded))
+}
+
+/// Scrambles `plaintext` by XOR-ing it with the repeating `key`, then writes it as Base64.
+///
+/// **Not encryption:** use
+/// [`encrypt_with_passphrase`](super::encryption::encrypt_with_passphrase) for
+/// secrets. [`xor_deobfuscate`] reverses it.
+#[must_use]
+pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
+    base64_encode_bytes(&xor_bytes(plaintext.as_bytes(), key.as_bytes()))
+}
+
+/// Reverses [`xor_obfuscate`]: reads the Base64, XORs it with the repeating `key`,
+/// and returns the result as UTF-8 text.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `ciphertext` is not
+/// Base64 or the result is not UTF-8 (a wrong key usually gives the latter).
+pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBaseError> {
+    let bytes = base64_decode_bytes(ciphertext)?;
+    decode_utf8(xor_bytes(&bytes, key.as_bytes()))
 }
 
 #[cfg(test)]
@@ -181,7 +229,23 @@ mod tests {
     #[test]
     fn bytes_that_are_not_utf8_are_an_error() {
         // Base64 of the single byte 0xFF.
-        let error = unobfuscate("/w==").unwrap_err().to_string();
+        let error = unobfuscate("/w==")
+            .expect_err("non-utf8 base64 must fail")
+            .to_string();
         assert!(error.contains("utf8"), "{error}");
+    }
+
+    #[test]
+    fn xor_obfuscate_round_trips_including_empty_key() {
+        let scrambled = xor_obfuscate("selenium", "secret-key");
+        assert_eq!(
+            xor_deobfuscate(&scrambled, "secret-key").expect("xor deobfuscate"),
+            "selenium"
+        );
+        let passthrough = xor_obfuscate("selenium", "");
+        assert_eq!(
+            xor_deobfuscate(&passthrough, "").expect("empty-key xor deobfuscate"),
+            "selenium"
+        );
     }
 }

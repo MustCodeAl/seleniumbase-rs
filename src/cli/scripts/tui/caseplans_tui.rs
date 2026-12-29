@@ -20,8 +20,9 @@ use ratatui::widgets::{
 
 use super::case_plans;
 use crate::common::tui_kit::{
-    DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, TextBuffer, centered_size, clip,
-    draw_hints, follow,
+    self, DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, StatusLevel as Level,
+    StatusMessage as Status, StepDirection, TextBuffer, centered_size, clip, draw_hints,
+    draw_status, follow,
 };
 
 /// Rows of the screen that are not the editor's text: the header (3), the
@@ -46,20 +47,6 @@ impl Entry {
             self.id
         )
     }
-}
-
-/// How serious the message in the status row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Level {
-    Info,
-    Warning,
-    Error,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Status {
-    level: Level,
-    text: String,
 }
 
 /// What to do once the plan being edited has been saved.
@@ -292,10 +279,7 @@ impl CasePlans {
     }
 
     fn say(&mut self, level: Level, text: impl Into<String>) {
-        self.status = Some(Status {
-            level,
-            text: text.into(),
-        });
+        tui_kit::say(&mut self.status, level, text);
     }
 
     /// Keeps the cursor inside the visible list and the window on the cursor.
@@ -318,15 +302,8 @@ impl CasePlans {
     /// Moves one row, going round at either end.
     fn step(&mut self, direction: StepDirection) {
         let count = self.visible().len();
-        if count == 0 {
-            return;
-        }
-        self.cursor = if direction == StepDirection::Forward {
-            (self.cursor + 1) % count
-        } else {
-            (self.cursor + count - 1) % count
-        };
-        self.top = follow(self.top, self.cursor, self.list_rows());
+        let rows = self.list_rows();
+        tui_kit::step_cursor(&mut self.cursor, &mut self.top, count, rows, direction);
     }
 
     fn cursor_entry(&self) -> Option<&Entry> {
@@ -759,25 +736,8 @@ impl CasePlans {
 
     /// The status message, in the colour of its level.
     fn draw_status(&self, frame: &mut Frame, area: Rect) {
-        if let Some(status) = &self.status {
-            let color = match status.level {
-                Level::Info => Color::Green,
-                Level::Warning => Color::Yellow,
-                Level::Error => Color::Red,
-            };
-            frame.render_widget(
-                Paragraph::new(clip(&status.text, usize::from(area.width)))
-                    .style(Style::default().fg(color)),
-                area,
-            );
-        }
+        draw_status(frame, area, self.status.as_ref());
     }
-}
-
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum StepDirection {
-    Forward,
-    Backward,
 }
 
 fn draw_header(frame: &mut Frame, area: Rect) {

@@ -197,6 +197,28 @@ impl Browser {
         tab_ops::close_core(self.core()).await
     }
 
+    /// Detaches from this browser without sending `Browser.close` or killing the browser process.
+    ///
+    /// Works for both externally attached and locally launched browsers: for locally launched
+    /// instances this disarms the orphan guard and preserves any throwaway profile directory so
+    /// Chrome keeps running and another session or tool can re-attach via its DevTools endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Never fails in practice; the `Result` leaves room for cleanup errors.
+    pub async fn detach(&self) -> Result<(), SeleniumBaseError> {
+        tab_ops::close_core_with_mode(self.core(), tab_ops::CloseMode::Detach).await
+    }
+
+    /// Sends `Browser.close` and closes the browser even if this handle attached externally.
+    ///
+    /// # Errors
+    ///
+    /// Never fails in practice; the `Result` leaves room for cleanup errors.
+    pub async fn close_force(&self) -> Result<(), SeleniumBaseError> {
+        tab_ops::close_core_with_mode(self.core(), tab_ops::CloseMode::ForceClose).await
+    }
+
     /// Returns a handle to every open tab, attaching to and preparing each.
     ///
     /// On a browser that belongs to an app, this reaches all of the app's
@@ -666,6 +688,35 @@ impl Page {
         rules: Vec<super::intercept::Rule>,
     ) -> Result<super::intercept::Interception, SeleniumBaseError> {
         super::intercept::intercept_page(self.core().clone(), rules).await
+    }
+
+    /// Attaches a stateful per-URL [`NetworkMock`](super::network_mock::NetworkMock) to this tab.
+    ///
+    /// Starts in observe-only mode recording every matching request; configure queued `*_once`
+    /// or sticky responses, aborts, or redirects directly on the returned handle. Multiple
+    /// mocks can coexist on the same tab over one shared `Fetch` session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `url_glob` is
+    /// empty, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling `Fetch` fails.
+    pub async fn mock_network(
+        &self,
+        url_glob: impl Into<String>,
+    ) -> Result<super::network_mock::NetworkMock, SeleniumBaseError> {
+        super::network_mock::mock_page_network(self.core().clone(), url_glob.into(), None).await
+    }
+
+    /// Attaches a stateful per-URL [`NetworkMock`](super::network_mock::NetworkMock) with an
+    /// optional HTTP method filter applied before registration in `TabIntercept`.
+    #[cfg(feature = "mcp-server")]
+    pub(crate) async fn mock_network_with_method(
+        &self,
+        url_glob: impl Into<String>,
+        method_filter: Option<&str>,
+    ) -> Result<super::network_mock::NetworkMock, SeleniumBaseError> {
+        super::network_mock::mock_page_network(self.core().clone(), url_glob.into(), method_filter)
+            .await
     }
 
     /// Finds elements with the given ARIA `role` and optional [`RoleOptions`] filters.

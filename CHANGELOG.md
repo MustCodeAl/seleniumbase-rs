@@ -6,6 +6,50 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
 
+## [0.19.0] - 2026-12-29
+
+### Added
+
+- **Pure-Rust script converter workspace crate & standalone WASM bridge (`crates/converter/`, `crates/converter-wasm/`)**:
+  - Extracted `seleniumbase-rs-converter` (`crates/converter`) for zero-async, `wasm32`-ready conversion of Selenium IDE (`.side`), Playwright (JS/TS), Puppeteer / Chrome DevTools Recorder JSON, and Python SeleniumBase scripts into canonical `Step` sequences and `BaseCase` / `sb_cdp` / DevTools Replay codegen.
+  - Added standalone `seleniumbase-rs-converter-wasm` (`crates/converter-wasm`) with `wasm-bindgen` bindings consumed by `seleniumbase-rs-companion`, isolated in its own workspace so native builds and `Dockerfile` never pull `wasm-bindgen`.
+- **Shared DOM selector & accessibility JS modules, network host/endpoint helpers, and plugin BiDi host support (`src/foundation/js_code/`, `src/foundation/base/options/net/`, `src/sb_cdp/proto/endpoint.rs`, `src/browser/plugin_hooks/`)**:
+  - Added shared `selector_core.js` (`selector_core.rs`) and `dom_a11y.js` (`dom_a11y.rs`) consolidating CSS/role/label selector generation and DOM accessibility tree helpers across the recorder, MCP DevTools snapshots, and Pure CDP locators.
+  - Exported `is_loopback_host` and `is_public_ip` from `foundation::base::options::net::host` and canonical DevTools endpoint probers (`probe_version`, `probe_list`) from `sb_cdp::proto::endpoint`.
+  - Wired `LaunchSettings::set_family(...)` across WebDriver and Pure CDP plugin launches and `HostInfo::webdriver_firefox_bidi()` in `src/browser/plugin_hooks/mod.rs` for Firefox WebDriver BiDi plugin capability verification (`seleniumbase-rs-plugins v0.19.1`, including `PageHandle::family()` forwarding).
+- **Pure CDP runtime extensions, device emulation, CPU throttling, stateful network mocks, and locator helpers (`src/sb_cdp/`, `crates/cdp/`)**:
+  - Added `Browser::{install_extension, uninstall_extension}` (`Extensions.loadUnpacked` / `Extensions.uninstall`), `DeviceEmulation` presets (`iPhone 15`, `iPhone 14`, `iPad Pro`, `Pixel 7/8`, `Galaxy S24`, `Desktop HD/4K`) with `Emulation::emulate_device` returning an RAII `EmulationGuard`, and `Emulation::throttle_cpu` (`Emulation.setCPUThrottlingRate`).
+  - Added stateful per-URL `NetworkMock` via `Page::mock_network` supporting observe-only recording, FIFO one-shot (`respond_once`, `abort_once`, `redirect_once`) and sticky (`respond`, `abort`, `redirect`) behaviors, HTTP method filtering (`filter_method`), call history inspection (`calls`, `call_count`, `clear`, `reset`), and automatic `Fetch` teardown on `restore` / `Drop`.
+  - Added `Locator::{next_sibling, prev_sibling, is_stable, wait_for_stable, computed_role, computed_label}` and re-exported `DeviceEmulation`, `EmulationGuard`, and `NetworkMock` from `seleniumbase-rs-cdp`.
+- **`sbrs-mcp` v2 lazy tool groups, batched actions, filtered snapshots, and embedded docs (`src/mcp/`)**:
+  - Added opt-in lazy tool groups (`device`, `mocks`, `extensions`, `attach`) gated behind `enable_tools` (or exposed upfront with `SBRS_MCP_TOOLS=all`), keeping the default Pure CDP `tools/list` lean.
+  - Added `perform_actions` for validated multi-step `click`/`fill`/`select`/`check`/`uncheck`/`press` batches with `ref=eN` resolution; extended `locate_element` with `role`/`label`/`stable` actions; added `attach_browser` and `close_browser(detach=...)`; added `find`, `viewport`, and `full` filtering options to `page_snapshot`.
+  - Upgraded `seleniumbase-dev` (`src/mcp/dev/`) with `query_docs` (ranked search over embedded `llms.txt`, `api_index.json`, and `parity/api.toml`), `sbrs://docs/llms` and `sbrs://docs/api-index` resources, `sbrs://dev/{features,parity,plugins}` resources, 4 workflow prompts, `parity_lookup` status/surface listing, and `unsloppy_check`.
+- **Persistent named browser sessions CLI (`sbrs session`, `crates/cli/src/args/session.rs`, `crates/cli/src/commands/session/`)**: Added `sbrs session {open, list, snapshot, click, fill, eval, close}` with JSON output, ref persistence (`e1`/`@e1`), liveness pruning, and `$SBRS_SESSION_DIR` registry isolation.
+
+### Changed
+
+- **Wave 1 & Wave 2 architecture and duplicate-stack consolidation (`src/foundation/`, `src/sb_cdp/`, `src/utilities/`, `apps/sbrs-desktop/`)**:
+  - Unified Chromium/fork driver version probing in `src/foundation/base/platform/driver_version/` (re-exported at `browser::driver_version`) and consolidated browser binary discovery (`Chrome`, `Safari`, Chromium forks) in `src/foundation/base/platform/binaries/`.
+  - Consolidated proxy URL/credential parsing, bypass-rule generation, and `From<ProxyAddress> for Proxy` into `proxy_parse.rs` and `proxy_rules.rs`, and refactored Pure CDP launch option resolution into `src/sb_cdp/launch/layers/`.
+  - Delegated PEM/DER/bytes X.509 SPKI SHA-256 extraction and pin validation in `src/foundation/base/options/net/tls.rs` to `seleniumbase-rs-cert-trust` (`0.19.1`), removing ~180 lines of duplicated ASN.1 DER and PEM parsing while preserving all `TlsSettings` and `ProxyPreset` APIs.
+  - Consolidated Python Selenium/SeleniumBase AST conversion in `src/utilities/importer/pyconv/selenium.rs`, shared TUI/ZIP/evidence/benchmark utilities (`tui_text_buffer.rs`, `zip_util.rs`, `core::evidence`, `benches/common/`), and refactored `apps/sbrs-desktop` (`0.19.0`) with modular `discovery/` and typed `error.rs`.
+- **Hot-path CDP pipelining and zero-allocation script caching (`src/sb_cdp/dom/page.rs`, `src/sb_cdp/session/state.rs`, `src/api/helpers/page_scripts.rs`)**: Pipelined multi-command CDP sequences (`Page::set_extra_http_headers`, `Emulation::network_throttle`, `Emulation::emulate_device`) over `execute_ordered`, and cached `ad_block_script()` in a `OnceLock<String>` returning `&'static str`.
+- **Module splits, Docker/CI Debian Trixie & `unsloppy v0.10.1` alignment (`src/`, `crates/cli/`, `Dockerfile`, `.github/workflows/`, `.gitlab-ci.yml`, `scripts/check-consumers.sh`)**: Split oversized driver, prompt, MCP host/context/webdriver, and CDP launch/pool modules into focused submodules; updated Docker images to `rust:trixie` / `debian:trixie-slim` with `crates/converter` skeleton verification; bumped `UNSLOPPY_VERSION` to `v0.10.1`.
+
+### Removed
+
+- **Retired duplicate & legacy stacks (`src/ext/`, `src/foundation/base/helpers/extensions/`, `src/mcp/driver/`)**:
+  - Removed dead `ext::undetected::reactor` (`CdpReactor`), legacy MV3 `ad_block` / `proxy_auth` packaged extension generators (`ad_block.rs`, `ad_block.zip`, `proxy_auth.rs`), and standalone `s3_logging_plugin` / `object_log` (`examples/features/cloud_upload.rs`) in favor of Pure CDP `Fetch` interception and the external cloud-logging plugin.
+  - Removed the legacy `src/mcp/driver/` server profile (`offline__mcp_tool_lists__driver.snap`) in favor of the unified `cdp`, `sb`, and `dev` MCP profiles.
+
+### Fixed
+
+- **MCP output confinement, WebDriver reconnect hygiene, and embedded-doc packaging (`src/mcp/runtime/support.rs`, `src/mcp/cdp/{files,storage}.rs`, `src/browser/session/lifecycle.rs`, `src/foundation/base/platform/driver_version/mod.rs`, `Dockerfile`, `Cargo.toml`)**:
+  - Blocked symlink traversal escapes on MCP output writes (screenshots, PDFs, cookies, HAR exports) via single-hop confined path checks.
+  - Discarded WebDriver reuse leases before quitting/reattaching in UC reconnect flows, tolerated failed `driver.quit()` on crashed sessions, and terminated prior driver processes before reconnecting.
+  - Fixed `#[cfg(feature = "cli")]` gating on `driver_version::version_flag_major_for`, copied `llms.txt` into the `Dockerfile` builder stage, and removed `llms.txt` from `Cargo.toml`'s `[package].exclude` so embedded `query_docs` builds cleanly in Docker and packaged crates.
+
 ## [0.18.3] - 2026-12-28
 
 ### Added

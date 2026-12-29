@@ -1,7 +1,8 @@
 #!/bin/sh
+# check-agent-ignore-length
 # Builds the repository's Dockerfile for Linux, then runs the test suite and the real-Chrome tests
 # in a container. See README.md. Usage: run.sh [build|suite|chrome|all]
-set -u
+set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 commit=${LINUX_CHECK_COMMIT:-$(git -C "$repo" rev-parse HEAD)}
@@ -39,8 +40,9 @@ setup() {
 
 suite() {
   setup || return 1
-  in_container sh -c 'cargo test --no-fail-fast --features "mcp-server test-util testing bdd" > /logs/suite.log 2>&1'
-  echo "suite exit=$? (log: $logs/suite.log)"
+  rc=0
+  in_container sh -c 'cargo test --no-fail-fast --features "mcp-server test-util testing bdd" > /logs/suite.log 2>&1' || rc=$?
+  echo "suite exit=$rc (log: $logs/suite.log)"
 }
 
 chrome() {

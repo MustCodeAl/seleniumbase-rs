@@ -13,13 +13,13 @@
 //! The lists are those of a server built with the default [`Settings`]: the
 //! tools an operator turns on through the plugin selection (such as
 //! `wait_for_email`) are not in them. The `devtools` tools are part of the
-//! `cdp`, `driver` and `sb` lists, so those pin them.
+//! `cdp` and `sb` lists, so those pin them.
 
 #![cfg(feature = "mcp-server")]
 
 use std::collections::BTreeMap;
 
-use seleniumbase_rs::mcp::{Host, Settings, cdp, dev, driver, sb};
+use seleniumbase_rs::mcp::{Host, Settings, cdp, dev, sb};
 use serde_json::{Value, json};
 
 /// `value` with the keys of every object in sorted order.
@@ -79,11 +79,6 @@ fn check<S: Send + 'static>(server: &str, host: &Host<S>) {
 #[test]
 fn the_cdp_server_lists_the_pinned_tools() {
     check("cdp", &cdp::host(Settings::new("out")));
-}
-
-#[test]
-fn the_driver_server_lists_the_pinned_tools() {
-    check("driver", &driver::host(Settings::new("out")));
 }
 
 #[test]

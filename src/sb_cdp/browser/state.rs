@@ -62,6 +62,37 @@ impl Browser {
         self.core().extension_ids()
     }
 
+    /// Installs an unpacked browser extension from `path` at runtime (`Extensions.loadUnpacked`),
+    /// returning the extension id Chrome assigned and recording it in
+    /// [`extension_ids`](Self::extension_ids).
+    ///
+    /// Requires Chrome launched with `--enable-unsafe-extension-debugging` (enabled automatically
+    /// when extensions are configured via `LaunchOptionsBuilder`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `path` is empty
+    /// or not valid UTF-8, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+    /// browser rejects the command or returns no id.
+    pub async fn install_extension(
+        &self,
+        path: impl AsRef<Path>,
+    ) -> Result<String, SeleniumBaseError> {
+        self.core().install_extension(path.as_ref()).await
+    }
+
+    /// Uninstalls a loaded browser extension by `extension_id` (`Extensions.uninstall`) and
+    /// removes it from [`extension_ids`](Self::extension_ids).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `extension_id`
+    /// is empty, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser
+    /// rejects the command.
+    pub async fn uninstall_extension(&self, extension_id: &str) -> Result<(), SeleniumBaseError> {
+        self.core().uninstall_extension(extension_id).await
+    }
+
     /// The DevTools endpoint, with the configs other clients (Google's
     /// `chrome-devtools-mcp`, Microsoft's Playwright MCP) need to attach to
     /// this browser while this handle drives it.

@@ -100,15 +100,6 @@ const SDP_ADDRESS_INDEX: usize = 4;
 const SDP_TYP_MARKER_INDEX: usize = 6;
 const SDP_KIND_INDEX: usize = 7;
 
-/// RFC 6598 Carrier-Grade NAT (`100.64.0.0/10`) and IPv6 ULA (`fc00::/7`) / link-local (`fe80::/10`).
-const CGNAT_FIRST_OCTET: u8 = 100;
-const CGNAT_SECOND_OCTET_START: u8 = 64;
-const CGNAT_SECOND_OCTET_END: u8 = 128;
-const IPV6_ULA_MASK: u16 = 0xfe00;
-const IPV6_ULA_PREFIX: u16 = 0xfc00;
-const IPV6_LINK_LOCAL_MASK: u16 = 0xffc0;
-const IPV6_LINK_LOCAL_PREFIX: u16 = 0xfe80;
-
 impl IceCandidate {
     /// Parses an SDP candidate line such as `candidate:1 1 udp 2113937151
     /// 192.168.1.5 54321 typ host`. Returns `None` for anything else.
@@ -153,28 +144,10 @@ fn classify_address(address: &str) -> AddressKind {
     let Ok(ip) = address.parse::<IpAddr>() else {
         return AddressKind::Public;
     };
-    let private = match ip {
-        IpAddr::V4(v4) => {
-            let [first_octet, second_octet, ..] = v4.octets();
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || (first_octet == CGNAT_FIRST_OCTET
-                    && (CGNAT_SECOND_OCTET_START..CGNAT_SECOND_OCTET_END).contains(&second_octet))
-        }
-        IpAddr::V6(v6) => {
-            let first = v6.segments()[0];
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || (first & IPV6_ULA_MASK) == IPV6_ULA_PREFIX
-                || (first & IPV6_LINK_LOCAL_MASK) == IPV6_LINK_LOCAL_PREFIX
-        }
-    };
-    if private {
-        AddressKind::Private
-    } else {
+    if crate::base::net_host::is_public_ip(ip) {
         AddressKind::Public
+    } else {
+        AddressKind::Private
     }
 }
 

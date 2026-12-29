@@ -196,7 +196,7 @@ async fn with_imap(dir: &Path, profile: &str, port: u16) -> Server {
 #[tokio::test]
 async fn no_server_offers_the_tool_unless_the_imap_plugin_is_on() {
     let dir = tempfile::tempdir().unwrap();
-    for profile in ["cdp", "sb", "driver", "dev"] {
+    for profile in ["cdp", "sb", "dev"] {
         let args = vec!["--server".to_owned(), profile.to_owned()];
         let mut server = Server::start(dir.path(), &[], &args).await;
 
@@ -264,7 +264,7 @@ async fn the_cdp_server_offers_the_tool_with_the_imap_plugin_and_describes_it() 
 async fn the_other_servers_do_not_offer_it_even_with_the_plugin_on() {
     // The plugin is a task, which WebDriver hosts refuse, and the dev server starts no browser.
     let dir = tempfile::tempdir().unwrap();
-    for profile in ["sb", "driver", "dev"] {
+    for profile in ["sb", "dev"] {
         let mut server = with_imap(dir.path(), profile, closed_port()).await;
 
         let tools = server.tools().await;

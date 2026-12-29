@@ -1,4 +1,5 @@
 #!/bin/sh
+set -eu
 # Runs a command in a private copy of the repository, inside the verification image.
 #
 # The image (docker/Dockerfile.verify) uses this script as its entry point. The repository is
@@ -33,48 +34,47 @@
 # The image sets CI=true and SB_NO_SANDBOX=1 because Chromium refuses to start its sandbox as
 # root in a container (the real-browser tests read CI), and SB_HEADLESS=true because the
 # container has no display.
-set -eu
 
 src=${SBRS_SRC:-/src}
 work=${SBRS_WORK:-/work}
 
 if [ ! -f "$src/Cargo.toml" ]; then
-    echo "verify-linux: mount the repository at $src (docker run -v \"\$PWD\":$src:ro ...)" >&2
-    exit 64
+  echo "verify-linux: mount the repository at $src (docker run -v \"\$PWD\":$src:ro ...)" >&2
+  exit 64
 fi
 
 # SBRS_XVFB=1 starts a virtual display on :99 for the tests that need a headed browser. (xvfb-run
 # is not used: it waits for a signal that a process started in the background may be ignoring,
 # and then never returns.)
 if [ "${SBRS_XVFB:-}" = "1" ]; then
-    Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > /dev/null 2>&1 &
-    DISPLAY=:99
-    export DISPLAY
-    waited=0
-    while [ ! -S /tmp/.X11-unix/X99 ] && [ "$waited" -lt 100 ]; do
-        sleep 0.1
-        waited=$((waited + 1))
-    done
+  Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
+  DISPLAY=:99
+  export DISPLAY
+  waited=0
+  while [ ! -S /tmp/.X11-unix/X99 ] && [ "$waited" -lt 100 ]; do
+    sleep 0.1
+    waited=$((waited + 1))
+  done
 fi
 
 mkdir -p "$work"
 tar -C "$src" \
-    --exclude=./.git \
-    --exclude=./target \
-    --exclude=./book \
-    --exclude=./.agents \
-    --exclude=./.claude \
-    --exclude=./.codex \
-    --exclude=./.cursor \
-    --exclude=./.deslop \
-    --exclude=./.gemini \
-    --exclude=./.ohmyrust \
-    --exclude=./.serena \
-    --exclude=./.tokensave \
-    --exclude=./.unsloppy \
-    --exclude=./anti-slop \
-    --exclude=./node_modules \
-    --exclude=./crates/playwright/node_modules \
-    -cf - . | tar -C "$work" -xf -
+  --exclude=./.git \
+  --exclude=./target \
+  --exclude=./book \
+  --exclude=./.agents \
+  --exclude=./.claude \
+  --exclude=./.codex \
+  --exclude=./.cursor \
+  --exclude=./.deslop \
+  --exclude=./.gemini \
+  --exclude=./.ohmyrust \
+  --exclude=./.serena \
+  --exclude=./.tokensave \
+  --exclude=./.unsloppy \
+  --exclude=./anti-slop \
+  --exclude=./node_modules \
+  --exclude=./crates/playwright/node_modules \
+  -cf - . | tar -C "$work" -xf -
 cd "$work"
 exec "$@"

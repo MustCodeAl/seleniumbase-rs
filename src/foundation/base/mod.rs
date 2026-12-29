@@ -2,7 +2,7 @@
 
 #[path = "settings_types/ad_block_list.rs"]
 pub mod ad_block_list;
-#[path = "platform/binaries.rs"]
+#[path = "platform/binaries/mod.rs"]
 pub mod binaries;
 /// Browser launch configuration ([`BrowserConfig`](config::BrowserConfig)), builder, and driver mode types.
 pub mod config;
@@ -13,6 +13,8 @@ pub mod devtools;
 pub mod downloads;
 #[path = "platform/driver_access.rs"]
 pub mod driver_access;
+#[path = "platform/driver_version/mod.rs"]
+pub mod driver_version;
 #[path = "types/env_read.rs"]
 pub(crate) mod env_read;
 #[path = "helpers/extensions/mod.rs"]
@@ -27,6 +29,8 @@ pub mod keys;
 pub(crate) mod kind;
 #[path = "types/net.rs"]
 pub(crate) mod net;
+#[path = "options/net/host.rs"]
+pub(crate) mod net_host;
 pub mod options;
 #[path = "platform/password_prompts.rs"]
 pub(crate) mod password_prompts;
@@ -44,6 +48,8 @@ pub(crate) mod plugin_host_runtime;
 pub(crate) mod plugin_timer;
 #[path = "settings_types/plugins.rs"]
 pub mod plugins;
+#[path = "options/net/proxy_parse.rs"]
+pub(crate) mod proxy_parse;
 #[path = "types/python_literals.rs"]
 pub(crate) mod python_literals;
 #[path = "settings_types/run_settings.rs"]

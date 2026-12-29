@@ -67,6 +67,46 @@ pub trait PageEvidence: Sync {
     }
 }
 
+/// Extracts the dotted version following `token` in `agent` (e.g. `Chrome/155.0.7000.1`).
+#[must_use]
+fn version_after_token(agent: &str, token: &str) -> Option<String> {
+    let (_, rest) = agent.split_once(token)?;
+    let version: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    (!version.is_empty()).then_some(version)
+}
+
+/// Extracts the product version for `browser` (`edge`, `firefox`, or Chromium
+/// browsers) from `agent`.
+#[must_use]
+#[cfg(feature = "testing")]
+pub(crate) fn version_from_user_agent(agent: &str, browser: &str) -> Option<String> {
+    let token = match browser {
+        "edge" => "Edg/",
+        "firefox" => "Firefox/",
+        _ => "Chrome/",
+    };
+    version_after_token(agent, token)
+}
+
+/// Formats a browser label such as `Chrome 155.0.7000.1 / headless` from a
+/// browser display name, optional version, and headless flag.
+#[must_use]
+pub(crate) fn format_browser_label(browser: &str, version: Option<&str>, headless: bool) -> String {
+    let mut letters = browser.chars();
+    let name = match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    };
+    let suffix = if headless { " / headless" } else { "" };
+    match version.filter(|v| !v.is_empty()) {
+        Some(version) => format!("{name} {version}{suffix}"),
+        None => format!("{name}{suffix}"),
+    }
+}
+
 /// `Chrome 155.0.7000.1` (or `Edge`, `Firefox`) from a browser's user agent;
 /// ` / headless` is added for a headless Chrome. `None` for an agent that names
 /// none of them.
@@ -79,22 +119,9 @@ pub(crate) fn label_from_user_agent(agent: &str) -> Option<String> {
     ]
     .into_iter()
     .find(|(_, token)| agent.contains(token))?;
-    let version: String = agent
-        .split_once(token)?
-        .1
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    let headless = if agent.contains("HeadlessChrome") {
-        " / headless"
-    } else {
-        ""
-    };
-    Some(if version.is_empty() {
-        format!("{name}{headless}")
-    } else {
-        format!("{name} {version}{headless}")
-    })
+    let version = version_after_token(agent, token);
+    let headless = agent.contains("HeadlessChrome");
+    Some(format_browser_label(name, version.as_deref(), headless))
 }
 
 #[cfg(test)]

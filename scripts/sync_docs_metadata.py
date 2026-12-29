@@ -213,8 +213,6 @@ def _extract_feature_comments(cargo_text: str) -> dict[str, str]:
 
 
 def _fallback_feature_description(name: str, enables: tuple[str, ...]) -> str:
-    if name == "s3":
-        return "Uploads screenshots and artifacts to Amazon S3 (`object_store`)."
     if not enables:
         return f"Optional `{name}` feature."
     deps = [item.removeprefix("dep:") for item in enables]
@@ -415,7 +413,6 @@ def _read_snapshot_json(path: pathlib.Path) -> dict:
 def parse_mcp_servers(root: pathlib.Path) -> tuple[McpServerInfo, ...]:
     profiles = [
         ("cdp", "Pure CDP (no WebDriver)"),
-        ("driver", "WebDriver (`Driver()` toolset)"),
         ("sb", "WebDriver (`SB()` toolset + stealth & developer tools)"),
         ("dev", "No browser (library, CLI, and environment diagnostics)"),
     ]
@@ -641,7 +638,6 @@ def render_readme_version_summary(meta: RepoMetadata) -> str:
 def render_mcp_servers_table(meta: RepoMetadata, mdx: bool) -> str:
     engines = {
         "cdp": "Pure CDP (no WebDriver)",
-        "driver": "WebDriver, `Driver()` toolset + debugging tools",
         "sb": "WebDriver, `SB()` toolset + stealth & debugging tools",
         "dev": "No browser: library, `sbrs` CLI, and environment diagnostics",
     }

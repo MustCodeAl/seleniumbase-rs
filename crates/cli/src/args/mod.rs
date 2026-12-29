@@ -9,4 +9,5 @@ pub(crate) mod generators;
 pub(crate) mod language;
 pub(crate) mod objects;
 pub(crate) mod report;
+pub(crate) mod session;
 pub(crate) mod tools;
