@@ -475,7 +475,10 @@ fn help_describes_the_plugin_options_and_their_precedence() {
         .expect("sbrs-mcp runs");
 
     assert!(output.status.success(), "{}", stderr(&output));
-    let help = sbrs::words(&sbrs::stdout(&output)).join(" ");
+    let help = sbrs::stdout(&output)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     assert!(help.contains("--plugin"), "{help}");
     assert!(help.contains("--plugin-opt"), "{help}");
     assert!(

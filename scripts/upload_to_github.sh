@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
+# check-agent-ignore-length
 # Upload GitLab CI release artifacts to a GitHub Release.
 # Requires GH_PAT environment variable with a GitHub Personal Access Token (repo contents write scope).
 # Set GITHUB_REPO (e.g. "owner/repo") and optionally override GITHUB_RELEASE_TAG or ARTIFACTS_DIR.
 
-set -euo pipefail
+set -Eeuo pipefail
 
 if [[ -z "${GH_PAT:-}" ]]; then
   echo "Error: GH_PAT environment variable is not set." >&2
@@ -121,9 +122,9 @@ echo "Uploading ${#FILES[@]} asset(s) to $GITHUB_REPO ($GITHUB_RELEASE_TAG)..." 
 
 for FILE in "${FILES[@]}"; do
   FILENAME=$(basename "$FILE")
-  EXISTING_ASSET_ID=$(printf '%s\n' "$RELEASE_JSON" \
-    | jq -r --arg name "$FILENAME" '.assets[]? | select(.name == $name) | .id' \
-    | head -n 1)
+  EXISTING_ASSET_ID=$(printf '%s\n' "$RELEASE_JSON" |
+    jq -r --arg name "$FILENAME" '.assets[]? | select(.name == $name) | .id' |
+    head -n 1)
 
   if [[ -n "$EXISTING_ASSET_ID" ]]; then
     echo "Replacing existing asset $FILENAME (id=$EXISTING_ASSET_ID)..." >&2

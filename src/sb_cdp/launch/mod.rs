@@ -2,10 +2,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
-use std::time::Instant;
+use tokio::time::Instant;
 
-use serde_json::{Map, Value};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, BufReader};
 use tokio::process::{Child, ChildStderr, Command};
@@ -17,12 +15,26 @@ use crate::common::orphan_guard::OrphanGuard;
 use crate::error::{ErrorKind, SeleniumBaseError};
 
 mod bridge;
+mod extensions;
 mod layers;
 pub(super) mod options;
+mod prefs;
 mod switches;
 pub(super) mod types;
 
+#[cfg(test)]
+use extensions::crx_zip_payload;
+use extensions::unpack_extension_archives;
 pub use options::{LaunchOptions, LaunchOptionsBuilder};
+#[cfg(test)]
+use prefs::parse_version;
+#[cfg(test)]
+pub(crate) use prefs::write_preferences;
+pub(crate) use prefs::{ProfileOwnership, write_profile_preferences};
+use prefs::{
+    advertised_endpoint, default_profile_preferences_bytes, parse_devtools_stderr_line,
+    parse_endpoint,
+};
 #[cfg(test)]
 mod tests;
 pub(crate) use types::DEFAULT_STARTUP_TIMEOUT;
@@ -90,8 +102,12 @@ async fn prepare_launch_profile(
         let tmp = tempfile::Builder::new().prefix("sb-cdp-").tempdir()?;
         (tmp.path().to_path_buf(), Some(tmp))
     };
-    let fresh_profile = profile.is_some();
-    if fresh_profile && options.prefs.is_empty() {
+    let ownership = if profile.is_some() {
+        ProfileOwnership::ManagedTemp
+    } else {
+        ProfileOwnership::CallerOwned
+    };
+    if ownership == ProfileOwnership::ManagedTemp && options.prefs.is_empty() {
         let dir = profile_dir.join("Default");
         tokio::fs::create_dir_all(&dir).await?;
         tokio::fs::write(dir.join("Preferences"), default_profile_preferences_bytes()).await?;
@@ -100,35 +116,18 @@ async fn prepare_launch_profile(
     let prefs_dir = profile_dir.clone();
     let prefs = options.prefs.clone();
     let prefs_binary = binary_name.to_owned();
-    tokio::task::spawn_blocking(move || {
-        write_profile_preferences(&prefs_dir, fresh_profile, &prefs)
-    })
-    .await
-    .map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::BrowserLaunch {
-                binary: prefs_binary,
-                reason: format!("writing profile preferences failed: {error:#}"),
-            },
-            error,
-        )
-    })??;
+    tokio::task::spawn_blocking(move || write_profile_preferences(&prefs_dir, ownership, &prefs))
+        .await
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: prefs_binary,
+                    reason: format!("writing profile preferences failed: {error:#}"),
+                },
+                error,
+            )
+        })??;
     Ok((profile_dir, profile))
-}
-
-fn default_profile_preferences_bytes() -> &'static [u8] {
-    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
-    BYTES
-        .get_or_init(|| {
-            let defaults = crate::base::password_prompts::preferences();
-            let mut merged = Map::new();
-            for (name, value) in &defaults {
-                let path: Vec<&str> = name.split('.').collect();
-                merge_at(&mut merged, &path, value);
-            }
-            serde_json::to_vec(&Value::Object(merged)).unwrap_or_else(|_| b"{}".to_vec())
-        })
-        .as_slice()
 }
 
 fn fixed_port_probe(
@@ -161,114 +160,6 @@ fn fixed_port_probe(
             )
         })?;
     Ok(Some(client))
-}
-
-/// Strips a CRX2 or CRX3 header (`Cr24` magic) to expose the embedded ZIP payload.
-fn crx_zip_payload(bytes: &[u8]) -> Result<&[u8], SeleniumBaseError> {
-    if !bytes.starts_with(b"Cr24") {
-        return Ok(bytes);
-    }
-    let version_bytes: [u8; 4] = bytes
-        .get(4..8)
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| SeleniumBaseError::invalid_config("truncated CRX header"))?;
-    let offset = match u32::from_le_bytes(version_bytes) {
-        2 => {
-            let pk_bytes: [u8; 4] = bytes
-                .get(8..12)
-                .and_then(|s| s.try_into().ok())
-                .ok_or_else(|| SeleniumBaseError::invalid_config("truncated CRX2 header"))?;
-            let sig_bytes: [u8; 4] = bytes
-                .get(12..16)
-                .and_then(|s| s.try_into().ok())
-                .ok_or_else(|| SeleniumBaseError::invalid_config("truncated CRX2 header"))?;
-            let pk_len = usize::try_from(u32::from_le_bytes(pk_bytes)).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!(
-                    "CRX2 public key length overflow: {error:#}"
-                ))
-                .with_source(error)
-            })?;
-            let sig_len = usize::try_from(u32::from_le_bytes(sig_bytes)).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!(
-                    "CRX2 signature length overflow: {error:#}"
-                ))
-                .with_source(error)
-            })?;
-            16usize
-                .checked_add(pk_len)
-                .and_then(|n| n.checked_add(sig_len))
-                .ok_or_else(|| SeleniumBaseError::invalid_config("CRX2 header length overflow"))?
-        }
-        3 => {
-            let hdr_bytes: [u8; 4] = bytes
-                .get(8..12)
-                .and_then(|s| s.try_into().ok())
-                .ok_or_else(|| SeleniumBaseError::invalid_config("truncated CRX3 header"))?;
-            let hdr_len = usize::try_from(u32::from_le_bytes(hdr_bytes)).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!("CRX3 header length overflow: {error:#}"))
-                    .with_source(error)
-            })?;
-            12usize
-                .checked_add(hdr_len)
-                .ok_or_else(|| SeleniumBaseError::invalid_config("CRX3 header length overflow"))?
-        }
-        version => {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "unsupported CRX format version {version}"
-            )));
-        }
-    };
-    bytes
-        .get(offset..)
-        .ok_or_else(|| SeleniumBaseError::invalid_config("CRX header extends past end of file"))
-}
-
-fn sanitize_ext_stem(path: &Path) -> String {
-    let raw = path.file_stem().and_then(|s| s.to_str()).unwrap_or("ext");
-    let clean: String = raw
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if clean.is_empty() {
-        "ext".to_owned()
-    } else {
-        clean
-    }
-}
-
-/// Unpacks `.zip`/`.crx` extension archives into `profile_dir/sb-extensions/` if
-/// `manifest.json` is not already present there.
-fn unpack_extension_archives(
-    archives: &[crate::base::options::ExtensionArchive],
-    profile_dir: &Path,
-) -> Result<Vec<PathBuf>, SeleniumBaseError> {
-    if archives.is_empty() {
-        return Ok(Vec::new());
-    }
-    let root = profile_dir.join("sb-extensions");
-    let mut dirs = Vec::with_capacity(archives.len());
-    for (index, archive) in archives.iter().enumerate() {
-        let dest = root.join(format!("{index}-{}", sanitize_ext_stem(archive.path())));
-        if !dest.join("manifest.json").is_file() {
-            let bytes = std::fs::read(archive.path()).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!(
-                    "cannot read extension archive {}: {error:#}",
-                    archive.path().display()
-                ))
-                .with_source(error)
-            })?;
-            let payload = crx_zip_payload(&bytes)?;
-            crate::base::extensions::extract_extension(payload, &dest)?;
-        }
-        dirs.push(dest);
-    }
-    Ok(dirs)
 }
 
 pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, SeleniumBaseError> {
@@ -417,6 +308,18 @@ fn watch_stderr_endpoint(
     rx
 }
 
+fn startup_timeout_error(
+    child: &mut Child,
+    binary_name: &str,
+    startup_timeout: std::time::Duration,
+) -> SeleniumBaseError {
+    let _ = child.start_kill();
+    SeleniumBaseError::browser_launch(
+        binary_name,
+        format!("no DevTools endpoint appeared within {startup_timeout:?}"),
+    )
+}
+
 /// Races Chrome's immediate `stderr` endpoint line against `DevToolsActivePort`
 /// (or `/json/version` on a fixed port) until an endpoint is published.
 async fn wait_for_devtools_endpoint(
@@ -442,7 +345,15 @@ async fn wait_for_devtools_endpoint(
             }
         }
         let endpoint = match (fixed_port, probe) {
-            (Some(port), Some(probe)) => advertised_endpoint(probe, port).await,
+            (Some(port), Some(probe)) => {
+                if let Ok(found) =
+                    tokio::time::timeout_at(deadline, advertised_endpoint(probe, port)).await
+                {
+                    found
+                } else {
+                    return Err(startup_timeout_error(child, binary_name, startup_timeout));
+                }
+            }
             _ => match tokio::fs::read_to_string(endpoint_file).await {
                 Ok(content) => parse_endpoint(&content),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -466,191 +377,33 @@ async fn wait_for_devtools_endpoint(
             ));
         }
         if Instant::now() >= deadline {
-            let _ = child.start_kill();
-            return Err(SeleniumBaseError::browser_launch(
-                binary_name,
-                format!("no DevTools endpoint appeared within {startup_timeout:?}"),
-            ));
+            return Err(startup_timeout_error(child, binary_name, startup_timeout));
         }
         if let Some(rx) = stderr_rx.as_mut() {
             tokio::select! {
                 biased;
-                res = rx => {
-                    match res {
-                        Ok(found) => return Ok(found),
-                        Err(_) => stderr_rx = None,
-                    }
+                res = rx => match res {
+                    Ok(found) => return Ok(found),
+                    Err(_) => stderr_rx = None,
+                },
+                () = tokio::time::sleep_until(deadline) => {
+                    return Err(startup_timeout_error(child, binary_name, startup_timeout));
                 }
                 _ = poll_tick.tick() => {}
             }
-        } else {
-            poll_tick.tick().await;
+        } else if tokio::time::timeout_at(deadline, poll_tick.tick())
+            .await
+            .is_err()
+        {
+            return Err(startup_timeout_error(child, binary_name, startup_timeout));
         }
     }
-}
-
-/// Merges `prefs` into the profile's `Default/Preferences`, which Chrome reads
-/// when it starts.
-///
-/// A dotted top-level name is a path into the file; objects are merged key by
-/// key, so what the profile already holds stays unless a preference replaces
-/// it. A file that is not a JSON object is left alone and reported.
-#[cfg(test)]
-pub(crate) fn write_preferences(
-    profile_dir: &Path,
-    prefs: &Map<String, Value>,
-) -> Result<(), SeleniumBaseError> {
-    write_preference_layers(profile_dir, &[prefs])
-}
-
-fn write_preference_layers(
-    profile_dir: &Path,
-    layers: &[&Map<String, Value>],
-) -> Result<(), SeleniumBaseError> {
-    let dir = profile_dir.join("Default");
-    std::fs::create_dir_all(&dir)?;
-    let file = dir.join("Preferences");
-    let mut current = match std::fs::read_to_string(&file) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(map)) => map,
-            _ => {
-                return Err(SeleniumBaseError::invalid_config(format!(
-                    "{} is not a JSON object, so the preferences were not written into it",
-                    file.display()
-                )));
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Map::new(),
-        Err(error) => return Err(error.into()),
-    };
-    for prefs in layers {
-        for (name, value) in *prefs {
-            let path: Vec<&str> = name.split('.').collect();
-            merge_at(&mut current, &path, value);
-        }
-    }
-    std::fs::write(&file, serde_json::to_vec(&Value::Object(current))?)?;
-    Ok(())
-}
-
-/// Writes the preferences a browser starts with into `profile_dir`.
-///
-/// `own_profile` says the profile is a throwaway one this launch made. Such a
-/// profile first gets the library's defaults, which keep Chrome's password
-/// prompts from taking the keyboard from the page (see
-/// [`password_prompts`](crate::base::password_prompts)); then `prefs`, the
-/// ones the caller set, which win. A profile the caller named is the caller's:
-/// only `prefs` go into it, and nothing is written when there are none.
-pub(crate) fn write_profile_preferences(
-    profile_dir: &Path,
-    own_profile: bool,
-    prefs: &Map<String, Value>,
-) -> Result<(), SeleniumBaseError> {
-    if own_profile {
-        let defaults = crate::base::password_prompts::preferences();
-        if prefs.is_empty() {
-            write_preference_layers(profile_dir, &[&defaults])?;
-        } else {
-            write_preference_layers(profile_dir, &[&defaults, prefs])?;
-        }
-    } else if !prefs.is_empty() {
-        write_preference_layers(profile_dir, &[prefs])?;
-    }
-
-    Ok(())
-}
-
-/// Sets the preference at `path` in `target` to `value`, making the objects on
-/// the way where they are missing.
-fn merge_at(target: &mut Map<String, Value>, path: &[&str], value: &Value) {
-    match path {
-        [] => {}
-        [last] => merge_value(target, last, value),
-        [first, rest @ ..] => {
-            let entry = target
-                .entry((*first).to_owned())
-                .or_insert_with(|| Value::Object(Map::new()));
-            if !entry.is_object() {
-                *entry = Value::Object(Map::new());
-            }
-            if let Value::Object(next) = entry {
-                merge_at(next, rest, value);
-            }
-        }
-    }
-}
-
-/// Sets `key` in `target` to `value`, merging two objects key by key.
-fn merge_value(target: &mut Map<String, Value>, key: &str, value: &Value) {
-    match (target.get_mut(key), value) {
-        (Some(Value::Object(existing)), Value::Object(incoming)) => {
-            for (inner, inner_value) in incoming {
-                merge_value(existing, inner, inner_value);
-            }
-        }
-        _ => {
-            target.insert(key.to_owned(), value.clone());
-        }
-    }
-}
-
-/// The browser endpoint Chrome advertises on a fixed `port`: the port and the
-/// WebSocket path of its `/json/version`, once it answers there.
-async fn advertised_endpoint(probe: &reqwest::Client, port: u16) -> Option<(u16, String)> {
-    let response = match probe
-        .get(format!("http://127.0.0.1:{port}/json/version"))
-        .send()
-        .await
-    {
-        Ok(response) => response,
-        Err(error) => {
-            tracing::trace!(port, %error, "DevTools /json/version probe failed");
-            return None;
-        }
-    };
-    let version: Value = match response.json().await {
-        Ok(version) => version,
-        Err(error) => {
-            tracing::trace!(port, %error, "DevTools /json/version response was not valid JSON");
-            return None;
-        }
-    };
-    parse_version(port, &version)
-}
-
-/// The path of the `webSocketDebuggerUrl` in a `/json/version` document, when
-/// that address is on `port`.
-fn parse_version(port: u16, version: &Value) -> Option<(u16, String)> {
-    let url = version["webSocketDebuggerUrl"].as_str()?;
-    let (authority, path) = url.strip_prefix("ws://")?.split_once('/')?;
-    let advertised: u16 = authority.rsplit_once(':')?.1.parse().ok()?;
-    (advertised == port).then(|| (port, format!("/{path}")))
-}
-
-/// Parses Chrome's `DevTools listening on ws://127.0.0.1:<port><path>` stderr line.
-fn parse_devtools_stderr_line(line: &str) -> Option<(u16, String)> {
-    const PREFIX: &str = "DevTools listening on ws://";
-    let start = line.find(PREFIX)? + PREFIX.len();
-    let rest = line[start..].trim();
-    let (authority, path_rest) = rest.split_once('/')?;
-    let port: u16 = authority.rsplit_once(':')?.1.parse().ok()?;
-    let path = path_rest.split_whitespace().next()?;
-    (!path.is_empty()).then(|| (port, format!("/{path}")))
-}
-
-/// Parses `DevToolsActivePort`: the port on the first line, the browser
-/// WebSocket path on the second.
-fn parse_endpoint(content: &str) -> Option<(u16, String)> {
-    let mut lines = content.lines();
-    let port = lines.next()?.trim().parse().ok()?;
-    let path = lines.next()?.trim();
-    path.starts_with('/').then(|| (port, path.to_owned()))
 }
 
 #[cfg(test)]
 mod launch_tests {
     use crate::sb_cdp::launch::*;
-    use serde_json::json;
+    use serde_json::{Map, Value, json};
 
     fn args_for(builder: LaunchOptionsBuilder) -> Vec<String> {
         builder
@@ -1036,7 +789,8 @@ mod launch_tests {
     #[test]
     fn a_throwaway_profile_starts_with_the_password_prompts_off() {
         let profile = tempfile::tempdir().unwrap();
-        write_profile_preferences(profile.path(), true, &Map::new()).unwrap();
+        write_profile_preferences(profile.path(), ProfileOwnership::ManagedTemp, &Map::new())
+            .unwrap();
         let written = read_preferences(profile.path());
         assert!(password_prompts_are_off(&written), "{written}");
     }
@@ -1049,7 +803,12 @@ mod launch_tests {
             .preference("intl.accept_languages", "de-DE")
             .build()
             .unwrap();
-        write_profile_preferences(profile.path(), true, &options.prefs).unwrap();
+        write_profile_preferences(
+            profile.path(),
+            ProfileOwnership::ManagedTemp,
+            &options.prefs,
+        )
+        .unwrap();
         let written = read_preferences(profile.path());
         assert_eq!(written["profile"]["password_manager_leak_detection"], true);
         assert_eq!(written["profile"]["password_manager_enabled"], false);
@@ -1060,7 +819,8 @@ mod launch_tests {
     #[test]
     fn a_profile_the_caller_named_is_left_as_it_is() {
         let profile = tempfile::tempdir().unwrap();
-        write_profile_preferences(profile.path(), false, &Map::new()).unwrap();
+        write_profile_preferences(profile.path(), ProfileOwnership::CallerOwned, &Map::new())
+            .unwrap();
         assert!(
             !profile.path().join("Default").join("Preferences").exists(),
             "nothing is written into a profile the caller owns"
@@ -1068,7 +828,7 @@ mod launch_tests {
 
         let mut prefs = Map::new();
         prefs.insert("intl.accept_languages".to_owned(), json!("de-DE"));
-        write_profile_preferences(profile.path(), false, &prefs).unwrap();
+        write_profile_preferences(profile.path(), ProfileOwnership::CallerOwned, &prefs).unwrap();
         let written = read_preferences(profile.path());
         assert_eq!(written, json!({ "intl": { "accept_languages": "de-DE" } }));
     }

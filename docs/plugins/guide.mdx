@@ -295,7 +295,7 @@ use seleniumbase_rs::json::json;
 
 async fn demo() -> Result<(), Box<dyn std::error::Error>> {
     let mock = MockCtrl::new();
-    mock.reply("Browser.getVersion", json!({ "product": "Chrome/155.0" }));
+    mock.reply("Browser.getVersion", json!({ "product": "Chrome/159.0" }));
     let options = LaunchOptions::builder()
         .plugins(PluginSet::new().with(German)?)
         .build()?;

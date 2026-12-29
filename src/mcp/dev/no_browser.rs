@@ -1,6 +1,6 @@
 //! The session of the `dev` server: there is none.
 
-use super::Closeable;
+use crate::mcp::Closeable;
 
 /// The session of the `dev` server: there is none, because the server has no
 /// browser. A tool that asked for one would get

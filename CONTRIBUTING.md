@@ -444,7 +444,7 @@ A lane or batch branch is gated on GitLab before `main` moves to it:
 The `seleniumbaserust` group is on the
 [GitLab for Open Source](https://docs.gitlab.com/subscriptions/community_programs/) plan, so
 compute minutes are no constraint. One `test` run takes an hour or more (the doctests are the
-largest part; `tools/linux-check/RESULTS.md` has the timing of a run in a container). Give a
+largest part). Give a
 commit that needs no pipeline `[ci skip]` in its message (or push it with
 `git push -o ci.skip`). A project's job timeout is 60 minutes by default. The `test` and `chrome` jobs ask for three
 hours with `timeout:`, which GitLab allows up to the runner's limit; if one is still cut off

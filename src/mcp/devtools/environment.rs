@@ -253,7 +253,7 @@ const FEATURES: [(&str, bool); 26] = [
 ];
 
 /// What this build is: the library version and the features it has and lacks.
-fn build_info() -> Value {
+pub(in crate::mcp) fn build_info() -> Value {
     let names = |wanted: bool| -> Vec<&str> {
         FEATURES
             .iter()

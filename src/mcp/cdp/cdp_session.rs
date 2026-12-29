@@ -58,12 +58,7 @@ impl DevSession for Cdp {
         Ok(true)
     }
 
-    fn network_failures(&mut self, clear: bool) -> Option<(Vec<Value>, usize)> {
-        let drain = if clear {
-            FailureDrain::Clear
-        } else {
-            FailureDrain::Keep
-        };
+    fn network_failures(&mut self, drain: FailureDrain) -> Option<(Vec<Value>, usize)> {
         self.network.as_ref().map(|watch| watch.failures(drain))
     }
 }

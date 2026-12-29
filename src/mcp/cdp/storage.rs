@@ -71,12 +71,8 @@ async fn manage_cookies(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> 
             let (path, name) = ctx.cookie_file(args.str_or("filename", "cookies.txt")?)?;
 
             if action == "save" {
-                if let Some(dir) = path.parent() {
-                    tokio::fs::create_dir_all(dir)
-                        .await
-                        .map_err(SeleniumBaseError::from)?;
-                }
-                let saved = cookies.save(&path, None).await?;
+                let safe_path = ctx.ensure_confined_write_path(&path).await?;
+                let saved = cookies.save(&safe_path, None).await?;
                 Ok(format!("Saved {saved} cookies to {name}").into())
             } else {
                 match tokio::fs::try_exists(&path).await {

@@ -135,7 +135,7 @@ pub(crate) mod plugin_hooks;
 mod plugin_network;
 #[path = "session/policy.rs"]
 mod policy;
-#[path = "session/pool.rs"]
+#[path = "session/pool/mod.rs"]
 mod pool;
 #[path = "proto/proxy_auth.rs"]
 mod proxy_auth;

@@ -320,10 +320,17 @@ pub(crate) fn run_config(
     Ok(())
 }
 
+/// Output format for `sbrs drivers env`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum EnvOutputFormat {
+    Shell,
+    Json,
+}
+
 /// Runs `sbrs drivers env [--shell ...] [--json]`.
 pub(crate) fn run_env(
     shell: &str,
-    json: bool,
+    format: EnvOutputFormat,
     paths: &DriverPaths,
     cfg: &DriversConfig,
     out: &mut dyn Write,
@@ -345,6 +352,12 @@ pub(crate) fn run_env(
         "SB_DRIVER_CONFIG_DIR".to_owned(),
         paths.config_dir.display().to_string(),
     );
+    if let Some(cache_dir) = &paths.global_cache_dir {
+        vars.insert(
+            "SB_DRIVERS_CACHE_DIR".to_owned(),
+            cache_dir.display().to_string(),
+        );
+    }
     if let Some(browser) = std::env::var("SB_BROWSER")
         .ok()
         .filter(|v| !v.is_empty())
@@ -356,7 +369,7 @@ pub(crate) fn run_env(
         vars.insert(k.clone(), v.clone());
     }
 
-    if json {
+    if format == EnvOutputFormat::Json {
         writeln!(out, "{}", serde_json::to_string_pretty(&vars)?)?;
         return Ok(());
     }
@@ -384,6 +397,7 @@ mod tests {
             install_dir: dir.join("bin"),
             log_dir: dir.join("logs"),
             config_dir: dir.join("cfg"),
+            global_cache_dir: Some(dir.join("cache")),
         }
     }
 
@@ -476,12 +490,12 @@ mod tests {
             ("powershell", "$env:SB_DRIVERS_DIR = '"),
         ] {
             let mut buf = Vec::new();
-            run_env(shell, false, &paths, &cfg, &mut buf).expect("run_env");
+            run_env(shell, EnvOutputFormat::Shell, &paths, &cfg, &mut buf).expect("run_env");
             let rendered = String::from_utf8(buf).expect("utf8");
             assert!(rendered.contains(expected), "{shell}: {rendered}");
         }
         let mut json_buf = Vec::new();
-        run_env("sh", true, &paths, &cfg, &mut json_buf).expect("run_env json");
+        run_env("sh", EnvOutputFormat::Json, &paths, &cfg, &mut json_buf).expect("run_env json");
         let parsed: serde_json::Value = serde_json::from_slice(&json_buf).expect("valid json");
         assert!(parsed.get("SB_DRIVERS_DIR").is_some());
     }

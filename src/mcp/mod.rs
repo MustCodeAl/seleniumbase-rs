@@ -27,7 +27,7 @@
 //! # }
 //! ```
 
-#[path = "runtime/ctx.rs"]
+#[path = "runtime/ctx/mod.rs"]
 mod ctx;
 mod devtools;
 #[cfg(feature = "plugin-imap")]
@@ -38,7 +38,7 @@ mod export;
 #[path = "state/failure.rs"]
 mod failure;
 
-#[path = "runtime/host.rs"]
+#[path = "runtime/host/mod.rs"]
 mod host;
 #[path = "runtime/http/mod.rs"]
 mod http;
@@ -59,7 +59,7 @@ mod progress;
 mod prompts;
 #[path = "state/refs.rs"]
 mod refs;
-#[path = "state/resources.rs"]
+#[path = "state/resources/mod.rs"]
 mod resources;
 #[path = "runtime/schema.rs"]
 mod schema;
@@ -67,7 +67,7 @@ mod schema;
 mod support;
 #[path = "runtime/tool.rs"]
 mod tool;
-#[path = "tools/webdriver.rs"]
+#[path = "tools/webdriver/mod.rs"]
 mod webdriver;
 
 pub mod cdp;

@@ -11,7 +11,8 @@
 //! 1. the file named by the `CHROMEDRIVER_PATH` environment variable, which
 //!    wins when set, so a wrong value is reported instead of silently skipped;
 //! 2. the driver in [`DRIVERS_DIR`];
-//! 3. the first `chromedriver` on `PATH`.
+//! 3. the first `chromedriver` on `PATH`;
+//! 4. the driver in the shared global cache ([`global_drivers_cache_dir`]).
 //!
 //! # Examples
 //!
@@ -42,6 +43,10 @@ pub const MSEDGEDRIVER_PATH_VAR: &str = "MSEDGEDRIVER_PATH";
 /// The environment variable that names a safaridriver binary explicitly.
 pub const SAFARIDRIVER_PATH_VAR: &str = "SAFARIDRIVER_PATH";
 
+/// The environment variable that overrides the shared global driver cache
+/// folder. Setting it to an empty string (`""`) disables the global cache.
+pub const DRIVERS_CACHE_DIR_VAR: &str = "SB_DRIVERS_CACHE_DIR";
+
 /// The folder downloaded drivers are kept in.
 #[must_use]
 pub fn drivers_dir() -> PathBuf {
@@ -62,6 +67,34 @@ pub const fn chromedriver_file_name() -> &'static str {
 #[must_use]
 pub fn chromedriver_path() -> PathBuf {
     drivers_dir().join(chromedriver_file_name())
+}
+
+/// The shared per-user driver cache directory (`$XDG_CACHE_HOME/seleniumbase-rs/drivers`,
+/// else the platform cache directory joined with `seleniumbase-rs/drivers`).
+///
+/// Honors [`DRIVERS_CACHE_DIR_VAR`] (`SB_DRIVERS_CACHE_DIR`) when set: a non-empty
+/// path overrides the cache location and an empty value disables the global cache.
+#[must_use]
+pub fn global_drivers_cache_dir() -> Option<PathBuf> {
+    global_drivers_cache_dir_from(
+        std::env::var_os(DRIVERS_CACHE_DIR_VAR).as_deref(),
+        std::env::var_os("XDG_CACHE_HOME").as_deref(),
+        dirs::cache_dir(),
+    )
+}
+
+fn global_drivers_cache_dir_from(
+    override_var: Option<&OsStr>,
+    xdg_cache_home: Option<&OsStr>,
+    platform_cache_dir: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(value) = override_var {
+        return (!value.is_empty()).then(|| PathBuf::from(value));
+    }
+    if let Some(xdg) = xdg_cache_home.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(xdg).join("seleniumbase-rs").join("drivers"));
+    }
+    platform_cache_dir.map(|dir| dir.join("seleniumbase-rs").join("drivers"))
 }
 
 /// The result of looking for a chromedriver.
@@ -91,11 +124,13 @@ impl DriverLookup {
 #[must_use]
 pub fn lookup_chromedriver() -> DriverLookup {
     let cwd = std::env::current_dir().unwrap_or_default();
-    lookup_chromedriver_in(
+    let global_cache = global_drivers_cache_dir();
+    lookup_chromedriver_with_cache(
         std::env::var_os(CHROMEDRIVER_PATH_VAR).as_deref(),
         &cwd.join(drivers_dir()),
         std::env::var_os("PATH").as_deref(),
         &cwd,
+        global_cache.as_deref(),
     )
 }
 
@@ -113,6 +148,19 @@ pub fn lookup_chromedriver_in(
     path_var: Option<&OsStr>,
     cwd: &Path,
 ) -> DriverLookup {
+    lookup_chromedriver_with_cache(configured, drivers_dir, path_var, cwd, None)
+}
+
+/// Looks for a chromedriver in the given places, falling back to
+/// `global_cache_dir` after `drivers_dir` and `path_var`.
+#[must_use]
+pub fn lookup_chromedriver_with_cache(
+    configured: Option<&OsStr>,
+    drivers_dir: &Path,
+    path_var: Option<&OsStr>,
+    cwd: &Path,
+    global_cache_dir: Option<&Path>,
+) -> DriverLookup {
     if let Some(configured) = configured.filter(|value| !value.is_empty()) {
         let path = PathBuf::from(configured);
         return if path.is_file() {
@@ -121,20 +169,26 @@ pub fn lookup_chromedriver_in(
             DriverLookup::MissingConfigured(path)
         };
     }
-    let downloaded = drivers_dir.join(chromedriver_file_name());
+    if let Some(local) = find_chromedriver_in_dir(drivers_dir) {
+        return DriverLookup::Found(local);
+    }
+    if let Some(on_path) =
+        path_var.and_then(|paths| which::which_in("chromedriver", Some(paths), cwd).ok())
+    {
+        return DriverLookup::Found(on_path);
+    }
+    if let Some(cached) = global_cache_dir.and_then(find_chromedriver_in_dir) {
+        return DriverLookup::Found(cached);
+    }
+    DriverLookup::NotFound
+}
+
+fn find_chromedriver_in_dir(dir: &Path) -> Option<PathBuf> {
+    let downloaded = dir.join(chromedriver_file_name());
     if downloaded.is_file() {
-        return DriverLookup::Found(downloaded);
+        return Some(downloaded);
     }
-    if let Some(versioned) = newest_versioned_driver(
-        drivers_dir,
-        "chromedriver",
-        &["chromedriver", "chromedriver.exe"],
-    ) {
-        return DriverLookup::Found(versioned);
-    }
-    path_var
-        .and_then(|paths| which::which_in("chromedriver", Some(paths), cwd).ok())
-        .map_or(DriverLookup::NotFound, DriverLookup::Found)
+    newest_versioned_driver(dir, "chromedriver", &["chromedriver", "chromedriver.exe"])
 }
 
 /// The environment variable that overrides the WebDriver executable for `browser`.
@@ -174,17 +228,20 @@ const fn driver_file_names_for(browser: Browser) -> &'static [&'static str] {
 }
 
 /// Looks for the WebDriver binary matching `browser` using the process
-/// environment, `./downloaded_drivers/`, and `PATH`.
+/// environment, `./downloaded_drivers/`, `PATH`, and the shared global cache
+/// ([`global_drivers_cache_dir`]).
 #[must_use]
 pub fn lookup_driver_for(browser: Browser) -> DriverLookup {
     let cwd = std::env::current_dir().unwrap_or_default();
     let var = driver_path_var_for(browser);
-    lookup_driver_for_in(
+    let global_cache = global_drivers_cache_dir();
+    lookup_driver_for_with_cache(
         browser,
         std::env::var_os(var).as_deref(),
         &cwd.join(drivers_dir()),
         std::env::var_os("PATH").as_deref(),
         &cwd,
+        global_cache.as_deref(),
     )
 }
 
@@ -198,6 +255,20 @@ pub fn lookup_driver_for_in(
     path_var: Option<&OsStr>,
     cwd: &Path,
 ) -> DriverLookup {
+    lookup_driver_for_with_cache(browser, configured, drivers_dir, path_var, cwd, None)
+}
+
+/// Looks for the WebDriver binary matching `browser` in the given places,
+/// falling back to `global_cache_dir` after `drivers_dir` and `path_var`.
+#[must_use]
+pub fn lookup_driver_for_with_cache(
+    browser: Browser,
+    configured: Option<&OsStr>,
+    drivers_dir: &Path,
+    path_var: Option<&OsStr>,
+    cwd: &Path,
+    global_cache_dir: Option<&Path>,
+) -> DriverLookup {
     if let Some(configured) = configured.filter(|value| !value.is_empty()) {
         let path = PathBuf::from(configured);
         return if path.is_file() {
@@ -208,18 +279,14 @@ pub fn lookup_driver_for_in(
     }
     let stem = driver_stem_for(browser);
     let names = driver_file_names_for(browser);
-    if let Some(flat) = names
-        .iter()
-        .map(|name| drivers_dir.join(name))
-        .find(|path| path.is_file())
-    {
-        return DriverLookup::Found(flat);
-    }
-    if let Some(versioned) = newest_versioned_driver(drivers_dir, stem, names) {
-        return DriverLookup::Found(versioned);
+    if let Some(local) = find_driver_in_dir(drivers_dir, stem, names) {
+        return DriverLookup::Found(local);
     }
     if let Some(on_path) = path_var.and_then(|paths| which::which_in(stem, Some(paths), cwd).ok()) {
         return DriverLookup::Found(on_path);
+    }
+    if let Some(cached) = global_cache_dir.and_then(|dir| find_driver_in_dir(dir, stem, names)) {
+        return DriverLookup::Found(cached);
     }
     if browser == Browser::Safari {
         let system_safari = Path::new("/usr/bin/safaridriver");
@@ -228,6 +295,14 @@ pub fn lookup_driver_for_in(
         }
     }
     DriverLookup::NotFound
+}
+
+fn find_driver_in_dir(root: &Path, stem: &str, names: &[&str]) -> Option<PathBuf> {
+    names
+        .iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file())
+        .or_else(|| newest_versioned_driver(root, stem, names))
 }
 
 /// Finds the newest `<stem>-<version>/` driver binary inside `root`.
@@ -470,5 +545,82 @@ mod tests {
         let found_vivaldi =
             lookup_driver_for_in(Browser::Vivaldi, None, drivers.path(), None, drivers.path());
         assert_eq!(found_vivaldi, DriverLookup::Found(chrome_driver));
+    }
+
+    #[test]
+    fn global_cache_dir_prefers_override_then_xdg_then_platform_default() {
+        let custom = PathBuf::from("/custom/drivers-cache");
+        let xdg = PathBuf::from("/xdg/cache");
+        let platform = PathBuf::from("/platform/cache");
+
+        assert_eq!(
+            global_drivers_cache_dir_from(
+                Some(custom.as_os_str()),
+                Some(xdg.as_os_str()),
+                Some(platform.clone()),
+            ),
+            Some(custom)
+        );
+        assert_eq!(
+            global_drivers_cache_dir_from(
+                Some(OsStr::new("")),
+                Some(xdg.as_os_str()),
+                Some(platform.clone()),
+            ),
+            None
+        );
+        assert_eq!(
+            global_drivers_cache_dir_from(None, Some(xdg.as_os_str()), Some(platform.clone())),
+            Some(xdg.join("seleniumbase-rs").join("drivers"))
+        );
+        assert_eq!(
+            global_drivers_cache_dir_from(None, Some(OsStr::new("")), Some(platform.clone())),
+            Some(platform.join("seleniumbase-rs").join("drivers"))
+        );
+        assert_eq!(global_drivers_cache_dir_from(None, None, None), None);
+    }
+
+    #[test]
+    fn lookup_falls_back_to_global_cache_when_local_and_path_are_empty() {
+        let local = tempfile::tempdir().unwrap();
+        let empty_path = tempfile::tempdir().unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let old_dir = cache.path().join("chromedriver-156.0.7000.0");
+        let new_dir = cache.path().join("chromedriver-159.0.8154.59");
+        std::fs::create_dir_all(&old_dir).unwrap();
+        std::fs::create_dir_all(&new_dir).unwrap();
+        touch(&old_dir, chromedriver_file_name());
+        let newest = touch(&new_dir, chromedriver_file_name());
+
+        let found_chrome = lookup_chromedriver_with_cache(
+            None,
+            local.path(),
+            Some(empty_path.path().as_os_str()),
+            local.path(),
+            Some(cache.path()),
+        );
+        assert_eq!(found_chrome, DriverLookup::Found(newest.clone()));
+
+        let found_for_browser = lookup_driver_for_with_cache(
+            Browser::Chrome,
+            None,
+            local.path(),
+            Some(empty_path.path().as_os_str()),
+            local.path(),
+            Some(cache.path()),
+        );
+        assert_eq!(found_for_browser, DriverLookup::Found(newest));
+
+        // Local downloaded_drivers/ still takes precedence over the global cache.
+        let local_driver = touch(local.path(), chromedriver_file_name());
+        let found_local = lookup_driver_for_with_cache(
+            Browser::Chrome,
+            None,
+            local.path(),
+            Some(empty_path.path().as_os_str()),
+            local.path(),
+            Some(cache.path()),
+        );
+        assert_eq!(found_local, DriverLookup::Found(local_driver));
     }
 }

@@ -99,8 +99,8 @@ use seleniumbase_rs_stealth::identity::fingerprint::settings::{
 fn custom_desktop_spoofing() -> Result<Fingerprint, Box<dyn std::error::Error>> {
     let fp = Fingerprint::builder()
         .os_type(OsType::Windows)
-        .core_version(157)
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36")
+        .core_version(159)
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36")
         .languages_list(&["en-US", "en"])
         .hardware_concurrency(8)
         .device_memory(8.0)
@@ -127,6 +127,15 @@ fn custom_desktop_spoofing() -> Result<Fingerprint, Box<dyn std::error::Error>> 
     Ok(fp)
 }
 ```
+
+<Tip>
+
+When driving a live browser, prefer `apply_fingerprint_aligned` over hardcoding a
+single browser version: live sessions dynamically probe the installed Chrome,
+Edge, Brave, Opera, Vivaldi, or Firefox version (via CDP `Browser.getVersion` and
+binary metadata) and align the User-Agent and Client Hints automatically.
+
+</Tip>
 
 ### Applying selective JS bundles (`StealthScriptBundle`)
 

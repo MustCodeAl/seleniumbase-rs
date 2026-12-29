@@ -22,7 +22,21 @@ use std::path::Path;
 use std::process::Output;
 
 use fake_webdriver::FakeWebDriver;
-use sbrs::{row, run, stderr, stdout, words};
+use sbrs::{run, stderr, stdout};
+
+/// The words of a line, for checks that do not depend on how wide a column is.
+fn words(line: &str) -> Vec<&str> {
+    line.split_whitespace().collect()
+}
+
+/// The line of a plugin table that starts with `name`, as its words.
+fn row<'a>(table: &'a str, name: &str) -> Vec<&'a str> {
+    table
+        .lines()
+        .map(words)
+        .find(|cols| cols.first() == Some(&name))
+        .unwrap_or_else(|| panic!("no row for {name} in:\n{table}"))
+}
 
 /// A switch shield adds to every browser it launches.
 const SHIELD_SWITCH: &str = "--disable-background-networking";

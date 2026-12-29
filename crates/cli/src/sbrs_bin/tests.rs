@@ -3,6 +3,7 @@ use super::*;
 #[cfg(test)]
 mod devtools_cli_tests {
     use super::*;
+    use crate::devtools::devtools_browser;
 
     fn try_parse(argv: &[&str]) -> Result<Cli, String> {
         try_parse_checked(argv)

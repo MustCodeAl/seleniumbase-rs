@@ -17,16 +17,17 @@
 //! Resources never change and are never subscribed to: the list is fixed
 //! when the server starts.
 
-use std::path::{Path, PathBuf};
+mod output;
+
 use std::pin::Pin;
 
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use super::ctx::Ctx;
-#[cfg(test)]
-use super::ctx::Settings;
-use super::devtools::DevSession;
+use output::read_ctx_output;
+
+use super::ctx::{Ctx, PageResourceKind};
+use super::devtools::{DevSession, SESSION_WAIT};
 use super::journal::CallRecord;
 
 /// The URI of the call journal.
@@ -47,8 +48,6 @@ pub const OUTPUT_TEMPLATE: &str = "sbrs://output/{+path}";
 /// The largest file `sbrs://output/{+path}` returns, in bytes. A resource
 /// travels in one message, so a bigger file is refused instead of read.
 pub const MAX_OUTPUT_BYTES: u64 = 8 * 1024 * 1024;
-
-use super::devtools::SESSION_WAIT;
 
 /// What a resource read produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,7 +329,12 @@ fn journal<S: Send + 'static>(ctx: &Ctx<S>) -> ResourceBody {
 /// `sbrs://page/snapshot` and `sbrs://page/text`: the last text a page tool
 /// read. The text is forgotten when the browser is closed.
 fn page_text<S: Send + 'static>(ctx: &Ctx<S>, uri: &str) -> Result<ResourceBody, ResourceError> {
-    let (kept, tool) = ctx.page_resource(uri == PAGE_TEXT_URI);
+    let kind = if uri == PAGE_TEXT_URI {
+        PageResourceKind::Text
+    } else {
+        PageResourceKind::Snapshot
+    };
+    let (kept, tool) = ctx.page_resource(kind);
     kept.map(|text| ResourceBody::text(text, "text/plain"))
         .ok_or_else(|| {
             ResourceError::NotFound(format!(
@@ -374,161 +378,14 @@ async fn session<S: DevSession>(ctx: &Ctx<S>) -> Value {
     }
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum FallbackKind {
-    Text,
-    Binary,
-}
-
-/// The media type of a file, from its extension.
-fn mime_type(path: &Path, fallback: FallbackKind) -> &'static str {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    match extension.as_str() {
-        "json" => "application/json",
-        "html" | "htm" => "text/html",
-        "csv" => "text/csv",
-        "md" => "text/markdown",
-        "xml" => "application/xml",
-        "js" => "text/javascript",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "pdf" => "application/pdf",
-        "zip" => "application/zip",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        _ if fallback == FallbackKind::Text => "text/plain",
-        _ => "application/octet-stream",
-    }
-}
-
-/// `path` with its `%XX` escapes decoded.
-fn percent_decode(path: &str) -> Result<String, ResourceError> {
-    let invalid = || ResourceError::Invalid(format!("{path:?} is not a valid resource path"));
-    let bytes = path.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            let hex = bytes.get(at + 1..at + 3).ok_or_else(invalid)?;
-            if !hex.iter().all(u8::is_ascii_hexdigit) {
-                return Err(invalid());
-            }
-            let hex = std::str::from_utf8(hex).ok().ok_or_else(invalid)?;
-            decoded.push(u8::from_str_radix(hex, 16).ok().ok_or_else(invalid)?);
-            at += 3;
-        } else {
-            decoded.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8(decoded).ok().ok_or_else(invalid)
-}
-
-fn decode_confined_path(path: &str) -> Result<String, ResourceError> {
-    let decoded = percent_decode(path)?;
-    if decoded.contains('\0') {
-        return Err(ResourceError::Invalid(
-            "a resource path cannot hold a NUL".to_owned(),
-        ));
-    }
-    Ok(decoded)
-}
-
-fn finish_output_body(real: &Path, bytes: Vec<u8>) -> ResourceBody {
-    match String::from_utf8(bytes) {
-        Ok(text) => ResourceBody::text(text, mime_type(real, FallbackKind::Text)),
-        Err(error) => ResourceBody::blob(error.into_bytes(), mime_type(real, FallbackKind::Binary)),
-    }
-}
-
-/// Reads `decoded` at `wanted` inside `output_dir`, verifying canonical containment and `limit`.
-async fn read_confined_output(
-    output_dir: &Path,
-    wanted: &Path,
-    decoded: &str,
-    limit: u64,
-) -> Result<(PathBuf, Vec<u8>), ResourceError> {
-    let not_found =
-        || ResourceError::NotFound(format!("no file {decoded:?} in the output directory"));
-    let root = tokio::fs::canonicalize(output_dir)
-        .await
-        .map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => not_found(),
-            _ => ResourceError::Failed(format!(
-                "output directory {} could not be opened: {error:#}",
-                output_dir.display()
-            )),
-        })?;
-    let real = tokio::fs::canonicalize(wanted)
-        .await
-        .map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => not_found(),
-            _ => ResourceError::Failed(format!("{decoded:?} could not be read: {error:#}")),
-        })?;
-    // A link inside the folder that points out of it ends up outside `root`.
-    if !real.starts_with(&root) {
-        return Err(ResourceError::Invalid(format!(
-            "{decoded:?} leads out of the output directory"
-        )));
-    }
-    let metadata = tokio::fs::metadata(&real).await.map_err(|error| {
-        ResourceError::Failed(format!("{decoded:?} could not be read: {error:#}"))
-    })?;
-    if !metadata.is_file() {
-        return Err(ResourceError::Invalid(format!("{decoded:?} is not a file")));
-    }
-    if metadata.len() > limit {
-        return Err(ResourceError::Invalid(format!(
-            "{decoded:?} is {} bytes; resources are limited to {limit}",
-            metadata.len()
-        )));
-    }
-    let bytes = tokio::fs::read(&real).await.map_err(|error| {
-        ResourceError::Failed(format!("{decoded:?} could not be read: {error:#}"))
-    })?;
-    Ok((real, bytes))
-}
-
-async fn read_ctx_output<S: Send + 'static>(
-    ctx: &Ctx<S>,
-    path: &str,
-    limit: u64,
-) -> Result<ResourceBody, ResourceError> {
-    let decoded = decode_confined_path(path)?;
-    let (output_dir, wanted) = ctx
-        .output_dir_and_path(&decoded)
-        .map_err(|error| ResourceError::Invalid(format!("{error:#}")))?;
-    let (real, bytes) = read_confined_output(&output_dir, &wanted, &decoded, limit).await?;
-    Ok(finish_output_body(&real, bytes))
-}
-
-/// Reads the file `path` (percent-encoded) under the output directory of
-/// `settings`, refusing anything that is not a regular file inside it.
-#[cfg(test)]
-async fn read_output(
-    settings: &Settings,
-    path: &str,
-    limit: u64,
-) -> Result<ResourceBody, ResourceError> {
-    let decoded = decode_confined_path(path)?;
-    let wanted = settings
-        .output_path(None, &decoded)
-        .map_err(|error| ResourceError::Invalid(format!("{error:#}")))?;
-    let (real, bytes) =
-        read_confined_output(settings.output_dir(), &wanted, &decoded, limit).await?;
-    Ok(finish_output_body(&real, bytes))
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use output::{percent_decode, read_output};
+
     use super::*;
+    use crate::mcp::ctx::Settings;
 
     fn settings(dir: &Path) -> Settings {
         Settings::new(dir)

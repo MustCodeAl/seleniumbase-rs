@@ -4,8 +4,7 @@ use serde_json::json;
 
 use super::Cdp;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::Started;
-use crate::mcp::ctx::{Ctx, ToolDef};
+use crate::mcp::ctx::{ChromiumPreference, Ctx, Started, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
@@ -95,7 +94,7 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
 
 fn parse_cdp_browser(
     args: &Args,
-    use_chromium: bool,
+    chromium: ChromiumPreference,
 ) -> Result<Option<crate::base::kind::Browser>, ToolError> {
     let Some(raw) = nonempty(args, "browser")? else {
         return Ok(None);
@@ -107,7 +106,7 @@ fn parse_cdp_browser(
             format!("Pure CDP drives Chromium browsers only; '{kind}' is not supported"),
         ));
     }
-    if use_chromium && kind != crate::base::kind::Browser::Chromium {
+    if chromium == ChromiumPreference::UseChromium && kind != crate::base::kind::Browser::Chromium {
         return Err(ToolError::invalid(
             "use_chromium",
             format!("cannot combine use_chromium=true with browser='{kind}'"),
@@ -125,7 +124,12 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         .opt_bool("headless")?
         .unwrap_or(cfg!(target_os = "linux"));
     let use_chromium = args.bool_or("use_chromium", /* default = */ false)?;
-    let browser = parse_cdp_browser(&args, use_chromium)?;
+    let chromium = if use_chromium {
+        ChromiumPreference::UseChromium
+    } else {
+        ChromiumPreference::Default
+    };
+    let browser = parse_cdp_browser(&args, chromium)?;
     let url = nonempty(&args, "url")?.map(str::to_owned);
 
     let mut options = LaunchOptions::builder()
@@ -158,7 +162,7 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
         not(feature = "plugins"),
         expect(unused_mut, reason = "mutated only when plugins feature is enabled")
     )]
-    let mut options = ctx.configure_cdp_launch(options, use_chromium, browser)?;
+    let mut options = ctx.configure_cdp_launch(options, chromium, browser)?;
     if let Some(subset) = requested_plugins {
         subset.ensure_supported()?;
         #[cfg(feature = "plugins")]

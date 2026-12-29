@@ -1,6 +1,6 @@
 # rust-analyzer settings for this repository (read by the editor and by the Rust MCP).
 #
-# Features: without them src/mcp and the test helpers are "unlinked-file" and get no
+# Features: without them src/mcp, src/testing, and the test helpers are "unlinked-file" and get no
 # diagnostics.
 # targetDir: check into <target>/rust-analyzer, so analysis never waits on the cargo build lock
 # that builds and test runs hold in <target>.
@@ -8,8 +8,11 @@
 numThreads = 2
 
 [cargo]
-features = ["mcp-server", "test-util"]
+features = ["mcp-server", "test-util", "testing", "bdd"]
 targetDir = true
+
+[check]
+command = "clippy"
 
 [cachePriming]
 enable = false

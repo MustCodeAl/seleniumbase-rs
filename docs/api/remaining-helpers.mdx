@@ -622,10 +622,10 @@ The tables below list every remaining indexed `BaseCase` parity helper and alias
 | `all_window_handles()` | Returns all open window/tab handles. |
 | `apply_plugins_to_window()` | Gives the window the session is on the packages and `on_page_created` of its browser plugins (feature `plugins`, `BrowserConfigBuilder::plugins`). |
 | `bring_active_window_to_front()` | Brings the active browser window to the front. To raise one element above the others, see `bring_to_front`. |
-| `browser_version()` | Returns the browser product string (e.g. "Chrome/126.0.0"). |
-| `chrome_version()` | The browser's version number, such as `126.0.6478.126`, without the product name that `browser_version` keeps. Corresponds to Python's `get_chrome_version`. |
+| `browser_version()` | Returns the live browser product string probed from the installed browser (e.g. `"Chrome/159.0.0.0"`). |
+| `chrome_version()` | The browser's version number, such as `159.0.8154.59`, without the product name that `browser_version` keeps. Corresponds to Python's `get_chrome_version`. |
 | `chromium_driver_version()` | Alias for `chromedriver_version`. |
-| `chromium_version()` | The browser's major version, such as `126`. Corresponds to Python's `get_chromium_version`. |
+| `chromium_version()` | The browser's major version, such as `159`. Corresponds to Python's `get_chromium_version`. |
 | `clear_all_cookies()` | Deletes all cookies for the current domain. |
 | `cookie_string()` | Returns the cookies of the current page formatted as a single `name=value; ...` string, the form of a `Cookie` request header. |
 | `delete_cookie(name)` | Executes the `delete_cookie` action. |

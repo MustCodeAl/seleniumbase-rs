@@ -17,7 +17,7 @@ mod environment;
 mod exports;
 mod selectors;
 
-pub(super) use environment::redact_setting;
+pub(super) use environment::{build_info, redact_setting};
 pub(super) use exports::is_test_name;
 
 use std::time::Duration;
@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 
 use super::ctx::{Ctx, ProbeFuture, ToolDef};
 use super::failure::shorten;
+use super::network_watch::FailureDrain;
 use super::schema::{Prop, Schema};
 use super::tool::{Args, Effect, ToolError};
 use crate::error::SeleniumBaseError;
@@ -69,9 +70,9 @@ pub(crate) trait DevSession: Send + Sync + 'static {
     fn watch_network(&mut self) -> impl Future<Output = Result<bool, SeleniumBaseError>> + Send;
 
     /// The failed requests recorded since [`watch_network`](Self::watch_network)
-    /// and how many older ones were dropped, emptying the log when `clear` is
-    /// set; `None` when nothing is being recorded.
-    fn network_failures(&mut self, clear: bool) -> Option<(Vec<Value>, usize)>;
+    /// and how many older ones were dropped, draining or keeping the log per
+    /// `drain`; `None` when nothing is being recorded.
+    fn network_failures(&mut self, drain: FailureDrain) -> Option<(Vec<Value>, usize)>;
 }
 
 /// `selector` tagged with the strategy both engines use for it, the form the

@@ -194,5 +194,5 @@ async fn sb_stop_har(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError
     let guard = ctx.session().await?;
     let har = stop_session_har(std::ptr::from_ref(guard.inner()) as usize).await?;
     drop(guard);
-    export_har_to_path(har, format, &path).await
+    export_har_to_path(har, format, ctx.output_dir(), &path).await
 }

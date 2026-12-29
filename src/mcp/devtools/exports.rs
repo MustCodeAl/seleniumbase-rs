@@ -7,8 +7,9 @@ use super::{DevSession, bounded, page_op};
 use crate::error::SeleniumBaseError;
 use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::export::{current_session, export};
+use crate::mcp::network_watch::FailureDrain;
 use crate::mcp::schema::{Prop, Schema};
-use crate::mcp::support::{json_output, nonempty, write_file};
+use crate::mcp::support::{json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
@@ -77,7 +78,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     match session.inner_mut().screenshot().await {
         Ok(png) => {
             let path = path_of("screenshot.png")?;
-            write_file(&path, &png).await?;
+            ctx.write_output_file(&path, &png).await?;
             files.push(path.display().to_string());
         }
         Err(error) => problems.push(format!("screenshot: {error}")),
@@ -85,7 +86,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     match page_op(session.inner_mut(), "source", &json!({})).await {
         Ok(source) => {
             let path = path_of("page.html")?;
-            write_file(
+            ctx.write_output_file(
                 &path,
                 source["html"].as_str().unwrap_or_default().as_bytes(),
             )
@@ -98,7 +99,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     let console = page_op(session.inner_mut(), "console", &json!({ "limit": 500 })).await;
     let timeline = page_op(session.inner_mut(), "resources", &json!({ "limit": 500 })).await;
     let page_errors = session.inner_mut().page_errors().await;
-    let recorded = session.inner_mut().network_failures(/* clear = */ false);
+    let recorded = session.inner_mut().network_failures(FailureDrain::Keep);
     let cookies = session.inner_mut().cookie_names().await;
     drop(session);
 
@@ -133,7 +134,7 @@ async fn capture_debug_bundle<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
     });
     let path = path_of("bundle.json")?;
     let text = serde_json::to_string_pretty(&bundle).map_err(SeleniumBaseError::from)?;
-    write_file(&path, text.as_bytes()).await?;
+    ctx.write_output_file(&path, text.as_bytes()).await?;
     files.push(path.display().to_string());
     json_output(json!({
         "folder": ctx.output_path(None, &folder)?.display().to_string(),
@@ -173,7 +174,7 @@ async fn export_session_as_test<S: DevSession>(
     }
     let code = exported.recorder.to_rust_test(name);
     let path = ctx.output_path(Some("exported_tests"), &format!("{name}.rs"))?;
-    write_file(&path, code.as_bytes()).await?;
+    ctx.write_output_file(&path, code.as_bytes()).await?;
     let skipped: Vec<Value> = exported
         .skipped
         .iter()

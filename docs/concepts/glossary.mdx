@@ -1902,7 +1902,7 @@ See [Fingerprint & Stealth Profiles](/stealth/identity/policies).
 
 <Badge color="gray">CLI</Badge>
 
-The HTTP transport for the [Model Context Protocol](#mcp) (`POST` for JSON-RPC requests, `GET` for server-sent streams, `DELETE` to end a session). `sbrs-mcp --listen ADDR` serves Streamable HTTP on `actix-web 4` + `rmcp-actix-web` with one isolated browser per session, `Host`/`Origin` DNS-rebinding checks, and bearer-token authentication (`SB_MCP_TOKEN`).
+The HTTP transport for the [Model Context Protocol](#mcp) (`POST` for JSON-RPC requests, `GET` for server-sent streams, `DELETE` to end a session). `sbrs-mcp --listen ADDR` serves Streamable HTTP on `axum 0.8` + `rmcp` with one isolated browser per session, `Host`/`Origin` DNS-rebinding checks, and bearer-token authentication (`SB_MCP_TOKEN`).
 
 See [How MCP messages travel](/concepts/mcp#how-mcp-messages-travel).
 

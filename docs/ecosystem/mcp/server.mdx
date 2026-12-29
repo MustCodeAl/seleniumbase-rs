@@ -1699,11 +1699,11 @@ The calls run in order and stop at the first failure unless `--keep-going` is gi
 
 For `batch` the status is that of the first failure.
 
-## Streamable HTTP server (`rmcp-actix-web` + `rmcp-router`)
+## Streamable HTTP server (`axum 0.8` + `rmcp` + `rmcp-router`)
 
 When you need a long-lived remote or multi-session MCP endpoint instead of
 per-client stdio, run `sbrs-mcp` over Streamable HTTP (served with
-`rmcp-actix-web` and routed via `rmcp-router`):
+`axum 0.8` + `rmcp` and routed via `rmcp-router`):
 
 ```bash Terminal
 # Default loopback endpoint http://127.0.0.1:8931/mcp with a generated bearer token

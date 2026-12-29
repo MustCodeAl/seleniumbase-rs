@@ -1,4 +1,5 @@
 #!/bin/sh
+# check-agent-ignore-length
 # Builds the release archives of sbrs and sbrs-mcp on an Apple silicon Mac for Linux arm64, Linux
 # x86_64 (both in containers) and macOS Intel, packs each the way .github/workflows/release.yml names
 # it, writes SHA256SUMS and checks that each binary runs on its platform. It uploads nothing.
@@ -27,7 +28,7 @@ die() {
 }
 
 for tool in git jq tar shasum "$docker"; do
-  command -v "$tool" > /dev/null 2>&1 || die "needs $tool on the PATH"
+  command -v "$tool" >/dev/null 2>&1 || die "needs $tool on the PATH"
 done
 case "$x86_mode" in cross | emulate) ;; *) die "RELEASE_X86_MODE must be cross or emulate" ;; esac
 
@@ -57,7 +58,7 @@ guard() {
     say "build-binaries: ${free_gb} GB free, under ${min_free_gb} GB: not starting a build" >&2
     exit 75
   fi
-  if pgrep -x cargo > /dev/null 2>&1 || pgrep -x rustc > /dev/null 2>&1; then
+  if pgrep -x cargo >/dev/null 2>&1 || pgrep -x rustc >/dev/null 2>&1; then
     say "build-binaries: another cargo build is running; start this one after it" >&2
     exit 75
   fi
@@ -120,7 +121,7 @@ completions() {
   for pair in bash:sbrs.bash zsh:_sbrs fish:sbrs.fish powershell:_sbrs.ps1 fig:sbrs.ts usage:sbrs.usage.kdl; do
     shell=${pair%%:*} file=${pair#*:}
     "$docker" run --rm --platform linux/arm64 -v "$bin":/release:ro "$run_image" \
-      /release/sbrs completions "$shell" > "$dist/completions/$file"
+      /release/sbrs completions "$shell" >"$dist/completions/$file"
   done
 }
 
@@ -143,7 +144,7 @@ pack() {
     say "packed $name.tgz"
   done
   (cd "$dist" && set -- ./*.tgz && [ -e "$1" ] || die "nothing to pack: build a target first")
-  (cd "$dist" && shasum -a 256 -- *.tgz > SHA256SUMS && cat SHA256SUMS)
+  (cd "$dist" && shasum -a 256 -- *.tgz >SHA256SUMS && cat SHA256SUMS)
 }
 
 # Unpacks each archive and runs its binaries on their platform: the Linux ones in a Debian
@@ -153,7 +154,7 @@ check() {
   (cd "$dist" && shasum -a 256 -c SHA256SUMS)
   failed=0 skipped=0
   report="$out/$tag-checks.txt"
-  : > "$report"
+  : >"$report"
   for archive in "$dist"/*.tgz; do
     name=$(basename "$archive" .tgz)
     target=${name#"seleniumbase-rs-$tag-"}
@@ -178,13 +179,13 @@ check() {
         ;;
     esac
     if [ "$platform" = macos ]; then
-      if ! arch -x86_64 /usr/bin/true > /dev/null 2>&1; then
+      if ! arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
         say "$target: NOT RUN: Rosetta 2 is not installed (softwareupdate --install-rosetta); the file is $kind" | tee -a "$report"
         skipped=$((skipped + 1))
         continue
       fi
       if line=$(arch -x86_64 "$unpacked/sbrs" --version) &&
-        arch -x86_64 "$unpacked/sbrs-mcp" --help > /dev/null; then
+        arch -x86_64 "$unpacked/sbrs-mcp" --help >/dev/null; then
         say "$target: ok: $line" | tee -a "$report"
       else
         say "$target: FAILED to run" | tee -a "$report"

@@ -340,11 +340,14 @@ async fn prompts_are_listed_and_rendered() {
 }
 
 #[tokio::test]
-async fn a_server_without_prompts_is_a_mistake_of_the_command() {
+async fn dev_server_lists_its_workflow_prompts() {
     let run = sbrs_mcp(&["prompts", "--server", "dev"], &[], None).await;
 
-    assert_eq!(run.code, Some(2), "{}", run.stderr);
-    assert!(run.stderr.contains("offers no prompts"), "{}", run.stderr);
+    assert_ok(&run);
+    assert!(run.stdout.contains("migrate-python-test"), "{}", run.stdout);
+    assert!(run.stdout.contains("write-cdp-test"), "{}", run.stdout);
+    assert!(run.stdout.contains("debug-selector"), "{}", run.stdout);
+    assert!(run.stdout.contains("scaffold-plugin"), "{}", run.stdout);
 }
 
 // ----------------------------------------------------------------------

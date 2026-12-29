@@ -15,36 +15,17 @@
 #[path = "../../../../tests/support/captcha_site.rs"]
 mod captcha_site;
 
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+use std::process::Output;
 
 use captcha_site::Site;
 
-const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
-
-/// Every `SB_*` variable that changes what a browser command does, cleared so the host's own
-/// settings cannot leak in.
-const SETTINGS_VARS: [&str; 6] = [
-    "SB_BROWSER",
-    "SB_HEADLESS",
-    "SB_MODE",
-    "SB_START_PAGE",
-    "SB_PROXY",
-    "SB_WEBDRIVER_URL",
-];
-
 /// Runs `sbrs --headless <args>` to the end.
 fn sbrs(args: &[&str]) -> Output {
-    let mut command = Command::new(SBASE);
-    command
-        .args(["--headless", "--cdp"])
-        .args(args)
-        .env_remove("NO_COLOR")
-        .env_remove("RUST_LOG")
-        .stdin(Stdio::null());
-    for var in SETTINGS_VARS {
-        command.env_remove(var);
-    }
-    command.output().expect("sbrs runs")
+    let mut full = Vec::with_capacity(args.len() + 2);
+    full.extend_from_slice(&["--headless", "--cdp"]);
+    full.extend_from_slice(args);
+    super::sbrs::run(Path::new("."), &[], &full)
 }
 
 fn text(bytes: &[u8]) -> String {

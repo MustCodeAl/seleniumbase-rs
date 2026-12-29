@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # Build stage
 # -----------------------------------------------------------------------------
-FROM rust:bookworm AS builder
+FROM rust:trixie AS builder
 
 RUN rustup toolchain install 1.101 --profile minimal && rustup default 1.101
 
@@ -77,7 +77,7 @@ RUN cargo build --release --locked --package seleniumbase-rs-cli --no-default-fe
 # -----------------------------------------------------------------------------
 # Runtime stage
 # -----------------------------------------------------------------------------
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # Chromium is all the pure-CDP engine needs. chromium-driver is for the
 # WebDriver engine; drop it from images that only use `sb_cdp`.

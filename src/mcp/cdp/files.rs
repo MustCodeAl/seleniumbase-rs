@@ -9,7 +9,7 @@ use crate::mcp::modern::{
 };
 use crate::mcp::network_watch::export_har_to_path;
 use crate::mcp::schema::{Prop, Schema};
-use crate::mcp::support::{nonempty, write_file};
+use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 use crate::sb_cdp::{HarExportFormat, HarOptions, ScreenshotOptions};
 
@@ -93,7 +93,7 @@ async fn save_page(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
             None => page.pdf().await?,
         },
     };
-    write_file(&path, &bytes).await?;
+    ctx.write_output_file(&path, &bytes).await?;
     Ok(format!("Saved {format} as {}", path.display()).into())
 }
 
@@ -129,7 +129,7 @@ async fn stop_har(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     };
     let har = recorder.finish().await?;
     drop(session);
-    export_har_to_path(har, format, &path).await
+    export_har_to_path(har, format, ctx.output_dir(), &path).await
 }
 
 #[cfg(test)]

@@ -54,14 +54,18 @@ Every request names the software making it in the `User-Agent` header, and
 JavaScript can read the same string as `navigator.userAgent`:
 
 ```text
-Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
 ```
 
 It is a mess of history (every browser claims to be "Mozilla"), but it still
-says the operating system and the Chrome version. Two details matter:
+says the operating system and the Chrome version. In live sessions,
+`seleniumbase-rs` and `seleniumbase-rs-stealth` dynamically probe the installed
+Chrome, Edge, Brave, Opera, Vivaldi, or Firefox version (via CDP
+`Browser.getVersion`, binary metadata, and `apply_fingerprint_aligned`) instead
+of hardcoding a single version string. Two details matter:
 
-- **Headless leaks.** Old headless Chrome sent `HeadlessChrome/154...` in place
-  of `Chrome/154...`. That one word is the cheapest bot check there is.
+- **Headless leaks.** Old headless Chrome sent `HeadlessChrome/159...` in place
+  of `Chrome/159...`. That one word is the cheapest bot check there is.
 - **Chrome is freezing the string.** The detailed version and platform now come
   from **Client Hints**: the browser sends short `Sec-CH-UA`,
   `Sec-CH-UA-Platform` and `Sec-CH-UA-Mobile` headers by default, and a page
@@ -324,7 +328,7 @@ of these is individually fine and together impossible:
 | One value says | Another value says | Why it gives you away |
 |---|---|---|
 | `User-Agent`: Windows | `navigator.platform`: Linux | No real browser reports both. |
-| `User-Agent`: Chrome 154 | Client Hints: Chrome 150 | One of them was set and the other forgotten. |
+| `User-Agent`: Chrome 159 | Client Hints: Chrome 155 | One of them was set and the other forgotten. |
 | WebGL renderer: Apple M2 | `User-Agent`: Windows | An M2 GPU does not run Windows. |
 | Screen: 800 by 600 | A high-end GPU, 16 cores | A real machine with that GPU has a bigger screen. |
 | Time zone: America/New_York | IP address in the Netherlands | Possible (a traveller, a VPN), but each odd pair lowers trust. |

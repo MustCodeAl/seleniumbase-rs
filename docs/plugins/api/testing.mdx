@@ -60,9 +60,9 @@ use seleniumbase_rs_plugin::PageHandle;
 use seleniumbase_rs_plugin_testing::{block_on, Call, RecordingPage};
 use serde_json::json;
 
-let page = RecordingPage::new().replying("evaluate", json!("Mozilla/5.0 HeadlessChrome/126.0"));
+let page = RecordingPage::new().replying("evaluate", json!("Mozilla/5.0 HeadlessChrome/159.0"));
 let agent = block_on(page.evaluate("navigator.userAgent")).unwrap();
-assert_eq!(agent, json!("Mozilla/5.0 HeadlessChrome/126.0"));
+assert_eq!(agent, json!("Mozilla/5.0 HeadlessChrome/159.0"));
 assert_eq!(page.calls(), [Call::Evaluate("navigator.userAgent".into())]);
 ```
 

@@ -19,7 +19,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::json::{Value, json, to_string_pretty};
 use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, Page, State};
@@ -27,6 +27,7 @@ use seleniumbase_rs::tokio;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::process::Command;
+use tokio::time::Instant;
 
 const FIXTURE: &str = r##"<!doctype html><html><head><title>Bench</title></head><body>
 <h1 id="title">Bench page</h1>

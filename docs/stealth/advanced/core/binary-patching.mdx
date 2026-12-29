@@ -279,7 +279,7 @@ use seleniumbase_rs::undetected::patcher::patch_bytes;
 use seleniumbase_rs::{BinaryMarkerReport, BinaryPatchRule, EnginePatch};
 
 fn dry_run() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    let mut sample = b"HeadlessChrome/157.0 Google SwiftShader".to_vec();
+    let mut sample = b"HeadlessChrome/159.0 Google SwiftShader".to_vec();
     let rule = BinaryPatchRule::ascii("SwiftShader", "AppleMetal0")?;
     let patch = EnginePatch::stealth_browser().custom_rule(rule);
     let hits = patch_bytes(&mut sample, &patch)?;

@@ -30,13 +30,14 @@ pub(crate) const INSPECTED_BROWSERS: [Browser; 11] = [
     Browser::ChromeHeadlessShell,
 ];
 
-/// Effective directories for driver downloads, PATH installs, logs, and config.
+/// Effective directories for driver downloads, PATH installs, logs, config, and global cache.
 #[derive(Clone, Debug)]
 pub(crate) struct DriverPaths {
     pub(crate) download_dir: PathBuf,
     pub(crate) install_dir: PathBuf,
     pub(crate) log_dir: PathBuf,
     pub(crate) config_dir: PathBuf,
+    pub(crate) global_cache_dir: Option<PathBuf>,
 }
 
 impl DriverPaths {
@@ -78,12 +79,15 @@ impl DriverPaths {
             .or_else(|| cfg.log_dir.as_deref().map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from("latest_logs").join("drivers"));
 
+        let global_cache_dir = assets::global_drivers_cache_dir();
+
         Ok((
             Self {
                 download_dir,
                 install_dir,
                 log_dir,
                 config_dir,
+                global_cache_dir,
             },
             cfg,
         ))
@@ -127,7 +131,6 @@ fn subcommand_dirs(cmd: &crate::DriversCommand) -> (Option<&str>, Option<&str>, 
 
 fn run_blocking_driver_cmd(
     cmd: crate::DriversCommand,
-    selected: Option<Browser>,
     paths: DriverPaths,
     cfg: DriversConfig,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -136,11 +139,7 @@ fn run_blocking_driver_cmd(
     match &cmd {
         crate::DriversCommand::Uninstall(opts) => ops::run_uninstall(opts, &paths, &mut out),
         crate::DriversCommand::Clean(opts) => ops::run_clean(opts, &paths, &mut out),
-        crate::DriversCommand::Path(opts) => {
-            ops::run_path(opts.name.as_deref(), selected, &paths, &mut out)
-        }
         crate::DriversCommand::Patch(opts) => ops::run_patch(opts, &mut out),
-        crate::DriversCommand::Launch(opts) => ops::run_launch(opts, &paths, &mut out),
         crate::DriversCommand::Alias(alias_args) => {
             aliases::run_alias(&alias_args.command, &paths, &mut out)
         }
@@ -151,7 +150,12 @@ fn run_blocking_driver_cmd(
             config::run_config(&cfg_args.command, &paths, &mut out)
         }
         crate::DriversCommand::Env(opts) => {
-            config::run_env(&opts.shell, opts.json, &paths, &cfg, &mut out)
+            let format = if opts.json {
+                config::EnvOutputFormat::Json
+            } else {
+                config::EnvOutputFormat::Shell
+            };
+            config::run_env(&opts.shell, format, &paths, &cfg, &mut out)
         }
         crate::DriversCommand::Logs(logs_args) => {
             logs::run_logs(&logs_args.command, &paths, &mut out)
@@ -160,7 +164,9 @@ fn run_blocking_driver_cmd(
         crate::DriversCommand::List(_)
         | crate::DriversCommand::Sync(_)
         | crate::DriversCommand::Update(_)
-        | crate::DriversCommand::Doctor(_) => Ok(()),
+        | crate::DriversCommand::Doctor(_)
+        | crate::DriversCommand::Path(_)
+        | crate::DriversCommand::Launch(_) => Ok(()),
     }
 }
 
@@ -205,11 +211,24 @@ pub(crate) async fn run_drivers(
         }
         crate::DriversCommand::Doctor(opts) => {
             let mut out = io::stdout();
-            ops::run_doctor(&targets, opts.fix, &paths, &mut out).await
+            let mode = if opts.fix {
+                ops::DoctorMode::Fix
+            } else {
+                ops::DoctorMode::CheckOnly
+            };
+            ops::run_doctor(&targets, mode, &paths, &mut out).await
+        }
+        crate::DriversCommand::Path(opts) => {
+            let mut out = io::stdout();
+            ops::run_path(opts.name.as_deref(), selected, &paths, &mut out).await
+        }
+        crate::DriversCommand::Launch(opts) => {
+            let mut out = io::stdout();
+            ops::run_launch(opts, &paths, &mut out).await
         }
         other => {
             let cmd = other.clone();
-            tokio::task::spawn_blocking(move || run_blocking_driver_cmd(cmd, selected, paths, cfg))
+            tokio::task::spawn_blocking(move || run_blocking_driver_cmd(cmd, paths, cfg))
                 .await
                 .map_err(|e| -> Box<dyn std::error::Error> {
                     Box::new(

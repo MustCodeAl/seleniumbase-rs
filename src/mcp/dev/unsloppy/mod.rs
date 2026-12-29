@@ -1,14 +1,21 @@
 //! `unsloppy_check` tool for `seleniumbase-dev`.
 //!
-//! Runs `unsloppy check --format json` confined to a directory inside the current
-//! workspace when `unsloppy` is installed on `PATH`.
+//! Runs `unsloppy check` confined to a directory inside the current workspace
+//! when `unsloppy` is installed on `PATH`.
+
+mod cli;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::process::Command;
+
+use cli::{
+    ALLOWED_FORMATS, ALLOWED_TOOLS, CheckOptions, FastMode, OutputFormat, ScanScope, StrictMode,
+    build_cli_args, parse_files, parse_unsloppy_stdout,
+};
 
 use super::NoBrowser;
 use crate::error::SeleniumBaseError;
@@ -23,23 +30,13 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 /// Maximum stdout/stderr bytes decoded from the child process.
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 
-/// Supported `--tool` analyzers accepted by `unsloppy check`.
-const ALLOWED_TOOLS: [&str; 6] = [
-    "unsloppy",
-    "tokensave",
-    "deslopfy",
-    "deslop-please",
-    "antislop",
-    "custom-rule",
-];
-
 /// Returns the `unsloppy_check` tool definition for `seleniumbase-dev`.
 pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
     vec![ToolDef::new(
         "unsloppy_check",
         "Run Unsloppy Check",
-        "Run `unsloppy check --format json` on a workspace or crate inside the current working \
-         directory and return structured JSON findings (read-only; fails cleanly if `unsloppy` \
+        "Run `unsloppy check` on a workspace or crate inside the current working directory and \
+         return structured JSON or compact agent findings (read-only; fails cleanly if `unsloppy` \
          is not installed).",
         Effect::Inspect,
         Schema::new()
@@ -51,9 +48,33 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                 ),
             )
             .optional(
+                "format",
+                Prop::choice(
+                    &ALLOWED_FORMATS,
+                    "Output format (`--format agent` or `--format json`; defaults to `json`)",
+                )
+                .default("json"),
+            )
+            .optional(
                 "changed",
                 Prop::boolean("Scan only git-changed and untracked files (`--changed`)")
                     .default(false),
+            )
+            .optional(
+                "hunks_only",
+                Prop::boolean(
+                    "Limit scanning to git-changed files (`--changed`; `unsloppy` filters at \
+                     changed-file granularity)",
+                )
+                .default(false),
+            )
+            .optional(
+                "fast",
+                Prop::boolean(
+                    "Run fast static D0 pre-commit checks only (`--stage pre-commit`), skipping \
+                     post-build companions",
+                )
+                .default(false),
             )
             .optional(
                 "strict",
@@ -65,56 +86,20 @@ pub(super) fn tools() -> Vec<ToolDef<NoBrowser>> {
                     &ALLOWED_TOOLS,
                     "Filter findings to one analyzer (`--tool <name>`)",
                 ),
+            )
+            .optional(
+                "rule",
+                Prop::string("Filter findings to an exact rule ID (`--rule <RULE_ID>`)"),
+            )
+            .optional(
+                "files",
+                Prop::string_array(
+                    "Optional project-relative file paths to scope findings to (one path passes \
+                     `--file <path>`; multiple paths filter JSON findings)",
+                ),
             ),
         |_, args| unsloppy_check(args),
     )]
-}
-
-/// Whether to scan the full project or only git-changed files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ScanScope {
-    All,
-    Changed,
-}
-
-/// Whether warnings trigger a failing exit code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StrictMode {
-    WarnAllowed,
-    Strict,
-}
-
-/// Validates options and builds the `unsloppy` CLI argument vector.
-fn build_cli_args(
-    scope: ScanScope,
-    strict_mode: StrictMode,
-    tool: Option<&str>,
-) -> Result<Vec<String>, ToolError> {
-    let mut cli_args = vec![
-        String::from("check"),
-        String::from("--format"),
-        String::from("json"),
-    ];
-    if scope == ScanScope::Changed {
-        cli_args.push(String::from("--changed"));
-    }
-    if strict_mode == StrictMode::Strict {
-        cli_args.push(String::from("--strict"));
-    }
-    if let Some(selected) = tool {
-        if !ALLOWED_TOOLS.contains(&selected) {
-            return Err(ToolError::invalid(
-                "tool",
-                format!(
-                    "unsupported analyzer '{selected}'; expected one of: {}",
-                    ALLOWED_TOOLS.join(", ")
-                ),
-            ));
-        }
-        cli_args.push(String::from("--tool"));
-        cli_args.push(selected.to_owned());
-    }
-    Ok(cli_args)
 }
 
 /// Resolves `project` relative to `base_dir` and ensures it stays inside `base_dir`.
@@ -185,27 +170,42 @@ async fn resolve_confined_project(
     Ok(canonical_target)
 }
 
-/// Parses `unsloppy check --format json` stdout into structured JSON output.
-fn parse_unsloppy_stdout(raw: &str) -> Option<Result<Output, ToolError>> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    serde_json::from_str::<Value>(trimmed).ok().map(json_output)
-}
-
 /// Handles the `unsloppy_check` MCP tool call.
 async fn unsloppy_check(args: Args) -> Result<Output, ToolError> {
-    let scope = match args.opt_bool("changed")? {
-        Some(true) => ScanScope::Changed,
-        Some(false) | None => ScanScope::All,
+    let format = match args.choice("format", &ALLOWED_FORMATS, "json")? {
+        "agent" => OutputFormat::Agent,
+        _ => OutputFormat::Json,
     };
-    let strict_mode = match args.opt_bool("strict")? {
-        Some(true) => StrictMode::Strict,
-        Some(false) | None => StrictMode::WarnAllowed,
+    let changed = args.bool_or("changed", /* default = */ false)?
+        || args.bool_or("hunks_only", /* default = */ false)?;
+    let scope = if changed {
+        ScanScope::Changed
+    } else {
+        ScanScope::All
+    };
+    let strict_mode = if args.bool_or("strict", /* default = */ false)? {
+        StrictMode::Strict
+    } else {
+        StrictMode::WarnAllowed
+    };
+    let fast_mode = if args.bool_or("fast", /* default = */ false)? {
+        FastMode::PreCommitOnly
+    } else {
+        FastMode::Full
     };
     let tool = args.opt_str("tool")?;
-    let cli_args = build_cli_args(scope, strict_mode, tool)?;
+    let rule = nonempty(&args, "rule")?;
+    let files = parse_files(&args)?;
+    let options = CheckOptions {
+        format,
+        scope,
+        strict_mode,
+        fast_mode,
+        tool,
+        rule,
+        files: &files,
+    };
+    let cli_args = build_cli_args(&options)?;
     let project = nonempty(&args, "project")?;
 
     let cwd = std::env::current_dir().map_err(|err| {
@@ -244,14 +244,16 @@ async fn unsloppy_check(args: Args) -> Result<Output, ToolError> {
             )
         })?;
 
-    run_unsloppy(&unsloppy_bin, &project_dir, &cli_args).await
+    run_unsloppy(&unsloppy_bin, &project_dir, &cli_args, format, &files).await
 }
 
-/// Executes `unsloppy_bin` in `project_dir` with `cli_args` and returns structured JSON.
+/// Executes `unsloppy_bin` in `project_dir` with `cli_args` and formats the output.
 async fn run_unsloppy(
     unsloppy_bin: &Path,
     project_dir: &Path,
     cli_args: &[String],
+    format: OutputFormat,
+    files: &[String],
 ) -> Result<Output, ToolError> {
     let mut proc = Command::new(unsloppy_bin);
     proc.args(cli_args)
@@ -280,7 +282,7 @@ async fn run_unsloppy(
         })?;
 
     let stdout = super::bounded_utf8(&output.stdout, MAX_OUTPUT_BYTES);
-    if let Some(parsed) = parse_unsloppy_stdout(&stdout) {
+    if let Some(parsed) = parse_unsloppy_stdout(&stdout, format, files) {
         return parsed;
     }
 
@@ -299,31 +301,69 @@ async fn run_unsloppy(
         )));
     }
 
-    json_output(json!({ "output": stdout.trim() }))
+    match format {
+        OutputFormat::Agent => Ok(Output::Text(stdout.trim().to_owned())),
+        OutputFormat::Json => json_output(json!({ "output": stdout.trim() })),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
+
+    fn default_options<'a>() -> CheckOptions<'a> {
+        CheckOptions {
+            format: OutputFormat::Json,
+            scope: ScanScope::All,
+            strict_mode: StrictMode::WarnAllowed,
+            fast_mode: FastMode::Full,
+            tool: None,
+            rule: None,
+            files: &[],
+        }
+    }
+
+    fn args_from(value: Value) -> Args {
+        let Value::Object(map) = value else {
+            panic!("expected JSON object");
+        };
+        Args::new(map)
+    }
 
     #[test]
     fn build_cli_args_handles_defaults_and_flags() {
         assert_eq!(
-            build_cli_args(ScanScope::All, StrictMode::WarnAllowed, None).unwrap(),
+            build_cli_args(&default_options()).unwrap(),
             vec!["check", "--format", "json"]
         );
+        let files = vec![String::from("src/lib.rs")];
+        let opts = CheckOptions {
+            format: OutputFormat::Agent,
+            scope: ScanScope::Changed,
+            strict_mode: StrictMode::Strict,
+            fast_mode: FastMode::PreCommitOnly,
+            tool: Some("unsloppy"),
+            rule: Some("CORE_LARGE_FILE"),
+            files: &files,
+        };
         assert_eq!(
-            build_cli_args(ScanScope::Changed, StrictMode::Strict, Some("unsloppy")).unwrap(),
+            build_cli_args(&opts).unwrap(),
             vec![
                 "check",
                 "--format",
-                "json",
+                "agent",
                 "--changed",
                 "--strict",
+                "--stage",
+                "pre-commit",
                 "--tool",
                 "unsloppy",
+                "--rule",
+                "CORE_LARGE_FILE",
+                "--file",
+                "src/lib.rs",
             ]
         );
     }
@@ -331,19 +371,61 @@ mod tests {
     #[test]
     fn build_cli_args_accepts_all_allowed_tools() {
         for tool in ALLOWED_TOOLS {
-            let args = build_cli_args(ScanScope::All, StrictMode::WarnAllowed, Some(tool)).unwrap();
+            let mut opts = default_options();
+            opts.tool = Some(tool);
+            let args = build_cli_args(&opts).unwrap();
             assert_eq!(args, vec!["check", "--format", "json", "--tool", tool]);
         }
     }
 
     #[test]
-    fn build_cli_args_rejects_unknown_tool_and_flag_injection() {
+    fn build_cli_args_rejects_unknown_tool_rule_and_multi_file_agent_mode() {
         for bad in ["unknown", "", "--exec=evil"] {
-            let err =
-                build_cli_args(ScanScope::All, StrictMode::WarnAllowed, Some(bad)).unwrap_err();
+            let mut opts = default_options();
+            opts.tool = Some(bad);
+            let err = build_cli_args(&opts).unwrap_err();
             assert!(
                 matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "tool"),
                 "{bad:?}: {err}"
+            );
+        }
+        for bad_rule in ["", "--exec=evil", "RULE WITH SPACES", "../bad"] {
+            let mut opts = default_options();
+            opts.rule = Some(bad_rule);
+            let err = build_cli_args(&opts).unwrap_err();
+            assert!(
+                matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "rule"),
+                "{bad_rule:?}: {err}"
+            );
+        }
+        let many = vec![String::from("src/a.rs"), String::from("src/b.rs")];
+        let mut opts = default_options();
+        opts.format = OutputFormat::Agent;
+        opts.files = &many;
+        let err = build_cli_args(&opts).unwrap_err();
+        assert!(
+            matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "files"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_files_normalizes_and_rejects_unsafe_paths() {
+        let ok = parse_files(&args_from(json!({ "files": ["./src/a.rs", "src/b.rs"] }))).unwrap();
+        assert_eq!(ok, vec!["src/a.rs", "src/b.rs"]);
+
+        for bad in [
+            json!({ "files": "src/a.rs" }),
+            json!({ "files": [123] }),
+            json!({ "files": [""] }),
+            json!({ "files": ["--flag"] }),
+            json!({ "files": ["../escape.rs"] }),
+            json!({ "files": ["/etc/passwd"] }),
+        ] {
+            let err = parse_files(&args_from(bad.clone())).unwrap_err();
+            assert!(
+                matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "files"),
+                "{bad}: {err}"
             );
         }
     }
@@ -407,22 +489,55 @@ mod tests {
     }
 
     #[test]
-    fn parse_unsloppy_stdout_returns_structured_json() {
-        let out = parse_unsloppy_stdout(r#"{"summary":{"errors":0,"warnings":0},"findings":[]}"#)
-            .unwrap()
-            .unwrap();
+    fn parse_unsloppy_stdout_handles_json_agent_and_multi_file_filtering() {
+        let out = parse_unsloppy_stdout(
+            r#"{"summary":{"errors":0,"warnings":0},"findings":[]}"#,
+            OutputFormat::Json,
+            &[],
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
             out.as_json(),
             Some(&json!({ "summary": { "errors": 0, "warnings": 0 }, "findings": [] }))
         );
+
+        let agent = parse_unsloppy_stdout(
+            "UNSLOPPY_REPORT v1 | verdict=PASS\n",
+            OutputFormat::Agent,
+            &[],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(agent.as_text(), Some("UNSLOPPY_REPORT v1 | verdict=PASS"));
+
+        let filtered = parse_unsloppy_stdout(
+            r#"{"summary":{"errors":1,"warnings":2},"findings":[{"file":"src/a.rs","severity":"error"},{"file":"src/b.rs","severity":"warning"},{"file":"src/c.rs","severity":"warning"}]}"#,
+            OutputFormat::Json,
+            &[String::from("src/a.rs"), String::from("src/c.rs")],
+        )
+        .unwrap()
+        .unwrap();
+        let payload = filtered.as_json().unwrap();
+        assert_eq!(payload["summary"]["errors"], 1);
+        assert_eq!(payload["summary"]["warnings"], 1);
+        assert_eq!(payload["findings"].as_array().unwrap().len(), 2);
+        assert_eq!(payload["filtered_files"], json!(["src/a.rs", "src/c.rs"]));
     }
 
     #[tokio::test]
-    async fn unsloppy_check_rejects_invalid_tool_argument() {
+    async fn unsloppy_check_rejects_invalid_tool_and_format_arguments() {
         let map = serde_json::Map::from_iter([(String::from("tool"), json!("bogus"))]);
         let err = unsloppy_check(Args::new(map)).await.unwrap_err();
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "tool"),
+            "{err}"
+        );
+
+        let map = serde_json::Map::from_iter([(String::from("format"), json!("xml"))]);
+        let err = unsloppy_check(Args::new(map)).await.unwrap_err();
+        assert!(
+            matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "format"),
             "{err}"
         );
     }
@@ -436,7 +551,9 @@ mod tests {
             String::from("--format"),
             String::from("json"),
         ];
-        let err = run_unsloppy(missing, dir.path(), &args).await.unwrap_err();
+        let err = run_unsloppy(missing, dir.path(), &args, OutputFormat::Json, &[])
+            .await
+            .unwrap_err();
         assert!(err.to_string().contains("failed to run"), "{err}");
     }
 }

@@ -726,8 +726,9 @@ separate process that lldb does not follow.
 Use rust-analyzer, or `cargo check`, for types and references before a full
 build. The repository's `rust-analyzer.toml`:
 
-- turns on the `mcp-server` and `test-util` features, without which `src/mcp`
-  and the test helpers get no diagnostics;
+- turns on the `mcp-server`, `test-util`, `testing`, and `bdd` features, without which `src/mcp`,
+  `src/testing`, and the test helpers get no diagnostics;
+- runs `clippy` for diagnostics (`[check] command = "clippy"`);
 - checks into a target directory of its own (`targetDir = true`), so analysis
   never waits on the lock that builds and test runs hold;
 - keeps two threads and no cache priming, for a small machine that is also

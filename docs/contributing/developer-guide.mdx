@@ -534,7 +534,7 @@ contained:
 | `tui` | off | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. Pulls `ratatui`/`crossterm` and enables `cli`. |
 | `gui` | off | Native OS dialogs and GUI automation. Pulls `rfd`/`enigo`; on Linux it needs GTK and X11 development packages. |
 | `s3` | off | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). |
-| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `rmcp-actix-web`, and `rmcp-router`. Enables `webdriver` and `cli`. |
+| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `axum`, and `rmcp-router`. Enables `webdriver` and `cli`. |
 | `mcp-client` | off | Enables `mcp::client` (`McpClient`). Enables `mcp-server`. |
 | `plugins` / `plugins-builtin` | off | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
 | `visual` | off | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |

@@ -801,7 +801,7 @@ async fn output_paths_that_leave_the_directory_are_refused() {
 // ----------------------------------------------------------------------
 
 #[test_log::test(tokio::test)]
-async fn the_browser_servers_offer_prompts_and_the_dev_server_does_not() {
+async fn all_servers_advertise_prompts_and_resources() {
     let dir = tempfile::tempdir().unwrap();
     let settings = || Settings::new(dir.path());
 
@@ -810,20 +810,17 @@ async fn the_browser_servers_offer_prompts_and_the_dev_server_does_not() {
     let sb = Client::start(sb::host(settings())).await;
     let dev = Client::start(dev::host(settings())).await;
 
-    for client in [&cdp, &driver, &sb] {
+    for client in [&cdp, &driver, &sb, &dev] {
         let capabilities = &client.initialized["capabilities"];
         assert!(capabilities.get("prompts").is_some(), "{capabilities}");
         assert!(capabilities.get("resources").is_some(), "{capabilities}");
     }
-    let capabilities = &dev.initialized["capabilities"];
-    assert!(capabilities.get("prompts").is_none(), "{capabilities}");
-    assert!(capabilities.get("resources").is_none(), "{capabilities}");
 }
 
 #[test]
 fn every_prompt_names_only_tools_its_server_has() {
     let dir = tempfile::tempdir().unwrap();
-    let hosts = [
+    let browser_hosts = [
         (
             "cdp",
             cdp::host(Settings::new(dir.path())).missing_prompt_tools(),
@@ -841,7 +838,7 @@ fn every_prompt_names_only_tools_its_server_has() {
         ),
     ];
 
-    for (server, missing, names) in hosts {
+    for (server, missing, names) in browser_hosts {
         assert!(
             missing.is_empty(),
             "{server}: prompts name missing tools {missing:?}"
@@ -852,6 +849,22 @@ fn every_prompt_names_only_tools_its_server_has() {
             "{server}"
         );
     }
+
+    let dev_host = dev::host(Settings::new(dir.path()));
+    assert!(
+        dev_host.missing_prompt_tools().is_empty(),
+        "dev: prompts name missing tools {:?}",
+        dev_host.missing_prompt_tools()
+    );
+    assert_eq!(
+        dev_host.prompt_names(),
+        [
+            "migrate-python-test",
+            "write-cdp-test",
+            "debug-selector",
+            "scaffold-plugin",
+        ]
+    );
 }
 
 #[test]
