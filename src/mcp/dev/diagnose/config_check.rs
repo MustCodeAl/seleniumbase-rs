@@ -264,7 +264,7 @@ pub(in crate::mcp::dev) fn config_report(
 
 pub(super) async fn check_config(ctx: Ctx<NoBrowser>, args: Args) -> Result<Output, ToolError> {
     let path = nonempty(&args, "path")?.map(confine).transpose()?;
-    let plugins = ctx.with_plugins(PluginSelection::clone);
+    let plugins = ctx.plugin_selection().clone();
     let value = tokio::task::spawn_blocking(move || {
         config_report(path.as_deref(), &|name| std::env::var(name).ok(), &plugins)
     })

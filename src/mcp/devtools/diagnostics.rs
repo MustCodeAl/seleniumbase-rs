@@ -5,10 +5,11 @@ use serde_json::{Map, Value, json};
 
 use super::{DevSession, bounded, page_op};
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::failure::shorten;
+use crate::mcp::network_watch::FailureDrain;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools<S: DevSession>() -> Vec<ToolDef<S>> {
     vec![
@@ -210,7 +211,11 @@ async fn get_console_messages<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<
 
 async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let watch = args.bool_or("watch", /* default = */ false)?;
-    let clear = args.bool_or("clear", /* default = */ false)?;
+    let drain = if args.bool_or("clear", /* default = */ false)? {
+        FailureDrain::Clear
+    } else {
+        FailureDrain::Keep
+    };
     let limit = bounded(
         &args,
         "limit",
@@ -224,10 +229,10 @@ async fn get_failed_requests<S: DevSession>(ctx: Ctx<S>, args: Args) -> Result<O
     } else {
         session
             .inner_mut()
-            .network_failures(/* clear = */ false)
+            .network_failures(FailureDrain::Keep)
             .is_some()
     };
-    let recorded = session.inner_mut().network_failures(clear);
+    let recorded = session.inner_mut().network_failures(drain);
     drop(session);
 
     let mut answer = json!({

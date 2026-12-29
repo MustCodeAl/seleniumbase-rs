@@ -30,7 +30,10 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 
 use super::sb_recorder::{MkrecOptions, validate_file_name};
 use crate::common::shutdown::Shutdown;
-use crate::common::tui_kit::{self, DEFAULT_SIZE, Input, Machine, TextBuffer, clip};
+use crate::common::tui_kit::{
+    self, DEFAULT_SIZE, Input, Machine, StatusLevel as Level, StatusMessage as Status, TextBuffer,
+    clip, draw_hints, draw_status,
+};
 use crate::utils::urls::normalize_page_url;
 
 /// The file the form starts with (Python's `new_recording.py`).
@@ -520,19 +523,6 @@ impl Action {
     }
 }
 
-/// How serious the message in the status row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Level {
-    Info,
-    Error,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Status {
-    level: Level,
-    text: String,
-}
-
 /// What the output pane shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Output {
@@ -656,10 +646,7 @@ impl RecorderApp {
     }
 
     fn say(&mut self, level: Level, text: impl Into<String>) {
-        self.status = Some(Status {
-            level,
-            text: text.into(),
-        });
+        tui_kit::say(&mut self.status, level, text);
     }
 
     /// Scrolls the output a page back (`ScrollDirection::Older`) or forward.
@@ -843,17 +830,7 @@ impl Machine for RecorderApp {
         draw_header(frame, chunks[0]);
         self.draw_form(frame, chunks[1]);
         self.draw_output(frame, chunks[2]);
-        if let Some(status) = &self.status {
-            let color = match status.level {
-                Level::Info => Color::Green,
-                Level::Error => Color::Red,
-            };
-            frame.render_widget(
-                Paragraph::new(clip(&status.text, usize::from(chunks[3].width)))
-                    .style(Style::default().fg(color)),
-                chunks[3],
-            );
-        }
+        draw_status(frame, chunks[3], self.status.as_ref());
         let hints = match self.focus {
             Field::File | Field::Url => {
                 "Esc quit  Tab next  Enter next/record  ^R record  ^T run  ^P replay  PgUp/PgDn"
@@ -863,11 +840,7 @@ impl Machine for RecorderApp {
             }
             _ => "Esc quit  Tab next  Space change  ^R record  ^T run  ^P replay  PgUp/PgDn output",
         };
-        frame.render_widget(
-            Paragraph::new(clip(hints, usize::from(chunks[4].width)))
-                .style(Style::default().fg(Color::Gray)),
-            chunks[4],
-        );
+        draw_hints(frame, chunks[4], hints);
     }
 
     fn finished(&self) -> bool {

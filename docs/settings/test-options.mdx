@@ -401,12 +401,10 @@ path. `SB_DATABASE_ENV`, key `database_env`.
 
 <ParamField path="--with-s3-logging" type="switch">
 
-Upload each test's logs to S3. `SB_WITH_S3_LOGGING`, key `with_s3_logging`.
-When a test ends, its `latest_logs/<test id>/` folder goes to the bucket
-`SB_S3_BUCKET` names (region `SB_S3_REGION`, else `AWS_REGION`, else
-`us-east-1`; key prefix `SB_S3_PREFIX`). It needs the feature `s3` of
-`seleniumbase-rs` in the tested crate; without it, or without a bucket, it logs a
-warning and does nothing.
+Legacy compatibility switch (`SB_WITH_S3_LOGGING`, key `with_s3_logging`).
+In-core S3 uploading moved to [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging)
+(which handles S3, Azure Blob Storage, and GCS using `SB_S3_BUCKET`, `SB_S3_REGION`,
+and `SB_S3_PREFIX`); setting this switch logs a migration warning.
 
 </ParamField>
 

@@ -2959,6 +2959,15 @@ expression: text
             "minimum": 1.0,
             "type": "integer"
           },
+          "find": {
+            "description": "Case-insensitive substring filter returning only matching nodes and their ancestor chain",
+            "type": "string"
+          },
+          "full": {
+            "default": false,
+            "description": "Also include readable static text blocks, not just interactive/landmark elements",
+            "type": "boolean"
+          },
           "include_hidden": {
             "default": false,
             "description": "Also list nodes that are not visible",
@@ -2982,6 +2991,11 @@ expression: text
           "scope": {
             "description": "Only look inside the first element this selector (or ref=eN) matches",
             "type": "string"
+          },
+          "viewport": {
+            "default": false,
+            "description": "Only include elements intersecting the current viewport (cannot combine with find)",
+            "type": "boolean"
           }
         },
         "type": "object"

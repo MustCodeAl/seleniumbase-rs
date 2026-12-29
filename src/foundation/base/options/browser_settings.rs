@@ -91,10 +91,11 @@ pub struct BrowserSettings {
     /// nor are its own requests blocked. A frame of the page's own site is blocked like the
     /// page.
     ///
-    /// Firefox, Safari and Internet Explorer have no DevTools channel through WebDriver, so
-    /// the setting blocks nothing there (a warning says so). The pure CDP engine blocks hosts
-    /// with `LaunchOptionsBuilder::ad_block`, and `BaseCase::ad_block` removes ad elements
-    /// from a page that loaded.
+    /// On Firefox WebDriver with BiDi enabled (auto-enabled when `ad_block` is true), hosts are
+    /// blocked via WebDriver BiDi network interception. Safari and Internet Explorer have no
+    /// DevTools or BiDi interception channel through WebDriver, so nothing is blocked there (a
+    /// warning says so). The pure CDP engine blocks hosts with `LaunchOptionsBuilder::ad_block`,
+    /// and `BaseCase::ad_block` removes ad elements from a page that loaded.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ad_block: bool,
     /// The hosts to refuse when `ad_block` is on. Unset, the built-in list is used; see

@@ -3,6 +3,7 @@ use super::*;
 #[cfg(test)]
 mod devtools_cli_tests {
     use super::*;
+    use crate::devtools::devtools_browser;
 
     fn try_parse(argv: &[&str]) -> Result<Cli, String> {
         try_parse_checked(argv)
@@ -1553,5 +1554,166 @@ mod page_cli_tests {
                 .install_path_in(home, Some(cfg), Some(data), None)
                 .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod session_cli_tests {
+    use super::*;
+    use crate::args::session::{SessionArgs, SessionCommand};
+
+    fn parse(argv: &[&str]) -> Cli {
+        try_parse_checked(argv).expect("session arguments parse")
+    }
+
+    #[test]
+    fn session_open_parses_url_name_port_json_and_global_headless() {
+        let cli = parse(&[
+            "sbrs",
+            "session",
+            "open",
+            "https://example.com",
+            "--name",
+            "work",
+            "--headless",
+            "--port",
+            "9223",
+            "--json",
+        ]);
+        assert!(cli.headless);
+        assert!(!cli.command.launches_browser());
+        assert!(!cli.command.needs_page());
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Open(open),
+        }) = cli.command
+        else {
+            panic!("expected session open");
+        };
+        assert_eq!(open.url, "https://example.com");
+        assert_eq!(open.name.as_deref(), Some("work"));
+        assert_eq!(open.port, Some(9223));
+        assert!(open.json);
+
+        let minimal = parse(&["sbrs", "--headless", "session", "open", "example.com"]);
+        assert!(minimal.headless);
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Open(open),
+        }) = minimal.command
+        else {
+            panic!("expected minimal session open");
+        };
+        assert_eq!(open.url, "example.com");
+        assert_eq!(open.name, None);
+        assert_eq!(open.port, None);
+        assert!(!open.json);
+    }
+
+    #[test]
+    fn session_list_snapshot_click_fill_eval_and_close_parse_all_flags() {
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::List(list),
+        }) = parse(&["sbrs", "session", "list", "--json", "--prune"]).command
+        else {
+            panic!("expected session list");
+        };
+        assert!(list.json && list.prune);
+
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Snapshot(snap),
+        }) = parse(&[
+            "sbrs", "session", "snapshot", "--name", "work", "--find", "Sign in", "--full",
+            "--json",
+        ])
+        .command
+        else {
+            panic!("expected session snapshot");
+        };
+        assert_eq!(snap.name.as_deref(), Some("work"));
+        assert_eq!(snap.find.as_deref(), Some("Sign in"));
+        assert!(snap.full && snap.json);
+
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Click(click),
+        }) = parse(&["sbrs", "session", "click", "e1", "--name", "work"]).command
+        else {
+            panic!("expected session click");
+        };
+        assert_eq!(click.selector, "e1");
+        assert_eq!(click.name.as_deref(), Some("work"));
+
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Fill(fill),
+        }) = parse(&[
+            "sbrs",
+            "session",
+            "fill",
+            "#email",
+            "alice@example.com",
+            "--name",
+            "work",
+        ])
+        .command
+        else {
+            panic!("expected session fill");
+        };
+        assert_eq!(fill.selector, "#email");
+        assert_eq!(fill.value, "alice@example.com");
+        assert_eq!(fill.name.as_deref(), Some("work"));
+
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Eval(eval),
+        }) = parse(&[
+            "sbrs",
+            "session",
+            "eval",
+            "document.title",
+            "--name",
+            "work",
+            "--json",
+        ])
+        .command
+        else {
+            panic!("expected session eval");
+        };
+        assert_eq!(eval.expr, "document.title");
+        assert_eq!(eval.name.as_deref(), Some("work"));
+        assert!(eval.json);
+
+        let Commands::Session(SessionArgs {
+            command: SessionCommand::Close(close),
+        }) = parse(&["sbrs", "session", "close", "--all", "--detach"]).command
+        else {
+            panic!("expected session close");
+        };
+        assert_eq!(close.name, None);
+        assert!(close.all && close.detach);
+    }
+
+    #[test]
+    fn session_rejects_invalid_invocations_and_conflicting_flags() {
+        for argv in [
+            &["sbrs", "session"][..],
+            &["sbrs", "session", "open"],
+            &[
+                "sbrs",
+                "session",
+                "open",
+                "https://example.com",
+                "--port",
+                "70000",
+            ],
+            &["sbrs", "session", "click"],
+            &["sbrs", "session", "fill", "#email"],
+            &["sbrs", "session", "eval"],
+            &["sbrs", "session", "close", "--name", "work", "--all"],
+            &["sbrs", "session", "list", "--json=true"],
+            &["sbrs", "session", "snapshot", "--full=false"],
+            &["sbrs", "session", "snapshot", "--name", "a", "--name", "b"],
+        ] {
+            assert!(
+                try_parse_checked(argv).is_err(),
+                "{argv:?} should have been rejected"
+            );
+        }
     }
 }

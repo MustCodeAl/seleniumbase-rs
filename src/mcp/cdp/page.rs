@@ -3,10 +3,10 @@
 use serde_json::{Value, json};
 
 use super::{Cdp, NO_WAIT, selector_prop, timeout_prop};
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{is_missing, json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 use crate::sb_cdp::State;
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {

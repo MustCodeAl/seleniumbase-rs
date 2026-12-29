@@ -125,7 +125,7 @@ variables:
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
   MBX_VERSION: "v2.6.1"
   # The MustCodeAl/unsloppy release tag installed and cached for the static verification job.
-  UNSLOPPY_VERSION: "v0.9.0"
+  UNSLOPPY_VERSION: "v0.10.1"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.
@@ -161,8 +161,9 @@ variables:
     - mise exec -- rustup component add clippy rustfmt
     - mise exec -- rustup show active-toolchain
 
-# Installs the static Linux x86_64 mbx binary with SHA-256 verification and enables mise's global
-# Cargo wrapper so `mise exec -- cargo ...` and `mise run ...` share `$CI_PROJECT_DIR/.mbx/`.
+# Installs the static Linux x86_64 mbx binary with SHA-256 verification, enables mise's global
+# Cargo wrapper so `mise exec -- cargo ...` and `mise run ...` share `$CI_PROJECT_DIR/.mbx/`,
+# and installs the `mold` linker (`aqua:rui314/mold`) via mise with `mold` + `ld.mold` on PATH.
 .mbx_install:
   - |
     if ! command -v mbx >/dev/null; then
@@ -183,6 +184,16 @@ variables:
   - mbx setup --global
   - export PATH="$HOME/.local/share/mbx/bin:$PATH"
   - mise exec -- which cargo
+  - |
+    if ! command -v mold >/dev/null || ! command -v ld.mold >/dev/null; then
+      MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+      mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+      mkdir -p "$HOME/.local/bin"
+      ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+      ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+    fi
+  - export PATH="$HOME/.local/bin:$PATH"
+  - mold --version
 
 # The cargo registry and mbx content-addressed action store inside `$CI_PROJECT_DIR` (GitLab
 # caches only paths under the project folder). `MBX_TARGET_VIEWS=0` keeps Cargo's local `target/`
@@ -203,6 +214,8 @@ variables:
     MBX_GC_AUTO: "0"
     MBX_SCHEDULER_TESTS: "1"
     MBX_SUMMARY: "ci"
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
   before_script:
     - !reference [.rust, before_script]
     - !reference [.mbx_install]

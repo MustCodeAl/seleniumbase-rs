@@ -570,6 +570,23 @@ fn crx_and_zip_extension_archives_unpack_if_missing_and_enable_debugging() {
     .expect("reuses extracted dir");
     assert_eq!(again[0], unpacked[0]);
     assert!(marker.is_file());
+
+    // Updating the archive contents in a reused user_data_dir re-extracts cleanly.
+    let mut updated_zip = SBASE_EXT_BYTES.to_vec();
+    updated_zip.extend_from_slice(b"trailing-comment");
+    std::fs::write(&zip_path, &updated_zip).expect("write updated zip");
+    let refreshed = super::unpack_extension_archives(
+        &[ExtensionArchive::try_new(&zip_path).expect("valid updated zip")],
+        tmp.path(),
+    )
+    .expect("re-extracts updated archive");
+    assert_eq!(refreshed[0], unpacked[0]);
+    assert!(refreshed[0].join("manifest.json").is_file());
+    assert!(
+        !marker.exists(),
+        "stale file from prior extraction should be removed when archive changes"
+    );
+
     assert!(super::crx_zip_payload(b"Cr24\x09\x00\x00\x00").is_err());
 }
 

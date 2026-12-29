@@ -1,215 +1,18 @@
-//! Proxies: the address of a proxy server or of a PAC file, checked the way
-//! Python SeleniumBase checks it, and the hosts that skip the proxy.
+//! Proxies: the address of a proxy server, checked the way Python SeleniumBase
+//! checks it, with conversions to [`Proxy`](crate::sb_cdp::Proxy).
 
 use std::fmt;
 use std::str::FromStr;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+pub use super::proxy_rules::{LOOPBACK_BYPASS_OVERRIDE, PacUrl, ProxyBypassList};
+use crate::base::net::Proxy;
+pub use crate::base::proxy_parse::ProxyScheme;
+use crate::base::proxy_parse::{
+    parse_host_port, parse_strict_credentials, redact_login, split_login,
+};
 use crate::error::SeleniumBaseError;
-
-/// Chromium `--proxy-bypass-list` token that routes loopback traffic through the proxy.
-pub const LOOPBACK_BYPASS_OVERRIDE: &str = "<-loopback>";
-
-/// Hosts that the browser reaches directly instead of through the proxy.
-///
-/// Python SeleniumBase takes it as `--proxy-bypass-list="*.foo.com;localhost"`:
-/// host patterns separated by semicolons. Chrome understands the same patterns
-/// (`*.foo.com`, `.foo.com`, `10.0.0.0/8`, `<local>` for names without a dot).
-/// It only applies to a proxy named with
-/// [`proxy`](crate::BrowserConfigBuilder::proxy); a PAC file decides for
-/// itself which hosts skip the proxy.
-///
-/// # Examples
-///
-/// ```
-/// use seleniumbase_rs::browser::options::ProxyBypassList;
-///
-/// let list: ProxyBypassList = "*.example.com; localhost".parse()?;
-/// assert_eq!(list.hosts(), ["*.example.com", "localhost"]);
-/// assert_eq!(list.to_chrome_value().as_deref(), Some("*.example.com;localhost"));
-/// assert!(ProxyBypassList::default().to_chrome_value().is_none());
-/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
-/// ```
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(transparent)]
-pub struct ProxyBypassList(Vec<String>);
-
-impl ProxyBypassList {
-    /// A list of `hosts`. Each is trimmed and empty ones are dropped.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if a host contains a semicolon, a comma or whitespace,
-    /// which Chrome would read as two entries.
-    pub fn try_new(
-        hosts: impl IntoIterator<Item = impl AsRef<str>>,
-    ) -> Result<Self, SeleniumBaseError> {
-        let mut list = Vec::new();
-        for host in hosts {
-            let host = host.as_ref().trim();
-            if host.is_empty() {
-                continue;
-            }
-            if host.contains([';', ',']) || host.contains(char::is_whitespace) {
-                return Err(SeleniumBaseError::parse(
-                    host,
-                    "one host pattern without semicolons, commas or spaces",
-                ));
-            }
-            list.push(host.to_owned());
-        }
-        Ok(Self(list))
-    }
-
-    /// Creates a bypass list containing Chrome's `<-loopback>` override so loopback traffic
-    /// (`127.0.0.1`, `localhost`, `[::1]`) is routed through the configured proxy.
-    #[must_use]
-    pub fn from_loopback_override() -> Self {
-        Self(vec![LOOPBACK_BYPASS_OVERRIDE.to_owned()])
-    }
-
-    /// The host patterns.
-    #[must_use]
-    pub fn hosts(&self) -> &[String] {
-        &self.0
-    }
-
-    /// Whether no host skips the proxy.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// The value of Chrome's `--proxy-bypass-list`, or `None` for an empty list.
-    #[must_use]
-    pub fn to_chrome_value(&self) -> Option<String> {
-        (!self.0.is_empty()).then(|| self.0.join(";"))
-    }
-}
-
-impl fmt::Display for ProxyBypassList {
-    /// Formats as the semicolon-separated text Python takes.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0.join(";"))
-    }
-}
-
-impl FromStr for ProxyBypassList {
-    type Err = SeleniumBaseError;
-
-    /// Reads patterns separated by semicolons or commas.
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        Self::try_new(text.split([';', ',']))
-    }
-}
-
-/// How a browser talks to its proxy server.
-///
-/// The text before `://` in a proxy address; an address without one is an HTTP
-/// proxy, as in Python SeleniumBase.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum ProxyScheme {
-    /// A plain HTTP proxy, the default.
-    #[default]
-    Http,
-    /// An HTTP proxy that the browser reaches over TLS.
-    Https,
-    /// A SOCKS version 4 proxy.
-    Socks4,
-    /// A SOCKS version 5 proxy.
-    Socks5,
-    /// A SOCKS version 5 proxy that resolves host names itself.
-    Socks5h,
-}
-
-impl ProxyScheme {
-    /// The scheme as it is written in an address.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Http => "http",
-            Self::Https => "https",
-            Self::Socks4 => "socks4",
-            Self::Socks5 => "socks5",
-            Self::Socks5h => "socks5h",
-        }
-    }
-
-    /// Whether it is one of the SOCKS schemes.
-    #[must_use]
-    pub const fn is_socks(self) -> bool {
-        matches!(self, Self::Socks4 | Self::Socks5 | Self::Socks5h)
-    }
-
-    fn from_name(name: &str) -> Option<Self> {
-        match name.to_ascii_lowercase().as_str() {
-            "http" => Some(Self::Http),
-            "https" => Some(Self::Https),
-            "socks4" => Some(Self::Socks4),
-            "socks5" => Some(Self::Socks5),
-            "socks5h" => Some(Self::Socks5h),
-            _ => None,
-        }
-    }
-}
-
-/// Splits the `user:password@` login off `text`, which is a proxy address or the
-/// URL of a PAC file (`has_path`), and returns it with `text` as it is without
-/// it.
-///
-/// The login may come first (`user:pass@http://host/x.pac`, `user:pass@host:1`)
-/// or sit in the authority of a URL (`http://user:pass@host/x.pac`).
-fn split_login(text: &str, has_path: bool) -> (Option<&str>, String) {
-    let scheme_end = text.find("://");
-    if let (Some(at), Some(scheme)) = (text.find('@'), scheme_end)
-        && at < scheme
-    {
-        return (Some(&text[..at]), text[at + 1..].to_owned());
-    }
-    let start = scheme_end.map_or(0, |scheme| scheme + 3);
-    let end = if has_path {
-        text[start..]
-            .find('/')
-            .map_or(text.len(), |slash| start + slash)
-    } else {
-        text.len()
-    };
-    match text[start..end].rfind('@') {
-        Some(at) => {
-            let at = start + at;
-            (
-                Some(&text[start..at]),
-                format!("{}{}", &text[..start], &text[at + 1..]),
-            )
-        }
-        None => (None, text.to_owned()),
-    }
-}
-
-/// `text` with the password of its login hidden (`user:***@`), for an error
-/// message or a log.
-fn redacted(text: &str, has_path: bool) -> String {
-    let (login, rest) = split_login(text, has_path);
-    let Some(login) = login else {
-        return rest;
-    };
-    let shown = format!("{}:***@", login.split(':').next().unwrap_or_default());
-    if text.starts_with(login) && text[login.len()..].starts_with('@') {
-        return format!("{shown}{rest}");
-    }
-    match rest.split_once("://") {
-        Some((scheme, host)) => format!("{scheme}://{shown}{host}"),
-        None => format!("{shown}{rest}"),
-    }
-}
-
-/// `user:password` as a pair, or `None` when `login` is not one.
-fn credentials_of(login: &str) -> Option<(String, String)> {
-    let (user, password) = login.split_once(':')?;
-    (!user.is_empty()).then(|| (user.to_owned(), password.to_owned()))
-}
 
 /// A proxy server written `[scheme://][user:password@]host:port`.
 ///
@@ -330,6 +133,24 @@ impl ProxyAddress {
     }
 }
 
+impl From<&ProxyAddress> for Proxy {
+    fn from(address: &ProxyAddress) -> Self {
+        Self::from_parts(
+            address.chrome_server(),
+            address
+                .credentials()
+                .map(|(user, pass)| (user.to_owned(), pass.to_owned())),
+        )
+    }
+}
+
+impl From<ProxyAddress> for Proxy {
+    fn from(address: ProxyAddress) -> Self {
+        let server = address.chrome_server();
+        Self::from_parts(server, address.credentials)
+    }
+}
+
 impl FromStr for ProxyAddress {
     type Err = SeleniumBaseError;
 
@@ -347,44 +168,23 @@ impl FromStr for ProxyAddress {
             SeleniumBaseError::invalid_config(format!(
                 "Proxy string \"{}\" is NOT in the expected \"ip_address:port\" or \
                  \"server:port\" format (schemes: http, https, socks4, socks5, socks5h)",
-                redacted(text, false)
+                redact_login(text, false)
             ))
         };
         let (login, rest) = split_login(text, /* has_path = */ false);
         let credentials = match login {
-            Some(login) => Some(credentials_of(login).ok_or_else(invalid)?),
+            Some(login) => Some(parse_strict_credentials(login).ok_or_else(invalid)?),
             None => None,
         };
         let (scheme, address) = match rest.split_once("://") {
             Some((name, address)) => (ProxyScheme::from_name(name).ok_or_else(invalid)?, address),
             None => (ProxyScheme::Http, rest.as_str()),
         };
-        let address = address.strip_suffix('/').unwrap_or(address);
-        let (host, port) = address.rsplit_once(':').ok_or_else(invalid)?;
-        let plain_host = !host.is_empty()
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
-        let ipv6_host = host.len() > 2
-            && host.starts_with('[')
-            && host.ends_with(']')
-            && host[1..host.len() - 1]
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() || matches!(b, b':' | b'.'));
-        if !plain_host && !ipv6_host {
-            return Err(invalid());
-        }
-        let port = port
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| port.parse::<u16>().ok())
-            .flatten()
-            .filter(|port| *port != 0)
-            .ok_or_else(invalid)?;
+        let (host, port) = parse_host_port(address).ok_or_else(invalid)?;
         if scheme.is_socks() && credentials.is_some() {
             return Err(SeleniumBaseError::invalid_config(format!(
                 "a SOCKS proxy cannot take a username and password in Chrome or Firefox: {}",
-                redacted(text, false)
+                redact_login(text, false)
             )));
         }
         Ok(Self {
@@ -411,116 +211,6 @@ impl fmt::Debug for ProxyAddress {
     // By hand: the password must not reach a log.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("ProxyAddress")
-            .field(&format_args!("{self}"))
-            .finish()
-    }
-}
-
-/// The URL of a proxy auto-config (PAC) file, written `[user:password@]URL`.
-///
-/// Python SeleniumBase takes it as `--proxy-pac-url`. The URL must end in
-/// `.pac`; a missing scheme means `http://`. A login may come first
-/// (`user:pass@http://host/proxy.pac`) or sit in the URL
-/// (`http://user:pass@host/proxy.pac`); either way [`url`](Self::url) has none,
-/// since a browser is never given it, and [`Debug`](fmt::Debug) and
-/// [`Display`](fmt::Display) hide the password.
-///
-/// # Examples
-///
-/// ```
-/// use seleniumbase_rs::browser::options::PacUrl;
-///
-/// let pac: PacUrl = "user:secret@http://pac.example/proxy.pac".parse()?;
-/// assert_eq!(pac.url(), "http://pac.example/proxy.pac");
-/// assert_eq!(pac.credentials(), Some(("user", "secret")));
-/// assert!("http://pac.example/proxy.js".parse::<PacUrl>().is_err());
-/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
-/// ```
-#[derive(Clone, Eq, PartialEq)]
-pub struct PacUrl {
-    url: String,
-    credentials: Option<(String, String)>,
-}
-
-impl PacUrl {
-    /// The URL of the PAC file, without a login.
-    #[must_use]
-    pub fn url(&self) -> &str {
-        &self.url
-    }
-
-    /// The user name and password, when the address has them.
-    #[must_use]
-    pub fn credentials(&self) -> Option<(&str, &str)> {
-        self.credentials
-            .as_ref()
-            .map(|(user, password)| (user.as_str(), password.as_str()))
-    }
-
-    /// The `network.proxy.*` preferences that make Firefox use the file.
-    #[must_use]
-    pub fn firefox_preferences(&self) -> Map<String, Value> {
-        let mut prefs = Map::new();
-        prefs.insert("network.proxy.type".into(), json!(2));
-        prefs.insert("network.proxy.autoconfig_url".into(), json!(self.url));
-        prefs
-    }
-}
-
-impl FromStr for PacUrl {
-    type Err = SeleniumBaseError;
-
-    /// Reads `[user:password@]URL`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the URL does not end in `.pac` (any letter case),
-    /// has a scheme other than `http`, `https` or `file`, or the login is not
-    /// `user:password`. The password is never part of the message.
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let text = text.trim();
-        let invalid = || {
-            SeleniumBaseError::invalid_config(format!(
-                "The proxy PAC URL must end with \".pac\": {}",
-                redacted(text, true)
-            ))
-        };
-        let (login, rest) = split_login(text, /* has_path = */ true);
-        let credentials = match login {
-            Some(login) => Some(credentials_of(login).ok_or_else(invalid)?),
-            None => None,
-        };
-        let url = if rest.contains("://") {
-            rest
-        } else {
-            format!("http://{rest}")
-        };
-        let scheme_ok = url.split_once("://").is_some_and(|(scheme, _)| {
-            ["http", "https", "file"]
-                .iter()
-                .any(|known| scheme.eq_ignore_ascii_case(known))
-        });
-        if !scheme_ok || !url.to_ascii_lowercase().ends_with(".pac") {
-            return Err(invalid());
-        }
-        Ok(Self { url, credentials })
-    }
-}
-
-impl fmt::Display for PacUrl {
-    /// Writes the URL with `user:***@` in front when there is a login.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some((user, _)) = &self.credentials {
-            write!(f, "{user}:***@")?;
-        }
-        f.write_str(&self.url)
-    }
-}
-
-impl fmt::Debug for PacUrl {
-    // By hand: the password must not reach a log.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("PacUrl")
             .field(&format_args!("{self}"))
             .finish()
     }
@@ -608,7 +298,10 @@ mod address_tests {
             "ftp://user:hunter2@host:21",
             "user:hunter2@host:notaport",
         ] {
-            let error = text.parse::<ProxyAddress>().unwrap_err().to_string();
+            let error = text
+                .parse::<ProxyAddress>()
+                .expect_err("invalid proxy must fail")
+                .to_string();
             assert!(
                 error.contains("is NOT in the expected"),
                 "{text:?}: {error}"
@@ -617,7 +310,7 @@ mod address_tests {
         }
         let error = "ftp://user:hunter2@host:21"
             .parse::<ProxyAddress>()
-            .unwrap_err()
+            .expect_err("ftp proxy must fail")
             .to_string();
         assert!(error.contains("ftp://user:***@host:21"), "{error}");
     }
@@ -627,7 +320,7 @@ mod address_tests {
         for scheme in ["socks4", "socks5", "socks5h"] {
             let error = format!("{scheme}://user:hunter2@host:1080")
                 .parse::<ProxyAddress>()
-                .unwrap_err()
+                .expect_err("SOCKS with login must fail")
                 .to_string();
             assert!(
                 error.contains("a SOCKS proxy cannot take a username and password"),
@@ -652,6 +345,19 @@ mod address_tests {
         ] {
             assert_eq!(parse(text).chrome_server(), server, "{text}");
         }
+    }
+
+    #[test]
+    fn converting_to_proxy_preserves_chrome_server_and_credentials() {
+        let socks = parse("socks5h://10.0.0.1:1080");
+        let proxy = Proxy::from(&socks);
+        assert_eq!(proxy.server(), "socks5://10.0.0.1:1080");
+        assert_eq!(proxy.credentials(), None);
+
+        let authed = parse("https://alice:s3:cret@proxy.example:8443");
+        let proxy = Proxy::from(authed);
+        assert_eq!(proxy.server(), "https://proxy.example:8443");
+        assert_eq!(proxy.credentials(), Some(("alice", "s3:cret")));
     }
 
     #[test]
@@ -698,7 +404,9 @@ mod address_tests {
 
     #[test]
     fn the_bypass_list_becomes_firefoxs_no_proxies_on() {
-        let bypass: ProxyBypassList = "*.example.com;localhost;10.0.0.0/8".parse().unwrap();
+        let bypass: ProxyBypassList = "*.example.com;localhost;10.0.0.0/8"
+            .parse()
+            .expect("valid bypass list");
         let prefs = parse("h:1").firefox_preferences(&bypass);
         assert_eq!(
             prefs["network.proxy.no_proxies_on"],
@@ -706,128 +414,5 @@ mod address_tests {
         );
         let prefs = parse("h:1").firefox_preferences(&ProxyBypassList::default());
         assert!(!prefs.contains_key("network.proxy.no_proxies_on"));
-    }
-
-    #[test]
-    fn a_pac_url_is_read_with_or_without_a_login() {
-        let cases = [
-            (
-                "http://pac.example/proxy.pac",
-                "http://pac.example/proxy.pac",
-                None,
-            ),
-            (
-                "pac.example/proxy.pac",
-                "http://pac.example/proxy.pac",
-                None,
-            ),
-            (
-                "https://pac.example/a/B.PAC",
-                "https://pac.example/a/B.PAC",
-                None,
-            ),
-            ("file:///tmp/proxy.pac", "file:///tmp/proxy.pac", None),
-            (
-                "user:secret@http://pac.example/proxy.pac",
-                "http://pac.example/proxy.pac",
-                Some(("user", "secret")),
-            ),
-            (
-                "http://user:secret@pac.example/proxy.pac",
-                "http://pac.example/proxy.pac",
-                Some(("user", "secret")),
-            ),
-            (
-                "user:secret@pac.example/proxy.pac",
-                "http://pac.example/proxy.pac",
-                Some(("user", "secret")),
-            ),
-        ];
-        for (text, url, credentials) in cases {
-            let pac: PacUrl = text.parse().unwrap();
-            assert_eq!(pac.url(), url, "{text}");
-            assert_eq!(pac.credentials(), credentials, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_pac_url_must_end_in_pac_and_the_message_hides_the_password() {
-        for text in [
-            "http://pac.example/proxy.js",
-            "http://pac.example/",
-            "ftp://pac.example/proxy.pac",
-            "user:hunter2@http://pac.example/proxy.js",
-            "http://user:hunter2@pac.example/proxy.js",
-            "justauser@http://pac.example/proxy.pac",
-        ] {
-            let error = text.parse::<PacUrl>().unwrap_err().to_string();
-            assert!(
-                error.contains("The proxy PAC URL must end with \".pac\": "),
-                "{text}: {error}"
-            );
-            assert!(!error.contains("hunter2"), "{error}");
-        }
-        let error = "user:hunter2@http://pac.example/proxy.js"
-            .parse::<PacUrl>()
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.ends_with("user:***@http://pac.example/proxy.js"),
-            "{error}"
-        );
-        let pac: PacUrl = "user:hunter2@pac.example/proxy.pac".parse().unwrap();
-        assert!(!format!("{pac:?} {pac}").contains("hunter2"));
-    }
-
-    #[test]
-    fn firefox_reads_a_pac_file_through_its_autoconfig_url() {
-        let pac: PacUrl = "http://pac.example/proxy.pac".parse().unwrap();
-        assert_eq!(
-            Value::Object(pac.firefox_preferences()),
-            json!({
-                "network.proxy.type": 2,
-                "network.proxy.autoconfig_url": "http://pac.example/proxy.pac",
-            })
-        );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn patterns_split_on_semicolons_and_commas_and_are_trimmed() {
-        let list: ProxyBypassList = "*.foo.com; localhost,10.0.0.0/8;;".parse().unwrap();
-        assert_eq!(list.hosts(), ["*.foo.com", "localhost", "10.0.0.0/8"]);
-        assert_eq!(list.to_string(), "*.foo.com;localhost;10.0.0.0/8");
-    }
-
-    #[test]
-    fn an_empty_list_passes_no_flag() {
-        assert!(ProxyBypassList::default().to_chrome_value().is_none());
-        assert!("".parse::<ProxyBypassList>().unwrap().is_empty());
-        assert!(" ; ".parse::<ProxyBypassList>().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_pattern_chrome_would_split_in_two_is_refused() {
-        assert!(ProxyBypassList::try_new(["a;b"]).is_err());
-        assert!(ProxyBypassList::try_new(["a,b"]).is_err());
-        assert!(ProxyBypassList::try_new(["a b"]).is_err());
-        assert!(ProxyBypassList::try_new(["a", "<local>"]).is_ok());
-    }
-
-    #[test]
-    fn it_is_written_as_a_plain_list() {
-        let list = ProxyBypassList::try_new(["a.com", "b.com"]).unwrap();
-        assert_eq!(
-            serde_json::to_string(&list).unwrap(),
-            r#"["a.com","b.com"]"#
-        );
-        assert_eq!(
-            serde_json::from_str::<ProxyBypassList>(r#"["a.com","b.com"]"#).unwrap(),
-            list
-        );
     }
 }

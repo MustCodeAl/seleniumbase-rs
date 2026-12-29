@@ -36,14 +36,7 @@ pub(crate) async fn resolve(
             json!({}),
         ));
     }
-    let client = reqwest::Client::builder()
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .build()
-        .map_err(|_error| {
-            SeleniumBaseError::cdp_driver("cannot build debugger discovery client")
-        })?;
+    let client = build_probe_client(timeout)?;
     // A non-root path identifies the plugin's token URL. Never send that token
     // in a version probe, a redirect, a proxy request, or an error message.
     let discovered = !matches!(url.path(), "" | "/" | "/json/version");
@@ -187,9 +180,80 @@ async fn discover_tauri(
     Ok(endpoint)
 }
 
-/// Whether `url` names this machine, in the spellings the plugin uses.
+/// Builds a no-proxy, no-redirect HTTP client with explicit connect and total timeouts.
+fn build_probe_client(timeout: std::time::Duration) -> Result<reqwest::Client, SeleniumBaseError> {
+    crate::install_tls_provider();
+    reqwest::Client::builder()
+        .connect_timeout(timeout)
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .build()
+        .map_err(|error| {
+            SeleniumBaseError::cdp_driver("cannot build debugger discovery client")
+                .with_source(error)
+        })
+}
+
+/// Validates that `http_url` is an `http` or `https` DevTools endpoint without
+/// credentials or fragments.
+fn parse_http_endpoint(http_url: &str, step: &str) -> Result<url::Url, SeleniumBaseError> {
+    let mut url = parse_address(http_url)?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(SeleniumBaseError::invalid_config(format!(
+            "{step} requires an http or https endpoint"
+        )));
+    }
+    url.set_query(None);
+    Ok(url)
+}
+
+/// Queries `<http_url>/json/version` on a Chromium DevTools HTTP endpoint.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+/// `http_url` is not a valid `http`/`https` endpoint without credentials or a
+/// fragment, and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+/// request fails, times out, exceeds the response size limit, or returns
+/// invalid JSON.
+pub async fn probe_version(
+    http_url: &str,
+    timeout: std::time::Duration,
+) -> Result<Value, SeleniumBaseError> {
+    let mut url = parse_http_endpoint(http_url, "DevTools version probe")?;
+    url.set_path("/json/version");
+    let client = build_probe_client(timeout)?;
+    get_json(&client, &url, "DevTools version probe").await
+}
+
+/// Queries `<http_url>/json/list` on a Chromium DevTools HTTP endpoint and
+/// returns the advertised target entries.
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if
+/// `http_url` is not a valid `http`/`https` endpoint without credentials or a
+/// fragment, and [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the
+/// request fails, times out, exceeds the response size limit, or does not
+/// return a JSON array.
+pub async fn probe_list(
+    http_url: &str,
+    timeout: std::time::Duration,
+) -> Result<Vec<Value>, SeleniumBaseError> {
+    let mut url = parse_http_endpoint(http_url, "DevTools target list probe")?;
+    url.set_path("/json/list");
+    let client = build_probe_client(timeout)?;
+    let value = get_json(&client, &url, "DevTools target list probe").await?;
+    value.as_array().cloned().ok_or_else(|| {
+        SeleniumBaseError::cdp_driver("DevTools target list probe did not return a JSON array")
+    })
+}
+
+/// Whether `url` names this machine.
 fn is_loopback(url: &url::Url) -> bool {
-    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    url.host_str()
+        .is_some_and(crate::base::net_host::is_loopback_host)
 }
 
 /// The most a discovery or version reply may weigh. Both are a few hundred

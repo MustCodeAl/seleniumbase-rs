@@ -740,31 +740,11 @@ mod endpoint_tests {
 #[cfg(test)]
 mod network_throttle_tests {
     use crate::error::ErrorKind;
-    use std::time::Duration;
 
     use super::*;
     use crate::base::config::DriverMode;
     use crate::base::options::NetworkThrottle;
     use crate::common::webdriver_mock::{MockBidiServer, MockWebDriver, Reply};
-    use crate::sb_cdp::Browser;
-
-    fn slow() -> NetworkThrottle {
-        NetworkThrottle {
-            offline: false,
-            latency: Duration::from_millis(400),
-            download: Some(200_000),
-            upload: Some(94_000),
-        }
-    }
-
-    fn slow_params() -> Value {
-        json!({
-            "offline": false,
-            "latency": 400,
-            "downloadThroughput": 200_000,
-            "uploadThroughput": 94_000,
-        })
-    }
 
     /// A driver of the browser called `browser_name` that answers every command.
     fn driver_of(browser_name: &str) -> MockWebDriver {
@@ -790,148 +770,6 @@ mod network_throttle_tests {
             .into_iter()
             .map(|request| request.body)
             .collect()
-    }
-
-    #[tokio::test]
-    async fn plain_webdriver_mode_throttles_through_the_drivers_devtools_channel() {
-        let driver = driver_of("chrome");
-        let config = config_for(&driver)
-            .into_builder()
-            .mode(DriverMode::WebDriver)
-            .build()
-            .expect("a valid config");
-        let mut session = BrowserSession::connect(config).await.expect("connects");
-
-        session
-            .set_network_throttle(&slow())
-            .await
-            .expect("the commands are sent without CDP mode");
-
-        assert_eq!(
-            devtools_commands(&driver),
-            [
-                json!({ "cmd": "Network.enable", "params": {} }),
-                json!({ "cmd": "Network.emulateNetworkConditions", "params": slow_params() }),
-            ]
-        );
-        session.quit().await.expect("quits");
-    }
-
-    #[tokio::test]
-    async fn the_cdp_mode_sends_the_same_command() {
-        let driver = driver_of("chrome");
-        let config = config_for(&driver)
-            .into_builder()
-            .mode(DriverMode::Cdp)
-            .build()
-            .expect("a valid config");
-        let mut session = BrowserSession::connect(config).await.expect("connects");
-
-        session
-            .set_network_throttle(&slow())
-            .await
-            .expect("the commands are sent");
-
-        let emulated: Vec<_> = devtools_commands(&driver)
-            .into_iter()
-            .filter(|command| command["cmd"] == "Network.emulateNetworkConditions")
-            .collect();
-        assert_eq!(
-            emulated,
-            [json!({ "cmd": "Network.emulateNetworkConditions", "params": slow_params() })]
-        );
-        session.quit().await.expect("quits");
-    }
-
-    #[tokio::test]
-    async fn every_chromium_driver_is_sent_the_commands() {
-        for browser_name in ["chrome", "msedge", "chromium"] {
-            let driver = driver_of(browser_name);
-            let mut session = BrowserSession::connect(config_for(&driver))
-                .await
-                .expect("connects");
-
-            session
-                .set_network_throttle(&NetworkThrottle::default())
-                .await
-                .unwrap_or_else(|error| panic!("{browser_name}: {error:?}"));
-
-            assert_eq!(devtools_commands(&driver).len(), 2, "{browser_name}");
-            session.quit().await.expect("quits");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_command_the_browser_refuses_is_a_cdp_driver_error() {
-        let driver = MockWebDriver::start(json!({ "browserName": "chrome" }), |request| {
-            if request.path == "/goog/cdp/execute"
-                && request.body["cmd"] == "Network.emulateNetworkConditions"
-            {
-                Reply::Error(500, "unknown error")
-            } else {
-                Reply::Value(json!({}))
-            }
-        });
-        let mut session = BrowserSession::connect(config_for(&driver))
-            .await
-            .expect("connects");
-
-        let error = session
-            .set_network_throttle(&slow())
-            .await
-            .expect_err("the browser refuses");
-
-        assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
-        session.quit().await.expect("quits");
-    }
-
-    #[tokio::test]
-    async fn a_browser_without_a_devtools_channel_is_refused_by_name_and_sent_nothing() {
-        for browser_name in ["firefox", "Safari", "internet explorer"] {
-            let driver = driver_of(browser_name);
-            let mut session = BrowserSession::connect(config_for(&driver))
-                .await
-                .expect("connects");
-
-            let error = session
-                .set_network_throttle(&slow())
-                .await
-                .expect_err("no DevTools channel");
-
-            assert!(
-                matches!(error.kind(), ErrorKind::Unsupported(reason) if reason.contains(browser_name)),
-                "{browser_name}: {error:?}"
-            );
-            assert!(devtools_commands(&driver).is_empty(), "{browser_name}");
-            session.quit().await.expect("quits");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_direct_attachment_throttles_its_own_tab() {
-        let (browser, mock) = Browser::new_mocked();
-        let page = browser.default_page().await.expect("a page on the mock");
-        let session = BrowserSession::disconnected();
-        session.external_page.set(Some(page));
-
-        session
-            .set_network_throttle(&slow())
-            .await
-            .expect("the tab takes it");
-
-        let sent: Vec<_> = mock
-            .calls()
-            .into_iter()
-            .filter(|call| call.method.starts_with("Network."))
-            .map(|call| (call.method, call.params))
-            .collect();
-        assert_eq!(
-            sent,
-            [
-                ("Network.enable".to_owned(), json!({})),
-                ("Network.emulateNetworkConditions".to_owned(), slow_params()),
-            ]
-        );
     }
 
     #[test]

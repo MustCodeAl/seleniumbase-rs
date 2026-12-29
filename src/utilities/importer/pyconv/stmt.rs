@@ -7,7 +7,7 @@ use super::expr::CallHoist;
 use super::table::{K, TIMEOUT, typed};
 use super::tr::{Skip, Tr, Ty, bind_in, one_line, py_repr, quote, rust_ident};
 use crate::common::arena::ScratchArena;
-use crate::utilities::python_importer::ImportSeverity;
+use crate::utilities::importer::script_import_options::ImportSeverity;
 
 /// First line of a statement's source for unconverted placeholder comments.
 fn first_line(text: &str) -> String {
@@ -359,6 +359,20 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
     }
 
     fn expr_stmt(&mut self, stmt: &Stmt<'src, A>, expr: &Expr<'src, A>) {
+        if let Expr::Attr(base, attr) = expr
+            && let Some(result) = self.try_selenium_attr(base, attr)
+        {
+            match result {
+                Ok(rendered) => {
+                    if !rendered.code.is_empty() {
+                        self.emit(format!("let _ = {};", rendered.code));
+                    }
+                    self.flush_notes(stmt.line);
+                }
+                Err(skip) => self.skip_stmt(stmt, &skip),
+            }
+            return;
+        }
         let Expr::Call(func, args) = expr else {
             // A bare string is a docstring; anything else does nothing.
             if !matches!(expr, Expr::Str(_) | Expr::Name(_)) {
@@ -404,6 +418,12 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     || is_playwright_new_page(value)
                 {
                     self.receivers.insert((*name).to_owned());
+                    return;
+                }
+                if let Some(outcome) = self.try_selenium_assign(name, value) {
+                    if let Err(skip) = outcome {
+                        self.skip_stmt(stmt, &skip);
+                    }
                     return;
                 }
                 self.failed.insert((*name).to_owned());
@@ -512,6 +532,10 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
     /// `name = code`: a new `let`, or an assignment to a variable of an outer
     /// block (which makes that variable `mut`).
     fn bind_name(&mut self, name: &str, code: String, ty: Ty) {
+        if name == "_" {
+            self.emit(format!("let _ = {code};"));
+            return;
+        }
         let in_current = self
             .scopes
             .last()
@@ -592,6 +616,14 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         test: &Expr<'src, A>,
         message: Option<&Expr<'src, A>>,
     ) {
+        if message.is_none()
+            && let Some(outcome) = self.try_selenium_assert(test)
+        {
+            if let Err(skip) = outcome {
+                self.skip_stmt(stmt, &skip);
+            }
+            return;
+        }
         let condition = match self.condition(test) {
             Ok(condition) => condition,
             Err(skip) => {

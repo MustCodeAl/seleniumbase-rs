@@ -792,11 +792,11 @@ async fn launch_retrying_core(options: &LaunchOptions) -> Result<BrowserCore, Se
 }
 
 async fn launch_once_core(options: &LaunchOptions) -> Result<BrowserCore, SeleniumBaseError> {
-    let launched = launch(options).await?;
+    let mut launched = launch(options).await?;
     let client = Arc::new(Client::connect(&launched.ws_url).await?);
     let core = BrowserCore::from_parts(
         client,
-        Some(launched.child),
+        launched.child.take(),
         launched.profile,
         Some(launched.guard),
         (LOCAL_HOST.to_owned(), launched.port),
@@ -1003,7 +1003,24 @@ pub(super) async fn launch_mocked_core(
     launched
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::sb_cdp) enum CloseMode {
+    /// Closes launched browsers (`Browser.close` + process wait/kill) and detaches attached ones.
+    Default,
+    /// Detaches from the browser without sending `Browser.close` or terminating any child process.
+    Detach,
+    /// Always sends `Browser.close` before disconnecting, even for externally attached browsers.
+    ForceClose,
+}
+
 pub(super) async fn close_core(core: &BrowserCore) -> Result<(), SeleniumBaseError> {
+    close_core_with_mode(core, CloseMode::Default).await
+}
+
+pub(in crate::sb_cdp) async fn close_core_with_mode(
+    core: &BrowserCore,
+    mode: CloseMode,
+) -> Result<(), SeleniumBaseError> {
     #[cfg(feature = "plugins")]
     if core.inner().plugins_open.swap(false, Ordering::SeqCst) {
         super::plugin_hooks::before_close(
@@ -1017,25 +1034,44 @@ pub(super) async fn close_core(core: &BrowserCore) -> Result<(), SeleniumBaseErr
     for task in tasks {
         task.abort();
     }
-    if core.inner().attached.load(Ordering::SeqCst) {
+    if core.inner().attached.load(Ordering::SeqCst) || mode == CloseMode::Detach {
         core.release_attached().await;
     }
     core.close_all_page_clients().await;
 
-    if let Some(mut child) = core.inner().process.lock().await.take() {
-        if tokio::time::timeout(GRACEFUL_CLOSE, core.execute("Browser.close", json!({})))
+    let child_opt = core.inner().process.lock().await.take();
+    let should_close_browser = match mode {
+        CloseMode::Detach => false,
+        CloseMode::Default => child_opt.is_some(),
+        CloseMode::ForceClose => true,
+    };
+    if should_close_browser
+        && tokio::time::timeout(GRACEFUL_CLOSE, core.execute("Browser.close", json!({})))
             .await
             .is_err()
-        {
-            tracing::debug!("graceful Browser.close timed out");
+    {
+        tracing::debug!("graceful Browser.close timed out");
+    }
+    if mode == CloseMode::Detach {
+        if let Some(mut guard) = locked(&core.inner().guard).take() {
+            guard.disarm();
         }
-        if tokio::time::timeout(GRACEFUL_CLOSE, child.wait())
+        if let Some(profile) = locked(&core.inner().profile).take() {
+            let kept = profile.keep();
+            tracing::debug!(
+                path = %kept.display(),
+                "preserved temporary browser profile directory on detach"
+            );
+        }
+        // `launch` omits `kill_on_drop(true)`, so dropping the handle leaves the process running.
+        drop(child_opt);
+    } else if let Some(mut child) = child_opt
+        && tokio::time::timeout(GRACEFUL_CLOSE, child.wait())
             .await
             .is_err()
-            && let Err(error) = child.kill().await
-        {
-            tracing::debug!(%error, "CDP browser kill failed during close");
-        }
+        && let Err(error) = child.kill().await
+    {
+        tracing::debug!(%error, "CDP browser kill failed during close");
     }
     core.inner().client.close().await;
     Ok(())

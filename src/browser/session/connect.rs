@@ -22,10 +22,30 @@ use super::launch::{
     validate_mode_support,
 };
 
+/// Enables WebDriver BiDi on Firefox configurations that require it (authenticated proxy
+/// or ad-block).
+///
+/// # Errors
+///
+/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when proxy or
+/// PAC URL settings are invalid or request proxy credentials against a remote grid.
+pub(super) fn normalize_firefox_bidi(config: &mut BrowserConfig) -> Result<(), SeleniumBaseError> {
+    if config.browser.kind != crate::base::kind::Browser::Firefox {
+        return Ok(());
+    }
+    if config.browser.ad_block || proxy_auth::login_for(config)?.is_some() {
+        config.session.bidi = true;
+    }
+    Ok(())
+}
+
 impl BrowserSession {
     /// Starts a browser for `config` on a reused browser, or on a new one that is then kept
     /// for reuse.
-    pub(super) async fn connect_reused(config: BrowserConfig) -> Result<Self, SeleniumBaseError> {
+    pub(super) async fn connect_reused(
+        mut config: BrowserConfig,
+    ) -> Result<Self, SeleniumBaseError> {
+        normalize_firefox_bidi(&mut config)?;
         let key = ReuseKey::of(&config);
         while let Some((lease, address)) = reuse::lease_idle(&key) {
             match reuse::attach(&config, &address).await {
@@ -247,11 +267,8 @@ fn refuse_what_cannot_work(
     config.validate()?;
     validate_mode_support(config)?;
     // A remote grid cannot be given a proxy login: refused before a browser starts.
-    if proxy_auth::login_for(config)?.is_some()
-        && config.browser.kind == crate::base::kind::Browser::Firefox
-    {
-        config.session.bidi = true;
-    }
+    let _ = proxy_auth::login_for(config)?;
+    normalize_firefox_bidi(config)?;
     let remote_debug = resolve_remote_debug(config)?;
     // Worked out first, so a list the browser cannot be given is refused
     // before a browser starts.

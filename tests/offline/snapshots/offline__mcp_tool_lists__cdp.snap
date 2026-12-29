@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-cdp",
-  "tool_count": 53,
+  "tool_count": 55,
   "tools": [
     {
       "annotations": {
@@ -75,10 +75,15 @@ expression: text
         "readOnlyHint": false,
         "title": "Close Browser"
       },
-      "description": "Close the browser session and everything in it: tabs, cookies and history. Safe to call when nothing is running.",
+      "description": "Close the browser session (or detach without terminating an externally attached browser). Safe to call when nothing is running.",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "detach": {
+            "description": "Disconnect without terminating an externally attached browser (defaults to true for attached sessions)",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "name": "close_browser",
@@ -1046,6 +1051,165 @@ expression: text
         "idempotentHint": true,
         "openWorldHint": true,
         "readOnlyHint": false,
+        "title": "Grant Permissions"
+      },
+      "description": "Grant browser permissions (such as geolocation, notifications, microphone, camera, or \"all\") without prompting, optionally scoped to one origin.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "description": "Origin to scope the permission grant to (omit for browser-wide)",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Permissions to grant (e.g. geolocation, notifications, microphone, camera, clipboard, background_sync, idle_detection, or \"all\")",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "name": "grant_permissions",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Reset Permissions"
+      },
+      "description": "Reset granted browser permissions back to their defaults.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "reset_permissions",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Wait For Load State"
+      },
+      "description": "Wait until the active tab reaches domcontentloaded, load, or networkidle.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "default": "load",
+            "description": "Page lifecycle state to wait for",
+            "enum": [
+              "domcontentloaded",
+              "load",
+              "networkidle"
+            ],
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Most seconds to wait (defaults to the page timeout)",
+            "minimum": 0.0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "wait_for_load_state",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "title": "Locate Element"
+      },
+      "description": "Find or act on elements by semantic locator (role, text, label, placeholder, test_id) or css/xpath, with optional inspect, exists, click, fill, text, role, label, or stable action.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "default": "inspect",
+            "description": "What to do with the located element(s)",
+            "enum": [
+              "inspect",
+              "exists",
+              "click",
+              "fill",
+              "text",
+              "role",
+              "label",
+              "stable"
+            ],
+            "type": "string"
+          },
+          "by": {
+            "default": "role",
+            "description": "Locator strategy",
+            "enum": [
+              "css",
+              "xpath",
+              "role",
+              "text",
+              "label",
+              "placeholder",
+              "test_id"
+            ],
+            "type": "string"
+          },
+          "checked": {
+            "description": "Filter checked state when by=\"role\"",
+            "type": "boolean"
+          },
+          "disabled": {
+            "description": "Filter disabled state when by=\"role\"",
+            "type": "boolean"
+          },
+          "exact": {
+            "default": false,
+            "description": "Require exact text/name match instead of substring",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Accessible name filter when by=\"role\"",
+            "type": "string"
+          },
+          "text": {
+            "description": "Text to type when action=\"fill\"",
+            "type": "string"
+          },
+          "timeout": {
+            "default": 5.0,
+            "description": "Seconds to wait for the element",
+            "minimum": 0.0,
+            "type": "number"
+          },
+          "value": {
+            "description": "Role name, text, label, placeholder, data-testid, CSS, or XPath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "locate_element",
+      "untrusted": true
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
         "title": "Emulate Media"
       },
       "description": "Override CSS media type (screen/print), prefers-color-scheme, or prefers-reduced-motion on the active tab (omit all fields to clear overrides).",
@@ -1140,158 +1304,66 @@ expression: text
     {
       "annotations": {
         "destructiveHint": false,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": true,
         "readOnlyHint": false,
-        "title": "Grant Permissions"
+        "title": "Perform Actions"
       },
-      "description": "Grant browser permissions (such as geolocation, notifications, microphone, camera, or \"all\") without prompting, optionally scoped to one origin.",
+      "description": "Execute an ordered list of page actions (click, fill, select, check, uncheck, press) in one tool call. Validates every step before running any, resolves ref=eN selectors from the latest snapshot, stops on the first failure, and returns per-step results plus the resulting URL and title.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "origin": {
-            "description": "Origin to scope the permission grant to (omit for browser-wide)",
-            "type": "string"
-          },
-          "permissions": {
-            "description": "Permissions to grant (e.g. geolocation, notifications, microphone, camera, clipboard, background_sync, idle_detection, or \"all\")",
+          "actions": {
+            "description": "Ordered list of 1..=50 steps to run sequentially",
             "items": {
-              "type": "string"
+              "properties": {
+                "action": {
+                  "enum": [
+                    "click",
+                    "fill",
+                    "select",
+                    "check",
+                    "uncheck",
+                    "press"
+                  ],
+                  "type": "string"
+                },
+                "selector": {
+                  "description": "CSS, XPath, link=text, or ref=eN",
+                  "type": "string"
+                },
+                "times": {
+                  "description": "Repeat count for press (default 1)",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "value": {
+                  "description": "Text for fill, option label for select, or key name for press",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
             },
             "type": "array"
-          }
-        },
-        "required": [
-          "permissions"
-        ],
-        "type": "object"
-      },
-      "name": "grant_permissions",
-      "untrusted": false
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true,
-        "readOnlyHint": false,
-        "title": "Reset Permissions"
-      },
-      "description": "Reset granted browser permissions back to their defaults.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "name": "reset_permissions",
-      "untrusted": false
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false,
-        "readOnlyHint": true,
-        "title": "Wait For Load State"
-      },
-      "description": "Wait until the active tab reaches domcontentloaded, load, or networkidle.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "state": {
-            "default": "load",
-            "description": "Page lifecycle state to wait for",
-            "enum": [
-              "domcontentloaded",
-              "load",
-              "networkidle"
-            ],
-            "type": "string"
-          },
-          "timeout": {
-            "description": "Most seconds to wait (defaults to the page timeout)",
-            "minimum": 0.0,
-            "type": "number"
-          }
-        },
-        "type": "object"
-      },
-      "name": "wait_for_load_state",
-      "untrusted": false
-    },
-    {
-      "annotations": {
-        "title": "Locate Element"
-      },
-      "description": "Find or act on elements by semantic locator (role, text, label, placeholder, test_id) or css/xpath, with optional inspect, exists, click, fill, or text action.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "default": "inspect",
-            "description": "What to do with the located element(s)",
-            "enum": [
-              "inspect",
-              "exists",
-              "click",
-              "fill",
-              "text"
-            ],
-            "type": "string"
-          },
-          "by": {
-            "default": "role",
-            "description": "Locator strategy",
-            "enum": [
-              "css",
-              "xpath",
-              "role",
-              "text",
-              "label",
-              "placeholder",
-              "test_id"
-            ],
-            "type": "string"
-          },
-          "checked": {
-            "description": "Filter checked state when by=\"role\"",
-            "type": "boolean"
-          },
-          "disabled": {
-            "description": "Filter disabled state when by=\"role\"",
-            "type": "boolean"
-          },
-          "exact": {
-            "default": false,
-            "description": "Require exact text/name match instead of substring",
-            "type": "boolean"
-          },
-          "name": {
-            "description": "Accessible name filter when by=\"role\"",
-            "type": "string"
-          },
-          "text": {
-            "description": "Text to type when action=\"fill\"",
-            "type": "string"
           },
           "timeout": {
             "default": 5.0,
-            "description": "Seconds to wait for the element",
+            "description": "Seconds to wait per element step",
             "minimum": 0.0,
             "type": "number"
-          },
-          "value": {
-            "description": "Role name, text, label, placeholder, data-testid, CSS, or XPath",
-            "type": "string"
           }
         },
         "required": [
-          "value"
+          "actions"
         ],
         "type": "object"
       },
-      "name": "locate_element",
-      "untrusted": true
+      "name": "perform_actions",
+      "untrusted": false
     },
     {
       "annotations": {
@@ -1620,6 +1692,15 @@ expression: text
             "minimum": 1.0,
             "type": "integer"
           },
+          "find": {
+            "description": "Case-insensitive substring filter returning only matching nodes and their ancestor chain",
+            "type": "string"
+          },
+          "full": {
+            "default": false,
+            "description": "Also include readable static text blocks, not just interactive/landmark elements",
+            "type": "boolean"
+          },
           "include_hidden": {
             "default": false,
             "description": "Also list nodes that are not visible",
@@ -1643,6 +1724,11 @@ expression: text
           "scope": {
             "description": "Only look inside the first element this selector (or ref=eN) matches",
             "type": "string"
+          },
+          "viewport": {
+            "default": false,
+            "description": "Only include elements intersecting the current viewport (cannot combine with find)",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2168,6 +2254,40 @@ expression: text
       },
       "name": "run_plugin_task",
       "untrusted": true
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Enable Tools"
+      },
+      "description": "Enable one or more lazy tool groups for this session so their tools appear in tools/list and become immediately callable.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "description": "One or more tool group names to enable",
+            "items": {
+              "enum": [
+                "attach",
+                "device",
+                "extensions",
+                "mocks"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
+      "name": "enable_tools",
+      "untrusted": false
     }
   ]
 }

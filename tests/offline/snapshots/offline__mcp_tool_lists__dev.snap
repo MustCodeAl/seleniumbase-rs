@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-dev",
-  "tool_count": 13,
+  "tool_count": 14,
   "tools": [
     {
       "annotations": {
@@ -55,21 +55,94 @@ expression: text
         "readOnlyHint": true,
         "title": "Parity Lookup"
       },
-      "description": "Look up a Python SeleniumBase 4.60.4 name (a BaseCase or sb.cdp method, a Driver() method, a command, an option or an upstream MCP tool) and say what this library has for it: its status (implemented, composed, not-applicable, planned), the Rust path, and notes on any difference in behavior. With no exact match, lists close names.",
+      "description": "Look up a Python SeleniumBase 4.60.4 name (a BaseCase or sb.cdp method, a Driver() method, a command, an option or an upstream MCP tool) and say what this library has for it: its status (implemented, composed, not-applicable, planned), the Rust path, and notes on any difference in behavior. With no exact match, lists close names. Alternatively omit `python_name` and pass `status` and/or `surface` to list matching parity entries capped by `limit`.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "limit": {
+            "default": 25,
+            "description": "Most matches to return when listing by status or surface, 1 to 50",
+            "minimum": 1.0,
+            "type": "integer"
+          },
           "python_name": {
-            "description": "The Python name, such as `click`, `self.assert_text`, `sb.cdp.gui_click_x_y` or `uc_open_with_reconnect`",
+            "description": "The Python name, such as `click`, `self.assert_text`, `sb.cdp.gui_click_x_y` or `uc_open_with_reconnect` (optional when `status` or `surface` is given)",
+            "type": "string"
+          },
+          "status": {
+            "description": "Filter or list entries by parity status (`implemented`, `composed`, `not-applicable`, `planned`, `missing` for planned/unimplemented entries, or `partial` for entries with documented divergence)",
+            "enum": [
+              "implemented",
+              "composed",
+              "not-applicable",
+              "planned",
+              "missing",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "surface": {
+            "description": "Filter or list entries in one Python API surface (`basecase`, `cdp`, `driver`, `cli`, `options_*`, `mcp_*`)",
+            "enum": [
+              "basecase",
+              "cdp",
+              "driver",
+              "cli",
+              "options_pytest",
+              "options_sb",
+              "options_driver",
+              "mcp_cdp",
+              "mcp_driver",
+              "mcp_sb"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "parity_lookup",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Query Docs"
+      },
+      "description": "Search embedded seleniumbase-rs documentation (`llms.txt`), the public Rust API index (`api_index.json`), and Python SeleniumBase parity entries (`parity/api.toml`) case-insensitively across tokenized terms, ranking exact and multi-term matches first.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 10,
+            "description": "Most matches to return, 1 to 50",
+            "minimum": 1.0,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Non-empty search query, such as `ErrorRemediation`, `save_screenshot`, or `wait for text`",
+            "type": "string"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Which embedded documentation source to search: `all`, `llms`, `api`, or `parity`",
+            "enum": [
+              "all",
+              "llms",
+              "api",
+              "parity"
+            ],
             "type": "string"
           }
         },
         "required": [
-          "python_name"
+          "query"
         ],
         "type": "object"
       },
-      "name": "parity_lookup",
+      "name": "query_docs",
       "untrusted": false
     },
     {
@@ -461,7 +534,7 @@ expression: text
         "readOnlyHint": true,
         "title": "Run Unsloppy Check"
       },
-      "description": "Run `unsloppy check --format json` on a workspace or crate inside the current working directory and return structured JSON findings (read-only; fails cleanly if `unsloppy` is not installed).",
+      "description": "Run `unsloppy check` on a workspace or crate inside the current working directory and return structured JSON or compact agent findings (read-only; fails cleanly if `unsloppy` is not installed).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -470,8 +543,38 @@ expression: text
             "description": "Scan only git-changed and untracked files (`--changed`)",
             "type": "boolean"
           },
+          "fast": {
+            "default": false,
+            "description": "Run fast static D0 pre-commit checks only (`--stage pre-commit`), skipping post-build companions",
+            "type": "boolean"
+          },
+          "files": {
+            "description": "Optional project-relative file paths to scope findings to (one path passes `--file <path>`; multiple paths filter JSON findings)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "format": {
+            "default": "json",
+            "description": "Output format (`--format agent` or `--format json`; defaults to `json`)",
+            "enum": [
+              "agent",
+              "json"
+            ],
+            "type": "string"
+          },
+          "hunks_only": {
+            "default": false,
+            "description": "Limit scanning to git-changed files (`--changed`; `unsloppy` filters at changed-file granularity)",
+            "type": "boolean"
+          },
           "project": {
             "description": "Workspace or crate directory inside the current working directory (defaults to `.`)",
+            "type": "string"
+          },
+          "rule": {
+            "description": "Filter findings to an exact rule ID (`--rule <RULE_ID>`)",
             "type": "string"
           },
           "strict": {

@@ -7,7 +7,7 @@
 //!
 //! | Job | Tools |
 //! |---|---|
-//! | Find the right method | `find_api`, `parity_lookup` |
+//! | Find the right method | `find_api`, `parity_lookup`, `query_docs` |
 //! | Write Rust tests | `python_to_rust`, `scaffold`, `scaffold_plugin` |
 //! | Use the command line | `cli_help`, `list_plugins`, `plugin_info`, `install_driver` |
 //! | Diagnose | `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check` |
@@ -27,8 +27,10 @@
 
 mod api;
 mod author;
+mod catalog;
 mod cli;
 mod diagnose;
+mod docs;
 mod help;
 mod no_browser;
 mod spec;
@@ -37,21 +39,23 @@ mod unsloppy;
 pub use cli::{InstallFuture, Installer};
 pub use no_browser::NoBrowser;
 
-use super::ctx::{Closeable, Settings, ToolDef};
 use super::devtools;
 use super::host::Host;
+use super::{Settings, ToolDef};
 
 const SERVER_NAME: &str = "seleniumbase-dev";
 
 const INSTRUCTIONS: &str = "\
 Helps develop with the seleniumbase-rs library, use the sbrs command line and find out what \
-is wrong. It starts no browser; load it next to the cdp, driver or sb server. find_api and \
-parity_lookup find the right Rust method, by name or by the Python name. python_to_rust and \
-scaffold produce Rust tests. cli_help explains sbrs; list_plugins and plugin_info describe \
-the built-in plugins. For a problem: explain_error reads an error text, check_config checks \
-the settings and SB_* variables, and \
-diagnose_environment checks Chrome, the driver and the machine. install_driver downloads a \
-driver, the only tool here that changes anything.";
+is wrong. It starts no browser; load it next to the cdp, driver or sb server. find_api, \
+parity_lookup and query_docs find the right Rust method, Python parity entry or embedded \
+documentation excerpt. python_to_rust and \
+scaffold produce Rust tests, and scaffold_plugin scaffolds a new plugin crate. cli_help \
+explains sbrs; list_plugins and plugin_info describe the built-in plugins. For a problem: \
+explain_error reads an error text, check_config checks the settings and SB_* variables, \
+diagnose_environment checks Chrome, the driver and the machine, and unsloppy_check runs \
+static code hygiene checks on the workspace. install_driver downloads a driver, the only \
+tool here that changes anything.";
 
 /// Builds the `dev` server. `install_driver` downloads through the code of
 /// `sbrs install`.
@@ -65,10 +69,13 @@ pub fn host(settings: Settings) -> Host<NoBrowser> {
 #[must_use]
 pub fn host_with_installer(settings: Settings, installer: Installer) -> Host<NoBrowser> {
     Host::new(SERVER_NAME, INSTRUCTIONS, tools(installer), settings)
+        .resources(catalog::resources())
+        .prompts(catalog::prompts())
 }
 
 fn tools(installer: Installer) -> Vec<ToolDef<NoBrowser>> {
     let mut tools = api::tools();
+    tools.extend(docs::tools());
     tools.extend(author::tools());
     tools.extend(help::tools());
     tools.extend(cli::tools(installer));
@@ -97,9 +104,10 @@ mod tests {
     use super::*;
 
     /// The tools of the server, in the order they are listed.
-    const DEV_TOOLS: [&str; 13] = [
+    const DEV_TOOLS: [&str; 14] = [
         "find_api",
         "parity_lookup",
+        "query_docs",
         "python_to_rust",
         "scaffold",
         "scaffold_plugin",
@@ -119,6 +127,32 @@ mod tests {
 
         assert_eq!(host.tool_names(), DEV_TOOLS);
         assert_eq!(host.name(), "seleniumbase-dev");
+        assert!(INSTRUCTIONS.contains("unsloppy_check"));
+        assert!(INSTRUCTIONS.contains("scaffold_plugin"));
+        assert!(INSTRUCTIONS.contains("query_docs"));
+        assert!(
+            host.missing_prompt_tools().is_empty(),
+            "dev prompts name missing tools: {:?}",
+            host.missing_prompt_tools()
+        );
+        assert_eq!(
+            host.prompt_names(),
+            [
+                "migrate-python-test",
+                "write-cdp-test",
+                "debug-selector",
+                "scaffold-plugin",
+            ]
+        );
+        for prompt in catalog::prompts() {
+            for tool in prompt.uses() {
+                assert!(
+                    DEV_TOOLS.contains(tool),
+                    "prompt {} references non-dev tool {tool}",
+                    prompt.name()
+                );
+            }
+        }
     }
 
     #[test]

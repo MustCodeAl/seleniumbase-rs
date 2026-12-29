@@ -14,11 +14,12 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 
-use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver, locate_async};
+use crate::base::binaries::{DOWNLOADS_DIR, downloaded_driver};
 use crate::base::config::{Browser, BrowserConfig};
 use crate::base::driver_access::{
     CodeSignature, killed_by_the_system, make_runnable_async, spawn_repairing_async,
 };
+use crate::browser::binary_async::locate_async;
 use crate::browser::chrome_for_testing::install_chromedriver;
 use crate::browser::downloader::download_chrome_driver_for;
 use crate::browser::driver_install::{install_geckodriver, install_msedgedriver};

@@ -156,21 +156,7 @@ fn note(taken: &mut Taken, what: &str, written: io::Result<PathBuf>) {
 
 /// The browser line of the info file: `Chrome 120.0.6099.109 / headless`.
 fn browser_label(subject: &Subject<'_>, version: Option<&str>) -> String {
-    let headless = if subject.headless { " / headless" } else { "" };
-    let name = capitalized(subject.browser);
-    match version {
-        Some(version) => format!("{name} {version}{headless}"),
-        None => format!("{name}{headless}"),
-    }
-}
-
-/// `chrome` as `Chrome`.
-fn capitalized(name: &str) -> String {
-    let mut letters = name.chars();
-    match letters.next() {
-        Some(first) => first.to_uppercase().chain(letters).collect(),
-        None => String::new(),
-    }
+    crate::core::evidence::format_browser_label(subject.browser, version, subject.headless)
 }
 
 /// The version of the browser, read from its user agent, when the page can
@@ -183,23 +169,7 @@ async fn browser_version(browser: &str, page: &dyn PromptPage) -> Option<String>
             return None;
         }
     };
-    version_in(agent.as_str()?, browser)
-}
-
-/// The number after the product token of `browser` in `agent`: `Chrome/120.0.6099.109`
-/// for Chrome and Chromium, `Edg/` for Edge, `Firefox/` for Firefox.
-fn version_in(agent: &str, browser: &str) -> Option<String> {
-    let token = match browser {
-        "edge" => "Edg/",
-        "firefox" => "Firefox/",
-        _ => "Chrome/",
-    };
-    let (_, rest) = agent.split_once(token)?;
-    let version: String = rest
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || *c == '.')
-        .collect();
-    (!version.is_empty()).then_some(version)
+    crate::core::evidence::version_from_user_agent(agent.as_str()?, browser)
 }
 
 #[cfg(test)]
@@ -375,6 +345,7 @@ mod tests {
 
     #[test]
     fn the_version_comes_from_the_product_token_of_the_browser() {
+        use crate::core::evidence::version_from_user_agent as version_in;
         let edge = "Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36 Edg/119.0.2151.44";
         assert_eq!(version_in(edge, "edge").as_deref(), Some("119.0.2151.44"));
         assert_eq!(version_in(edge, "chrome").as_deref(), Some("120.0.0.0"));

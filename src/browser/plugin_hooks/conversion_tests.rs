@@ -91,6 +91,7 @@ fn chromium_settings_come_from_the_config_without_the_proxy_password() {
         [PathBuf::from("/opt/ext/a"), PathBuf::from("/opt/ext/b")]
     );
     assert_eq!(settings.proxy.as_deref(), Some("proxy.example.com:8080"));
+    assert_eq!(settings.family(), BrowserFamily::Chromium);
     assert!(settings.headless);
 }
 
@@ -122,7 +123,9 @@ fn settings_left_alone_change_nothing() {
         ),
     ] {
         let mut changed = config.clone();
-        apply_settings(&mut changed, family, settings_of(&config, family)).unwrap();
+        let settings = settings_of(&config, family);
+        assert_eq!(settings.family(), family);
+        apply_settings(&mut changed, family, settings).expect("unchanged settings apply cleanly");
         assert_eq!(changed, config, "{family:?}");
         assert_eq!(
             changed.browser.proxy.server, config.browser.proxy.server,
@@ -631,6 +634,14 @@ fn a_tauri_server_is_an_embedded_webview_and_the_others_keep_their_family() {
         assert_eq!(family, BrowserFamily::Firefox, "{capabilities}");
         assert_eq!(host, HostInfo::webdriver(BrowserFamily::Firefox));
     }
+
+    let firefox_bidi = json!({
+        "browserName": "firefox",
+        "webSocketUrl": "ws://127.0.0.1:9222/session/1"
+    });
+    let (bidi_family, bidi_host) = host_for_server(BrowserFamily::Firefox, &firefox_bidi);
+    assert_eq!(bidi_family, BrowserFamily::Firefox);
+    assert_eq!(bidi_host, HostInfo::webdriver_firefox_bidi());
 }
 
 /// Needs the DevTools Protocol, and is declared, which a webview cannot give.
@@ -692,18 +703,31 @@ fn a_plugin_that_declares_nothing_keeps_running_on_firefox_safari_and_tauri() {
 
     for family in [BrowserFamily::Firefox, BrowserFamily::Safari] {
         assert_eq!(
-            webdriver_host(&legacy, family),
+            webdriver_host(&legacy, family, false),
             chromium,
             "{family:?}: a legacy set is not refused for raw:cdp"
         );
-        assert_eq!(webdriver_host(&mixed, family), chromium);
+        assert_eq!(webdriver_host(&mixed, family, false), chromium);
         assert_eq!(
-            webdriver_host(&declared, family),
+            webdriver_host(&declared, family, false),
             HostInfo::webdriver(family),
             "{family:?}: declared plugins are checked against the browser's own host"
         );
     }
-    assert_eq!(webdriver_host(&legacy, BrowserFamily::Chromium), chromium);
+    assert_eq!(
+        webdriver_host(&declared, BrowserFamily::Firefox, true),
+        HostInfo::webdriver_firefox_bidi(),
+        "declared BiDi plugins get the Firefox BiDi host when session.bidi is enabled"
+    );
+    assert_eq!(
+        webdriver_host(&legacy, BrowserFamily::Firefox, true),
+        HostInfo::webdriver_firefox_bidi(),
+        "Firefox BiDi keeps the BiDi host even when a legacy plugin is present"
+    );
+    assert_eq!(
+        webdriver_host(&legacy, BrowserFamily::Chromium, false),
+        chromium
+    );
 
     let tauri = json!({ "browserName": "tauri" });
     check_server(&legacy, BrowserFamily::Chromium, &tauri).unwrap();
@@ -819,4 +843,123 @@ fn the_blocklist_of_the_librarys_ad_block_is_read_from_its_commands() {
     );
     assert!(blocked_urls_of(&[]).is_empty());
     assert!(blocked_urls_of(&[("Network.enable", json!({}))]).is_empty());
+}
+
+/// Declares a WebDriver BiDi capability (`bidi:script`) supported only on Firefox BiDi.
+struct NeedsBidi;
+
+#[async_trait]
+impl Plugin for NeedsBidi {
+    fn name(&self) -> &str {
+        "needs-bidi"
+    }
+
+    fn metadata(&self) -> seleniumbase_rs_plugin::Metadata {
+        seleniumbase_rs_plugin::Metadata::new(seleniumbase_rs_plugin::Category::Core)
+            .capability(seleniumbase_rs_plugin::Capability::Bidi("script"))
+    }
+}
+
+#[tokio::test]
+async fn firefox_ad_block_and_proxy_auth_auto_enable_bidi_before_plugin_launch() {
+    let bidi_plugins = PluginSet::new()
+        .with(NeedsBidi)
+        .expect("register NeedsBidi plugin");
+
+    let ad_block_cfg = BrowserConfig::builder()
+        .browser(Browser::Firefox)
+        .ad_block(true)
+        .plugins(bidi_plugins.clone())
+        .build()
+        .expect("valid Firefox ad_block config");
+    assert!(!ad_block_cfg.session.bidi);
+    let prepared = before_launch(ad_block_cfg)
+        .await
+        .expect("Firefox ad_block auto-enables BiDi before plugin check");
+    assert!(prepared.session.bidi);
+
+    let proxy_auth_cfg = BrowserConfig::builder()
+        .browser(Browser::Firefox)
+        .proxy("alice:s3cret@proxy.example.com:8080")
+        .plugins(bidi_plugins.clone())
+        .build()
+        .expect("valid Firefox proxy-auth config");
+    assert!(!proxy_auth_cfg.session.bidi);
+    let prepared_proxy = before_launch(proxy_auth_cfg)
+        .await
+        .expect("Firefox proxy auth auto-enables BiDi before plugin check");
+    assert!(prepared_proxy.session.bidi);
+
+    let plain_firefox = BrowserConfig::builder()
+        .browser(Browser::Firefox)
+        .plugins(bidi_plugins)
+        .build()
+        .expect("valid plain Firefox config");
+    let refused = before_launch(plain_firefox)
+        .await
+        .expect_err("classic Firefox without BiDi must refuse BiDi-only plugins");
+    assert!(
+        matches!(refused.kind(), ErrorKind::Plugin { plugin, .. } if plugin == "needs-bidi"),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn mixed_legacy_and_bidi_plugins_use_firefox_bidi_host_and_still_reject_unsupported() {
+    let legacy = PluginSet::new()
+        .with(Undeclared)
+        .expect("register Undeclared plugin");
+    let mixed_bidi = legacy
+        .clone()
+        .with(NeedsBidi)
+        .expect("register NeedsBidi with Undeclared");
+
+    assert_eq!(
+        webdriver_host(&mixed_bidi, BrowserFamily::Firefox, true),
+        HostInfo::webdriver_firefox_bidi(),
+        "mixed legacy + BiDi set on Firefox BiDi must not be misclassified as Chromium"
+    );
+
+    let firefox_bidi = |plugins: PluginSet| {
+        BrowserConfig::builder()
+            .browser(Browser::Firefox)
+            .bidi(true)
+            .plugins(plugins)
+            .build()
+            .expect("valid Firefox BiDi config")
+    };
+
+    before_launch(firefox_bidi(legacy.clone()))
+        .await
+        .expect("legacy-only plugin stays allowed on Firefox BiDi");
+    before_launch(firefox_bidi(mixed_bidi.clone()))
+        .await
+        .expect("mixed legacy + BiDi plugin set succeeds on Firefox BiDi");
+
+    let mixed_with_cdp = mixed_bidi
+        .clone()
+        .with(NeedsDevTools)
+        .expect("register NeedsDevTools");
+    let cdp_err = before_launch(firefox_bidi(mixed_with_cdp))
+        .await
+        .expect_err("declared CDP plugin must still be refused on Firefox BiDi");
+    assert!(
+        matches!(cdp_err.kind(), ErrorKind::Plugin { plugin, .. } if plugin == "needs-devtools"),
+        "{cdp_err:?}"
+    );
+    assert!(
+        cdp_err.to_string().contains("WebDriver with Firefox BiDi"),
+        "{cdp_err}"
+    );
+
+    let mixed_with_observe = mixed_bidi
+        .with(ObservesNetwork)
+        .expect("register ObservesNetwork");
+    let observe_err = before_launch(firefox_bidi(mixed_with_observe))
+        .await
+        .expect_err("unsupported NetObserve capability must still be refused on Firefox BiDi");
+    assert!(
+        matches!(observe_err.kind(), ErrorKind::Plugin { plugin, .. } if plugin == "observes-network"),
+        "{observe_err:?}"
+    );
 }

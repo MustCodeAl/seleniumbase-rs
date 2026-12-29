@@ -118,6 +118,23 @@ impl OrphanGuard {
         #[cfg(not(unix))]
         let _ = command;
     }
+
+    /// Detaches the guarded processes so dropping this guard no longer terminates them.
+    pub(crate) fn disarm(&mut self) {
+        #[cfg(unix)]
+        if let Some(mut watcher) = self.watcher.take() {
+            // Send SIGKILL to the watcher PID only (never its process group) while
+            // keeping `watcher.stdin` open until it is reaped so `read` cannot wake
+            // and signal the enrolled children.
+            if let Err(error) = watcher.kill() {
+                tracing::debug!(%error, "orphan guard watcher already exited before disarm");
+            }
+            if let Err(error) = watcher.wait() {
+                tracing::debug!(%error, "orphan guard watcher wait failed after disarm");
+            }
+            drop(watcher);
+        }
+    }
 }
 
 impl Drop for OrphanGuard {
@@ -190,6 +207,32 @@ mod tests {
         drop(guard);
         let _ = child.wait();
         assert!(!running(pid), "dropping the guard ended the process");
+    }
+
+    #[test]
+    fn a_disarmed_guard_leaves_its_process_running() {
+        let mut guard = OrphanGuard::start();
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", "echo ready; exec sleep 30"])
+            .stdout(Stdio::piped());
+        guard.enroll(&mut command);
+        let mut child = command.spawn().expect("spawn guarded child");
+        let pid = child.id();
+
+        wait_ready(&mut child);
+        assert!(running(pid), "the guarded process started and runs");
+
+        guard.disarm();
+        drop(guard);
+        assert!(
+            child.try_wait().expect("poll child status").is_none() && running(pid),
+            "dropping a disarmed guard must leave its process running"
+        );
+
+        child.kill().expect("kill test child");
+        let status = child.wait().expect("reap test child");
+        assert!(!status.success(), "killed child should not exit cleanly");
     }
 
     #[tokio::test]

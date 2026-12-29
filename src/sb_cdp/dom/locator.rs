@@ -151,6 +151,22 @@ impl Locator {
         self.wrap(self.core().parent())
     }
 
+    /// Moves to the immediately following element sibling of each match.
+    #[must_use]
+    pub fn next_sibling(&self) -> Self {
+        self.locator(crate::utils::selectors::Selector::xpath(
+            "following-sibling::*[1]",
+        ))
+    }
+
+    /// Moves to the immediately preceding element sibling of each match.
+    #[must_use]
+    pub fn prev_sibling(&self) -> Self {
+        self.locator(crate::utils::selectors::Selector::xpath(
+            "preceding-sibling::*[1]",
+        ))
+    }
+
     /// How many elements match right now. Does not wait.
     ///
     /// # Errors
@@ -416,6 +432,124 @@ impl Locator {
         } else {
             Err(SeleniumBaseError::element_not_found(self.to_string()))
         }
+    }
+
+    const STABLE_SCRIPT: &str = "if (!el.isConnected) return false; \
+        const r1 = el.getBoundingClientRect(); \
+        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => { \
+          const r2 = el.getBoundingClientRect(); \
+          resolve(el.isConnected && r1.x === r2.x && r1.y === r2.y && r1.width === r2.width && r1.height === r2.height); \
+        })));";
+
+    async fn is_stable_once(&self) -> Result<bool, SeleniumBaseError> {
+        let value = self.core().with_element(Self::STABLE_SCRIPT).await?;
+        Ok(value == serde_json::Value::Bool(true))
+    }
+
+    /// Returns whether the first match stayed at the same bounding box across
+    /// two animation frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn is_stable(&self) -> Result<bool, SeleniumBaseError> {
+        let value = self
+            .core()
+            .with_element_waiting(Self::STABLE_SCRIPT)
+            .await?;
+        Ok(value == serde_json::Value::Bool(true))
+    }
+
+    /// Waits until the first match keeps the same bounding box across two animation frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if it does not stabilize in time.
+    pub async fn wait_for_stable(&self) -> Result<(), SeleniumBaseError> {
+        let reached = self
+            .core()
+            .poll(self.timeout(), || async {
+                match self.is_stable_once().await {
+                    Ok(stable) => Ok(stable),
+                    Err(error) if error.is_element_not_found() => Ok(false),
+                    Err(error) => Err(error),
+                }
+            })
+            .await?;
+        if reached {
+            Ok(())
+        } else {
+            Err(SeleniumBaseError::wait_timeout(
+                format!("{self} to stabilize"),
+                Some(self.timeout()),
+            ))
+        }
+    }
+
+    /// Returns the element's explicit `role` attribute or implicit ARIA role.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn computed_role(&self) -> Result<String, SeleniumBaseError> {
+        const SCRIPT: &str = "const explicit = (el.getAttribute('role') || '').trim().split(/\\s+/)[0]; \
+            if (explicit) return explicit; \
+            const tag = el.tagName.toLowerCase(); \
+            const map = { a: el.hasAttribute('href') ? 'link' : 'generic', button: 'button', \
+              select: 'combobox', textarea: 'textbox', img: 'img', nav: 'navigation', \
+              main: 'main', header: 'banner', footer: 'contentinfo', aside: 'complementary', \
+              form: 'form', table: 'table', tr: 'row', th: 'columnheader', td: 'cell', \
+              ul: 'list', ol: 'list', li: 'listitem', dialog: 'dialog', article: 'article', \
+              section: 'region', h1: 'heading', h2: 'heading', h3: 'heading', \
+              h4: 'heading', h5: 'heading', h6: 'heading' }; \
+            if (tag === 'input') { \
+              const t = (el.getAttribute('type') || 'text').toLowerCase(); \
+              if (t === 'checkbox') return 'checkbox'; \
+              if (t === 'radio') return 'radio'; \
+              if (t === 'button' || t === 'submit' || t === 'reset') return 'button'; \
+              if (t === 'search') return 'searchbox'; \
+              if (t === 'range') return 'slider'; \
+              if (t === 'number') return 'spinbutton'; \
+              return 'textbox'; \
+            } \
+            return map[tag] || 'generic';";
+        let value = self.core().with_element_waiting(SCRIPT).await?;
+        Ok(value.as_str().unwrap_or("generic").to_owned())
+    }
+
+    /// Returns the element's accessible label (from `aria-labelledby`, `aria-label`,
+    /// associated `<label>`, `alt`, `title`, `placeholder`, button `value`, or visible text).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn computed_label(&self) -> Result<String, SeleniumBaseError> {
+        const SCRIPT: &str = "const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim(); \
+            const ids = el.getAttribute('aria-labelledby'); \
+            if (ids) { \
+              const parts = ids.split(/\\s+/).map((id) => { \
+                const ref = document.getElementById(id); \
+                return ref ? norm(ref.textContent) : ''; \
+              }).filter(Boolean); \
+              if (parts.length) return parts.join(' '); \
+            } \
+            const aria = norm(el.getAttribute('aria-label')); \
+            if (aria) return aria; \
+            if (el.labels && el.labels.length) { \
+              const text = norm(Array.from(el.labels).map((l) => l.textContent).join(' ')); \
+              if (text) return text; \
+            } \
+            for (const attr of ['alt', 'title', 'placeholder']) { \
+              const v = norm(el.getAttribute(attr)); \
+              if (v) return v; \
+            } \
+            const tag = el.tagName.toLowerCase(); \
+            if (tag === 'input' && ['button', 'submit', 'reset'].includes((el.getAttribute('type') || '').toLowerCase())) { \
+              return norm(el.value); \
+            } \
+            return norm(el.innerText || el.textContent);";
+        let value = self.core().with_element_waiting(SCRIPT).await?;
+        Ok(value.as_str().unwrap_or_default().to_owned())
     }
 
     /// Clicks the centre of the first match.

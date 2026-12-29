@@ -391,15 +391,17 @@ pub(crate) fn clear_session_monitors(key: usize) {
     reg.remove(&key);
 }
 
-/// Exports a finished [`Har`] in `format` to `path` and returns the MCP JSON payload.
+/// Exports a finished [`Har`] in `format` to `path` confined inside `output_dir`,
+/// and returns the MCP JSON payload.
 pub(crate) async fn export_har_to_path(
     har: Har,
     format: HarExportFormat,
+    output_dir: &Path,
     path: &Path,
 ) -> Result<Output, ToolError> {
     let entries = har.log.entries.len();
     let exported = har.export(format)?;
-    write_file(path, exported.as_bytes()).await?;
+    write_file(output_dir, path, exported.as_bytes()).await?;
     Ok(json!({
         "format": format.as_str(),
         "entries": entries,

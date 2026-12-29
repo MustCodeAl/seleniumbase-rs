@@ -64,9 +64,14 @@ impl Prop {
     /// A JSON array of UTF-8 strings.
     #[must_use]
     pub fn string_array(description: &str) -> Self {
+        Self::array_of(json!({ "type": "string" }), description)
+    }
+
+    /// A JSON array whose elements match `items`.
+    #[must_use]
+    pub fn array_of(items: Value, description: &str) -> Self {
         let mut prop = Self::of("array", description);
-        prop.schema
-            .insert("items".into(), json!({ "type": "string" }));
+        prop.schema.insert("items".into(), items);
         prop
     }
 

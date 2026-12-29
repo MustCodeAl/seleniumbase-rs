@@ -3,27 +3,29 @@
 # Tests that open a real site are left out: local fixture pages only.
 # `chrome` is one binary in the library and one in the command-line package, so each
 # invocation names the package. Cargo's --skip is a substring of the test path.
+set -eu
 cd /work || exit 1
 FEATURES="mcp-server test-util testing bdd"
 CLI_FEATURES="mcp-server test-util"
 SUMMARY=/logs/chrome_summary.txt
-: > "$SUMMARY"
+: >"$SUMMARY"
 mkdir -p /logs/chrome
 
 run() {
   name="$1"
   shift
-  timeout 1800 "$@" > "/logs/chrome/$name.log" 2>&1
-  code=$?
-  echo "$name exit=$code $(grep '^test result' "/logs/chrome/$name.log" | tail -1)" >> "$SUMMARY"
-  pkill -f chromium 2>/dev/null
-  pkill -f chromedriver 2>/dev/null
+  code=0
+  timeout 1800 "$@" >"/logs/chrome/$name.log" 2>&1 || code=$?
+  result=$(grep '^test result' "/logs/chrome/$name.log" | tail -1 || true)
+  echo "$name exit=$code $result" >>"$SUMMARY"
+  pkill -f chromium 2>/dev/null || true
+  pkill -f chromedriver 2>/dev/null || true
 }
 
-echo "captcha_live_chrome NOT RUN: opens a real site" >> "$SUMMARY"
-echo "examples_parity_chrome NOT RUN: opens a real site" >> "$SUMMARY"
-echo "client_hints_chrome NOT RUN: needs a branded Google Chrome, which has no Linux arm64 build" >> "$SUMMARY"
-echo "cli_fingerprint_chrome NOT RUN: opens a real site" >> "$SUMMARY"
+echo "captcha_live_chrome NOT RUN: opens a real site" >>"$SUMMARY"
+echo "examples_parity_chrome NOT RUN: opens a real site" >>"$SUMMARY"
+echo "client_hints_chrome NOT RUN: needs a branded Google Chrome, which has no Linux arm64 build" >>"$SUMMARY"
+echo "cli_fingerprint_chrome NOT RUN: opens a real site" >>"$SUMMARY"
 
 run library_chrome cargo test -p seleniumbase-rs --features "$FEATURES" --test chrome -- --ignored --test-threads=1 \
   --skip captcha_live_chrome \
@@ -38,4 +40,4 @@ run cli_chrome cargo test -p seleniumbase-rs-cli --features "$CLI_FEATURES" --te
   --skip cli_fingerprint_chrome
 
 run playwright_chrome cargo test -p seleniumbase-rs-playwright --test playwright_chrome -- --ignored --test-threads=1
-echo DONE >> "$SUMMARY"
+echo DONE >>"$SUMMARY"

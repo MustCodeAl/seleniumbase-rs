@@ -298,7 +298,7 @@ a notification. They are carried by a **transport**.
   The server's diagnostic output goes to standard error, so it never mixes with
   the messages. `sbrs-mcp` defaults to stdio.
 - **Streamable HTTP.** For remote hosts or shared local endpoints (`sbrs-mcp --listen ADDR`):
-  `actix-web 4` + `rmcp-actix-web` serves MCP's Streamable HTTP transport on
+  `axum 0.8` + `rmcp` serves MCP's Streamable HTTP transport on
   `/mcp` (`POST` for JSON-RPC requests, `GET` for server-sent streams, `DELETE`
   to end a session). Each `initialize` call gets its own isolated browser session
   (capped by `HttpOptions::max_sessions`, default `4`), every request validates
@@ -495,7 +495,7 @@ and the companion `dev` server unless `--only` restricts it.
 <Step title="The host starts it (stdio or Streamable HTTP)" icon="terminal">
 
 With no subcommand, the program serves over stdio (or over Streamable HTTP on
-`actix-web 4` + `rmcp-actix-web` when `--listen ADDR` is passed). You do not
+`axum 0.8` + `rmcp` when `--listen ADDR` is passed). You do not
 manage the stdio loop by hand.
 
 </Step>

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Clones the commit under test into the volume and links the drivers the way the Dockerfile does.
-set -e
+set -eu
 commit="$1"
 if [ ! -d /work/.git ]; then
   git clone --quiet https://github.com/MustCodeAl/seleniumbase-rs /work

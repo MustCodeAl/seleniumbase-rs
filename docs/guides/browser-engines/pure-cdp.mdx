@@ -25,7 +25,7 @@ It is the engine behind the `cdp` MCP server.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.3): `sb_cdp` drives Chromium-family browsers directly over the DevTools Protocol (`LaunchOptionsBuilder::browser(Browser)` for Chrome, Chromium, Edge, Brave, Opera, Vivaldi, Comet, ChromeForTesting, ChromeHeadlessShell), with no chromedriver. Compile with zero `thirtyfour` or driver downloaders via `seleniumbase-rs` with `default-features = false` or via `seleniumbase-rs-cdp` (`crates/cdp`). Launch with `Browser::launch(LaunchOptions::builder()...)` (or `run_cdp_test`), take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, `HarReplayer`, and multi-format export (`HarExportFormat` / `sbrs har convert`), `ProxyPreset` & `TlsSettings`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, security header/cookie assertions, WCAG `axe-core` 4.14.1 audits, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `solve_captcha` (`CaptchaApi`), and a mocked browser for tests.
+Summary for AI exports (v0.19.0): `sb_cdp` drives Chromium-family browsers directly over the DevTools Protocol (`LaunchOptionsBuilder::browser(Browser)` for Chrome, Chromium, Edge, Brave, Opera, Vivaldi, Comet, ChromeForTesting, ChromeHeadlessShell), with no chromedriver. Compile with zero `thirtyfour` or driver downloaders via `seleniumbase-rs` with `default-features = false` or via `seleniumbase-rs-cdp` (`crates/cdp`). Launch with `Browser::launch(LaunchOptions::builder()...)` (or `run_cdp_test`), take `browser.default_page()`, then `page.goto(url)` and `page.locator(sel)` with `click`, `fill`, `type_text` and retrying `expect()` assertions. It also covers frames, cookies, downloads, HAR recording, `HarReplayer`, and multi-format export (`HarExportFormat` / `sbrs har convert`), `ProxyPreset` & `TlsSettings`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `ApiClient`, `WebVitals`, security header/cookie assertions, WCAG `axe-core` 4.14.1 audits, request interception, isolated contexts, `BrowserPool`, a WebRTC shield, `solve_captcha` (`CaptchaApi`), and a mocked browser for tests.
 
 </Visibility>
 
@@ -441,14 +441,6 @@ A rule can match on a URL glob (`*` any run of characters, `?` one character),
 an HTTP method, and a resource type; conditions combine with "and". `modify`
 rules can set or remove headers, change the URL or method, and replace the body.
 `interception.log()` lists the requests seen and how each was answered.
-
-<Note>
-
-`undetected::reactor::CdpReactor` is the older, browser-wide alternative: it adds
-headers to every request from every tab. Prefer `page.intercept` unless you
-want exactly that.
-
-</Note>
 
 ## Recording a HAR
 

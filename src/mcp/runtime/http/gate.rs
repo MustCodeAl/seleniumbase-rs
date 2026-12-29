@@ -207,16 +207,13 @@ pub(super) fn error_response(status: StatusCode, message: &str) -> Response {
     response
 }
 
-/// Whether `ip` is a loopback address, an IPv4-mapped one included.
-pub(super) fn is_loopback_ip(ip: IpAddr) -> bool {
-    ip.to_canonical().is_loopback()
-}
+pub(super) use crate::base::net_host::is_loopback_ip;
 
 /// Whether a host name from a header is this machine: `localhost` or a
 /// loopback address. A name that merely ends in one (`localhost.evil.test`) is
 /// not.
 fn is_loopback_name(name: &str) -> bool {
-    name == "localhost" || name.parse::<IpAddr>().is_ok_and(is_loopback_ip)
+    crate::base::net_host::is_loopback_host(name)
 }
 
 /// A `Host` header value, or an allowed host: a name or an IP, with an optional

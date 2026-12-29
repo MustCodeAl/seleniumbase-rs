@@ -457,7 +457,7 @@ fn method_unit<'ast, 'src, A: Allocator>(
         .iter()
         .filter(|param| !param.starred)
         .map(|param| param.name)
-        .filter(|name| *name != "self" && *name != "sb")
+        .filter(|name| *name != "self" && *name != "sb" && *name != "driver")
         .collect();
     let cases = match cases_of(&def.decorators, &params) {
         Ok(cases) => cases,

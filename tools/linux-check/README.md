@@ -42,5 +42,3 @@ This one needs a browser the image cannot have:
 
 - `client_hints_chrome`: it reads the `Google Chrome` brand, which Chromium does not report, and
   Google publishes no Chrome for Linux arm64.
-
-The last run's results are in `RESULTS.md`.

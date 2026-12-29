@@ -3,18 +3,18 @@
 # that depends on the library compiles no command-line parser, completion
 # generator or binary-only dependency.
 [workspace]
-members = ["crates/cdp", "crates/cli", "crates/own-imports", "crates/playwright"]
+members = ["crates/cdp", "crates/cli", "crates/converter", "crates/own-imports", "crates/playwright"]
 # A plain `cargo build`, `cargo test` or `cargo run --bin sbrs` at the root covers
 # both packages, as it did when the binaries were part of the library. Use
 # `-p seleniumbase-rs` for the library alone. The tests-only `crates/own-imports` and the
 # Playwright bridge `crates/playwright` (which links the `rustwright` engine) are members
 # but not default members: name them with `-p`.
-default-members = [".", "crates/cdp", "crates/cli"]
+default-members = [".", "crates/cdp", "crates/cli", "crates/converter"]
 resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.18.3"
+version = "0.19.0"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"
@@ -23,7 +23,8 @@ repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.18.3", path = "." }
+seleniumbase-rs = { version = "0.19.0", path = "." }
+seleniumbase-rs-converter = { version = "0.19.0", path = "crates/converter" }
 dirs = "7.0"
 jiff = "1.1.1"
 regex = "1.13"
@@ -144,7 +145,6 @@ exclude = [
     "docs/stealth/",
     "docs/why-rust/",
     "fuzz/",
-    "llms.txt",
     "man/",
     "parity/examples.toml",
     "parity/upstream-api.json",
@@ -231,10 +231,6 @@ path = "examples/cdp/uc_stealth.rs"
 [[example]]
 name = "chart_maker"
 path = "examples/features/chart_maker.rs"
-
-[[example]]
-name = "cloud_upload"
-path = "examples/features/cloud_upload.rs"
 
 [[example]]
 name = "cookies_storage"
@@ -388,6 +384,7 @@ required-features = ["profiling", "test-util"]
 [dependencies]
 ratatui = { version = "0.30", optional = true }
 crossterm = { version = "0.29", optional = true }
+seleniumbase-rs-converter.workspace = true
 serde = { version = "1.0", features = ["derive"] }
 serde_json.workspace = true
 thiserror = "2.0"
@@ -445,7 +442,6 @@ async-trait = "0.1"
 # in the graph through thirtyfour.
 http = { version = "1.6", optional = true }
 bytes = { version = "1.12", optional = true }
-object_store = { version = "0.14.3", default-features = false, features = ["fs"], optional = true }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"], optional = true }
 # `mcp::http`: Axum HTTP/1.1 listener sharing the Tokio runtime with rmcp's built-in Streamable HTTP service.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"], optional = true }
@@ -463,10 +459,11 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-plugin = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.17.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "cce4aac34f22debfaf60f5ce69bf466cf8e01f6d", optional = true }
+seleniumbase-rs-cert-trust = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52" }
+seleniumbase-rs-plugin = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -511,7 +508,6 @@ full-tracing = []
 tokio-console = ["dep:console-subscriber", "tokio/tracing"]
 # Capture a backtrace for every SeleniumBaseError (useful for debugging).
 error-backtrace = []
-s3 = ["dep:object_store", "object_store/aws", "dep:bytes"]
 mcp-server = ["webdriver", "dep:rmcp", "dep:axum", "dep:rmcp-router", "cli", "dep:subtle", "dep:secrecy"]
 # `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one,
 # over a child process's stdio or streamable HTTP. `sbrs-mcp tools|call|...` is built on it.

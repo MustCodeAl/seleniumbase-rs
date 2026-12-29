@@ -361,92 +361,18 @@ pub(super) fn find_companion_binary_for(source: &Path) -> Option<PathBuf> {
 
 /// Attempts to locate a system Chrome/Chromium binary.
 ///
-/// Calls [`find_system_chrome_with`] using [`std::env::var`].
+/// Delegates to [`crate::base::binaries::find_system_chrome`].
 #[must_use]
 pub fn find_system_chrome() -> Option<PathBuf> {
-    find_system_chrome_with(|name| std::env::var(name).ok())
+    crate::base::binaries::find_system_chrome()
 }
 
 /// Attempts to locate a system Chrome/Chromium binary, reading environment variables through `lookup`.
 ///
-/// Checks, in order:
-/// * The `CHROME_BIN` / `CHROMIUM_BIN` environment variables returned by `lookup`.
-/// * Common well-known paths per platform.
-/// * `which google-chrome` / `which chromium` / `which chromium-browser`.
+/// Delegates to [`crate::base::binaries::find_system_chrome_with`].
 #[must_use]
 pub fn find_system_chrome_with(lookup: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if let Some(path) = lookup("CHROME_BIN").filter(|s| !s.trim().is_empty()) {
-        let p = PathBuf::from(path);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    if let Some(path) = lookup("CHROMIUM_BIN").filter(|s| !s.trim().is_empty()) {
-        let p = PathBuf::from(path);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-
-    let candidates: Vec<PathBuf> = {
-        #[cfg(target_os = "macos")]
-        {
-            vec![
-                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
-                "/Applications/Chromium.app/Contents/MacOS/Chromium".into(),
-                "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary".into(),
-                "~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
-            ]
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let mut paths = Vec::new();
-            for var in ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"] {
-                if let Some(base) = lookup(var).filter(|s| !s.trim().is_empty()) {
-                    paths.push(format!(r"{base}\Google\Chrome\Application\chrome.exe").into());
-                }
-            }
-            paths.extend([
-                r"C:\Program Files\Google\Chrome\Application\chrome.exe".into(),
-                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".into(),
-            ]);
-            paths
-        }
-        #[cfg(target_os = "linux")]
-        {
-            vec![
-                "/usr/bin/google-chrome".into(),
-                "/usr/bin/google-chrome-stable".into(),
-                "/usr/bin/chromium".into(),
-                "/usr/bin/chromium-browser".into(),
-                "/snap/bin/chromium".into(),
-            ]
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-        {
-            vec![]
-        }
-    };
-
-    for candidate in candidates {
-        let expanded = expand_tilde(candidate);
-        if expanded.exists() {
-            return Some(expanded);
-        }
-    }
-
-    for name in [
-        "google-chrome-stable",
-        "google-chrome",
-        "chromium",
-        "chromium-browser",
-    ] {
-        if let Ok(p) = which::which(name) {
-            return Some(p);
-        }
-    }
-
-    None
+    crate::base::binaries::find_system_chrome_with(lookup)
 }
 
 struct MarkerPatterns {
@@ -770,15 +696,6 @@ fn replace_literal_equal_len(
         }
     }
     (out, count)
-}
-
-pub(super) fn expand_tilde(path: PathBuf) -> PathBuf {
-    let s = path.display().to_string();
-    if let Some(rest) = s.strip_prefix("~/") {
-        dirs::home_dir().map(|home| home.join(rest)).unwrap_or(path)
-    } else {
-        path
-    }
 }
 
 pub(super) fn scrub_cdc_property_assignments(mut content: Vec<u8>) -> (Vec<u8>, usize) {

@@ -68,6 +68,5 @@ assert!(!args.is_empty() || !overrides.is_empty());
 |---|---|---|
 | `client::patcher` | `seleniumbase_rs::undetected::patcher` | `ChromeBinaryPatcher`, `ChromedriverPatcher`, `EnginePatch`, `PatchPreset`, `PatchedBrowserBundle`, `engine_spoofing_args`, `find_system_chrome`, `find_system_chrome_with` |
 | `client::dprocess` | `seleniumbase_rs::undetected::dprocess` | Detached browser process spawning and reaping (`start_detached`, `start_chromedriver`, `kill_process`) |
-| `client::reactor` | `seleniumbase_rs::undetected::reactor` | Background `CdpReactor` intercepting `Fetch.requestPaused` to mutate headers |
 | `client::behavior` / `humanize` | `seleniumbase_rs::sb_cdp::human::{behavior, humanize}` | Minimum-jerk Bézier mouse trajectories, `Behavior`, `Humanizer`, and Gaussian typing delays |
 | `client::cdp` | `seleniumbase_rs::browser::devtools` | Low-level `CdpClient` (without enabling detectable domains) |

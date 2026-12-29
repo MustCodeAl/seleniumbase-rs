@@ -233,7 +233,7 @@ impl Shape {
         }
         let fits = match only {
             Only::Dev => browser == "dev" && plugins.is_empty() && plugin_opts.is_empty(),
-            Only::Browser | Only::Both => matches!(browser.as_str(), "cdp" | "driver" | "sb"),
+            Only::Browser | Only::Both => matches!(browser.as_str(), "cdp" | "sb"),
         };
         fits.then_some(Self {
             browser,

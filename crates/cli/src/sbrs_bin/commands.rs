@@ -1440,4 +1440,14 @@ pub(crate) enum Commands {
         example = "sbrs har convert --from capture.har --format burp-xml --out capture.xml"
     )]
     Har(HarArgs),
+    /// Manage persistent named Pure CDP browser sessions (`open`, `list`, `snapshot`, `click`, `fill`, `eval`, `close`).
+    ///
+    /// Keeps detached Chromium browsers running across CLI invocations, storing session
+    /// metadata in `~/.cache/sbrs/sessions.json` (or `$SBRS_SESSION_DIR/sessions.json`).
+    #[usage(
+        help_heading = "Drivers, grid and servers",
+        example = "sbrs session open https://example.com --name work --headless",
+        example = "sbrs session snapshot --name work"
+    )]
+    Session(args::session::SessionArgs),
 }

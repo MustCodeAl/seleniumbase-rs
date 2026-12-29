@@ -14,20 +14,19 @@
 //! [Chrome for Testing]: https://googlechromelabs.github.io/chrome-for-testing/
 
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use reqwest::Client;
 use serde_json::Value;
 
-use crate::base::binaries::{
-    CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR, downloaded_driver_async,
-    downloaded_executable_async, find_executable_async,
-};
+use crate::base::binaries::{CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR};
 use crate::base::driver_access::{CodeSignature, make_runnable_async};
 use crate::base::kind::Browser;
 use crate::base::options::{DriverVersion, ReleaseChannel};
+use crate::browser::binary_async::{
+    downloaded_driver_async, downloaded_executable_async, find_executable_async,
+};
 use crate::browser::download_progress::{DownloadProgress, archive_name, platform_label};
 use crate::error::{ErrorKind, SeleniumBaseError};
 
@@ -450,27 +449,11 @@ fn unpack(archive: &[u8], dest: &Path) -> Result<(), SeleniumBaseError> {
     if archive.starts_with(&[0x1f, 0x8b]) {
         return unpack_tar_gz(archive, dest);
     }
-    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::Download {
-                url: "(archive)".to_owned(),
-                reason: "not a readable ZIP archive".to_owned(),
-            },
-            error,
-        )
-    })?;
-    fs::create_dir_all(dest)?;
-    // `extract` refuses entries that climb out of `dest` and keeps the unix
-    // permissions and symbolic links, which a browser bundle needs.
-    zip.extract(dest).map_err(|error| {
-        SeleniumBaseError::new(
-            ErrorKind::Download {
-                url: "(archive)".to_owned(),
-                reason: "cannot unpack the archive".to_owned(),
-            },
-            error,
-        )
-    })
+    crate::common::zip_util::unpack_zip_preserving_metadata(
+        archive,
+        dest,
+        crate::common::zip_util::ZipErrorDomain::Download { url: "(archive)" },
+    )
 }
 
 /// Unpacks a gzip-compressed tar archive into `dest`.
@@ -795,7 +778,7 @@ pub(crate) async fn install_browser_from(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::io::{Cursor, Write};
 
     use serde_json::json;
     use zip::write::SimpleFileOptions;

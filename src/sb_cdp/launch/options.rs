@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "plugins")]
-use seleniumbase_rs_plugin::{LaunchSettings, ProfileView};
+use seleniumbase_rs_plugin::{BrowserFamily, LaunchSettings, ProfileView};
 use serde_json::{Map, Value};
 
 use super::super::Rule;
@@ -126,7 +126,7 @@ pub struct LaunchOptions {
 
 impl Default for LaunchOptions {
     fn default() -> Self {
-        Self::from_assembled(Layers::assemble_default_assembled())
+        Self::from_assembled(AssembledOptions::default_assembled())
     }
 }
 
@@ -139,7 +139,7 @@ impl LaunchOptions {
             headless: a.headless,
             source: a.source,
             mode: a.mode,
-            ad_block: a.ad_block,
+            ad_block: a.flags.ad_block(),
             proxy: a.proxy,
             user_data_dir: a.user_data_dir,
             user_agent: a.user_agent,
@@ -149,9 +149,9 @@ impl LaunchOptions {
             platform: a.platform,
             window_size: a.window_size,
             window_position: a.window_position,
-            no_sandbox: a.no_sandbox,
+            no_sandbox: a.flags.no_sandbox(),
             webrtc: a.webrtc,
-            shield_webrtc: a.shield_webrtc,
+            shield_webrtc: a.flags.shield_webrtc(),
             extra_args: a.extra_args,
             extensions: a.extensions,
             extension_archives: a.extension_archives,
@@ -161,18 +161,18 @@ impl LaunchOptions {
             worker_overrides: a.worker_overrides,
             intercept_rules: a.intercept_rules,
             fallback_intercept_rules: a.fallback_intercept_rules,
-            intercept_new_tabs: a.intercept_new_tabs,
+            intercept_new_tabs: a.flags.intercept_new_tabs(),
             init_scripts: a.init_scripts,
             color_scheme: a.color_scheme,
             disable_features: a.disable_features,
             enable_features: a.enable_features,
-            disable_quic: a.disable_quic,
+            disable_quic: a.flags.disable_quic(),
             switches: a.switches,
             device: a.device,
             proxy_bypass_list: a.proxy_bypass_list,
             proxy_pac_url: a.proxy_pac_url,
             trusted_ca_spkis: a.trusted_ca_spkis,
-            accept_insecure_certs: a.accept_insecure_certs,
+            accept_insecure_certs: a.flags.accept_insecure_certs(),
             virtual_display: a.virtual_display,
             #[cfg(feature = "plugins")]
             plugins: a.plugins,
@@ -649,6 +649,7 @@ impl LaunchOptions {
     #[cfg(feature = "plugins")]
     pub(crate) fn to_launch_settings(&self) -> LaunchSettings {
         let mut settings = LaunchSettings::default();
+        settings.set_family(BrowserFamily::Chromium);
         settings.args.clone_from(&self.extra_args);
         settings.args.extend(self.proxy_switches());
         settings.prefs.clone_from(&self.prefs);
@@ -1713,7 +1714,7 @@ impl LaunchOptionsBuilder {
     /// with `plugins_named` or `plugin_selection` (feature `plugins`) is
     /// unknown, refuses its options or is named twice.
     pub fn build(self) -> Result<LaunchOptions, SeleniumBaseError> {
-        Layers::resolve_assembled(*self.given).map(LaunchOptions::from_assembled)
+        AssembledOptions::resolve(*self.given).map(LaunchOptions::from_assembled)
     }
 }
 

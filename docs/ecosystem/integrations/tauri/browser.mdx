@@ -24,7 +24,7 @@ from your app's Rust code, read
 
 <Visibility for="agents">
 
-Summary for AI exports: this applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the plugin's `cdp` Cargo feature, call `CdpStealthConfig::default()` and `unsafe { config.apply_env() }` before any thread or runtime start (CEF: pass the returned arguments to CEF), read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.101), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on the `WebviewWindowBuilder`, send the overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
+Summary for AI exports: this applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the plugin's `cdp` Cargo feature, call `CdpStealthConfig::default()` and pass `config.webview2_args()` (`WebView2Args::env_value()`) to `WebviewWindowBuilder::additional_browser_args` on WebView2 or `config.chromium_args()` to CEF before starting windows, read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.101), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on the `WebviewWindowBuilder`, send the overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
 
 </Visibility>
 
@@ -61,8 +61,7 @@ tauri-plugin-sbrs-automation = { git = "https://github.com/MustCodeAl/tauri-plug
 
 <Step title="Set the debugging port before the runtime starts" icon="gear">
 
-Call this at the start of `main`, before any thread and before the runtime
-initializes:
+Build the launch arguments before the runtime initializes (safe, pure API with no process-global env mutation):
 
 ```rust src-tauri/src/main.rs
 fn main() {
@@ -72,20 +71,20 @@ fn main() {
 
         // A free loopback port; `.stealth_args(true)` opts in to the stealth flags.
         let config = CdpStealthConfig::default();
-        // SAFETY: main has not started threads or initialized the runtime.
-        let args = unsafe { config.apply_env() };
-        // CEF: pass `args` to your app's CEF initialization before opening windows.
-        // WebView2: apply_env sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS before startup.
+        // WebView2: pass `webview2.env_value()` to `WebviewWindowBuilder::additional_browser_args`
+        // (or apply `(webview2.env_name(), webview2.env_value())` to a child `Command::env`).
+        let webview2 = config.webview2_args();
+        // CEF: pass `config.chromium_args()` (or `webview2.args()`) to CEF initialization.
     }
     // Continue with the app's runtime and plugin start-up, as before.
 }
 ```
 
-- **WebView2:** `apply_env` appends the debugging switches to
-  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which WebView2 reads when it creates
-  its environment. The variable stays in the environment, so a child process
-  you start inherits the switches: remove it for a child that must not have a
-  debugger (`Command::env_remove`).
+- **WebView2:** `config.webview2_args()` (or `config.webview2_args_with_existing(existing)`)
+  merges the debugging switches with any existing `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`
+  into a `WebView2Args` value without mutating the process environment. Pass
+  `webview2.env_value()` to `WebviewWindowBuilder::additional_browser_args` or pass
+  `(webview2.env_name(), webview2.env_value())` to a child process via `Command::env`.
 - **CEF:** pass `CdpStealthConfig::default().chromium_args()` to Chromium's
   command line. If you set up CEF's remote debugging yourself, take the port from
   `CdpStealthConfig::default().port()`.
@@ -223,8 +222,8 @@ has the full list. A method that needs a driver (`chromedriver_version`,
 **The Chromium debug socket has no authentication.** Any process on the machine
 that can reach `127.0.0.1:{port}` can drive every window of the app, read its
 pages and run script in them, without the token. The token guards the plugin's
-discovery route only. `chromium_args` and `apply_env` produce no debugging
-switch unless the plugin's gate is on, and `apply_env` does not export
+discovery route only. `chromium_args` and `webview2_args` produce no debugging
+switch unless the plugin's gate is on, and neither exports
 `SBRS_CDP_PORT`. Leaving `SBRS_CDP_PORT` unset does not turn the port off: with
 the gate on, an unset port is a free loopback port. Keep the gate off in a
 release build, and keep the plugin behind a Cargo feature that release builds
@@ -356,9 +355,9 @@ them either.
 
 | What you see | Why | What to do |
 |---|---|---|
-| `cdpState` is `disabled` | The gate is off, the `cdp` feature is off, the requested port is in use, or `apply_env` was not called | Use a debug build or set `SBRS_AUTOMATION=1`, enable the `cdp` feature, and call `apply_env` (or pass `chromium_args()`) before the runtime starts. Read stderr for a port in use. |
+| `cdpState` is `disabled` | The gate is off, the `cdp` feature is off, the requested port is in use, or `webview2_args()` / `chromium_args()` was not wired | Use a debug build or set `SBRS_AUTOMATION=1`, enable the `cdp` feature, and wire `webview2_args()` or `chromium_args()` before the runtime starts. Read stderr for a port in use. |
 | `cdpState` is `unreachable` | A port was chosen, but nothing answers like Chromium there yet, or another program holds it | Retry until `ready`. Check that the runtime got the arguments. |
-| `apply_env` changes nothing (WebView2) | The gate is off, or `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` already holds a `--remote-debugging-*`, `--remote-allow-origins` or `--edge-webview-switches` switch, or text that is not Unicode | Remove the switch from the variable. |
+| `webview2_args` returns `None` (WebView2) | The gate is off, or `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` already holds a `--remote-debugging-*`, `--remote-allow-origins` or `--edge-webview-switches` switch, or text that is not Unicode | Remove the switch from the variable. |
 | The attach fails with `InvalidConfig` | A proxy, or a user agent or locale without a fingerprint, was given | Configure the proxy in the app. Give the user agent and locale through a fingerprint. |
 | A `BaseCase` method answers `Unsupported` | It needs a driver | Use the alternative that the error names, or `Browser` and `Page`. |
 | The app uses WKWebView or WebKitGTK | These webviews speak no CDP | Drive the window with [the driver guide](/ecosystem/integrations/tauri/driver). |

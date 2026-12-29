@@ -1,34 +1,10 @@
 //! The `sb` server: the 88 tools of upstream's `SB()` server, on [`BaseCase`],
 //! plus this crate's own stealth and developer tools.
 
-mod assertions;
-mod challenges;
-#[path = "interaction/clicks.rs"]
-mod clicks;
-#[path = "interaction/elements.rs"]
-mod elements;
-mod files;
-#[path = "interaction/forms.rs"]
-mod forms;
-#[path = "browser/navigation.rs"]
-mod navigation;
-#[path = "browser/page.rs"]
-mod page;
-#[path = "interaction/pointer.rs"]
-mod pointer;
-mod presentation;
-mod script;
-#[path = "interaction/scrolling.rs"]
-mod scrolling;
-#[path = "browser/session.rs"]
-mod session;
-#[path = "browser/storage.rs"]
-mod storage;
-mod waits;
-#[path = "browser/windows.rs"]
-mod windows;
+#[path = "../tools/webdriver/mod.rs"]
+mod webdriver;
 
-use super::ctx::{Settings, ToolDef};
+use super::Settings;
 use super::host::Host;
 use super::{devtools, stealth};
 use crate::api::base_case::BaseCase;
@@ -47,8 +23,8 @@ stealth tools and diagnose_environment work without a browser.";
 /// Builds the `sb` server, with the stealth and developer tools.
 #[must_use]
 pub fn host(settings: Settings) -> Host<BaseCase> {
-    let mut tools = super::ctx::mark_untrusted(
-        tools(),
+    let mut tools = super::tool_def::mark_untrusted(
+        webdriver::tools(),
         &[
             "get_text",
             "get_html_source",
@@ -68,28 +44,4 @@ pub fn host(settings: Settings) -> Host<BaseCase> {
         .refs(super::pagetools::verify::<BaseCase>)
         .resources(super::resources::standard())
         .prompts(super::prompts::browser())
-}
-
-fn tools() -> Vec<ToolDef<BaseCase>> {
-    [
-        session::tools(),
-        navigation::tools(),
-        page::tools(),
-        elements::tools(),
-        clicks::tools(),
-        forms::tools(),
-        pointer::tools(),
-        waits::tools(),
-        assertions::tools(),
-        storage::tools(),
-        scrolling::tools(),
-        windows::tools(),
-        challenges::tools(),
-        files::tools(),
-        script::tools(),
-        presentation::tools(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
 }

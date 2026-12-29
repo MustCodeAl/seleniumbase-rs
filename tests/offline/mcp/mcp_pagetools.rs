@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use seleniumbase_rs::mcp::cdp::{self, Cdp};
-use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, driver, sb};
+use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, sb};
 use seleniumbase_rs::sb_cdp::{Browser, MockCtrl};
 use serde_json::{Map, Value, json};
 
@@ -691,7 +691,6 @@ fn every_declared_output_schema_is_an_object_whose_required_fields_exist() {
     let mut declared = 0;
     for tools in [
         cdp::host(settings()).describe_tools(),
-        driver::host(settings()).describe_tools(),
         sb::host(settings()).describe_tools(),
     ] {
         for tool in tools {
@@ -719,7 +718,7 @@ fn every_declared_output_schema_is_an_object_whose_required_fields_exist() {
             }
         }
     }
-    assert_eq!(declared, 15, "five page tools on each of three servers");
+    assert_eq!(declared, 10, "five page tools on each of two servers");
 }
 
 #[test]
@@ -735,18 +734,10 @@ fn the_page_tools_are_on_every_browser_server_and_marked_untrusted() {
     ];
 
     let cdp = cdp::host(settings());
-    let driver = driver::host(settings());
     let sb = sb::host(settings());
     for tool in page_tools {
-        assert!(
-            cdp.has_tool(tool) && driver.has_tool(tool) && sb.has_tool(tool),
-            "{tool}"
-        );
-        for untrusted in [
-            cdp.untrusted_tool_names(),
-            driver.untrusted_tool_names(),
-            sb.untrusted_tool_names(),
-        ] {
+        assert!(cdp.has_tool(tool) && sb.has_tool(tool), "{tool}");
+        for untrusted in [cdp.untrusted_tool_names(), sb.untrusted_tool_names()] {
             assert!(untrusted.contains(&tool), "{tool} is not untrusted");
         }
     }

@@ -1,10 +1,10 @@
 //! Starting and closing the browser, and the page overview.
 
+use super::session::{self as w, start_schema};
 use crate::api::base_case::BaseCase;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::Schema;
 use crate::mcp::tool::Effect;
-use crate::mcp::webdriver::{self as w, start_schema};
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![

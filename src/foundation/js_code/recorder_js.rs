@@ -16,7 +16,14 @@
 ///
 /// assert!(RECORDER_JS.contains("recorded_actions"));
 /// ```
-pub const RECORDER_JS: &str = include_str!("recorder.js");
+pub const RECORDER_JS: &str = concat!(
+    "if (window.self !== window.top) return;\n",
+    "if (document.__sbRecorderRan === true) return;\n",
+    "document.__sbRecorderRan = true;\n\n",
+    include_str!("best_selector.js"),
+    "\n",
+    include_str!("recorder.js"),
+);
 
 /// The script that ends a recording made with `mkrec --ee`: it sets
 /// `document.sb_esc_end` to `"yes"` when SHIFT+ESC is pressed.

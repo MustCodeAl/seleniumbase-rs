@@ -134,12 +134,14 @@ const CDP_ONLY_TOOLS: [&str; 4] = [
     "stop_har",
 ];
 
-/// v0.18.0 diagnostic, emulation, permission, header, load-state, semantic locator, and plugin tools.
-const MODERN_CDP_TOOLS: [&str; 11] = [
+/// v0.18.0+ diagnostic, emulation, permission, header, load-state, semantic locator, batch, and plugin tools.
+const MODERN_CDP_TOOLS: [&str; 13] = [
     "emulate_media",
+    "enable_tools",
     "grant_permissions",
     "list_plugins",
     "locate_element",
+    "perform_actions",
     "plugin_info",
     "reset_permissions",
     "security_headers",

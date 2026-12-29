@@ -25,8 +25,10 @@
 //! ```
 
 pub mod active_css_js;
+pub mod dom_a11y;
 #[cfg(feature = "webdriver")]
 pub mod recorder_js;
+pub mod selector_core;
 
 /// `value` as a JavaScript string literal, quotes included, safe to place
 /// anywhere an expression is allowed.

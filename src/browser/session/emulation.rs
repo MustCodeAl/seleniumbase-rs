@@ -39,11 +39,11 @@ impl BrowserSession {
     /// It does nothing when no ads are blocked.
     ///
     /// The hosts are the built-in `AdBlockList`, or the list set with
-    /// [`ad_block_list`](crate::BrowserConfigBuilder::ad_block_list). They go to the browser as
-    /// `Network.enable` and `Network.setBlockedURLs`, through chromedriver's
-    /// DevTools channel, which exists in every Chromium session whatever its
-    /// mode. Firefox, Safari and Internet Explorer have none: nothing is sent
-    /// and a warning is logged when the session connects.
+    /// [`ad_block_list`](crate::BrowserConfigBuilder::ad_block_list). On Chromium sessions they
+    /// go to the browser as `Network.enable` and `Network.setBlockedURLs` through chromedriver's
+    /// DevTools channel; on Firefox WebDriver sessions with BiDi enabled they install a BiDi
+    /// network-interception block rule. Safari and Internet Explorer have neither channel:
+    /// nothing is sent and a warning is logged when the session connects.
     ///
     /// # Errors
     ///
@@ -212,12 +212,6 @@ impl BrowserSession {
     }
 }
 
-/// The URL patterns the fingerprint makes the first window block
-/// (`block_trackers`); none when no fingerprint is applied in this mode.
-pub(super) fn fingerprint_blocklist() -> Vec<String> {
-    Vec::new()
-}
-
 /// The DevTools commands that make a session refuse the hosts `config` blocks,
 /// in the order they are sent; none if `config` blocks nothing or the browser
 /// has no DevTools channel.
@@ -247,18 +241,9 @@ pub(super) fn ad_block_commands(
         );
         return Ok(Vec::new());
     }
-    let mut patterns = list.bounded_url_patterns()?;
+    let patterns = list.bounded_url_patterns()?;
     if patterns.is_empty() {
         return Ok(Vec::new());
-    }
-    // In the CDP and UC modes the fingerprint's own block (its tracker hosts and
-    // blocked ports) goes out first through the same command, and a second
-    // `Network.setBlockedURLs` replaces the first, so the list carries them.
-    // Plain WebDriver applies no fingerprint, so it has nothing to join.
-    for tracker in fingerprint_blocklist() {
-        if !patterns.contains(&tracker) {
-            patterns.push(tracker);
-        }
     }
     if patterns.len() > MAX_URL_PATTERNS {
         return Err(SeleniumBaseError::invalid_config(format!(

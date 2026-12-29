@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use super::NoBrowser;
 use super::spec::{Arg, Choice, Command, Flag, Spec, SpecError};
 use crate::error::{SeleniumBaseError, closest_match};
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
@@ -381,7 +381,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::mcp::ctx::Settings;
+    use crate::mcp::Settings;
 
     async fn call(arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))

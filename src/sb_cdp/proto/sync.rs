@@ -219,7 +219,28 @@ struct IncomingFrame {
 /// Deserializing directly into [`IncomingFrame`] avoids allocating an outer
 /// `serde_json::Map` and key strings for every command response and event, and
 /// skips event allocation entirely when nobody is subscribed.
+/// Fast prefix check for unsolicited DevTools event frames (no `"id"` field).
+///
+/// Chrome serializes command responses starting with `{"id":...}` and events starting with
+/// `{"method":...}` or `{"sessionId":"...","method":...}`. When nobody is subscribed to
+/// `events`, skipping full `serde_json::Value` parsing avoids allocating trees for dropped events.
+fn looks_like_event_without_id(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    if trimmed.starts_with(r#"{"method":"#) {
+        return true;
+    }
+    if let Some(rest) = trimmed.strip_prefix(r#"{"sessionId":""#)
+        && let Some(end) = rest.find('"')
+    {
+        return rest[end + 1..].starts_with(r#","method":"#);
+    }
+    false
+}
+
 pub(super) fn dispatch_text(text: &str, pending: &Pending, events: &broadcast::Sender<CdpEvent>) {
+    if events.receiver_count() == 0 && looks_like_event_without_id(text) {
+        return;
+    }
     match serde_json::from_str::<IncomingFrame>(text) {
         Ok(frame) => dispatch_frame(frame, pending, events),
         Err(error) => tracing::debug!(%error, "ignoring non-JSON DevTools WebSocket frame"),

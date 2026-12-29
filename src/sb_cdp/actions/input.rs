@@ -436,9 +436,12 @@ impl Keyboard {
         if self.tab.append_dialog_text(text.as_ref()) {
             return Ok(());
         }
-        for ch in text.as_ref().chars() {
+        let mut chars = text.as_ref().chars().peekable();
+        while let Some(ch) = chars.next() {
             self.type_char(ch).await?;
-            tokio::time::sleep(KEY_DELAY).await;
+            if chars.peek().is_some() {
+                tokio::time::sleep(KEY_DELAY).await;
+            }
         }
         Ok(())
     }

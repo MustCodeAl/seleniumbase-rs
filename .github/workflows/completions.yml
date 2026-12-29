@@ -11,6 +11,9 @@ on:
 jobs:
   generate:
     runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - uses: actions/checkout@v4
 
@@ -29,6 +32,17 @@ jobs:
           backend: ${{ startsWith(github.ref, 'refs/tags/') && 'local' || 'github' }}
           cache-key-suffix: completions
           save-on-pull-request: true
+
+      - name: Install mold linker
+        run: |
+          MISE_ENABLE_TOOLS=mold mise use -g mold@latest
+          mold_bin=$(MISE_ENABLE_TOOLS=mold mise which mold)
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$mold_bin" "$HOME/.local/bin/mold"
+          ln -sf "$mold_bin" "$HOME/.local/bin/ld.mold"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          mold --version
 
       # The default feature set includes `gui` (enigo/rfd), which links
       # against GTK and X11 on Linux.

@@ -136,7 +136,7 @@ fn a_stale_entry_is_rewritten_to_this_program_with_its_options_and_other_servers
     let file = sb.user(Client::Cursor);
     let browser_args = [
         "--server",
-        "driver",
+        "sb",
         "--plugin",
         "shield",
         "--plugin-opt",

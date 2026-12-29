@@ -17,7 +17,8 @@ use ratatui::widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListSta
 
 use super::feature_files::{self, FeatureFile, ScenarioRun, Verdict};
 use crate::common::tui_kit::{
-    DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, clip, draw_hints, follow,
+    self, DEFAULT_SIZE, HEADER_HEIGHT, Input, LIST_CHROME, Machine, StatusLevel as Level,
+    StatusMessage as Status, StepDirection, clip, draw_hints, draw_status, follow,
 };
 
 /// Rows of the results screen that are not the list: the header (3), the
@@ -79,27 +80,6 @@ enum Mode {
     Tags {
         before: String,
     },
-}
-
-/// How serious the message in the status row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Level {
-    Info,
-    Warning,
-    Error,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Status {
-    level: Level,
-    text: String,
-}
-
-/// Cursor movement direction within a screen list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StepDirection {
-    Forward,
-    Backward,
 }
 
 /// Scenario outcomes and list scroll state rendered in the results view.
@@ -218,10 +198,7 @@ impl BehaveGui {
     }
 
     fn say(&mut self, level: Level, text: impl Into<String>) {
-        self.status = Some(Status {
-            level,
-            text: text.into(),
-        });
+        tui_kit::say(&mut self.status, level, text);
     }
 
     fn settle_cursor(&mut self) {
@@ -243,15 +220,8 @@ impl BehaveGui {
     /// Moves one row, going round at either end.
     fn step(&mut self, direction: StepDirection) {
         let count = self.rows().len();
-        if count == 0 {
-            return;
-        }
-        self.cursor = if direction == StepDirection::Forward {
-            (self.cursor + 1) % count
-        } else {
-            (self.cursor + count - 1) % count
-        };
-        self.top = follow(self.top, self.cursor, self.list_rows());
+        let rows = self.list_rows();
+        tui_kit::step_cursor(&mut self.cursor, &mut self.top, count, rows, direction);
     }
 
     fn on_key(&mut self, input: Input) -> Vec<Effect> {
@@ -674,9 +644,7 @@ impl BehaveGui {
             let x = (input_area.x + typed).min(input_area.right().saturating_sub(1));
             frame.set_cursor_position(Position::new(x, input_area.y));
         }
-        if let Some(status) = &self.status {
-            draw_status(frame, status_area, status);
-        }
+        draw_status(frame, status_area, self.status.as_ref());
         let hints = match self.mode {
             Mode::Filter => "Enter keep  Esc clear  Backspace delete",
             Mode::Tags { .. } => "Enter accept  Esc cancel  e.g. @smoke,@web -@slow",
@@ -770,20 +738,6 @@ fn draw_header(frame: &mut Frame, area: Rect) {
     .alignment(Alignment::Center)
     .block(Block::default().borders(Borders::ALL).title("Behave"));
     frame.render_widget(header, area);
-}
-
-/// The status message, in the colour of its level.
-fn draw_status(frame: &mut Frame, area: Rect, status: &Status) {
-    let color = match status.level {
-        Level::Info => Color::Green,
-        Level::Warning => Color::Yellow,
-        Level::Error => Color::Red,
-    };
-    frame.render_widget(
-        Paragraph::new(clip(&status.text, usize::from(area.width)))
-            .style(Style::default().fg(color)),
-        area,
-    );
 }
 
 /// The shown form of a path: with `/` between folders, and without a leading
@@ -1407,22 +1361,11 @@ mod tests {
     const W: usize = 80;
 
     fn framed(title: &str, rows: &[&str]) -> Vec<String> {
-        let mut block = vec![format!(
-            "┌{title}{}┐",
-            "─".repeat(W - 2 - title.chars().count())
-        )];
-        block.extend(rows.iter().map(|row| format!("│{row:<0$}│", W - 2)));
-        block.push(format!("└{}┘", "─".repeat(W - 2)));
-        block
+        tui_kit::framed_box(title, rows, W)
     }
 
-    /// `text` centered in the inside of a block `W` wide; when the space left
-    /// over is odd, ratatui gives the extra column to the left.
     fn centered_in_frame(text: &str) -> String {
-        format!(
-            "{}{text}",
-            " ".repeat((W - 2 - text.chars().count()).div_ceil(2))
-        )
+        tui_kit::centered_in_frame(text, W)
     }
 
     fn header() -> Vec<String> {

@@ -2,9 +2,8 @@
 
 use serde_json::json;
 
-use super::ctx::{Ctx, ToolDef};
 use super::modern::{
-    OriginScope, evaluate_security_headers, har_start_schema, har_stop_schema, media_schema,
+    evaluate_security_headers, har_start_schema, har_stop_schema, media_schema,
     network_state_schema, parse_media_options, parse_permissions, permissions_schema,
     security_headers_schema,
 };
@@ -14,6 +13,7 @@ use super::network_watch::{
 use super::schema::Schema;
 use super::support::{json_output, nonempty};
 use super::tool::{Args, Effect, Output, ToolError};
+use super::{Ctx, ToolDef};
 use crate::api::base_case::BaseCase;
 use crate::api::traits::NetworkState;
 use crate::sb_cdp::{HarExportFormat, HarOptions};
@@ -62,7 +62,7 @@ pub(super) fn sb_tools() -> Vec<ToolDef<BaseCase>> {
             "Grant browser permissions (such as geolocation, notifications, microphone, camera, \
              or \"all\") without prompting.",
             Effect::Set,
-            permissions_schema(OriginScope::WithOrigin),
+            permissions_schema(),
             sb_grant_permissions,
         ),
         ToolDef::new(
@@ -194,5 +194,5 @@ async fn sb_stop_har(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError
     let guard = ctx.session().await?;
     let har = stop_session_har(std::ptr::from_ref(guard.inner()) as usize).await?;
     drop(guard);
-    export_har_to_path(har, format, &path).await
+    export_har_to_path(har, format, ctx.output_dir(), &path).await
 }

@@ -81,10 +81,7 @@ fn browser_capabilities(
 /// person has not answered must stay open, not be dismissed by the next
 /// command (chromedriver's default is to dismiss it and fail the command).
 fn keep_recorder_dialogs_open(caps: &mut thirtyfour::Capabilities, config: &BrowserConfig) {
-    if config.recorder_mode()
-        && config.browser.kind.is_chromium_based()
-        && caps.get_mut("unhandledPromptBehavior").is_none()
-    {
+    if config.recorder_mode() && caps.get_mut("unhandledPromptBehavior").is_none() {
         // `Capabilities::set` only fails when serialising, which text cannot.
         let _ = caps.set("unhandledPromptBehavior", "ignore");
     }

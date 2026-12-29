@@ -46,7 +46,6 @@ pub struct ApiClient {
     base_url: Option<String>,
     default_headers: Vec<(String, String)>,
     timeout: Duration,
-    client: reqwest::Client,
 }
 
 impl std::fmt::Debug for ApiClient {
@@ -56,8 +55,7 @@ impl std::fmt::Debug for ApiClient {
             .field("default_headers_count", &self.default_headers.len())
             .field("timeout", &self.timeout)
             .field("cookies", &"<redacted>")
-            .field("client", &self.client)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -80,33 +78,40 @@ impl ApiClient {
         Self::with_source(CookieSource::Static(cookies))
     }
 
-    fn with_source(cookies: CookieSource) -> Self {
+    fn shared_client() -> Result<reqwest::Client, SeleniumBaseError> {
+        static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        if let Some(client) = CLIENT.get() {
+            return Ok(client.clone());
+        }
         crate::common::tls::install_tls_provider();
-        let client = match reqwest::Client::builder()
+        let built = reqwest::Client::builder()
             .no_proxy()
+            .connect_timeout(DEFAULT_API_TIMEOUT)
             .timeout(DEFAULT_API_TIMEOUT)
             .build()
-        {
-            Ok(client) => client,
-            Err(err) => {
-                tracing::warn!(%err, "reqwest no_proxy client build failed; falling back to default client");
-                #[expect(
-                    clippy::expect_used,
-                    reason = "TLS provider is installed above; reqwest builder with only a timeout is infallible"
-                )]
-                let fallback = reqwest::Client::builder()
+            .or_else(|err| {
+                tracing::warn!(
+                    %err,
+                    "reqwest no_proxy client build failed; falling back to default proxy settings"
+                );
+                reqwest::Client::builder()
+                    .connect_timeout(DEFAULT_API_TIMEOUT)
                     .timeout(DEFAULT_API_TIMEOUT)
                     .build()
-                    .expect("default reqwest client with timeout must build");
-                fallback
-            }
-        };
+            })
+            .map_err(|err| {
+                SeleniumBaseError::invalid_config("failed to initialize HTTP API client")
+                    .with_source(err)
+            })?;
+        Ok(CLIENT.get_or_init(|| built).clone())
+    }
+
+    fn with_source(cookies: CookieSource) -> Self {
         Self {
             cookies,
             base_url: None,
             default_headers: Vec::new(),
             timeout: DEFAULT_API_TIMEOUT,
-            client,
         }
     }
 
@@ -320,9 +325,8 @@ impl ApiRequestBuilder<'_> {
             &target,
         )?;
 
-        let mut req = self
-            .client
-            .client
+        let http_client = ApiClient::shared_client()?;
+        let mut req = http_client
             .request(self.method, target.clone())
             .timeout(self.client.timeout)
             .headers(header_map);

@@ -195,7 +195,7 @@ fn install_print_with_a_server_a_name_and_an_output_folder() {
         "install",
         "--print",
         "--server",
-        "driver",
+        "sb",
         "--name",
         "browser",
         "--output-dir",
@@ -207,7 +207,7 @@ fn install_print_with_a_server_a_name_and_an_output_folder() {
     assert!(stdout.contains("\"context_servers\""), "{stdout}");
     assert!(stdout.contains("\"browser\""), "{stdout}");
     assert!(stdout.contains("\"browser-dev\""), "{stdout}");
-    assert!(stdout.contains("[\"--server\", \"driver\"]"), "{stdout}");
+    assert!(stdout.contains("[\"--server\", \"sb\"]"), "{stdout}");
     assert!(stdout.contains("[\"--server\", \"dev\"]"), "{stdout}");
     assert!(!out.exists(), "a dry run creates no folder");
 }

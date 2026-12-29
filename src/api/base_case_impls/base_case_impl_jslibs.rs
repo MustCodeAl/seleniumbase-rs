@@ -342,7 +342,7 @@ impl BaseCase {
     /// is active, or [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if running the script fails.
     pub async fn ad_block(&self) -> Result<(), SeleniumBaseError> {
-        self.execute_script(&page_scripts::ad_block_script()).await?;
+        self.execute_script(page_scripts::ad_block_script()).await?;
         Ok(())
     }
 }

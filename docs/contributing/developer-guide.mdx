@@ -186,7 +186,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
 <LayoutDir name="firefox_bidi" note="driverless Firefox WebDriver BiDi client (no geckodriver)" />
 <LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
-<LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
+<LayoutDir name="mcp" note="the MCP servers cdp, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
 <LayoutDir name="testing" note="the rstest sb fixtures; bdd/: Gherkin through rstest-bdd" />
 <LayoutDir name="config" note="settings, runtime config, browser/test options, proxy and ad-block lists" />
@@ -217,6 +217,8 @@ presentations, and optional stealth/CDP integrations.
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
 </LayoutDir>
+<LayoutDir name="converter" note="the package seleniumbase-rs-converter: Python, Selenium IDE, Puppeteer and Playwright script conversion and Rust code generation shared with the companion" />
+<LayoutDir name="converter-wasm" note="the standalone WebAssembly build of the converter for the browser extension" />
 <LayoutDir name="own-imports" note="tests that import only seleniumbase_rs: the proof that its re-exports work" />
 <LayoutDir name="playwright" note="the package seleniumbase-rs-playwright: Stealthy Playwright Mode, rustwright attached to a stealthy sb_cdp browser" />
 </LayoutDir>
@@ -534,7 +536,7 @@ contained:
 | `tui` | off | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. Pulls `ratatui`/`crossterm` and enables `cli`. |
 | `gui` | off | Native OS dialogs and GUI automation. Pulls `rfd`/`enigo`; on Linux it needs GTK and X11 development packages. |
 | `s3` | off | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). |
-| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `rmcp-actix-web`, and `rmcp-router`. Enables `webdriver` and `cli`. |
+| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `axum`, and `rmcp-router`. Enables `webdriver` and `cli`. |
 | `mcp-client` | off | Enables `mcp::client` (`McpClient`). Enables `mcp-server`. |
 | `plugins` / `plugins-builtin` | off | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
 | `visual` | off | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
@@ -761,7 +763,6 @@ Launch and session plumbing:
 <LayoutFile name="download_progress.rs" note="progress bars for downloads, quiet when not on a terminal" />
 <LayoutFile name="downloader.rs" note="downloading a browser or a driver" />
 <LayoutFile name="driver_install.rs" note="installs geckodriver and msedgedriver" />
-<LayoutFile name="driver_version.rs" note="matches chromedriver to Chrome" />
 <LayoutDir name="element" open note="Element, the element the WebDriver engine found">
 <LayoutFile name="cdp.rs" note="CDP-backed element helpers" />
 <LayoutFile name="mod.rs" note="the Element struct and its actions" />
@@ -804,15 +805,14 @@ Launch and session plumbing:
 
 ### `src/ext/undetected/`
 
-Undetected-Chrome launch helpers, binary patching, detached process management,
-and the background CDP request reactor (fingerprints, `profile_payloads`, and JS
-evasion providers live in
+Undetected-Chrome launch helpers, binary patching, and detached process management
+(fingerprints, `profile_payloads`, and JS evasion providers live in
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)):
 
 {/* layout-tree:start src/ext/undetected */}
 
 <LayoutTree>
-<LayoutDir name="undetected" open note="undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor">
+<LayoutDir name="undetected" open note="undetected-Chrome launch helpers, binary patching and detached processes">
 <LayoutFile name="dprocess.rs" note="detached chromedriver and browser processes" />
 <LayoutFile name="mod.rs" note="the undetected module" />
 <LayoutDir name="patcher" open note="ChromedriverPatcher, ChromeBinaryPatcher, and EnginePatch">
@@ -820,7 +820,6 @@ evasion providers live in
 <LayoutFile name="mod.rs" note="chromedriver patcher and module root" />
 <LayoutFile name="tests.rs" note="tests of binary patching" />
 </LayoutDir>
-<LayoutFile name="reactor.rs" note="the background CDP Fetch interceptor" />
 <LayoutFile name="uc.rs" note="undetected-chromedriver mode" />
 </LayoutDir>
 </LayoutTree>
@@ -846,7 +845,12 @@ tests share it. It has no command-line parser.
 </LayoutDir>
 <LayoutFile name="plugin_manager.rs" note="user plugin lifecycle manager (install, uninstall, upgrade, search, enable, disable, directory)" />
 <LayoutFile name="plugin_scaffold.rs" note="plugin scaffolding generator for `sbrs-dev plugin new`" />
-<LayoutFile name="prompt.rs" note="the shell prompt line" />
+<LayoutDir name="prompt" open note="the shell prompt line and cached probes">
+<LayoutFile name="cache.rs" note="short-lived prompt probe cache" />
+<LayoutFile name="mod.rs" note="prompt formatting entry points" />
+<LayoutFile name="probe.rs" note="browser and driver version probes for the prompt" />
+<LayoutFile name="tests.rs" note="tests of the shell prompt" />
+</LayoutDir>
 <LayoutFile name="scaffold.rs" note="sbrs mkdir and mkfile" />
 <LayoutDir name="scripts" open note="shared by the binaries, the MCP server and the golden tests">
 <LayoutDir name="bdd" open note="Gherkin feature discovery, case plans, and behave options">
@@ -948,6 +952,7 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="mod.rs" note="the args module" />
 <LayoutFile name="objects.rs" note="extract-objects, inject-objects, objectify, revert-objects" />
 <LayoutFile name="report.rs" note="sbrs report finish and, with the turso feature, report history" />
+<LayoutFile name="session.rs" note="sbrs session open, list, snapshot, click, fill, eval, close" />
 <LayoutFile name="tools.rs" note="the smaller tool commands" />
 </LayoutDir>
 <LayoutDir name="commands" open note="subcommand implementations for sbrs">
@@ -959,7 +964,15 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="container.rs" note="container configuration generator" />
 <LayoutFile name="logs.rs" note="driver log directory commands" />
 <LayoutFile name="mod.rs" note="drivers subcommand router" />
-<LayoutFile name="ops.rs" note="install, update, uninstall, doctor, patch, and launch" />
+<LayoutDir name="ops" open note="install, update, uninstall, doctor, patch, and launch">
+<LayoutFile name="discovery.rs" note="installed browser and driver discovery" />
+<LayoutFile name="doctor_launch.rs" note="driver health checks and launch helpers" />
+<LayoutFile name="manage.rs" note="install, update, uninstall, and path resolution" />
+<LayoutFile name="mod.rs" note="driver operation entry points" />
+<LayoutFile name="relocate.rs" note="driver relocation and staging" />
+<LayoutFile name="sync.rs" note="driver synchronization with installed browsers" />
+<LayoutFile name="tests.rs" note="tests of driver operations" />
+</LayoutDir>
 </LayoutDir>
 <LayoutFile name="failure.rs" note="a command line that does not parse prints the command page, then the error" />
 <LayoutFile name="har.rs" note="sbrs har convert: exports HAR captures to Burp XML, Netscape cookies, or JSONL" />
@@ -967,6 +980,15 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="info.rs" note="sbrs version and the info commands" />
 <LayoutFile name="proxy.rs" note="sbrs proxy" />
 <LayoutFile name="report.rs" note="sbrs report" />
+<LayoutDir name="session" open note="sbrs session persistent named CDP browser sessions">
+<LayoutFile name="launch.rs" note="Chromium launch and CDP discovery" />
+<LayoutFile name="mod.rs" note="session subcommand router" />
+<LayoutFile name="model.rs" note="session state and registry schema" />
+<LayoutFile name="ops.rs" note="click, fill, eval, and session operations" />
+<LayoutFile name="registry.rs" note="named session persistence and lock handling" />
+<LayoutFile name="snapshot.rs" note="accessibility tree snapshot capture and filtering" />
+<LayoutFile name="tests.rs" note="tests of sbrs session" />
+</LayoutDir>
 <LayoutFile name="trace.rs" note="sbrs trace show: opens a trace folder's viewer" />
 <LayoutFile name="upgrade.rs" note="sbrs upgrade / update command handler" />
 </LayoutDir>
@@ -993,8 +1015,11 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="args_types.rs" note="parsed CLI argument types" />
 <LayoutFile name="commands.rs" note="command dispatch" />
 <LayoutFile name="commands_meta.rs" note="command metadata" />
+<LayoutFile name="devtools.rs" note="sbrs devtools browser launcher" />
+<LayoutFile name="dispatch.rs" note="top-level subcommand dispatch" />
 <LayoutFile name="handlers.rs" note="command handlers" />
 <LayoutFile name="output.rs" note="CLI output formatting helpers" />
+<LayoutFile name="runner.rs" note="test and script runner dispatch" />
 <LayoutFile name="tests.rs" note="tests of sbrs binary dispatch" />
 <LayoutFile name="watch.rs" note="polling file watcher and affected-test selector for sbrs test --watch" />
 </LayoutDir>
@@ -1047,6 +1072,7 @@ helpers.
 <LayoutFile name="helpers.rs" note="shared Python converter helpers" />
 <LayoutFile name="mod.rs" note="the pyconv module" />
 <LayoutFile name="parse.rs" note="the parser" />
+<LayoutFile name="selenium.rs" note="Python Selenium and SeleniumBase AST conversion" />
 <LayoutFile name="stmt.rs" note="statements" />
 <LayoutFile name="table.rs" note="the method table" />
 <LayoutFile name="tests.rs" note="tests of the converter" />
@@ -1215,18 +1241,6 @@ its snippet with `providers::SB_PREAMBLE` and keeps its priority above 5, becaus
 the `native_tostring` provider (priority 5) installs the helpers that preamble
 uses. They live in the scope of the assembled script, not on `window`.
 
-### CDP reactor
-
-`StealthReactor` starts a background task that attaches to a CDP target and
-listens for `Fetch.requestPaused` events. It can:
-
-- Override request headers (`User-Agent`, `Accept-Language`, etc.).
-- Block or mock responses.
-- Intercept JS/CSS resources to inject the stealth bootstrap.
-
-Add new interceptor rules in `reactor.rs` by matching on request URL patterns
-and emitting `Fetch.continueRequest` / `FulfillRequest` calls.
-
 ### Binary patching
 
 `ChromedriverPatcher` applies byte-level search/replace patches to a driver
@@ -1330,7 +1344,7 @@ the `mcp` module, built with the `mcp-server` feature. A server is a
 <Step title="Pick the server file" icon="server">
 
 Pick the server folder: `src/mcp/cdp/` (the Pure CDP engine),
-`src/mcp/driver/` or `src/mcp/sb/` (WebDriver, sharing the handlers in
+`src/mcp/sb/` (WebDriver, using the handlers in
 `src/mcp/webdriver.rs`), or, for a tool that needs no browser, the `dev` server in
 `src/mcp/dev/` (`api.rs`, `author.rs`, `help.rs`, `cli.rs`, `diagnose.rs`). Every tool costs
 context in every session that loads its server, so a tool for the library or the
@@ -1622,7 +1636,7 @@ push using the Chrome/chromedriver preinstalled on GitHub-hosted runners.
 - Avoid allocating large strings in hot paths. `EvasionProvider::script` runs
   once per session, so moderate allocation is fine, but do not read files inside
   the provider loop.
-- Use `tokio::spawn` for independent background work (e.g. the CDP reactor).
+- Use `tokio::spawn` for independent background work (e.g. CDP network interceptors).
 - Cache CDP sessions and WebDriver clients rather than reconnecting.
 - For chart/tour generation, build the DOM with `std::fmt::Write` instead of
   repeated string concatenation.

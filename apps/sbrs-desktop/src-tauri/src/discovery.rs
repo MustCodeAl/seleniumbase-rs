@@ -7,6 +7,11 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod parsers;
+
+pub use parsers::scenario_filter;
+use parsers::{parse_cargo_toml, parse_feature_file, parse_test_functions};
+
 /// Errors returned by workspace discovery or artifact reading/writing.
 #[derive(Debug, Error)]
 pub enum DiscoveryError {
@@ -222,44 +227,60 @@ pub fn safe_workspace_path(
     Ok(workspace_root.join(rel))
 }
 
-fn parse_cargo_toml(path: &Path) -> (Option<String>, Option<String>) {
-    let Ok(text) = fs::read_to_string(path) else {
-        return (None, None);
-    };
-    let mut in_package = false;
-    let mut name = None;
-    let mut version = None;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            in_package = trimmed == "[package]";
-            continue;
-        }
-        if !in_package {
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix("name")
-            && let Some(val) = extract_toml_string(rest)
-        {
-            name = Some(val);
-        } else if let Some(rest) = trimmed.strip_prefix("version")
-            && let Some(val) = extract_toml_string(rest)
-        {
-            version = Some(val);
-        }
+fn io_err(path: &Path, source: std::io::Error) -> DiscoveryError {
+    DiscoveryError::Io {
+        path: path.to_path_buf(),
+        source,
     }
-    (name, version)
 }
 
-fn extract_toml_string(after_key: &str) -> Option<String> {
-    let trimmed = after_key.trim_start();
-    let val = trimmed.strip_prefix('=')?.trim();
-    let quoted = val.strip_prefix('"')?.split('"').next()?;
-    if quoted.is_empty() {
-        None
-    } else {
-        Some(quoted.to_owned())
+fn read_dir_entries(dir: &Path) -> Result<Vec<fs::DirEntry>, DiscoveryError> {
+    let entries = fs::read_dir(dir).map_err(|source| io_err(dir, source))?;
+    let mut out = Vec::new();
+    for entry in entries {
+        out.push(entry.map_err(|source| io_err(dir, source))?);
     }
+    Ok(out)
+}
+
+fn to_posix_rel(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WalkFilter {
+    AllDirs,
+    SkipIgnoredDirs,
+}
+
+fn collect_files_by_ext(
+    dir: &Path,
+    extension: &str,
+    filter: WalkFilter,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), DiscoveryError> {
+    for entry in read_dir_entries(dir)? {
+        let path = entry.path();
+        let kind = entry.file_type().map_err(|source| io_err(&path, source))?;
+        if kind.is_dir() {
+            if filter == WalkFilter::SkipIgnoredDirs {
+                let name = entry.file_name();
+                let name_str = name.to_string_lossy();
+                if name_str.starts_with('.') || name_str == "target" || name_str == "node_modules" {
+                    continue;
+                }
+            }
+            collect_files_by_ext(&path, extension, filter, out)?;
+        } else if (kind.is_file() || path.is_file())
+            && path.extension().and_then(|s| s.to_str()) == Some(extension)
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
 }
 
 fn discover_rs_targets(
@@ -272,15 +293,7 @@ fn discover_rs_targets(
         return Ok(());
     }
     let mut paths = Vec::new();
-    let entries = fs::read_dir(dir).map_err(|source| DiscoveryError::Io {
-        path: dir.to_path_buf(),
-        source,
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|source| DiscoveryError::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
+    for entry in read_dir_entries(dir)? {
         let path = entry.path();
         if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("rs") {
             paths.push(path);
@@ -292,11 +305,7 @@ fn discover_rs_targets(
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = to_posix_rel(root, &path);
         let cases = if kind == TargetKind::IntegrationTest {
             parse_test_functions(&path)
         } else {
@@ -317,92 +326,13 @@ fn discover_unit_test_cases(src_dir: &Path) -> Result<Vec<DiscoveredTestCase>, D
         return Ok(Vec::new());
     }
     let mut files = Vec::new();
-    collect_rs_paths(src_dir, &mut files)?;
+    collect_files_by_ext(src_dir, "rs", WalkFilter::AllDirs, &mut files)?;
     files.sort();
     let mut cases = Vec::new();
     for path in files {
         cases.extend(parse_test_functions(&path));
     }
     Ok(cases)
-}
-
-fn collect_rs_paths(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), DiscoveryError> {
-    let entries = fs::read_dir(dir).map_err(|source| DiscoveryError::Io {
-        path: dir.to_path_buf(),
-        source,
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|source| DiscoveryError::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-        let path = entry.path();
-        if path.is_dir() {
-            collect_rs_paths(&path, out)?;
-        } else if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("rs") {
-            out.push(path);
-        }
-    }
-    Ok(())
-}
-
-fn is_test_attribute(trimmed: &str) -> bool {
-    let Some(inner) = trimmed.strip_prefix("#[").and_then(|s| s.strip_suffix(']')) else {
-        return false;
-    };
-    let attr_path = inner.split(['(', ' ']).next().unwrap_or("").trim();
-    matches!(attr_path, "test" | "rstest")
-        || attr_path.ends_with("::test")
-        || attr_path.ends_with("::rstest")
-}
-
-fn parse_test_functions(path: &Path) -> Vec<DiscoveredTestCase> {
-    let Ok(source) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let mut cases = Vec::new();
-    let mut saw_test_attr = false;
-    let mut saw_ignore_attr = false;
-    for (idx, line) in source.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("#[") {
-            if is_test_attribute(trimmed) {
-                saw_test_attr = true;
-            }
-            if trimmed.starts_with("#[ignore") {
-                saw_ignore_attr = true;
-            }
-            continue;
-        }
-        if trimmed.is_empty() || trimmed.starts_with("//") {
-            continue;
-        }
-        if saw_test_attr {
-            if let Some(fn_name) = parse_fn_name(trimmed) {
-                cases.push(DiscoveredTestCase {
-                    name: fn_name,
-                    line: idx + 1,
-                    ignored: saw_ignore_attr,
-                });
-            }
-            saw_test_attr = false;
-            saw_ignore_attr = false;
-        } else {
-            saw_ignore_attr = false;
-        }
-    }
-    cases
-}
-
-fn parse_fn_name(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("pub ").unwrap_or(line).trim_start();
-    let rest = rest.strip_prefix("async ").unwrap_or(rest).trim_start();
-    let rest = rest.strip_prefix("fn ")?.trim_start();
-    let name: String = rest
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect();
-    if name.is_empty() { None } else { Some(name) }
 }
 
 fn discover_feature_files(
@@ -414,123 +344,12 @@ fn discover_feature_files(
         return Ok(());
     }
     let mut files = Vec::new();
-    collect_feature_paths(dir, &mut files)?;
+    collect_files_by_ext(dir, "feature", WalkFilter::SkipIgnoredDirs, &mut files)?;
     files.sort();
     for path in files {
-        if let Some(feature) = parse_feature_file(root, &path) {
-            out.push(feature);
-        }
+        out.push(parse_feature_file(root, &path)?);
     }
     Ok(())
-}
-
-fn collect_feature_paths(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), DiscoveryError> {
-    let entries = fs::read_dir(dir).map_err(|source| DiscoveryError::Io {
-        path: dir.to_path_buf(),
-        source,
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|source| DiscoveryError::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-        let path = entry.path();
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if path.is_dir() {
-            if !name_str.starts_with('.') && name_str != "target" && name_str != "node_modules" {
-                collect_feature_paths(&path, out)?;
-            }
-        } else if path.extension().and_then(|s| s.to_str()) == Some("feature") {
-            out.push(path);
-        }
-    }
-    Ok(())
-}
-
-fn parse_feature_file(root: &Path, path: &Path) -> Option<DiscoveredFeature> {
-    let text = fs::read_to_string(path).ok()?;
-    let rel = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
-    let mut feature_name = String::new();
-    let mut feature_tags = Vec::new();
-    let mut pending_tags = Vec::new();
-    let mut scenarios = Vec::new();
-
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if trimmed.starts_with('@') {
-            for tok in trimmed.split_whitespace() {
-                if let Some(tag) = tok.strip_prefix('@')
-                    && !tag.is_empty()
-                {
-                    pending_tags.push(tag.to_owned());
-                }
-            }
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix("Feature:") {
-            feature_name = rest.trim().to_owned();
-            feature_tags = std::mem::take(&mut pending_tags);
-        } else if let Some(rest) = trimmed
-            .strip_prefix("Scenario Outline:")
-            .or_else(|| trimmed.strip_prefix("Scenario Template:"))
-        {
-            let name = rest.trim().to_owned();
-            let mut tags = feature_tags.clone();
-            tags.extend(std::mem::take(&mut pending_tags));
-            scenarios.push(DiscoveredScenario {
-                filter: scenario_filter(&name),
-                name,
-                line: idx + 1,
-                outline: true,
-                tags,
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("Scenario:") {
-            let name = rest.trim().to_owned();
-            let mut tags = feature_tags.clone();
-            tags.extend(std::mem::take(&mut pending_tags));
-            scenarios.push(DiscoveredScenario {
-                filter: scenario_filter(&name),
-                name,
-                line: idx + 1,
-                outline: false,
-                tags,
-            });
-        } else {
-            pending_tags.clear();
-        }
-    }
-
-    Some(DiscoveredFeature {
-        path: rel,
-        name: feature_name,
-        tags: feature_tags,
-        scenarios,
-    })
-}
-
-/// Converts a scenario title to its snake_case `cargo test` filter name.
-#[must_use]
-pub fn scenario_filter(title: &str) -> String {
-    let mut out = String::new();
-    let mut prev_underscore = true;
-    for ch in title.chars() {
-        if ch.is_ascii_alphanumeric() {
-            out.push(ch.to_ascii_lowercase());
-            prev_underscore = false;
-        } else if !prev_underscore {
-            out.push('_');
-            prev_underscore = true;
-        }
-    }
-    out.trim_end_matches('_').to_owned()
 }
 
 fn build_case_plans(root: &Path, targets: &[DiscoveredTarget]) -> Vec<CasePlanItem> {
@@ -581,15 +400,7 @@ fn discover_logs(root: &Path) -> Result<Vec<LogFolderItem>, DiscoveryError> {
         return Ok(Vec::new());
     }
     let mut items = Vec::new();
-    let entries = fs::read_dir(&dir).map_err(|source| DiscoveryError::Io {
-        path: dir.clone(),
-        source,
-    })?;
-    for entry in entries {
-        let entry = entry.map_err(|source| DiscoveryError::Io {
-            path: dir.clone(),
-            source,
-        })?;
+    for entry in read_dir_entries(&dir)? {
         let path = entry.path();
         if !path.is_dir() {
             continue;
@@ -616,86 +427,4 @@ fn discover_logs(root: &Path) -> Result<Vec<LogFolderItem>, DiscoveryError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scenario_filter_matches_snake_case_rule() {
-        assert_eq!(scenario_filter("Valid Login Flow!"), "valid_login_flow");
-        assert_eq!(scenario_filter("  User   123 "), "user_123");
-    }
-
-    #[test]
-    fn safe_workspace_path_rejects_traversal_and_absolute_paths() {
-        let root = Path::new("/tmp/workspace");
-        assert!(safe_workspace_path(root, "tests/case_plans/a.md").is_ok());
-        assert!(safe_workspace_path(root, "../etc/passwd").is_err());
-        assert!(safe_workspace_path(root, "/etc/passwd").is_err());
-    }
-
-    struct TempDirGuard(PathBuf);
-
-    impl Drop for TempDirGuard {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn unit_suite_discovers_unit_test_functions_recursively_without_cfg_false_positives() {
-        let base = std::env::temp_dir().join(format!("sbrs_desktop_disc_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(base.join("src").join("nested")).expect("create src/nested");
-        let _guard = TempDirGuard(base.clone());
-
-        fs::write(
-            base.join("Cargo.toml"),
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
-        )
-        .expect("write Cargo.toml");
-        fs::write(
-            base.join("src").join("lib.rs"),
-            r#"
-mod nested;
-#[cfg(test)]
-mod tests {
-    fn helper_not_a_test() {}
-
-    #[test]
-    fn unit_sync_works() {}
-
-    #[ignore]
-    #[tokio::test]
-    async fn unit_async_ignored() {}
-}
-"#,
-        )
-        .expect("write lib.rs");
-        fs::write(
-            base.join("src").join("nested").join("mod.rs"),
-            r#"
-#[cfg(test)]
-mod nested_tests {
-    #[rstest]
-    fn unit_rstest_case() {}
-}
-"#,
-        )
-        .expect("write nested/mod.rs");
-
-        let snap = inspect_workspace(&base, None).expect("inspect workspace");
-        let unit = snap
-            .targets
-            .iter()
-            .find(|t| t.kind == TargetKind::UnitSuite)
-            .expect("unit suite target");
-        let names: Vec<&str> = unit.cases.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["unit_sync_works", "unit_async_ignored", "unit_rstest_case"]
-        );
-        assert!(!unit.cases[0].ignored);
-        assert!(unit.cases[1].ignored);
-        assert!(!unit.cases[2].ignored);
-    }
-}
+mod tests;

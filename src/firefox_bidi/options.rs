@@ -240,7 +240,7 @@ impl FirefoxBidiOptionsBuilder {
         if let Some(port) = launch.debugging_port {
             self.inner.debugging_port = port;
         }
-        self.inner.accept_insecure_certs = launch.tls.accept_insecure_certs;
+        self.inner.accept_insecure_certs = launch.tls.accepts_insecure_certs_capability();
         self.inner.url.clone_from(&launch.url);
         self.inner.timezone.clone_from(&launch.timezone);
         self.inner.geolocation = launch.geolocation;

@@ -68,14 +68,14 @@ Add the crate from GitHub with a release tag (not yet on crates.io). Building re
 ```toml
 [dependencies]
 # Both BaseCase (WebDriver) and Pure CDP (sb_cdp)
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.0" }
 ```
 
 If you only want Pure CDP and do not want to compile `thirtyfour` or driver downloaders, depend on the lean facade crate instead:
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.0" }
 ```
 
 ### CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`)
@@ -89,7 +89,7 @@ brew install mustcodeal/tap/sbrs
 Or build from GitHub with Cargo ([prebuilt archives, `cargo binstall`, and `mise`](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#install-without-a-checkout) are available too):
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.3 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.0 seleniumbase-rs-cli --locked
 ```
 
 ## Pick the crate you need
@@ -150,12 +150,11 @@ agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugi
 <!-- auto-sync:START mcp-servers -->
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
-| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 55 | +`wait_for_email` when `plugin-imap` is enabled with options |
 | `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | — |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | — |
 
-Default `dev` tools (13): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
+Default `dev` tools (14): `find_api`, `parity_lookup`, `query_docs`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 <!-- auto-sync:END mcp-servers -->
 
 Only connect trusted MCP clients. Browser servers run with your user account, can read cookies, and execute JavaScript in active tabs; tool file outputs are confined to `SB_MCP_OUTPUT_DIR` (default `./mcp_output`). Full details are in the [MCP server guide](https://mustcodeal-seleniumbase-rs.docs7.io/ecosystem/mcp/server).
@@ -177,7 +176,6 @@ Most projects only touch a handful of Cargo features: `webdriver` (on by default
 | `full-tracing` | *(no extra dependencies)* | Extra tracing integrations (lightweight span-duration timing layer). |
 | `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
 | `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
-| `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
 | `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
 | `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
 | `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
@@ -214,7 +212,7 @@ See [SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURI
 ## Project status
 
 <!-- auto-sync:START version-summary -->
-Release `0.18.3` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 5 workspace crates (3 binaries), 984 indexed API methods, 112 CLI commands, and 224 default MCP tools across 4 servers. Installed from GitHub (not on crates.io).
+Release `0.19.0` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 6 workspace crates (3 binaries), 995 indexed API methods, 113 CLI commands, and 183 default MCP tools across 3 servers. Installed from GitHub (not on crates.io).
 <!-- auto-sync:END version-summary -->
 
 <!-- auto-sync:START parity-summary -->
@@ -222,7 +220,7 @@ Tracked upstream release: SeleniumBase **`4.60.4`** (synced `2026-12-21`, `1377`
 
 | Implemented | Composed from other calls | Not applicable (with the reason) | Still planned | Total |
 | ---: | ---: | ---: | ---: | ---: |
-| 1116 | 208 | 53 | 0 | 1377 |
+| 1090 | 234 | 53 | 0 | 1377 |
 <!-- auto-sync:END parity-summary -->
 
 See [Benchmarks](https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/benchmarks) for measured latency and memory comparisons, [CHANGELOG.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/CHANGELOG.md) for release notes, [ROADMAP.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/ROADMAP.md) for planned work, and [CONTRIBUTING.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/CONTRIBUTING.md) for contributor and gate commands (`mise run gate-release`).

@@ -3621,108 +3621,134 @@ status = "implemented"
 rust = "mcp::cdp"
 
 [mcp_driver."activate_cdp_mode"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."assert_element"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."assert_text"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."click_element"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."close_browser"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."execute_script"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."find_elements_count"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."get_current_url"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."get_page_source"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "BaseCase::page_source"
+note = "Retired legacy `driver` MCP server; `sbrs-mcp --server sb` exposes `get_html_source` and `save_page_source`."
 
 [mcp_driver."get_text"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."get_title"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."go_back"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."go_forward"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."is_element_visible"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."open_url"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."refresh_page"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."save_screenshot"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."select_option_by_index"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."select_option_by_text"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."select_option_by_value"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."solve_captcha"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."start_browser"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."switch_to_default_content"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."switch_to_frame"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."type_text"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_driver."wait_for_element"]
-status = "implemented"
-rust = "mcp::driver"
+status = "composed"
+rust = "mcp::sb"
+note = "Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`)."
 
 [mcp_sb."activate_cdp_mode"]
 status = "implemented"
@@ -5700,7 +5726,7 @@ reason = "Retired pytest no-op (not accepted by `sbrs test`), because `page_sour
 [options_pytest."--with-s3-logging"]
 status = "implemented"
 rust = "ReportSettings::with_s3_logging"
-note = "`sbrs test --with-s3-logging`, `SB_WITH_S3_LOGGING` or `with_s3_logging` in the `[test]` table: when a test ends, the `sb` and `sb_cdp` fixtures upload its `latest_logs/<test id>/` folder to the bucket `SB_S3_BUCKET` names (region `SB_S3_REGION`, else `AWS_REGION`, else us-east-1; key prefix `SB_S3_PREFIX`) with S3LoggingPlugin::upload_file. It needs the feature `s3` of seleniumbase-rs in the tested crate; without it the flag logs a warning and does nothing."
+note = "`sbrs test --with-s3-logging`, `SB_WITH_S3_LOGGING` or `with_s3_logging` in the `[report]` table: accepted for compatibility and logs a migration warning directing users to `seleniumbase-rs-plugin-cloud-logging` in `seleniumbase-rs-plugins` (which handles S3, Azure Blob Storage, and GCS uploads using `SB_S3_BUCKET`, `SB_S3_REGION`/`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_ENDPOINT_URL`)."
 
 [options_pytest."--with-s3_logging"]
 status = "implemented"

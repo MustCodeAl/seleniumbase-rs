@@ -1,12 +1,12 @@
 ---
 title: "core (Layer 0: Undetected, Humanizer, WebRTC Shield & CDP Primitives)"
 sidebarTitle: "Overview"
-description: "API reference for Layer 0 of the stealth stack in seleniumbase-rs: binary patching (undetected::patcher), detached process launch (undetected::dprocess), CdpReactor, UC script injection (undetected::uc), low-level CdpClient (browser::devtools), human-paced input (sb_cdp::human), and WebRTC relay shielding."
+description: "API reference for Layer 0 of the stealth stack in seleniumbase-rs: binary patching (undetected::patcher), detached process launch (undetected::dprocess), UC script injection (undetected::uc), low-level CdpClient (browser::devtools), human-paced input (sb_cdp::human), and WebRTC relay shielding."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (core (Layer 0: Undetected, Humanizer, WebRTC Shield & CDP Primitives)): API reference for Layer 0 of the stealth stack in seleniumbase-rs: binary patching (undetected::patcher), detached process launch (undetected::dprocess), CdpReactor, UC script injection (undetected::uc), low-level CdpClient (browser::devtools), human-paced input (sb_cdp::human), and WebRTC relay shielding. Badges/requirements: Layer 0: core, Pure Rust (always compiled). Topics covered: Module map; Depend on Layer 0; Layer progression. Key APIs/items on this page: `crate::undetected`, `crate::sb_cdp`, `crate::browser`, `undetected::patcher`, `cdc_`, `engine_spoofing_args()`, `undetected::dprocess`, `browser::driver_access`. Stealth Layer 0 lives in core `seleniumbase-rs` (`undetected::{patcher, dprocess, reactor, uc}`, `sb_cdp::{human, webrtc}`, `browser::devtools`). Layers 1-4 (`identity`, `client`, `network`, `session`, `*FingerprintExt`, `StealthLayer`, `MitmProxy`, `CdpSession`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth` v0.18.0. Use `BrowserConfig::builder().mode(DriverMode::Uc)` or Pure CDP `LaunchOptions::builder()`; never pass `.fingerprint(...)` directly on core builders (use `with_fingerprint` / `with_stealth` from `seleniumbase-rs-stealth`).
+Summary for AI exports (core (Layer 0: Undetected, Humanizer, WebRTC Shield & CDP Primitives)): API reference for Layer 0 of the stealth stack in seleniumbase-rs: binary patching (undetected::patcher), detached process launch (undetected::dprocess), UC script injection (undetected::uc), low-level CdpClient (browser::devtools), human-paced input (sb_cdp::human), and WebRTC relay shielding. Badges/requirements: Layer 0: core, Pure Rust (always compiled). Topics covered: Module map; Depend on Layer 0; Layer progression. Key APIs/items on this page: `crate::undetected`, `crate::sb_cdp`, `crate::browser`, `undetected::patcher`, `cdc_`, `engine_spoofing_args()`, `undetected::dprocess`, `browser::driver_access`. Stealth Layer 0 lives in core `seleniumbase-rs` (`undetected::{patcher, dprocess, uc}`, `sb_cdp::{human, webrtc}`, `browser::devtools`). Layers 1-4 (`identity`, `client`, `network`, `session`, `*FingerprintExt`, `StealthLayer`, `MitmProxy`, `CdpSession`, `HttpSession`, `HybridSession`) live in `seleniumbase-rs-stealth` v0.18.0. Use `BrowserConfig::builder().mode(DriverMode::Uc)` or Pure CDP `LaunchOptions::builder()`; never pass `.fingerprint(...)` directly on core builders (use `with_fingerprint` / `with_stealth` from `seleniumbase-rs-stealth`).
 
 </Visibility>
 
@@ -16,10 +16,10 @@ Layer 0 lives directly inside **`seleniumbase-rs`** (`crate::undetected`, `crate
 
 - **Binary & driver patching** ([`undetected::patcher`](/stealth/api/core/patcher-process)) — removes `cdc_` variables, automation markers, and testing tells from `chromedriver` and cached copies of Chrome/Chromium binaries, and adds stealth launch flags (`engine_spoofing_args()`).
 - **Detached launcher & OS repair** ([`undetected::dprocess` & `browser::driver_access`](/stealth/api/core/patcher-process#detached-process-launch--binary-repair)) — spawns processes in their own process group and repairs Unix execute bits, macOS quarantine extended attributes, and ad hoc code signatures after patching.
-- **UC scripts, CDP header reactor & DevTools client** ([`undetected::uc`, `undetected::reactor`, `browser::devtools`](/stealth/api/core/uc-reactor-cdp)) — lightweight `UC_STEALTH_SCRIPT` injection, real-time `Fetch.requestPaused` header rewriting (`CdpReactor`), and WebDriver-bridged `CdpClient` helpers that avoid enabling detectable domains such as `Runtime` or `Debugger`.
+- **UC scripts & DevTools client** ([`undetected::uc`, `browser::devtools`](/stealth/api/core/uc-reactor-cdp)) — lightweight `UC_STEALTH_SCRIPT` injection and WebDriver-bridged `CdpClient` helpers that avoid enabling detectable domains such as `Runtime` or `Debugger`.
 - **Humanized input & WebRTC leak shielding** ([`sb_cdp::human` & `sb_cdp::webrtc`](/stealth/api/core/human-webrtc)) — minimum-jerk Bézier pointer paths, overshoot/correction, Gaussian typing rhythm with optional self-corrected typos (`Behavior`, `Humanizer`, `Human`), plus relay-only `RTCPeerConnection` enforcement and local ICE leak probing (`Page::shield_webrtc`, `Page::webrtc_report`).
 
-When you also depend on **`seleniumbase-rs-stealth`** (Layers 1–5), `seleniumbase_rs_stealth::client` re-exports Layer 0 modules directly alongside Layer 2 masking (`client::patcher`, `client::dprocess`, `client::reactor`, `client::behavior`, `client::humanize`, `client::cdp`).
+When you also depend on **`seleniumbase-rs-stealth`** (Layers 1–5), `seleniumbase_rs_stealth::client` re-exports Layer 0 modules directly alongside Layer 2 masking (`client::patcher`, `client::dprocess`, `client::behavior`, `client::humanize`, `client::cdp`).
 
 <Accordion title="Example: Combine Layer 0 primitives on Pure CDP" icon="code">
 
@@ -58,7 +58,7 @@ async fn run_stealth_core() -> Result<()> {
 | Page | Core module(s) | `seleniumbase_rs_stealth` re-export | Highlights |
 |---|---|---|---|
 | [Binary patching & process launch](/stealth/api/core/patcher-process) | `seleniumbase_rs::undetected::{patcher, dprocess}`<br/>`seleniumbase_rs::browser::driver_access` | `client::patcher`, `client::dprocess` | `ChromedriverPatcher`, `ChromeBinaryPatcher`, `EnginePatch`, `PatchPreset`, `BinaryMarkerReport`, `start_detached`, `make_runnable` |
-| [UC stealth, CdpReactor & DevTools client](/stealth/api/core/uc-reactor-cdp) | `seleniumbase_rs::undetected::{uc, reactor}`<br/>`seleniumbase_rs::browser::devtools` | `client::reactor`, `client::cdp` | `UC_STEALTH_SCRIPT`, `apply_uc_stealth`, `clear_cdc_properties`, `CdpReactor`, `CdpClient`, `DETECTABLE_DOMAINS` |
+| [UC stealth & DevTools client](/stealth/api/core/uc-reactor-cdp) | `seleniumbase_rs::undetected::uc`<br/>`seleniumbase_rs::browser::devtools` | `client::cdp` | `UC_STEALTH_SCRIPT`, `apply_uc_stealth`, `clear_cdc_properties`, `CdpClient`, `DETECTABLE_DOMAINS` |
 | [Humanized input & WebRTC shield](/stealth/api/core/human-webrtc) | `seleniumbase_rs::sb_cdp::human`<br/>`seleniumbase_rs::sb_cdp::{Page, LaunchOptionsBuilder}` | `client::behavior`, `client::humanize` | `Behavior`, `BehaviorBuilder`, `Humanizer`, `Human`, `Page::human_click`, `Page::human_type`, `Page::shield_webrtc`, `WebRtcReport` |
 
 ## Depend on Layer 0

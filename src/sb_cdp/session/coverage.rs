@@ -209,19 +209,20 @@ impl Page {
         options: CoverageOptions,
     ) -> Result<JsCoverageRecorder, SeleniumBaseError> {
         let tab = self.core().clone();
-        tab.execute("Profiler.enable", json!({})).await?;
+        let mut commands = Vec::with_capacity(3);
+        commands.push(("Profiler.enable", json!({})));
         if options.includes_sources() {
-            tab.execute("Debugger.enable", json!({})).await?;
+            commands.push(("Debugger.enable", json!({})));
         }
-        tab.execute(
+        commands.push((
             "Profiler.startPreciseCoverage",
             json!({
                 "callCount": options.call_count,
                 "detailed": options.detailed,
                 "allowTriggeredUpdates": options.allow_triggered_updates,
             }),
-        )
-        .await?;
+        ));
+        tab.execute_ordered(commands).await?;
         Ok(JsCoverageRecorder { tab, options })
     }
 }

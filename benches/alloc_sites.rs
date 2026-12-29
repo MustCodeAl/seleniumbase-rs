@@ -108,7 +108,7 @@ fn own_files() -> Vec<String> {
 }
 
 /// This crate's file that a frame's path names, as a path under `src/`. dhat writes some of
-/// them from `src/` and others from deeper down (`importer/pyconv/parse.rs`), and the standard
+/// them from `src/` and others from deeper down (`utilities/importer/pyconv/parse.rs`), and the standard
 /// library's as `src/vec/mod.rs`, so a path is matched against the crate's own files.
 fn own_file<'a>(path: &str, files: &'a [String]) -> Option<&'a str> {
     let file = path.split(':').next().unwrap_or(path);

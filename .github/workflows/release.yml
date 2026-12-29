@@ -1,8 +1,10 @@
 name: Release binaries
 
-# On a pushed version tag (v0.2.0), build `sbrs` and `sbrs-mcp` for five
-# targets, pack each with the shell completions and the Warp workflows, and
-# attach the archives to the GitHub release of that tag.
+# Manual fallback workflow (inactive on tag pushes; GitLab CI `release:github`
+# builds and attaches release binaries for pushed tags). When dispatched by hand
+# for an existing version tag (v0.18.3), builds `sbrs` and `sbrs-mcp` for five
+# targets, packs each with shell completions, man pages, and Warp workflows, and
+# attaches the archives to the GitHub release of that tag.
 #
 # The archive names are what `cargo binstall` and mise's `github:` backend look
 # for, so keep them in step with `[package.metadata.binstall]` in
@@ -15,12 +17,10 @@ name: Release binaries
 # with `sbrs` and `sbrs-mcp` (`.exe` on Windows) at the root of the archive.
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build, such as v0.2.0"
+        description: "Existing tag to build, such as v0.18.3"
         required: true
 
 permissions:
@@ -57,11 +57,12 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      # rust-toolchain.toml picks the toolchain (the crate's rust-version).
-      - name: Install the toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
+        with:
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust
 
       # cargo binstall reads the version from the manifest of the package it
       # installs and builds the asset URL from it, so a tag that disagrees with
@@ -69,7 +70,7 @@ jobs:
       - name: Check that the tag matches Cargo.toml
         run: |
           for package in "$CRATE" "$CLI_PACKAGE"; do
-            version=$(cargo metadata --no-deps --format-version 1 \
+            version=$(mise exec -- cargo metadata --no-deps --format-version 1 \
               | jq -r --arg name "$package" '.packages[] | select(.name == $name) | .version')
             if [ "v$version" != "$TAG" ]; then
               echo "::error::tag $TAG does not match the version $version of $package"
@@ -80,7 +81,7 @@ jobs:
       - name: Generate the completions
         run: |
           mkdir -p dist/completions
-          sbrs() { cargo run --quiet --locked --package "$CLI_PACKAGE" --bin sbrs -- "$@"; }
+          sbrs() { mise exec -- cargo run --quiet --locked --package "$CLI_PACKAGE" --bin sbrs -- "$@"; }
           sbrs completions bash > dist/completions/sbrs.bash
           sbrs completions zsh > dist/completions/_sbrs
           sbrs completions fish > dist/completions/sbrs.fish
@@ -126,15 +127,16 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      - name: Install the toolchain and the target
-        shell: bash
-        run: |
-          rustup show active-toolchain || rustup toolchain install
-          rustup target add "${{ matrix.target }}"
-
-      - uses: Swatinem/rust-cache@v2
+      - name: Setup mise and Rust toolchain
+        uses: jdx/mise-action@v5
         with:
-          key: ${{ matrix.target }}
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust
+
+      - name: Install target
+        shell: bash
+        run: mise exec -- rustup target add "${{ matrix.target }}"
 
       - name: Install build dependencies (Linux)
         if: runner.os == 'Linux'
@@ -149,7 +151,7 @@ jobs:
       - name: Build sbrs and sbrs-mcp
         shell: bash
         run: |
-          cargo build --release --locked --target "${{ matrix.target }}" \
+          mise exec -- cargo build --release --locked --target "${{ matrix.target }}" \
             --package "$CLI_PACKAGE" --bin sbrs --bin sbrs-mcp \
             --features mcp-server,pdf,plugins-builtin
 

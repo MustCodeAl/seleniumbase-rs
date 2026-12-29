@@ -1,5 +1,5 @@
-//! The WebDriver MCP servers (`driver` and `sb`): their catalogues and the
-//! parts that need no browser.
+//! The WebDriver MCP server (`sb`): its catalogue and the parts that need no
+//! browser.
 //!
 //! Run them with `cargo test --features mcp-server`. The tests that drive a
 //! real browser are ignored by default; run them with `-- --ignored`.
@@ -7,37 +7,8 @@
 #![cfg(feature = "mcp-server")]
 
 use seleniumbase_rs::BaseCase;
-use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, driver, sb};
+use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, sb};
 use serde_json::{Map, Value, json};
-
-const UPSTREAM_DRIVER_TOOLS: [&str; 26] = [
-    "activate_cdp_mode",
-    "assert_element",
-    "assert_text",
-    "click_element",
-    "close_browser",
-    "execute_script",
-    "find_elements_count",
-    "get_current_url",
-    "get_page_source",
-    "get_text",
-    "get_title",
-    "go_back",
-    "go_forward",
-    "is_element_visible",
-    "open_url",
-    "refresh_page",
-    "save_screenshot",
-    "select_option_by_index",
-    "select_option_by_text",
-    "select_option_by_value",
-    "solve_captcha",
-    "start_browser",
-    "switch_to_default_content",
-    "switch_to_frame",
-    "type_text",
-    "wait_for_element",
-];
 
 const UPSTREAM_SB_TOOLS: [&str; 88] = [
     "activate_cdp_mode",
@@ -148,69 +119,9 @@ fn sorted(mut names: Vec<&'static str>) -> Vec<&'static str> {
     names
 }
 
-/// The debugging and parity tools the `driver` server shares with `sb`: the
-/// same definitions, registered by name, so that a model that drives with
-/// `Driver()` can also look at the page and the session.
-const DRIVER_DEBUG_TOOLS: [&str; 18] = [
-    "extract_forms",
-    "extract_links",
-    "extract_tables",
-    "page_snapshot",
-    "read_page_text",
-    "capture_debug_bundle",
-    "diagnose_environment",
-    "diagnose_selector",
-    "export_session_as_test",
-    "get_console_messages",
-    "get_devtools_endpoint",
-    "get_page_info",
-    "inspect_page",
-    "list_plugins",
-    "plugin_info",
-    "print_to_pdf",
-    "save_page_source",
-    "suggest_selectors",
-];
-
-#[test]
-fn the_driver_server_offers_the_tools_of_the_python_driver_server_plus_the_debugging_tools() {
-    let host = driver::host(Settings::new("unused"));
-    let offered = sorted(host.tool_names());
-
-    let mut expected: Vec<&str> = UPSTREAM_DRIVER_TOOLS
-        .into_iter()
-        .chain(DRIVER_DEBUG_TOOLS)
-        .collect();
-    expected.sort_unstable();
-    assert_eq!(offered, expected);
-    assert_eq!(offered.len(), 44);
-}
-
-#[test]
-fn the_debugging_tools_of_the_driver_server_are_the_ones_of_the_sb_server() {
-    let driver = driver::host(Settings::new("unused"));
-    let sb = sb::host(Settings::new("unused"));
-    let described = |host: &Host<BaseCase>, name: &str| {
-        host.describe_tools()
-            .into_iter()
-            .find(|tool| tool.name == name)
-            .map(|tool| (tool.description, tool.input_schema, tool.annotations))
-    };
-
-    for name in DRIVER_DEBUG_TOOLS {
-        let on_driver = described(&driver, name);
-        assert!(on_driver.is_some(), "{name} is not on the driver server");
-        assert_eq!(
-            on_driver,
-            described(&sb, name),
-            "{name} differs from the sb server's"
-        );
-    }
-}
-
 #[test_log::test(tokio::test)]
-async fn the_driver_servers_debugging_tools_need_a_started_browser_like_the_sb_servers() {
-    let host = driver::host(Settings::new("unused"));
+async fn the_sb_servers_debugging_tools_need_a_started_browser() {
+    let host = sb::host(Settings::new("unused"));
 
     for tool in ["inspect_page", "diagnose_selector", "capture_debug_bundle"] {
         let arguments = if tool == "diagnose_selector" {
@@ -218,10 +129,14 @@ async fn the_driver_servers_debugging_tools_need_a_started_browser_like_the_sb_s
         } else {
             json!({})
         };
-        let error = call(&host, tool, arguments).await.unwrap_err();
+        let error = call(&host, tool, arguments)
+            .await
+            .expect_err("debug tool without browser must fail");
         assert!(matches!(error, ToolError::NoBrowser), "{tool}: {error}");
     }
-    let info = call(&host, "get_page_info", json!({})).await.unwrap();
+    let info = call(&host, "get_page_info", json!({}))
+        .await
+        .expect("get_page_info succeeds without browser");
     assert_eq!(info.as_json(), Some(&json!({ "running": false })));
 }
 
@@ -230,10 +145,7 @@ async fn an_empty_selector_argument_is_refused_at_the_argument() {
     // No browser is started. The argument is read before the session is asked
     // for, so a selector no engine accepts is refused first, by name, and
     // never reaches a page.
-    let hosts = [
-        driver::host(Settings::new("unused")),
-        sb::host(Settings::new("unused")),
-    ];
+    let hosts = [sb::host(Settings::new("unused"))];
     for host in &hosts {
         for tool in [
             "click_element",
@@ -319,55 +231,49 @@ fn the_sb_server_offers_every_python_sb_tool_plus_the_stealth_and_developer_tool
 
 #[test]
 fn tool_names_are_unique_within_each_server() {
-    for host in [
-        driver::host(Settings::new("unused")),
-        sb::host(Settings::new("unused")),
-    ] {
-        let names = host.tool_names();
-        let unique: std::collections::BTreeSet<_> = names.iter().collect();
-        assert_eq!(
-            unique.len(),
-            names.len(),
-            "{} repeats a tool name",
-            host.name()
-        );
-    }
+    let host = sb::host(Settings::new("unused"));
+    let names = host.tool_names();
+    let unique: std::collections::BTreeSet<_> = names.iter().collect();
+    assert_eq!(
+        unique.len(),
+        names.len(),
+        "{} repeats a tool name",
+        host.name()
+    );
 }
 
 #[test]
 fn every_tool_describes_itself_with_a_schema_a_description_and_a_title() {
-    for host in [
-        driver::host(Settings::new("unused")),
-        sb::host(Settings::new("unused")),
-    ] {
-        for tool in host.describe_tools() {
-            let name = tool.name.to_string();
+    let host = sb::host(Settings::new("unused"));
+    for tool in host.describe_tools() {
+        let name = tool.name.to_string();
+        assert!(
+            tool.description
+                .as_deref()
+                .is_some_and(|text| text.len() > 15),
+            "{name} needs a description a model can choose by"
+        );
+        assert_eq!(
+            tool.input_schema.get("type"),
+            Some(&json!("object")),
+            "{name}"
+        );
+        let properties = tool
+            .input_schema
+            .get("properties")
+            .and_then(Value::as_object);
+        let required = tool.input_schema.get("required").and_then(Value::as_array);
+        for required in required.into_iter().flatten() {
+            let required = required
+                .as_str()
+                .expect("required schema entry is a string");
             assert!(
-                tool.description
-                    .as_deref()
-                    .is_some_and(|text| text.len() > 15),
-                "{name} needs a description a model can choose by"
+                properties.is_some_and(|p| p.contains_key(required)),
+                "{name} requires {required}, which it does not declare"
             );
-            assert_eq!(
-                tool.input_schema.get("type"),
-                Some(&json!("object")),
-                "{name}"
-            );
-            let properties = tool
-                .input_schema
-                .get("properties")
-                .and_then(Value::as_object);
-            let required = tool.input_schema.get("required").and_then(Value::as_array);
-            for required in required.into_iter().flatten() {
-                let required = required.as_str().unwrap();
-                assert!(
-                    properties.is_some_and(|p| p.contains_key(required)),
-                    "{name} requires {required}, which it does not declare"
-                );
-            }
-            let title = tool.annotations.as_ref().and_then(|a| a.title.clone());
-            assert!(title.is_some_and(|t| !t.is_empty()), "{name} has no title");
         }
+        let title = tool.annotations.as_ref().and_then(|a| a.title.clone());
+        assert!(title.is_some_and(|t| !t.is_empty()), "{name} has no title");
     }
 }
 
@@ -394,7 +300,7 @@ async fn page_info_reports_not_running_until_a_browser_starts() {
 
 #[test_log::test(tokio::test)]
 async fn closing_with_nothing_running_is_harmless() {
-    let host = driver::host(Settings::new("unused"));
+    let host = sb::host(Settings::new("unused"));
 
     let answer = call(&host, "close_browser", json!({})).await.unwrap();
 

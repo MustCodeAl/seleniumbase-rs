@@ -313,17 +313,19 @@ impl Page {
         options: VirtualAuthenticatorOptions,
     ) -> Result<VirtualAuthenticator, SeleniumBaseError> {
         let tab = self.core().clone();
-        tab.execute(
-            "WebAuthn.enable",
-            json!({ "enableUI": options.capabilities.enable_ui.is_enabled() }),
-        )
-        .await?;
-        let response = tab
-            .execute(
-                "WebAuthn.addVirtualAuthenticator",
-                json!({ "options": options.to_cdp_options() }),
-            )
+        let results = tab
+            .execute_ordered(vec![
+                (
+                    "WebAuthn.enable",
+                    json!({ "enableUI": options.capabilities.enable_ui.is_enabled() }),
+                ),
+                (
+                    "WebAuthn.addVirtualAuthenticator",
+                    json!({ "options": options.to_cdp_options() }),
+                ),
+            ])
             .await?;
+        let response = results.into_iter().nth(1).unwrap_or(Value::Null);
         let id = response["authenticatorId"]
             .as_str()
             .filter(|s| !s.is_empty())

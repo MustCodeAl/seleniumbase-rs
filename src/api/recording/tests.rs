@@ -23,7 +23,7 @@ fn the_page_script_records_the_top_frame_of_a_document_once() {
         .find("if (document.__sbRecorderRan === true) return;")
         .expect("the script runs once for each document");
     let first_definition = RECORDER_JS
-        .find("var cssPathById")
+        .find("function sbBestSelector")
         .expect("the script defines its selectors");
     assert!(top_frame < once && once < first_definition);
     // A CAPTCHA frame is one `captcha` action, not a step or a tab.

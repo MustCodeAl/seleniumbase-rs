@@ -12,12 +12,14 @@
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
   "enabledManagers": [
+    "bun",
     "cargo",
     "dockerfile",
     "github-actions",
     "gitlabci",
     "gitlabci-include",
-    "mise"
+    "mise",
+    "pep723"
   ],
   "lockFileMaintenance": {
     "enabled": true,
@@ -44,7 +46,8 @@
       ],
       "matchPackageNames": [
         "seleniumbase-rs-plugin",
-        "seleniumbase-rs-plugins-builtin"
+        "seleniumbase-rs-plugins-builtin",
+        "/^seleniumbase-rs-plugin/"
       ],
       "enabled": false
     },

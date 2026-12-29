@@ -61,11 +61,11 @@
 //! - `test-util`: offline scripted mock browsers (`sb_cdp::Browser::new_mocked`)
 //!   for fast unit tests without launching Chromium.
 //! - `mcp-server` and `mcp-client`: embedded `rmcp` MCP servers (`cdp`,
-//!   `driver`, `sb`, `dev`) and client over stdio or streamable HTTP.
-//! - `visual`, `pdf`, `allure`, `turso`, `gui`, `tui`, `s3`, `plugins`, and
+//!   `sb`, `dev`) and client over stdio or streamable HTTP.
+//! - `visual`, `pdf`, `allure`, `turso`, `gui`, `tui`, `plugins`, and
 //!   `profiling`: opt-in capabilities for visual regression diffs, PDF text
-//!   assertions, Allure / Turso reporting, native dialogs, terminal UIs, S3
-//!   artifact uploads, browser plugins, and HDR latency histograms.
+//!   assertions, Allure / Turso reporting, native dialogs, terminal UIs,
+//!   browser plugins, and HDR latency histograms.
 //!
 //! ## Helpers
 //!
@@ -332,7 +332,9 @@ pub use browser::config::{
 #[doc(inline)]
 pub use browser::element::Element;
 #[doc(inline)]
-pub use browser::options::{NetworkThrottle, ProxyPreset, TlsSettings, WebRtcPolicy};
+pub use browser::options::{
+    NetworkThrottle, ProxyPreset, TlsSettings, WebRtcPolicy, is_loopback_host, is_public_ip,
+};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use browser::reuse::shutdown_reused_sessions;

@@ -26,10 +26,10 @@ pub use cdp_session::Cdp;
 
 use std::time::Duration;
 
-use super::ctx::{Settings, ToolDef};
 use super::devtools;
 use super::host::Host;
 use super::schema::Prop;
+use super::{Settings, ToolDef};
 use crate::error::SeleniumBaseError;
 
 const SERVER_NAME: &str = "seleniumbase-cdp";
@@ -52,7 +52,7 @@ const NO_WAIT: Duration = Duration::ZERO;
 /// Builds the Pure CDP server, with the developer tools.
 #[must_use]
 pub fn host(settings: Settings) -> Host<Cdp> {
-    let mut tools = super::ctx::mark_untrusted(
+    let mut tools = super::tool_def::mark_untrusted(
         tools(),
         &["get_content", "get_attributes", "run_javascript"],
     );
