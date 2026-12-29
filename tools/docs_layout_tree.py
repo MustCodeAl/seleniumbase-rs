@@ -337,6 +337,7 @@ def browser_detail():
         _file("waits.rs", "waiting for elements and text"),
     )
     return [
+        _file("binary_async.rs", "async Tokio wrappers for binary discovery"),
         _file("chrome_for_testing.rs", "Chrome for Testing builds"),
         _file("chromium_snapshots.rs", "Chromium snapshot builds"),
         _file("dialogs.rs", "the JavaScript dialog a direct CDP attachment has open"),

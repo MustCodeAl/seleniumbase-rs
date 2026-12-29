@@ -6,6 +6,12 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
 
+## [0.19.1] - 2026-12-29
+
+### Fixed
+
+- **Removed Tokio `parking_lot` feature (`Cargo.toml`, `crates/cli/Cargo.toml`)**: Dropped the optional `parking_lot` feature from `tokio` so Cargo feature unification preserves `tokio::sync::Semaphore: RefUnwindSafe`, unblocking downstream consumers combining `seleniumbase-rs` with `phantom-net 0.8.1` (`seleniumbase-rs-stealth --all-features`).
+
 ## [0.19.0] - 2026-12-29
 
 ### Added
