@@ -3752,7 +3752,13 @@ const completionSpec: Fig.Spec = {
     },
     {
       name: "completions",
-      description: "Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).",
+      description: "Generate or install a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).",
+      options: [
+        {
+          name: "--install",
+          description: "Install the generated artifact into the standard user location for the target",
+        },
+      ],
       args: {
         name: "SHELL",
         description: "Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)",

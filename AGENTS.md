@@ -4,7 +4,7 @@ Instructions for AI coding agents working in `seleniumbase-rs` (Rust `1.101`, MI
 
 ## What this is
 
-Rust port of Python SeleniumBase 4.60.4 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp` (`rmcp`, `rmcp-actix-web`, `rmcp-router`); Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`) in workspace crate `seleniumbase-rs-cli` (`crates/cli` with `mcp-dock-lib-rs` client installation and auditing, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
+Rust port of Python SeleniumBase 4.60.4 and its MCP server. Engines: WebDriver (`src/browser`, `src/api`, `thirtyfour`, default feature `webdriver`) and Pure CDP (`src/sb_cdp`, standalone `crates/cdp`). MCP servers live in `src/mcp` (`rmcp`, `axum`, `rmcp-router`); Playwright bridge in `crates/playwright`; CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`) in workspace crate `seleniumbase-rs-cli` (`crates/cli` with `mcp-dock-lib-rs` client installation and auditing, helpers `src/cli`). Optional features are off by default. Stealth lives in sibling `seleniumbase-rs-stealth`.
 
 ## Read first
 

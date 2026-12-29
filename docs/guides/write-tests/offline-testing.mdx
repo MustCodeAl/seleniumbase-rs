@@ -23,10 +23,10 @@ Keep mock helpers in `[dev-dependencies]` so your release binary does not compil
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
 
 [dev-dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2", features = ["test-util"] }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3", features = ["test-util"] }
 ```
 
 If you use the lean Pure CDP crate, enable `features = ["test-util"]` on `seleniumbase-rs-cdp` in the same way.

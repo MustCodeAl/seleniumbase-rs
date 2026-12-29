@@ -1,6 +1,6 @@
 name sbrs
 bin sbrs
-version "0.18.2 (seleniumbase-rs)"
+version "0.18.3 (seleniumbase-rs)"
 repository "https://github.com/MustCodeAl/seleniumbase-rs"
 about "SeleniumBaseRust CLI"
 long_about "A Rust port of the Python SeleniumBase testing framework. Provides browser automation, stealth/undetected modes, and a command-line helper."
@@ -2880,7 +2880,8 @@ cmd run-scenario help_heading=Tests help="Run a scenario file, the way to do sev
     complete dashboard type=path:html,htm
     example "sbrs run-scenario --file scenario.json"
 }
-cmd completions help_heading="Info and setup" help="Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`)." {
+cmd completions help_heading="Info and setup" help="Generate or install a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`)." {
+    flag --install help="Install the generated artifact into the standard user location for the target" bool_value=#true
     flag "-h --help" help="Print help" action=help builtin=#true
     arg <SHELL> help="Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)" {
         choices {
@@ -2905,7 +2906,7 @@ cmd completions help_heading="Info and setup" help="Generate a completion script
             choice man help="The man page of `sbrs` (roff), the same page as `man/man1/sbrs.1` of the repository: write it to a `man1` folder of `MANPATH` and `man sbrs` reads it."
         }
     }
-    example "sbrs completions zsh"
+    example "sbrs completions zsh --install"
 }
 cmd import-python help_heading="Files and generators" help="Convert common SeleniumBase or Selenium Python code into a Rust test." {
     flag "-o --output" help="Output file for the generated Rust test" {

@@ -6,6 +6,23 @@ All notable changes to `seleniumbase-rs`. The format follows
 Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
 
+## [0.18.3] - 2026-12-28
+
+### Added
+
+- **One-command completion installation (`sbrs completions <target> --install`)**: Added `--install` to `sbrs completions` (`crates/cli/src/sbrs_bin/{commands,handlers}.rs`) to write shell, IDE (`warp`, `fig`, `warp-workflows`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`), `usage`, and `man` artifacts directly to their standard user directories.
+- **GitLab CI generator (`tools/generate_gitlab_ci.py`, `mise run generate-gitlab-ci`) and automated `mise-upgrade` / `mise-rebase` jobs (`.gitlab-ci.yml`)**: Ported `jdx/mise`'s `mise generate github-action` workflow generator (both standard `mise run <task>` pipelines and `--upgrade-pr` automated upgrade/rebase merge-request jobs) to GitLab CI, and wired `mise-upgrade` / `mise-rebase` into `.gitlab-ci.yml`.
+
+### Changed
+
+- **Streamable HTTP MCP transport on `axum` + `rmcp` (`Cargo.toml`, `src/mcp/runtime/http/`)**: Replaced `actix-web` and `rmcp-actix-web` with `axum 0.8` (`default-features = false, features = ["http1", "tokio"]`) and `rmcp`'s built-in `StreamableHttpService`, sharing the single Tokio runtime (eliminating extra `actix-rt` worker threads and removing ~25 transitive `actix-*` crates), and cleaned `deny.toml` (`mcp-dock-lib-rs` is now on crates.io).
+- **Async hygiene and virtual-clock compatibility (`src/api/`, `src/sb_cdp/`, `src/testing/`, `crates/playwright/`, `crates/cli/`)**: Switched 11 async polling/deadline loops from `std::time::Instant` to `tokio::time::Instant` so `#[tokio::test(start_paused = true)]` advances deterministically; stopped holding `StdoutLock`/`StderrLock` across `.await` in `sbrs upgrade`; moved BDD file steps and `folder_has_match` to `tokio::fs`; offloaded blocking failure evidence writes, recording writes, and native `Gui` actions to `tokio::task::spawn_blocking`.
+- **PEP 723 + `uv` repository Python tooling and CI upgrades (`scripts/`, `tools/`, `mise.toml`, `.gitlab-ci.yml`, `.github/workflows/`, `.githooks/pre-commit`)**: Migrated repository doc/parity/benchmark scripts to PEP 723 inline metadata (`typer`, `tomlkit`, `boltons`, `plumbum`), pinned `uv` in `mise.toml`, upgraded CI to `mise` `v2026.12.21` (`ghcr.io/jdx/mise:2026.12.21-debian`), `mbx` `v2.6.1`, and `mise`-managed Python `3.15.3` across GitHub Actions and GitLab CI.
+
+### Fixed
+
+- **CLI output polish (`crates/cli/src/commands/failure.rs`, `crates/cli/src/sbrs_bin/commands_meta.rs`)**: Stopped bare `sbrs` from printing a truncated wide-terminal ASCII logo below the root command list, and added semantic ANSI styling to `sbrs doctor` honoring `NO_COLOR`/`CLICOLOR`/TTY detection.
+
 ## [0.18.2] - 2026-12-27
 
 ### Fixed

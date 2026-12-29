@@ -44,7 +44,7 @@ Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp
 
 ## Streamable HTTP server (`mcp::http`)
 
-Uses `rmcp-actix-web` and `rmcp-router` with bearer-token authentication (`Authorization: Bearer ...` checked in constant time against a SHA-256 hash) and Origin/Host validation.
+Uses `rmcp`'s built-in Streamable HTTP transport over `axum` (sharing the Tokio runtime) and `rmcp-router`, with bearer-token authentication (`Authorization: Bearer ...` checked in constant time against a SHA-256 hash) and Origin/Host validation.
 
 | Item | Type / Signature | Role |
 |---|---|---|
