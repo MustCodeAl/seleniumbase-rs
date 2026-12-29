@@ -149,7 +149,11 @@ cmd plugin help_heading="Info and setup" help="Manage plugins." {
             indent=2,
         )
         _write(
-            root / "tests" / "offline" / "snapshots" / f"offline__mcp_tool_lists__{profile}.snap",
+            root
+            / "tests"
+            / "offline"
+            / "snapshots"
+            / f"offline__mcp_tool_lists__{profile}.snap",
             f"---\nsource: tests/offline/mcp_tool_lists.rs\nexpression: text\n---\n{snap_body}\n",
         )
     _write(
@@ -301,7 +305,7 @@ STALE
     )
     _write(
         root / "src" / "cli" / "scripts" / "mod.rs",
-        "pub mod run;\n#[cfg(feature = \"tui\")]\npub mod sb_commander;\n",
+        'pub mod run;\n#[cfg(feature = "tui")]\npub mod sb_commander;\n',
     )
 
 
@@ -315,7 +319,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertIn("seleniumbase-rs-cdp", crate_names)
         self.assertIn("seleniumbase-rs-cli", crate_names)
         self.assertGreater(len(meta.cli_commands), 50)
-        self.assertEqual([s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"])
+        self.assertEqual(
+            [s.profile for s in meta.mcp_servers], ["cdp", "driver", "sb", "dev"]
+        )
         self.assertGreater(meta.api_index.total, 500)
         self.assertGreater(meta.parity_totals.total, 1000)
         self.assertTrue(meta.plugins_rev)
@@ -323,8 +329,16 @@ class SyncDocsMetadataTests(unittest.TestCase):
         self.assertIn("commands", meta.cli_modules)
         self.assertIn("scripts", meta.cli_modules)
         drifted: list[str] = []
-        sdm.sync_plugin_rev_refs(REPO_ROOT, meta.plugins_rev, meta.plugins_version, write=False, drifted=drifted)
-        self.assertEqual(drifted, [], msg=f"Stale plugin rev in docs/plugins: {drifted}")
+        sdm.sync_plugin_rev_refs(
+            REPO_ROOT,
+            meta.plugins_rev,
+            meta.plugins_version,
+            write=False,
+            drifted=drifted,
+        )
+        self.assertEqual(
+            drifted, [], msg=f"Stale plugin rev in docs/plugins: {drifted}"
+        )
 
     def test_live_repo_check_is_clean(self) -> None:
         out = io.StringIO()
@@ -337,7 +351,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
             if not is_mdx:
                 continue
             text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
-            self.assertNotIn("<!--", text, msg=f"HTML comment found in MDX doc {rel_path}")
+            self.assertNotIn(
+                "<!--", text, msg=f"HTML comment found in MDX doc {rel_path}"
+            )
             for match in re.finditer(
                 r"\{/\*\s*auto-sync:START\s+[^*]+\*/\}(.*?)\{/\*\s*auto-sync:END\s+[^*]+\*/\}",
                 text,
@@ -401,8 +417,10 @@ class SyncDocsMetadataTests(unittest.TestCase):
             cargo_path = root / "Cargo.toml"
             cargo_text = cargo_path.read_text(encoding="utf-8")
             cargo_text = cargo_text.replace('version = "0.17.0"', 'version = "0.18.0"')
-            cargo_text = cargo_text.replace('rust-version = "1.100"', 'rust-version = "1.101"')
-            cargo_text += '# Experimental async hooks.\nasync-hooks = []\n'
+            cargo_text = cargo_text.replace(
+                'rust-version = "1.100"', 'rust-version = "1.101"'
+            )
+            cargo_text += "# Experimental async hooks.\nasync-hooks = []\n"
             _write(cargo_path, cargo_text)
 
             kdl_path = root / "completions" / "sbrs.usage.kdl"
@@ -412,7 +430,13 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 + 'cmd new-cmd help_heading="Tests" help="Run new command." {\n}\n',
             )
 
-            snap_path = root / "tests" / "offline" / "snapshots" / "offline__mcp_tool_lists__dev.snap"
+            snap_path = (
+                root
+                / "tests"
+                / "offline"
+                / "snapshots"
+                / "offline__mcp_tool_lists__dev.snap"
+            )
             snap_body = json.dumps(
                 {
                     "server": "seleniumbase-dev",
@@ -429,20 +453,27 @@ class SyncDocsMetadataTests(unittest.TestCase):
             parity_path = root / "parity" / "api.toml"
             _write(
                 parity_path,
-                parity_path.read_text(encoding="utf-8").replace('status = "planned"', 'status = "implemented"'),
+                parity_path.read_text(encoding="utf-8").replace(
+                    'status = "planned"', 'status = "implemented"'
+                ),
             )
 
             before_readme = (root / "README.md").read_text(encoding="utf-8")
             diff_out = io.StringIO()
             err_out = io.StringIO()
-            with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
+            with (
+                contextlib.redirect_stdout(diff_out),
+                contextlib.redirect_stderr(err_out),
+            ):
                 rc = sdm.run_sync(root, write=False)
             self.assertEqual(rc, 1)
             self.assertIn("0.17.0", diff_out.getvalue())
             self.assertIn("+Release `0.18.0`", diff_out.getvalue())
             self.assertIn("out of sync", err_out.getvalue())
             # --check must never mutate files on disk.
-            self.assertEqual((root / "README.md").read_text(encoding="utf-8"), before_readme)
+            self.assertEqual(
+                (root / "README.md").read_text(encoding="utf-8"), before_readme
+            )
 
             # Running --write reconciles all updated metadata.
             with contextlib.redirect_stdout(io.StringIO()):
@@ -453,7 +484,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
             self.assertIn("`async-hooks`", updated_readme)
             self.assertIn("`check_config`", updated_readme)
             self.assertIn("| 2 | 1 | 0 | 0 | 3 |", updated_readme)
-            updated_cli_doc = (root / "docs" / "ecosystem" / "cli" / "usage.mdx").read_text(encoding="utf-8")
+            updated_cli_doc = (
+                root / "docs" / "ecosystem" / "cli" / "usage.mdx"
+            ).read_text(encoding="utf-8")
             self.assertIn("`new-cmd`", updated_cli_doc)
 
     def test_malformed_and_invalid_markers_exit_2(self) -> None:
@@ -482,7 +515,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 
             # 3. Missing required section marker.
-            _write(root / "docs" / "api" / "api_reference.mdx", "---\ntitle: \"API\"\n---\n")
+            _write(
+                root / "docs" / "api" / "api_reference.mdx", '---\ntitle: "API"\n---\n'
+            )
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 
@@ -493,8 +528,8 @@ class SyncDocsMetadataTests(unittest.TestCase):
             _write(
                 root / "docs" / "guides" / "intro.mdx",
                 '<Badge color="orange">v0.14.0</Badge>\n'
-                'Summary for AI exports (v0.14.0): intro.\n'
-                'mise use -g sbrs@0.14.0\n'
+                "Summary for AI exports (v0.14.0): intro.\n"
+                "mise use -g sbrs@0.14.0\n"
                 'seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
             )
             _write(
@@ -503,11 +538,19 @@ class SyncDocsMetadataTests(unittest.TestCase):
             )
             _write(
                 root / "docs" / "docs.json",
-                json.dumps({"agentSetup": [{"copy": "Set up seleniumbase-rs v0.14.0 here."}]}) + "\n",
+                json.dumps(
+                    {"agentSetup": [{"copy": "Set up seleniumbase-rs v0.14.0 here."}]}
+                )
+                + "\n",
             )
             _write(
-                root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md",
-                '# SeleniumBaseRust (`v0.14.0`)\n'
+                root
+                / "plugins"
+                / "seleniumbase-rs"
+                / "skills"
+                / "seleniumbase-rs"
+                / "SKILL.md",
+                "# SeleniumBaseRust (`v0.14.0`)\n"
                 'Use seleniumbase-rs v0.14.0:\nseleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.14.0" }\n',
             )
             old_sha = "a" * 40
@@ -518,7 +561,7 @@ class SyncDocsMetadataTests(unittest.TestCase):
             )
             _write(
                 root / "docs" / "plugins" / "community" / "ocr.mdx",
-                'cargo add seleniumbase-rs-plugin-ocr --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --tag v0.13.0\n',
+                "cargo add seleniumbase-rs-plugin-ocr --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --tag v0.13.0\n",
             )
 
             with contextlib.redirect_stdout(io.StringIO()):
@@ -529,9 +572,20 @@ class SyncDocsMetadataTests(unittest.TestCase):
             self.assertIn("Summary for AI exports (v0.17.0):", intro)
             self.assertIn("mise use -g sbrs@0.17.0", intro)
             self.assertIn('tag = "v0.17.0"', intro)
-            self.assertIn('tag = "v0.10.0"', (root / "docs" / "changelog.mdx").read_text())
-            self.assertIn("seleniumbase-rs v0.17.0", (root / "docs" / "docs.json").read_text())
-            skill = (root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "SKILL.md").read_text()
+            self.assertIn(
+                'tag = "v0.10.0"', (root / "docs" / "changelog.mdx").read_text()
+            )
+            self.assertIn(
+                "seleniumbase-rs v0.17.0", (root / "docs" / "docs.json").read_text()
+            )
+            skill = (
+                root
+                / "plugins"
+                / "seleniumbase-rs"
+                / "skills"
+                / "seleniumbase-rs"
+                / "SKILL.md"
+            ).read_text()
             self.assertIn("(`v0.17.0`)", skill)
             self.assertIn("seleniumbase-rs v0.17.0", skill)
             self.assertIn('tag = "v0.17.0"', skill)
@@ -541,7 +595,10 @@ class SyncDocsMetadataTests(unittest.TestCase):
             host_txt = (root / "docs" / "plugins" / "api" / "host.mdx").read_text()
             self.assertIn(new_sha, host_txt)
             self.assertIn("(version `0.14`).", host_txt)
-            self.assertIn("--tag v0.14.0", (root / "docs" / "plugins" / "community" / "ocr.mdx").read_text())
+            self.assertIn(
+                "--tag v0.14.0",
+                (root / "docs" / "plugins" / "community" / "ocr.mdx").read_text(),
+            )
 
     def test_stale_docs_lint_and_upstream_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -551,7 +608,10 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 self.assertEqual(sdm.run_sync(root, write=True), 0)
 
             # Historical docs are excluded from stale-docs lint.
-            _write(root / "docs" / "design" / "old.mdx", "seleniumbase-rs-plugin-tor 06669044\n")
+            _write(
+                root / "docs" / "design" / "old.mdx",
+                "seleniumbase-rs-plugin-tor 06669044\n",
+            )
             _write(root / "docs" / "changelog.mdx", "seleniumbase_rs::evasion SB_PDB\n")
             self.assertEqual(sdm.check_stale_docs(root), [])
 
@@ -568,11 +628,16 @@ class SyncDocsMetadataTests(unittest.TestCase):
 
             # UPSTREAM_SELENIUMBASE_VERSION mismatch exits 2.
             (root / "docs" / "guides" / "bad.mdx").unlink()
-            _write(root / "src" / "lib.rs", 'pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.0.0";\n')
+            _write(
+                root / "src" / "lib.rs",
+                'pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.0.0";\n',
+            )
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(sdm.run_sync(root, write=False), 2)
 
-    def test_summary_flag_registry_plugin_fallback_and_home_path_leak_check(self) -> None:
+    def test_summary_flag_registry_plugin_fallback_and_home_path_leak_check(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             _build_fixture_repo(root)
@@ -588,8 +653,12 @@ class SyncDocsMetadataTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("summary: v0.17.0 | MSRV 1.100", out.getvalue())
 
-            plugins_doc = (root / "docs" / "plugins" / "overview.mdx").read_text(encoding="utf-8")
-            self.assertIn("Pinned `seleniumbase-rs-plugins` version**: `v0.16.0`", plugins_doc)
+            plugins_doc = (root / "docs" / "plugins" / "overview.mdx").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(
+                "Pinned `seleniumbase-rs-plugins` version**: `v0.16.0`", plugins_doc
+            )
 
             _write(root / "docs" / "guides" / "leak.mdx", "See /Users/jdoe/secret\n")
             hits = sdm.check_stale_docs(root)
@@ -604,8 +673,13 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 self.assertEqual(sdm.run_sync(root, write=True), 0)
 
             # Populate docs/docs.json, docs/SUMMARY.md, and context7.json cleanly.
-            _write(root / "docs" / "ecosystem" / "cli" / "reference.mdx", "---\ntitle: \"CLI ref\"\n---\n")
-            _write(root / "docs" / "why-rust" / "parity.mdx", "---\ntitle: \"Parity\"\n---\n")
+            _write(
+                root / "docs" / "ecosystem" / "cli" / "reference.mdx",
+                '---\ntitle: "CLI ref"\n---\n',
+            )
+            _write(
+                root / "docs" / "why-rust" / "parity.mdx", '---\ntitle: "Parity"\n---\n'
+            )
             pages = sorted(sdm._docs_on_disk(root))
             for rel in pages:
                 p = root / "docs" / f"{rel}.mdx"
@@ -619,7 +693,9 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 json.dumps(
                     {
                         "navigation": {"tabs": [{"tab": "Docs", "pages": pages}]},
-                        "redirects": [{"source": "/old-faq", "destination": "/guides/help/faq"}],
+                        "redirects": [
+                            {"source": "/old-faq", "destination": "/guides/help/faq"}
+                        ],
                     }
                 )
                 + "\n",
@@ -627,7 +703,8 @@ class SyncDocsMetadataTests(unittest.TestCase):
             _write(root / "docs" / "SUMMARY.md", "- [FAQ](guides/help/faq.mdx)\n")
             _write(
                 root / "context7.json",
-                json.dumps({"folders": ["docs"], "rules": ["Short valid rule."]}) + "\n",
+                json.dumps({"folders": ["docs"], "rules": ["Short valid rule."]})
+                + "\n",
             )
 
             out = io.StringIO()
@@ -638,14 +715,18 @@ class SyncDocsMetadataTests(unittest.TestCase):
             # Inject every violation class and confirm each validator catches it.
             _write(
                 root / "docs" / "guides" / "help" / "broken.mdx",
-                "---\ntitle: \"Broken\"\n---\n\nSee [bad](/does/not/exist).\nuse tokio::time;\n",
+                '---\ntitle: "Broken"\n---\n\nSee [bad](/does/not/exist).\nuse tokio::time;\n',
             )
             _write(
                 root / "docs" / "docs.json",
                 json.dumps(
                     {
-                        "navigation": {"tabs": [{"tab": "Docs", "pages": pages + ["ghost/page"]}]},
-                        "redirects": [{"source": "/dead", "destination": "/missing/target"}],
+                        "navigation": {
+                            "tabs": [{"tab": "Docs", "pages": pages + ["ghost/page"]}]
+                        },
+                        "redirects": [
+                            {"source": "/dead", "destination": "/missing/target"}
+                        ],
                     }
                 )
                 + "\n",
@@ -660,19 +741,42 @@ class SyncDocsMetadataTests(unittest.TestCase):
                 json.dumps({"folders": ["missing_dir"], "rules": ["x" * 260]}) + "\n",
             )
 
-            self.assertTrue(any("broken" in h for h in sdm.check_docs_json_health(root)))
-            self.assertTrue(any("ghost/page" in h for h in sdm.check_docs_json_health(root)))
-            self.assertTrue(any("/missing/target" in h for h in sdm.check_docs_json_health(root)))
-            self.assertTrue(any("guides/missing.mdx" in h for h in sdm.check_summary_links(root)))
+            self.assertTrue(
+                any("broken" in h for h in sdm.check_docs_json_health(root))
+            )
+            self.assertTrue(
+                any("ghost/page" in h for h in sdm.check_docs_json_health(root))
+            )
+            self.assertTrue(
+                any("/missing/target" in h for h in sdm.check_docs_json_health(root))
+            )
+            self.assertTrue(
+                any("guides/missing.mdx" in h for h in sdm.check_summary_links(root))
+            )
             self.assertTrue(any("nope.md" in h for h in sdm.check_llms_txt_links(root)))
-            self.assertTrue(any("/does/not/exist" in h for h in sdm.check_internal_doc_links(root)))
-            self.assertTrue(any("missing_dir" in h for h in sdm.check_context7_json(root)))
-            self.assertTrue(any("260 chars" in h for h in sdm.check_context7_json(root)))
-            self.assertTrue(any("use tokio" in h for h in sdm.check_forbidden_direct_imports(root)))
-            self.assertTrue(any("Visibility" in h for h in sdm.check_agent_visibility_coverage(root)))
+            self.assertTrue(
+                any("/does/not/exist" in h for h in sdm.check_internal_doc_links(root))
+            )
+            self.assertTrue(
+                any("missing_dir" in h for h in sdm.check_context7_json(root))
+            )
+            self.assertTrue(
+                any("260 chars" in h for h in sdm.check_context7_json(root))
+            )
+            self.assertTrue(
+                any("use tokio" in h for h in sdm.check_forbidden_direct_imports(root))
+            )
+            self.assertTrue(
+                any(
+                    "Visibility" in h for h in sdm.check_agent_visibility_coverage(root)
+                )
+            )
 
             err = io.StringIO()
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err),
+            ):
                 self.assertEqual(sdm.main(["--root", str(root), "--audit"]), 1)
             self.assertIn("broken internal link", err.getvalue())
 

@@ -11,12 +11,12 @@ This bridge lives in its own workspace crate so projects using `seleniumbase-rs`
 
 ## Quick start
 
-Add both crates from GitHub (tag `v0.18.2`):
+Add both crates from GitHub (tag `v0.18.3`):
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
-seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
+seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
 ```
 
 Attach a sidecar to a stealthy Pure CDP page:

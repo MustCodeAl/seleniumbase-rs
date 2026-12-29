@@ -142,6 +142,95 @@ impl CompletionFormat {
         }
     }
 
+    /// Resolves the standard user install destination for `sbrs completions <target> --install`.
+    pub(crate) fn install_path_in(
+        self,
+        home: &Path,
+        xdg_config: Option<&Path>,
+        xdg_data: Option<&Path>,
+        homebrew_zsh_dir: Option<&Path>,
+    ) -> Result<PathBuf, seleniumbase_rs::SeleniumBaseError> {
+        let config_dir = xdg_config
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| home.join(".config"));
+        let data_dir = xdg_data
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| home.join(".local").join("share"));
+        let path = match self {
+            Self::Zsh => {
+                if let Some(brew_dir) = homebrew_zsh_dir {
+                    brew_dir.join("_sbrs")
+                } else {
+                    data_dir.join("zsh").join("site-functions").join("_sbrs")
+                }
+            }
+            Self::Bash => data_dir
+                .join("bash-completion")
+                .join("completions")
+                .join("sbrs"),
+            Self::Fish => config_dir
+                .join("fish")
+                .join("completions")
+                .join("sbrs.fish"),
+            Self::Elvish => config_dir.join("elvish").join("lib").join("sbrs.elv"),
+            Self::Powershell => config_dir
+                .join("powershell")
+                .join("completions")
+                .join("sbrs.ps1"),
+            Self::Warp | Self::Fig => home
+                .join(".fig")
+                .join("autocomplete")
+                .join("src")
+                .join("sbrs.ts"),
+            Self::WarpWorkflows => home.join(".warp").join("workflows").join("sbrs.yaml"),
+            Self::Inshellisense => home.join(".inshellisense").join("specs").join("sbrs.ts"),
+            Self::InshellisenseJson => home.join(".inshellisense").join("specs").join("sbrs.json"),
+            Self::Carapace => config_dir.join("carapace").join("specs").join("sbrs.yaml"),
+            Self::Nushell => config_dir
+                .join("nushell")
+                .join("completions")
+                .join("sbrs.nu"),
+            Self::Usage => config_dir
+                .join("usage")
+                .join("specs")
+                .join("sbrs.usage.kdl"),
+            Self::Man => data_dir.join("man").join("man1").join("sbrs.1"),
+            Self::McpSchema | Self::McpRmcp | Self::McpRustSdk => {
+                return Err(seleniumbase_rs::SeleniumBaseError::invalid_config(
+                    "`--install` is not supported for MCP schema/codegen targets; redirect stdout to a file instead",
+                ));
+            }
+        };
+        Ok(path)
+    }
+
+    /// Resolves the install path using the current user's home and XDG environment.
+    pub(crate) fn install_path(self) -> Result<PathBuf, seleniumbase_rs::SeleniumBaseError> {
+        let home = dirs::home_dir().ok_or_else(|| {
+            seleniumbase_rs::SeleniumBaseError::invalid_config(
+                "could not locate the user home directory for completion install",
+            )
+        })?;
+        let xdg_config = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let xdg_data = std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        let homebrew_zsh = [
+            Path::new("/opt/homebrew/share/zsh/site-functions"),
+            Path::new("/usr/local/share/zsh/site-functions"),
+        ]
+        .into_iter()
+        .find(|dir| dir.is_dir() && tempfile::NamedTempFile::new_in(dir).is_ok());
+        self.install_path_in(
+            &home,
+            xdg_config.as_deref(),
+            xdg_data.as_deref(),
+            homebrew_zsh,
+        )
+    }
+
     /// Maps IDE-style terminal targets to [`usage_ide_completions::IdeTarget`].
     pub(crate) fn ide_target(self) -> Option<usage_ide_completions::IdeTarget> {
         use usage_ide_completions::IdeTarget;
@@ -806,7 +895,7 @@ pub(crate) async fn try_run_offline_command(
         return Ok(true);
     }
     match &args.command {
-        Commands::Completions { shell } => {
+        Commands::Completions { shell, install } => {
             let completion = if let Some(shell_target) = shell.shell() {
                 Cli::completion_script(shell_target)
             } else if let Some(ide_target) = shell.ide_target() {
@@ -821,7 +910,21 @@ pub(crate) async fn try_run_offline_command(
                     _ => fig::spec(Cli::spec()),
                 }
             };
-            std::io::stdout().write_all(completion.as_bytes())?;
+            if *install {
+                let dest = shell.install_path()?;
+                if let Some(parent) = dest.parent() {
+                    tokio::fs::create_dir_all(parent).await?;
+                }
+                tokio::fs::write(&dest, completion.as_bytes()).await?;
+                let style = DoctorPalette::stdout();
+                println!(
+                    "{} {}",
+                    style.ok("Installed completions to"),
+                    style.path(dest.display())
+                );
+            } else {
+                std::io::stdout().write_all(completion.as_bytes())?;
+            }
         }
         Commands::Upgrade(upgrade) => {
             let opts = crate::upgrade::SelfUpgradeOptions {
@@ -833,9 +936,8 @@ pub(crate) async fn try_run_offline_command(
                 json: upgrade.json,
                 ..crate::upgrade::SelfUpgradeOptions::default()
             };
-            let stdout = std::io::stdout();
-            let stderr = std::io::stderr();
-            let (mut out, mut err) = (stdout.lock(), stderr.lock());
+            let mut out = std::io::stdout();
+            let mut err = std::io::stderr();
             match crate::upgrade::run_self_upgrade(&opts, &mut out, &mut err).await {
                 0 => {}
                 status => std::process::exit(status),

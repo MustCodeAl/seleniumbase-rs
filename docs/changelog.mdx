@@ -4,26 +4,26 @@ title: "Changelog"
 
 <Visibility for="agents">
 
-Summary for AI exports (Changelog): Release history for `seleniumbase-rs` (latest release: `v0.18.2`), generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. Versions follow Semantic Versioning and track upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver (`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes.
+Summary for AI exports (Changelog): Release history for `seleniumbase-rs` (latest release: `v0.18.3`), generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. Versions follow Semantic Versioning and track upstream Python SeleniumBase 4.60.4 parity, Pure CDP (`sb_cdp`), WebDriver (`BaseCase`), CLI (`sbrs`), and MCP (`sbrs-mcp`) changes.
 
 </Visibility>
 
 Generated from `CHANGELOG.md` by `tools/docs7_changelog.py`. The versions follow
 Semantic Versioning.
 
-## Latest release: v0.18.2
+## Latest release: v0.18.3
 
 <Columns cols={3}>
 
-<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.2">
-  v0.18.2 on GitHub.
+<Card title="Release notes" icon="github" color="#1a85d4" href="https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.3">
+  v0.18.3 on GitHub.
 </Card>
 
-<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.zip">
+<Card title="Source (.zip)" icon="file-zipper" color="#199f43" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.3.zip">
   The source of this release as a zip archive.
 </Card>
 
-<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.2.tar.gz">
+<Card title="Source (.tar.gz)" icon="box-archive" color="#d47628" href="https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.3.tar.gz">
   The source of this release as a tarball.
 </Card>
 
@@ -32,10 +32,31 @@ Semantic Versioning.
 Install the prebuilt binaries (`mise`, `cargo binstall`, or the release archives) or build the command line from the tag:
 
 ```bash Terminal
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.2 seleniumbase-rs-cli
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.3 seleniumbase-rs-cli
 ```
 
 ## All releases
+
+<Update label="2026-12-28" description="v0.18.3" tags={["New", "Fix"]}>
+
+**Downloads:** [Release notes](https://github.com/MustCodeAl/seleniumbase-rs/releases/tag/v0.18.3) · [Source (.zip)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.3.zip) · [Source (.tar.gz)](https://github.com/MustCodeAl/seleniumbase-rs/archive/refs/tags/v0.18.3.tar.gz)
+
+### Added
+
+- **One-command completion installation (`sbrs completions <target> --install`)**: Added `--install` to `sbrs completions` (`crates/cli/src/sbrs_bin/{commands,handlers}.rs`) to write shell, IDE (`warp`, `fig`, `warp-workflows`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`), `usage`, and `man` artifacts directly to their standard user directories.
+- **GitLab CI generator (`tools/generate_gitlab_ci.py`, `mise run generate-gitlab-ci`) and automated `mise-upgrade` / `mise-rebase` jobs (`.gitlab-ci.yml`)**: Ported `jdx/mise`'s `mise generate github-action` workflow generator (both standard `mise run <task>` pipelines and `--upgrade-pr` automated upgrade/rebase merge-request jobs) to GitLab CI, and wired `mise-upgrade` / `mise-rebase` into `.gitlab-ci.yml`.
+
+### Changed
+
+- **Streamable HTTP MCP transport on `axum` + `rmcp` (`Cargo.toml`, `src/mcp/runtime/http/`)**: Replaced `actix-web` and `rmcp-actix-web` with `axum 0.8` (`default-features = false, features = ["http1", "tokio"]`) and `rmcp`'s built-in `StreamableHttpService`, sharing the single Tokio runtime (eliminating extra `actix-rt` worker threads and removing ~25 transitive `actix-*` crates), and cleaned `deny.toml` (`mcp-dock-lib-rs` is now on crates.io).
+- **Async hygiene and virtual-clock compatibility (`src/api/`, `src/sb_cdp/`, `src/testing/`, `crates/playwright/`, `crates/cli/`)**: Switched 11 async polling/deadline loops from `std::time::Instant` to `tokio::time::Instant` so `#[tokio::test(start_paused = true)]` advances deterministically; stopped holding `StdoutLock`/`StderrLock` across `.await` in `sbrs upgrade`; moved BDD file steps and `folder_has_match` to `tokio::fs`; offloaded blocking failure evidence writes, recording writes, and native `Gui` actions to `tokio::task::spawn_blocking`.
+- **PEP 723 + `uv` repository Python tooling and CI upgrades (`scripts/`, `tools/`, `mise.toml`, `.gitlab-ci.yml`, `.github/workflows/`, `.githooks/pre-commit`)**: Migrated repository doc/parity/benchmark scripts to PEP 723 inline metadata (`typer`, `tomlkit`, `boltons`, `plumbum`), pinned `uv` in `mise.toml`, upgraded CI to `mise` `v2026.12.21` (`ghcr.io/jdx/mise:2026.12.21-debian`), `mbx` `v2.6.1`, and `mise`-managed Python `3.15.3` across GitHub Actions and GitLab CI.
+
+### Fixed
+
+- **CLI output polish (`crates/cli/src/commands/failure.rs`, `crates/cli/src/sbrs_bin/commands_meta.rs`)**: Stopped bare `sbrs` from printing a truncated wide-terminal ASCII logo below the root command list, and added semantic ANSI styling to `sbrs doctor` honoring `NO_COLOR`/`CLICOLOR`/TTY detection.
+
+</Update>
 
 <Update label="2026-12-27" description="v0.18.2" tags={["Fix"]}>
 

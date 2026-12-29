@@ -48,14 +48,14 @@ synced_targets=(
 )
 
 if [ "${SBRS_HOOK_CHECK_ONLY:-0}" = "1" ]; then
-  python3 -I -B scripts/sync_docs_metadata.py --check
+  uv run --python python3 --script scripts/sync_docs_metadata.py --check
   python3 -m json.tool docs/docs.json > /dev/null
   python3 -m json.tool context7.json > /dev/null
-  python3 -I -B tools/docs_layout_tree.py --check
+  uv run --python python3 --script tools/docs_layout_tree.py --check
   if [ "$parity_staged" -eq 1 ]; then
     tmp_parity=$(mktemp)
     trap 'rm -f "$tmp_parity"' EXIT
-    python3 -I -B tools/parity/render_docs.py --out "$tmp_parity"
+    uv run --python python3 --script tools/parity/render_docs.py --out "$tmp_parity"
     diff -u docs/why-rust/parity.mdx "$tmp_parity"
   fi
   exit 0
@@ -63,10 +63,10 @@ fi
 
 unstaged_docs=$(git diff --name-only -- "${synced_targets[@]}" 2>/dev/null || true)
 if [ -n "$unstaged_docs" ]; then
-  if ! python3 -I -B scripts/sync_docs_metadata.py --check >/dev/null 2>&1 \
+  if ! uv run --python python3 --script scripts/sync_docs_metadata.py --check >/dev/null 2>&1 \
     || ! python3 -m json.tool docs/docs.json >/dev/null 2>&1 \
     || ! python3 -m json.tool context7.json >/dev/null 2>&1 \
-    || ! python3 -I -B tools/docs_layout_tree.py --check >/dev/null 2>&1; then
+    || ! uv run --python python3 --script tools/docs_layout_tree.py --check >/dev/null 2>&1; then
     echo "pre-commit: docs are out of sync and you have unstaged edits in:" >&2
     printf '  %s\n' "$unstaged_docs" >&2
     echo "Run 'mise run sync-docs' and stage the updated docs before committing." >&2
@@ -75,10 +75,10 @@ if [ -n "$unstaged_docs" ]; then
   exit 0
 fi
 
-python3 -I -B scripts/sync_docs_metadata.py --write
-python3 -I -B tools/docs_layout_tree.py
+uv run --python python3 --script scripts/sync_docs_metadata.py --write
+uv run --python python3 --script tools/docs_layout_tree.py
 if [ "$parity_staged" -eq 1 ]; then
-  python3 -I -B tools/parity/render_docs.py
+  uv run --python python3 --script tools/parity/render_docs.py
 fi
 
 changed_docs=$(git diff --name-only -- "${synced_targets[@]}" 2>/dev/null || true)
@@ -90,7 +90,7 @@ if [ -n "$changed_docs" ]; then
   printf '  %s\n' "$changed_docs"
 fi
 
-python3 -I -B scripts/sync_docs_metadata.py --check
+uv run --python python3 --script scripts/sync_docs_metadata.py --check
 python3 -m json.tool docs/docs.json > /dev/null
 python3 -m json.tool context7.json > /dev/null
-python3 -I -B tools/docs_layout_tree.py --check
+uv run --python python3 --script tools/docs_layout_tree.py --check

@@ -68,14 +68,14 @@ Add the crate from GitHub with a release tag (not yet on crates.io). Building re
 ```toml
 [dependencies]
 # Both BaseCase (WebDriver) and Pure CDP (sb_cdp)
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
 ```
 
 If you only want Pure CDP and do not want to compile `thirtyfour` or driver downloaders, depend on the lean facade crate instead:
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
 ```
 
 ### CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`)
@@ -89,7 +89,7 @@ brew install mustcodeal/tap/sbrs
 Or build from GitHub with Cargo ([prebuilt archives, `cargo binstall`, and `mise`](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#install-without-a-checkout) are available too):
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.2 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.18.3 seleniumbase-rs-cli --locked
 ```
 
 ## Pick the crate you need
@@ -178,7 +178,7 @@ Most projects only touch a handful of Cargo features: `webdriver` (on by default
 | `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
 | `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
 | `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
-| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:actix-web`, `dep:rmcp-actix-web`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `actix-web`, `rmcp-actix-web`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
+| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
 | `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
 | `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
 | `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |
@@ -214,7 +214,7 @@ See [SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURI
 ## Project status
 
 <!-- auto-sync:START version-summary -->
-Release `0.18.2` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 5 workspace crates (3 binaries), 984 indexed API methods, 112 CLI commands, and 224 default MCP tools across 4 servers. Installed from GitHub (not on crates.io).
+Release `0.18.3` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 5 workspace crates (3 binaries), 984 indexed API methods, 112 CLI commands, and 224 default MCP tools across 4 servers. Installed from GitHub (not on crates.io).
 <!-- auto-sync:END version-summary -->
 
 <!-- auto-sync:START parity-summary -->

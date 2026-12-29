@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "boltons>=25.0.0",
+#   "click>=8.1.0",
+#   "tomlkit>=0.13.0",
+#   "typer>=0.15.0",
+# ]
+# ///
 """Synchronize bounded metadata blocks across README.md, llms.txt, and docs/.
 
 Extracts ground-truth metadata directly from:
@@ -28,7 +37,6 @@ Uses only the Python 3 standard library.
 
 from __future__ import annotations
 
-import argparse
 import collections
 import dataclasses
 import difflib
@@ -36,8 +44,18 @@ import json
 import pathlib
 import re
 import sys
-import tomllib
-from typing import Callable
+from collections.abc import Callable
+from typing import Annotated, Any
+
+import click
+import tomlkit
+import typer
+from boltons.fileutils import atomic_save
+
+
+def _load_toml(text: str) -> dict[str, Any]:
+    return dict(tomlkit.parse(text).unwrap())
+
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -204,8 +222,10 @@ def _fallback_feature_description(name: str, enables: tuple[str, ...]) -> str:
 
 
 def _load_crate(root: pathlib.Path, rel_path: str, workspace_pkg: dict) -> CrateInfo:
-    manifest_path = root / rel_path / "Cargo.toml" if rel_path != "." else root / "Cargo.toml"
-    data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_path = (
+        root / rel_path / "Cargo.toml" if rel_path != "." else root / "Cargo.toml"
+    )
+    data = _load_toml(manifest_path.read_text(encoding="utf-8"))
     pkg = data["package"]
 
     raw_version = pkg.get("version")
@@ -220,11 +240,15 @@ def _load_crate(root: pathlib.Path, rel_path: str, workspace_pkg: dict) -> Crate
             BinaryInfo(
                 name=str(item["name"]),
                 path=str(item["path"]),
-                required_features=tuple(str(f) for f in item.get("required-features", [])),
+                required_features=tuple(
+                    str(f) for f in item.get("required-features", [])
+                ),
             )
         )
 
-    default_features = tuple(str(f) for f in data.get("features", {}).get("default", []))
+    default_features = tuple(
+        str(f) for f in data.get("features", {}).get("default", [])
+    )
     return CrateInfo(
         name=str(pkg["name"]),
         rel_path=rel_path,
@@ -236,10 +260,12 @@ def _load_crate(root: pathlib.Path, rel_path: str, workspace_pkg: dict) -> Crate
     )
 
 
-def parse_cargo_metadata(root: pathlib.Path) -> tuple[dict, tuple[FeatureInfo, ...], tuple[CrateInfo, ...]]:
+def parse_cargo_metadata(
+    root: pathlib.Path,
+) -> tuple[dict, tuple[FeatureInfo, ...], tuple[CrateInfo, ...]]:
     cargo_path = root / "Cargo.toml"
     cargo_text = cargo_path.read_text(encoding="utf-8")
-    data = tomllib.loads(cargo_text)
+    data = _load_toml(cargo_text)
     ws = data["workspace"]
     ws_pkg = ws["package"]
 
@@ -271,8 +297,10 @@ def parse_cargo_metadata(root: pathlib.Path) -> tuple[dict, tuple[FeatureInfo, .
 def parse_parity_metadata(
     root: pathlib.Path,
 ) -> tuple[str, str, ParityCounts, dict[str, ParityCounts]]:
-    upstream = tomllib.loads((root / "parity" / "upstream.toml").read_text(encoding="utf-8"))
-    manifest = tomllib.loads((root / "parity" / "api.toml").read_text(encoding="utf-8"))
+    upstream = _load_toml(
+        (root / "parity" / "upstream.toml").read_text(encoding="utf-8")
+    )
+    manifest = _load_toml((root / "parity" / "api.toml").read_text(encoding="utf-8"))
 
     surfaces: dict[str, ParityCounts] = {}
     totals = collections.Counter()
@@ -331,7 +359,7 @@ def parse_cli_commands(root: pathlib.Path) -> tuple[CliCommand, ...]:
     i = 0
     while i < len(lines):
         line = lines[i]
-        top_match = re.match(r'^cmd\s+([^\s{]+)(.*)$', line)
+        top_match = re.match(r"^cmd\s+([^\s{]+)(.*)$", line)
         if not top_match:
             i += 1
             continue
@@ -347,7 +375,7 @@ def parse_cli_commands(root: pathlib.Path) -> tuple[CliCommand, ...]:
         while j < len(lines) and depth > 0:
             sub_line = lines[j]
             if depth == 1:
-                sub_match = re.match(r'^\s{4}cmd\s+([^\s{]+)(.*)$', sub_line)
+                sub_match = re.match(r"^\s{4}cmd\s+([^\s{]+)(.*)$", sub_line)
                 if sub_match:
                     sub_name = sub_match.group(1).strip('"')
                     if _read_kdl_attr(sub_match.group(2), "hide") != "#true":
@@ -395,10 +423,20 @@ def parse_mcp_servers(root: pathlib.Path) -> tuple[McpServerInfo, ...]:
     for profile, _desc in profiles:
         mod_path = root / "src" / "mcp" / profile / "mod.rs"
         mod_text = mod_path.read_text(encoding="utf-8")
-        server_match = re.search(r'const\s+SERVER_NAME:\s*&str\s*=\s*"([^"]+)"', mod_text)
-        server_name = server_match.group(1) if server_match else f"seleniumbase-{profile}"
+        server_match = re.search(
+            r'const\s+SERVER_NAME:\s*&str\s*=\s*"([^"]+)"', mod_text
+        )
+        server_name = (
+            server_match.group(1) if server_match else f"seleniumbase-{profile}"
+        )
 
-        snap_path = root / "tests" / "offline" / "snapshots" / f"offline__mcp_tool_lists__{profile}.snap"
+        snap_path = (
+            root
+            / "tests"
+            / "offline"
+            / "snapshots"
+            / f"offline__mcp_tool_lists__{profile}.snap"
+        )
         snap_data = _read_snapshot_json(snap_path)
         tool_names = tuple(str(tool["name"]) for tool in snap_data.get("tools", []))
         tool_count = int(snap_data.get("tool_count", len(tool_names)))
@@ -433,7 +471,7 @@ def parse_api_index(root: pathlib.Path) -> ApiIndexSummary:
 
 
 def parse_plugin_inventory(root: pathlib.Path) -> tuple[str, str, tuple[str, ...]]:
-    cargo_data = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    cargo_data = _load_toml((root / "Cargo.toml").read_text(encoding="utf-8"))
     deps = cargo_data.get("dependencies", {})
     plugin_dep = deps.get("seleniumbase-rs-plugin", {})
     rev = str(plugin_dep.get("rev", "")) if isinstance(plugin_dep, dict) else ""
@@ -449,7 +487,10 @@ def parse_cli_api_inventory(root: pathlib.Path) -> tuple[tuple[str, ...], int, i
     if not cli_mod.exists():
         return (), 0, 0
     cli_modules = tuple(
-        re.findall(r"(?m)^\s*pub\s+mod\s+([A-Za-z0-9_]+)\s*;", cli_mod.read_text(encoding="utf-8"))
+        re.findall(
+            r"(?m)^\s*pub\s+mod\s+([A-Za-z0-9_]+)\s*;",
+            cli_mod.read_text(encoding="utf-8"),
+        )
     )
     scripts_mod = root / "src" / "cli" / "scripts" / "mod.rs"
     if not scripts_mod.exists():
@@ -465,7 +506,7 @@ def parse_cli_api_inventory(root: pathlib.Path) -> tuple[tuple[str, ...], int, i
             continue
         if re.match(r"pub\s+(?:mod|use)\b", stripped):
             joined = " ".join(pending_attrs)
-            if "feature = \"tui\"" in joined:
+            if 'feature = "tui"' in joined:
                 tui_count += 1
             else:
                 cli_count += 1
@@ -477,12 +518,16 @@ def parse_cli_api_inventory(root: pathlib.Path) -> tuple[tuple[str, ...], int, i
 
 def extract_metadata(root: pathlib.Path = ROOT) -> RepoMetadata:
     cargo_summary, features, crates = parse_cargo_metadata(root)
-    upstream_version, sync_date, parity_totals, parity_surfaces = parse_parity_metadata(root)
+    upstream_version, sync_date, parity_totals, parity_surfaces = parse_parity_metadata(
+        root
+    )
     cli_commands = parse_cli_commands(root)
     mcp_servers = parse_mcp_servers(root)
     api_index = parse_api_index(root)
     plugins_rev, plugins_version, plugin_features = parse_plugin_inventory(root)
-    cli_modules, cli_script_tui_count, cli_script_cli_count = parse_cli_api_inventory(root)
+    cli_modules, cli_script_tui_count, cli_script_cli_count = parse_cli_api_inventory(
+        root
+    )
     return RepoMetadata(
         version=cargo_summary["version"],
         edition=cargo_summary["edition"],
@@ -539,7 +584,11 @@ def _group_features(meta: RepoMetadata) -> list[tuple[str, str, str]]:
     rows: list[tuple[str, str, str]] = []
 
     for feat in meta.features:
-        if feat.name == "default" or feat.name.startswith("plugin-") or feat.name == "plugins-builtin":
+        if (
+            feat.name == "default"
+            or feat.name.startswith("plugin-")
+            or feat.name == "plugins-builtin"
+        ):
             continue
         if feat.name == "plugins":
             enables = "`dep:seleniumbase-rs-plugin`"
@@ -549,14 +598,20 @@ def _group_features(meta: RepoMetadata) -> list[tuple[str, str, str]]:
                     f"{_shorten_feature_desc(feat)} Individual built-ins: {sub_names}; "
                     "`plugins-builtin` enables all of them."
                 )
-                rows.append(("`plugins`, `plugin-*`, `plugins-builtin`", enables, purpose))
+                rows.append(
+                    ("`plugins`, `plugin-*`, `plugins-builtin`", enables, purpose)
+                )
             else:
                 rows.append((f"`{feat.name}`", enables, _shorten_feature_desc(feat)))
             continue
 
         is_default = feat.name in meta.default_features
         label = f"`{feat.name}` *(default)*" if is_default else f"`{feat.name}`"
-        enables = ", ".join(f"`{e}`" for e in feat.enables) if feat.enables else "*(no extra dependencies)*"
+        enables = (
+            ", ".join(f"`{e}`" for e in feat.enables)
+            if feat.enables
+            else "*(no extra dependencies)*"
+        )
         rows.append((label, enables, _shorten_feature_desc(feat)))
 
     return rows
@@ -646,11 +701,14 @@ def render_readme_parity_summary(meta: RepoMetadata) -> str:
 def render_llms_metadata(meta: RepoMetadata) -> str:
     cli_count = len(_visible_cli_commands(meta))
     crate_list = ", ".join(
-        f"`{c.name}` (`{c.rel_path}`)" + (f" [bins: {', '.join(b.name for b in c.binaries)}]" if c.binaries else "")
+        f"`{c.name}` (`{c.rel_path}`)"
+        + (f" [bins: {', '.join(b.name for b in c.binaries)}]" if c.binaries else "")
         for c in meta.crates
     )
     mcp_summary = ", ".join(f"`{s.profile}` ({s.tool_count})" for s in meta.mcp_servers)
-    feature_names = ", ".join(f"`{f.name}`" for f in meta.features if f.name != "default")
+    feature_names = ", ".join(
+        f"`{f.name}`" for f in meta.features if f.name != "default"
+    )
     t = meta.parity_totals
     return "\n".join(
         [
@@ -673,7 +731,11 @@ def render_workspace_crates_mdx(meta: RepoMetadata) -> str:
         "| --- | --- | --- | --- | --- |",
     ]
     for crate in meta.crates:
-        bins = ", ".join(f"`{b.name}`" for b in crate.binaries) if crate.binaries else "*(library)*"
+        bins = (
+            ", ".join(f"`{b.name}`" for b in crate.binaries)
+            if crate.binaries
+            else "*(library)*"
+        )
         pub_note = "" if crate.publish else " *(workspace-only)*"
         lines.append(
             f"| `{crate.name}`{pub_note} | `{crate.rel_path}` | `{crate.version}` | {bins} | {_mdx_safe_prose(crate.description)} |"
@@ -683,7 +745,9 @@ def render_workspace_crates_mdx(meta: RepoMetadata) -> str:
 
 def render_build_metadata_mdx(meta: RepoMetadata) -> str:
     cli_crate = next((c for c in meta.crates if c.name == "seleniumbase-rs-cli"), None)
-    cli_defaults = ", ".join(f"`{f}`" for f in cli_crate.default_features) if cli_crate else "—"
+    cli_defaults = (
+        ", ".join(f"`{f}`" for f in cli_crate.default_features) if cli_crate else "—"
+    )
     default_feats = ", ".join(f"`{f}`" for f in meta.default_features) or "*(none)*"
     crates_summary = ", ".join(f"`{c.name}` (`{c.rel_path}`)" for c in meta.crates)
     return "\n".join(
@@ -755,16 +819,22 @@ def render_api_index_summary_mdx(meta: RepoMetadata) -> str:
 
 def render_plugin_inventory_mdx(meta: RepoMetadata) -> str:
     if meta.plugins_rev:
-        source_line = f"- **Pinned `seleniumbase-rs-plugins` revision**: `{meta.plugins_rev}`"
+        source_line = (
+            f"- **Pinned `seleniumbase-rs-plugins` revision**: `{meta.plugins_rev}`"
+        )
     elif meta.plugins_version:
-        source_line = f"- **Pinned `seleniumbase-rs-plugins` version**: `v{meta.plugins_version}`"
+        source_line = (
+            f"- **Pinned `seleniumbase-rs-plugins` version**: `v{meta.plugins_version}`"
+        )
     else:
         source_line = "- **Pinned `seleniumbase-rs-plugins` revision**: `unpinned`"
     feats = ", ".join(f"`{name}`" for name in meta.plugin_features) or "none"
-    return "\n".join([
-        source_line,
-        f"- **Built-in plugin features (`Cargo.toml`)**: {feats}",
-    ])
+    return "\n".join(
+        [
+            source_line,
+            f"- **Built-in plugin features (`Cargo.toml`)**: {feats}",
+        ]
+    )
 
 
 def render_cli_api_inventory_mdx(meta: RepoMetadata) -> str:
@@ -772,11 +842,13 @@ def render_cli_api_inventory_mdx(meta: RepoMetadata) -> str:
     total_scripts = meta.cli_script_tui_count + meta.cli_script_cli_count
     visible_cmds = sum(1 for cmd in meta.cli_commands if not cmd.hidden)
     headings = len({cmd.heading for cmd in meta.cli_commands if not cmd.hidden})
-    return "\n".join([
-        f"- **Top-level `src/cli/` modules**: {mods} ({len(meta.cli_modules)} modules)",
-        f"- **`src/cli/scripts/` submodules**: {total_scripts} public submodules ({meta.cli_script_tui_count} `tui`-gated, {meta.cli_script_cli_count} `cli`-gated)",
-        f"- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: {visible_cmds} commands across {headings} help headings",
-    ])
+    return "\n".join(
+        [
+            f"- **Top-level `src/cli/` modules**: {mods} ({len(meta.cli_modules)} modules)",
+            f"- **`src/cli/scripts/` submodules**: {total_scripts} public submodules ({meta.cli_script_tui_count} `tui`-gated, {meta.cli_script_cli_count} `cli`-gated)",
+            f"- **Top-level `sbrs` commands (`completions/sbrs.usage.kdl`)**: {visible_cmds} commands across {headings} help headings",
+        ]
+    )
 
 
 def render_faq_parity_mdx(meta: RepoMetadata) -> str:
@@ -879,7 +951,9 @@ def sync_text(
 ) -> str:
     """Replace every declared bounded auto-sync block in `text` deterministically."""
     if is_mdx and ("<!-- auto-sync:" in text):
-        raise ValueError(f"{rel_path}: MDX docs must use '{{/* auto-sync:... */}}' markers, not HTML comments")
+        raise ValueError(
+            f"{rel_path}: MDX docs must use '{{/* auto-sync:... */}}' markers, not HTML comments"
+        )
 
     start_re = MDX_START_RE if is_mdx else HTML_START_RE
     end_template = MDX_END_TEMPLATE if is_mdx else HTML_END_TEMPLATE
@@ -906,7 +980,9 @@ def sync_text(
 
     missing = sorted(set(sections) - found_names)
     if missing:
-        raise ValueError(f"{rel_path}: missing required auto-sync section(s): {', '.join(missing)}")
+        raise ValueError(
+            f"{rel_path}: missing required auto-sync section(s): {', '.join(missing)}"
+        )
 
     updated = text
     for start, end, block in reversed(replacements):
@@ -947,10 +1023,22 @@ STALE_DOC_PATTERNS: tuple[str, ...] = (
 
 FORBIDDEN_DIRECT_IMPORTS: tuple[tuple[str, str], ...] = (
     ("use tokio", "use `seleniumbase_rs::tokio` instead of importing `tokio` directly"),
-    ("use serde_json", "use `seleniumbase_rs::json` instead of importing `serde_json` directly"),
-    ("use thirtyfour", "use `seleniumbase_rs::drivers` instead of importing `thirtyfour` directly"),
-    ("use rstest::", "use `seleniumbase_rs::testing::rstest` instead of importing `rstest` directly"),
-    ("use rstest_bdd", "use `seleniumbase_rs::testing::bdd` instead of importing `rstest_bdd` directly"),
+    (
+        "use serde_json",
+        "use `seleniumbase_rs::json` instead of importing `serde_json` directly",
+    ),
+    (
+        "use thirtyfour",
+        "use `seleniumbase_rs::drivers` instead of importing `thirtyfour` directly",
+    ),
+    (
+        "use rstest::",
+        "use `seleniumbase_rs::testing::rstest` instead of importing `rstest` directly",
+    ),
+    (
+        "use rstest_bdd",
+        "use `seleniumbase_rs::testing::bdd` instead of importing `rstest_bdd` directly",
+    ),
 )
 
 CONTEXT7_MAX_RULE_LEN = 255
@@ -977,14 +1065,21 @@ def _is_excluded_from_active_doc_sweep(rel: str) -> bool:
 
 
 def _record_file_update(
-    root: pathlib.Path, path: pathlib.Path, original: str, updated: str, write: bool, drifted: list[str]
+    root: pathlib.Path,
+    path: pathlib.Path,
+    original: str,
+    updated: str,
+    write: bool,
+    drifted: list[str],
 ) -> None:
     if updated == original:
         return
     rel = path.relative_to(root).as_posix()
     drifted.append(rel)
     if write:
-        path.write_text(updated, encoding="utf-8", newline="\n")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with atomic_save(str(path), text_mode=False, overwrite=True) as fh:
+            fh.write(updated.encode("utf-8"))
         print(f"updated {rel}")
     else:
         diff = difflib.unified_diff(
@@ -996,7 +1091,9 @@ def _record_file_update(
         sys.stdout.writelines(diff)
 
 
-def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted: list[str]) -> None:
+def sync_release_tag_refs(
+    root: pathlib.Path, version: str, write: bool, drifted: list[str]
+) -> None:
     """Sync release tags, badges, AI summaries, and install commands across active docs."""
     if not version:
         return
@@ -1022,7 +1119,7 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
         r'((?:seleniumbase-rs(?:-cdp|-playwright)?)\s*=\s*\{[^}]*git\s*=\s*"https://github\.com/MustCodeAl/seleniumbase-rs"[^}]*tag\s*=\s*")v[0-9]+\.[0-9]+\.[0-9]+(")'
     )
     cli_tag_re = re.compile(
-        r'(cargo\s+(?:add|install)\s+[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+'
+        r"(cargo\s+(?:add|install)\s+[^\n]*--git\s+https://github\.com/MustCodeAl/seleniumbase-rs(?:\s|$)[^\n]*--tag\s+)v[0-9]+\.[0-9]+\.[0-9]+"
     )
     mise_sbrs_re = re.compile(r"(\bsbrs@)[0-9]+\.[0-9]+\.[0-9]+")
     mise_cargo_tag_re = re.compile(
@@ -1031,7 +1128,9 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
     ai_summary_re = re.compile(
         r"((?:Summary for AI exports|Ground truth for AI agents|Set up seleniumbase-rs)\s+\(v)[0-9]+\.[0-9]+\.[0-9]+(\))"
     )
-    badge_ver_re = re.compile(r'(<Badge color="orange">v)[0-9]+\.[0-9]+\.[0-9]+(</Badge>)')
+    badge_ver_re = re.compile(
+        r'(<Badge color="orange">v)[0-9]+\.[0-9]+\.[0-9]+(</Badge>)'
+    )
     prose_ver_re = re.compile(r"(seleniumbase-rs v)[0-9]+\.[0-9]+\.[0-9]+")
     backtick_paren_ver_re = re.compile(r"(\(`v)[0-9]+\.[0-9]+\.[0-9]+(`\))")
 
@@ -1049,7 +1148,10 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
             updated = badge_ver_re.sub(rf"\g<1>{version}\g<2>", updated)
         if rel.startswith("plugins/seleniumbase-rs/"):
             updated = prose_ver_re.sub(rf"\g<1>{version}", updated)
-            if rel != "plugins/seleniumbase-rs/skills/seleniumbase-rs/references/ecosystem.md":
+            if (
+                rel
+                != "plugins/seleniumbase-rs/skills/seleniumbase-rs/references/ecosystem.md"
+            ):
                 updated = backtick_paren_ver_re.sub(rf"\g<1>{version}\g<2>", updated)
             if rel.endswith("SKILL.md"):
                 updated = re.sub(
@@ -1094,9 +1196,19 @@ def sync_release_tag_refs(root: pathlib.Path, version: str, write: bool, drifted
             rf"\g<1>{version}",
             updated,
         )
-        updated = re.sub(r"(Pure CDP v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
-        updated = re.sub(r"(Install from GitHub tag v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated)
-        updated = re.sub(r'(tag\s*=\s*\\")v[0-9]+\.[0-9]+\.[0-9]+(\\")', rf"\g<1>v{version}\g<2>", updated)
+        updated = re.sub(
+            r"(Pure CDP v)[0-9]+\.[0-9]+\.[0-9]+", rf"\g<1>{version}", updated
+        )
+        updated = re.sub(
+            r"(Install from GitHub tag v)[0-9]+\.[0-9]+\.[0-9]+",
+            rf"\g<1>{version}",
+            updated,
+        )
+        updated = re.sub(
+            r'(tag\s*=\s*\\")v[0-9]+\.[0-9]+\.[0-9]+(\\")',
+            rf"\g<1>v{version}\g<2>",
+            updated,
+        )
         updated = re.sub(
             r'("previousVersions"\s*:\s*\[\s*\{\s*"tag"\s*:\s*")v[0-9]+\.[0-9]+\.[0-9]+(")',
             rf"\g<1>v{version}\g<2>",
@@ -1151,13 +1263,19 @@ def sync_plugin_rev_refs(
             candidates.extend(sorted(base.rglob("*.mdx")))
     for extra in (
         root / "docs" / "README.mdx",
-        root / "plugins" / "seleniumbase-rs" / "skills" / "seleniumbase-rs" / "references" / "ecosystem.md",
+        root
+        / "plugins"
+        / "seleniumbase-rs"
+        / "skills"
+        / "seleniumbase-rs"
+        / "references"
+        / "ecosystem.md",
     ):
         if extra.exists():
             candidates.append(extra)
 
     rev_line_re = re.compile(r"([0-9a-f]{40})")
-    host_ver_re = re.compile(r'(\(version `)([0-9]+\.[0-9]+)(`\)\.)')
+    host_ver_re = re.compile(r"(\(version `)([0-9]+\.[0-9]+)(`\)\.)")
     plugin_tag_re = re.compile(
         r'(seleniumbase-rs-plugins(?:"|\s)[^\n]*(?:tag\s*=\s*"|--tag\s+)v)[0-9]+\.[0-9]+\.[0-9]+'
     )
@@ -1167,7 +1285,9 @@ def sync_plugin_rev_refs(
     plugin_crate_ver_re = re.compile(
         r"((?:`?seleniumbase-rs-plugin`?\s+|crate\s+`?))[0-9]+\.[0-9]+\.[0-9]+"
     )
-    plugin_list_ver_re = re.compile(r"^(\s*(?:block-resources|shield)\s+)[0-9]+\.[0-9]+\.[0-9]+(\s*)$")
+    plugin_list_ver_re = re.compile(
+        r"^(\s*(?:block-resources|shield)\s+)[0-9]+\.[0-9]+\.[0-9]+(\s*)$"
+    )
 
     for path in candidates:
         rel = path.relative_to(root).as_posix()
@@ -1180,18 +1300,30 @@ def sync_plugin_rev_refs(
                 rel.startswith(("docs/plugins/", "docs/guides/"))
                 and any(
                     tok in updated_line
-                    for tok in ("rev", "seleniumbase-rs-plugins", "crate", "Cargo.toml", "repository")
+                    for tok in (
+                        "rev",
+                        "seleniumbase-rs-plugins",
+                        "crate",
+                        "Cargo.toml",
+                        "repository",
+                    )
                 )
                 and rev not in updated_line
             ):
                 updated_line = rev_line_re.sub(rev, updated_line)
             if plugin_version and rel == "docs/plugins/api/host.mdx":
-                updated_line = host_ver_re.sub(rf"\g<1>{plugin_version}\g<3>", updated_line)
+                updated_line = host_ver_re.sub(
+                    rf"\g<1>{plugin_version}\g<3>", updated_line
+                )
             if plugin_semver:
                 updated_line = plugin_tag_re.sub(rf"\g<1>{plugin_semver}", updated_line)
-                updated_line = plugin_paren_re.sub(rf"\g<1>{plugin_semver}\g<2>", updated_line)
+                updated_line = plugin_paren_re.sub(
+                    rf"\g<1>{plugin_semver}\g<2>", updated_line
+                )
                 if rel.startswith("docs/plugins/"):
-                    updated_line = plugin_crate_ver_re.sub(rf"\g<1>{plugin_semver}", updated_line)
+                    updated_line = plugin_crate_ver_re.sub(
+                        rf"\g<1>{plugin_semver}", updated_line
+                    )
                     updated_line = plugin_list_ver_re.sub(
                         rf"\g<1>{plugin_semver}\g<2>", updated_line
                     )
@@ -1200,7 +1332,9 @@ def sync_plugin_rev_refs(
                 line = updated_line
             new_lines.append(line)
         if changed:
-            _record_file_update(root, path, original, "".join(new_lines), write, drifted)
+            _record_file_update(
+                root, path, original, "".join(new_lines), write, drifted
+            )
 
 
 def check_stale_docs(root: pathlib.Path) -> list[str]:
@@ -1218,10 +1352,16 @@ def check_stale_docs(root: pathlib.Path) -> list[str]:
             continue
         in_feature_flags = False
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if "auto-sync:START feature-flags" in line or "auto-sync:START feature-matrix" in line:
+            if (
+                "auto-sync:START feature-flags" in line
+                or "auto-sync:START feature-matrix" in line
+            ):
                 in_feature_flags = True
                 continue
-            if "auto-sync:END feature-flags" in line or "auto-sync:END feature-matrix" in line:
+            if (
+                "auto-sync:END feature-flags" in line
+                or "auto-sync:END feature-matrix" in line
+            ):
                 in_feature_flags = False
                 continue
             if in_feature_flags:
@@ -1230,7 +1370,9 @@ def check_stale_docs(root: pathlib.Path) -> list[str]:
                 if pat in line:
                     violations.append(f"{rel}:{lineno}: stale pattern {pat!r}")
             if m := LOCAL_HOME_PATH_RE.search(line):
-                violations.append(f"{rel}:{lineno}: local home path leak {m.group(0)!r}")
+                violations.append(
+                    f"{rel}:{lineno}: local home path leak {m.group(0)!r}"
+                )
     return violations
 
 
@@ -1282,9 +1424,13 @@ def check_docs_json_health(root: pathlib.Path) -> list[str]:
         nav: set[str] = set()
         _collect_nav_pages(data["navigation"], nav)
         for missing in sorted(on_disk - nav):
-            violations.append(f"docs/docs.json: page `{missing}` exists on disk but is missing from navigation")
+            violations.append(
+                f"docs/docs.json: page `{missing}` exists on disk but is missing from navigation"
+            )
         for ghost in sorted(nav - on_disk):
-            violations.append(f"docs/docs.json: navigation lists `{ghost}`, which does not exist on disk")
+            violations.append(
+                f"docs/docs.json: navigation lists `{ghost}`, which does not exist on disk"
+            )
 
     redirects = data.get("redirects", [])
     if isinstance(redirects, list):
@@ -1316,7 +1462,9 @@ def check_summary_links(root: pathlib.Path) -> list[str]:
         for match in SUMMARY_LINK_RE.finditer(line):
             target = match.group(1)
             if not (docs_dir / target).is_file():
-                violations.append(f"docs/SUMMARY.md:{lineno}: broken TOC link `{target}`")
+                violations.append(
+                    f"docs/SUMMARY.md:{lineno}: broken TOC link `{target}`"
+                )
     return violations
 
 
@@ -1365,7 +1513,9 @@ def check_internal_doc_links(root: pathlib.Path) -> list[str]:
                 continue
             for match in INTERNAL_LINK_RE.finditer(line):
                 target = match.group(1)
-                if target in ("/", "/llms.txt") or target.startswith(("/images/", "/logo/")):
+                if target in ("/", "/llms.txt") or target.startswith(
+                    ("/images/", "/logo/")
+                ):
                     continue
                 if target.lstrip("/") in on_disk or target in redirect_sources:
                     continue
@@ -1386,7 +1536,9 @@ def check_context7_json(root: pathlib.Path) -> list[str]:
     violations: list[str] = []
     for folder in data.get("folders", []):
         if isinstance(folder, str) and not (root / folder).exists():
-            violations.append(f"context7.json: indexed folder `{folder}` does not exist")
+            violations.append(
+                f"context7.json: indexed folder `{folder}` does not exist"
+            )
     for idx, rule in enumerate(data.get("rules", []), 1):
         if not isinstance(rule, str) or not rule.strip():
             violations.append(f"context7.json: rule #{idx} is empty or not a string")
@@ -1412,7 +1564,9 @@ def check_forbidden_direct_imports(root: pathlib.Path) -> list[str]:
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for pat, guidance in FORBIDDEN_DIRECT_IMPORTS:
                 if pat in line:
-                    violations.append(f"{rel}:{lineno}: forbidden direct import {pat!r} ({guidance})")
+                    violations.append(
+                        f"{rel}:{lineno}: forbidden direct import {pat!r} ({guidance})"
+                    )
     return violations
 
 
@@ -1436,7 +1590,9 @@ def check_agent_visibility_coverage(root: pathlib.Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         match = AGENT_VISIBILITY_RE.search(text)
         if not match or not match.group(1).strip():
-            violations.append(f"{rel}:1: missing non-empty `<Visibility for=\"agents\">` block")
+            violations.append(
+                f'{rel}:1: missing non-empty `<Visibility for="agents">` block'
+            )
     return violations
 
 
@@ -1457,21 +1613,28 @@ def collect_doc_health_violations(root: pathlib.Path) -> list[str]:
 def run_audit(root: pathlib.Path) -> int:
     """Print a full documentation health scorecard and exit 1 on any violation."""
     docs_dir = root / "docs"
-    active_mdx = [
-        p
-        for p in sorted(docs_dir.rglob("*.mdx"))
-        if not _is_excluded_from_active_doc_sweep(p.relative_to(root).as_posix())
-    ] if docs_dir.exists() else []
+    active_mdx = (
+        [
+            p
+            for p in sorted(docs_dir.rglob("*.mdx"))
+            if not _is_excluded_from_active_doc_sweep(p.relative_to(root).as_posix())
+        ]
+        if docs_dir.exists()
+        else []
+    )
 
     with_agents = sum(
         1
         for p in active_mdx
-        if (m := AGENT_VISIBILITY_RE.search(p.read_text(encoding="utf-8"))) and m.group(1).strip()
+        if (m := AGENT_VISIBILITY_RE.search(p.read_text(encoding="utf-8")))
+        and m.group(1).strip()
     )
     with_desc = sum(
         1
         for p in active_mdx
-        if re.search(r"^description:\s*\S", p.read_text(encoding="utf-8")[:600], re.MULTILINE)
+        if re.search(
+            r"^description:\s*\S", p.read_text(encoding="utf-8")[:600], re.MULTILINE
+        )
     )
 
     c7_max_rule = 0
@@ -1492,7 +1655,9 @@ def run_audit(root: pathlib.Path) -> int:
     print(f"  agent visibility blocks: {with_agents}/{len(active_mdx)}")
     print(f"  frontmatter description: {with_desc}/{len(active_mdx)}")
     if c7_rules:
-        print(f"  context7.json rules:     {c7_rules} (max {c7_max_rule}/{CONTEXT7_MAX_RULE_LEN} chars)")
+        print(
+            f"  context7.json rules:     {c7_rules} (max {c7_max_rule}/{CONTEXT7_MAX_RULE_LEN} chars)"
+        )
     print(f"  violations:              {len(violations)}")
     for hit in violations:
         print(f"error: {hit}", file=sys.stderr)
@@ -1551,43 +1716,69 @@ def run_sync(root: pathlib.Path, write: bool, *, summary: bool = False) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Sync bounded code/manifest/CLI/MCP/parity metadata blocks and audit doc health."
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--write",
-        action="store_true",
-        help="Update bounded auto-sync sections in place (default).",
-    )
-    mode.add_argument(
-        "--check",
-        action="store_true",
-        help="Verify docs metadata and doc health without modifying files; exit 1 on drift or violations.",
-    )
-    mode.add_argument(
-        "--audit",
-        action="store_true",
-        help="Print a full documentation health scorecard and exit 1 on any violation.",
-    )
-    parser.add_argument(
-        "--root",
-        type=pathlib.Path,
-        default=ROOT,
-        help="Repository root path (defaults to repo root).",
-    )
-    parser.add_argument(
-        "--summary",
-        action="store_true",
-        help="Print a one-line extracted metadata summary.",
-    )
-    args = parser.parse_args(argv)
-    resolved = args.root.resolve()
-    if args.audit:
+app = typer.Typer(
+    add_completion=False,
+    help="Sync bounded code/manifest/CLI/MCP/parity metadata blocks and audit doc health.",
+)
+
+
+@app.command()
+def cli(
+    write: Annotated[
+        bool,
+        typer.Option(
+            "--write",
+            help="Update bounded auto-sync sections in place (default).",
+        ),
+    ] = False,
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help="Verify docs metadata and doc health without modifying files; exit 1 on drift.",
+        ),
+    ] = False,
+    audit: Annotated[
+        bool,
+        typer.Option(
+            "--audit",
+            help="Print a full documentation health scorecard and exit 1 on any violation.",
+        ),
+    ] = False,
+    root: Annotated[
+        pathlib.Path,
+        typer.Option("--root", help="Repository root path (defaults to repo root)."),
+    ] = ROOT,
+    summary: Annotated[
+        bool,
+        typer.Option("--summary", help="Print a one-line extracted metadata summary."),
+    ] = False,
+) -> int:
+    if sum([write, check, audit]) > 1:
+        print(
+            "error: --write, --check, and --audit are mutually exclusive",
+            file=sys.stderr,
+        )
+        return 2
+    resolved = root.resolve()
+    if audit:
         return run_audit(resolved)
-    return run_sync(resolved, write=not args.check, summary=args.summary)
+    return run_sync(resolved, write=not check, summary=summary)
+
+
+def main(argv: list[str] | None = None) -> int:
+    cmd = typer.main.get_command(app)
+    try:
+        result = cmd.main(args=argv, standalone_mode=False)
+    except click.exceptions.Exit as exc:
+        return int(exc.exit_code)
+    except click.ClickException as exc:
+        exc.show(file=sys.stderr)
+        return int(exc.exit_code)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+    return int(result) if isinstance(result, int) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

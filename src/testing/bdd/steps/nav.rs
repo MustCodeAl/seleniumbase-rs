@@ -79,8 +79,8 @@ sb_steps! {
     fn download_file_to_destination(sb, file: String, destination: String) {
         let name = file_name_of(&file);
         let downloaded = sb.download_file_in_browser(&file, &name, DOWNLOAD_SECONDS).await?;
-        std::fs::create_dir_all(&destination)?;
-        std::fs::copy(&downloaded, std::path::Path::new(&destination).join(&name))?;
+        tokio::fs::create_dir_all(&destination).await?;
+        tokio::fs::copy(&downloaded, std::path::Path::new(&destination).join(&name)).await?;
         Ok(())
     }
         "Download {file:string} to {destination:string}",

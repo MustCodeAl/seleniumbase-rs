@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "boltons>=25.0.0",
+#   "click>=8.1.0",
+#   "typer>=0.15.0",
+# ]
+# ///
 """Synchronize bounded benchmark tables across docs/why-rust/benchmarks.mdx and docs/README.mdx.
 
 Reads structured JSON output emitted by the Rust, Python, and JavaScript benchmark
@@ -16,14 +24,17 @@ Uses only the Python 3 standard library and works cleanly under ``python3 -I -B`
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import difflib
 import json
 import pathlib
 import re
 import sys
-from typing import Any
+from typing import Annotated, Any
+
+import click
+import typer
+from boltons.fileutils import atomic_save
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_BENCHMARKS_MDX = ROOT / "docs" / "why-rust" / "benchmarks.mdx"
@@ -167,8 +178,15 @@ def format_rss_mib(mib: float, bold: bool = False) -> str:
     return f"**{text}**" if bold else text
 
 
-def format_ratio(baseline_ms: float | None, candidate_ms: float | None, suffix: str) -> str:
-    if baseline_ms is None or candidate_ms is None or baseline_ms <= 0 or candidate_ms <= 0:
+def format_ratio(
+    baseline_ms: float | None, candidate_ms: float | None, suffix: str
+) -> str:
+    if (
+        baseline_ms is None
+        or candidate_ms is None
+        or baseline_ms <= 0
+        or candidate_ms <= 0
+    ):
         return "n/a"
     ratio = candidate_ms / baseline_ms
     if ratio >= 10.0:
@@ -196,19 +214,25 @@ def _entry_mode(entry: dict[str, Any], path: pathlib.Path) -> str:
 def _validate_report_payload(payload: dict[str, Any], path: pathlib.Path) -> None:
     schema_version = payload.get("schema_version")
     if schema_version != 1:
-        raise ValueError(f"{path}: unsupported schema_version {schema_version!r} (expected 1)")
+        raise ValueError(
+            f"{path}: unsupported schema_version {schema_version!r} (expected 1)"
+        )
     engines = payload.get("engines")
     if not isinstance(engines, list):
         raise ValueError(f"{path}: `engines` must be a list")
     for entry in engines:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
-            raise ValueError(f"{path}: each engine entry must be a dict with string `id`")
+            raise ValueError(
+                f"{path}: each engine entry must be a dict with string `id`"
+            )
         _entry_mode(entry, path)
 
 
 def load_bench_dataset(input_dir: pathlib.Path) -> BenchDataset:
     if not input_dir.is_dir():
-        raise FileNotFoundError(f"Benchmark input directory does not exist: {input_dir}")
+        raise FileNotFoundError(
+            f"Benchmark input directory does not exist: {input_dir}"
+        )
 
     engines: dict[tuple[str, str], dict[str, Any]] = {}
     environments: dict[str, dict[str, Any]] = {}
@@ -240,7 +264,9 @@ def load_bench_dataset(input_dir: pathlib.Path) -> BenchDataset:
     )
 
 
-def _engine_metric(engine: dict[str, Any] | None, op_key: str, field: str = "median_ms") -> float | None:
+def _engine_metric(
+    engine: dict[str, Any] | None, op_key: str, field: str = "median_ms"
+) -> float | None:
     if not engine or engine.get("status") != "ok":
         return None
     ops = engine.get("operations")
@@ -255,7 +281,9 @@ def _engine_metric(engine: dict[str, Any] | None, op_key: str, field: str = "med
     return None
 
 
-def _engine_rss(engine: dict[str, Any] | None, key: str = "one_browser") -> float | None:
+def _engine_rss(
+    engine: dict[str, Any] | None, key: str = "one_browser"
+) -> float | None:
     if not engine or engine.get("status") != "ok":
         return None
     rss = engine.get("rss_mib")
@@ -317,7 +345,9 @@ def render_rust_vs_python_section(dataset: BenchDataset, mode: str = "headless")
         rust_ms = _engine_metric(rust_cdp, op_key)
         py_cdp_ms = _engine_metric(py_cdp, op_key)
         py_wd_ms = _engine_metric(py_wd, op_key)
-        rust_cell = format_latency_ms(rust_ms, bold=True) if rust_ms is not None else "n/a"
+        rust_cell = (
+            format_latency_ms(rust_ms, bold=True) if rust_ms is not None else "n/a"
+        )
         py_cdp_cell = format_latency_ms(py_cdp_ms) if py_cdp_ms is not None else "n/a"
         py_wd_cell = format_latency_ms(py_wd_ms) if py_wd_ms is not None else "n/a"
         vs_cdp = format_ratio(rust_ms, py_cdp_ms, "faster")
@@ -354,7 +384,11 @@ def _format_engine_versions(engines: list[dict[str, Any]]) -> str:
         version = str(engine.get("framework_version") or "").strip()
         if not framework:
             continue
-        token = f"`{framework} {version}`" if version and version not in {"unknown", "unavailable"} else f"`{framework}`"
+        token = (
+            f"`{framework} {version}`"
+            if version and version not in {"unknown", "unavailable"}
+            else f"`{framework}`"
+        )
         if token not in seen:
             seen.append(token)
     return ", ".join(seen)
@@ -410,7 +444,11 @@ def _render_comparison_tab(
 
     rss_values = [_engine_rss(e) for e in engines]
     best_rss = _best_row_value(rss_values)
-    rss_cells = ["Driving-process RSS (1 browser)", "1"] if include_runs else ["Driving-process RSS (1 browser)"]
+    rss_cells = (
+        ["Driving-process RSS (1 browser)", "1"]
+        if include_runs
+        else ["Driving-process RSS (1 browser)"]
+    )
     for value in rss_values:
         if value is None:
             rss_cells.append("n/a")
@@ -442,12 +480,18 @@ def _notes_for_engine_ids(
                 if isinstance(note, str) and note.strip():
                     notes.append(f"- **{_column_label(entry)}:** {note.strip()}")
         else:
-            reason = str(entry.get("skip_reason") or entry.get("status") or "unavailable")
-            notes.append(f"- **{_column_label(entry)}:** {entry.get('status')} ({reason})")
+            reason = str(
+                entry.get("skip_reason") or entry.get("status") or "unavailable"
+            )
+            notes.append(
+                f"- **{_column_label(entry)}:** {entry.get('status')} ({reason})"
+            )
     return notes
 
 
-def render_multi_engine_matrix_section(dataset: BenchDataset, mode: str = "headless") -> str:
+def render_multi_engine_matrix_section(
+    dataset: BenchDataset, mode: str = "headless"
+) -> str:
     all_engines = _ordered_engines(dataset, ENGINE_ORDER, mode=mode)
     if not all_engines:
         raise ValueError(
@@ -497,7 +541,9 @@ def render_rust_cdp_linux_section(
 ) -> str:
     rust_cdp = dataset.engine("rust_sb_cdp", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for rust-cdp section")
+        raise ValueError(
+            f"Missing ok `rust_sb_cdp` ({mode}) entry for rust-cdp section"
+        )
 
     lines = [
         "### One tab, one command at a time",
@@ -518,13 +564,15 @@ def render_rust_cdp_linux_section(
         fastest = format_latency_ms(float(op["min_ms"]))
         lines.append(f"| {label} | {runs} | {med} | {p95} | {fastest} |")
 
-    lines.extend([
-        "",
-        "### Start-up and driving-process memory",
-        "",
-        "| Step | Runs | Median | p95 | Fastest |",
-        "| --- | ---: | ---: | ---: | ---: |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Start-up and driving-process memory",
+            "",
+            "| Step | Runs | Median | p95 | Fastest |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
     for op_key, label in (
         ("launch_browser", f"Launch {browser_label} to a DevTools connection"),
         ("first_page", "First page attached and loaded"),
@@ -540,38 +588,46 @@ def render_rust_cdp_linux_section(
 
     by_browsers = rust_cdp.get("rss_mib", {}).get("by_browsers", {})
     if isinstance(by_browsers, dict) and by_browsers:
-        lines.extend([
-            "",
-            f"Resident memory (RSS) of the Rust driving process alone (excluding {browser_label} processes):",
-            "",
-            f"| {browser_label} processes driven | Resident memory (RSS) |",
-            "| ---: | ---: |",
-        ])
+        lines.extend(
+            [
+                "",
+                f"Resident memory (RSS) of the Rust driving process alone (excluding {browser_label} processes):",
+                "",
+                f"| {browser_label} processes driven | Resident memory (RSS) |",
+                "| ---: | ---: |",
+            ]
+        )
         for count in sorted(by_browsers, key=lambda key: int(key)):
             lines.append(f"| {count} | {float(by_browsers[count]):.1f} MiB |")
 
     concurrent = rust_cdp.get("concurrent_tabs", [])
     if isinstance(concurrent, list) and concurrent:
-        lines.extend([
-            "",
-            f"### Concurrent tabs in one {browser_label}",
-            "",
-            f"Each tab clicks a button 150 times concurrently inside one {browser_label} instance:",
-            "",
-            "| Tabs | Total clicks | Wall time | Clicks / second |",
-            "| ---: | ---: | ---: | ---: |",
-        ])
+        lines.extend(
+            [
+                "",
+                f"### Concurrent tabs in one {browser_label}",
+                "",
+                f"Each tab clicks a button 150 times concurrently inside one {browser_label} instance:",
+                "",
+                "| Tabs | Total clicks | Wall time | Clicks / second |",
+                "| ---: | ---: | ---: | ---: |",
+            ]
+        )
         for row in concurrent:
             tabs = int(row["tabs"])
             clicks = int(row["clicks"])
             wall_ms = float(row["wall_ms"])
             cps = float(row["clicks_per_sec"])
-            lines.append(f"| {tabs} | {clicks:,} | {format_latency_ms(wall_ms)} | {cps:,.0f} |")
+            lines.append(
+                f"| {tabs} | {clicks:,} | {format_latency_ms(wall_ms)} | {cps:,.0f} |"
+            )
 
     return "\n".join(lines)
 
 
-def render_rust_cdp_desktop_section(dataset: BenchDataset, mode: str = "headless") -> str:
+def render_rust_cdp_desktop_section(
+    dataset: BenchDataset, mode: str = "headless"
+) -> str:
     return render_rust_cdp_linux_section(dataset, mode=mode, browser_label="Chrome")
 
 
@@ -579,7 +635,9 @@ def render_readme_summary_section(dataset: BenchDataset, mode: str = "headless")
     rust_cdp = dataset.engine("rust_sb_cdp", mode)
     py_wd = dataset.engine("python_sb_webdriver", mode)
     if not (rust_cdp and rust_cdp.get("status") == "ok"):
-        raise ValueError(f"Missing ok `rust_sb_cdp` ({mode}) entry for readme-summary section")
+        raise ValueError(
+            f"Missing ok `rust_sb_cdp` ({mode}) entry for readme-summary section"
+        )
 
     py_ver = str(py_wd.get("framework_version", "latest")) if py_wd else "latest"
     lines = [
@@ -589,7 +647,9 @@ def render_readme_summary_section(dataset: BenchDataset, mode: str = "headless")
     for op_key, label in README_OPERATIONS:
         rust_ms = _engine_metric(rust_cdp, op_key)
         py_ms = _engine_metric(py_wd, op_key)
-        rust_cell = format_latency_ms(rust_ms, bold=True) if rust_ms is not None else "n/a"
+        rust_cell = (
+            format_latency_ms(rust_ms, bold=True) if rust_ms is not None else "n/a"
+        )
         py_cell = format_latency_ms(py_ms) if py_ms is not None else "n/a"
         ratio_cell = format_ratio(rust_ms, py_ms, "faster")
         lines.append(f"| {label} | {rust_cell} | {py_cell} | {ratio_cell} |")
@@ -656,9 +716,13 @@ def validate_mdx_markers(text: str, file_label: str = "document.mdx") -> list[st
                     f"inside unclosed `{prev_id}` (opened at line {prev_line})"
                 )
             if section_id not in SECTION_SPECS:
-                raise ValueError(f"{file_label}:{line_no}: unknown bench section `{section_id}`")
+                raise ValueError(
+                    f"{file_label}:{line_no}: unknown bench section `{section_id}`"
+                )
             if section_id in seen_ids:
-                raise ValueError(f"{file_label}:{line_no}: duplicate bench section `{section_id}`")
+                raise ValueError(
+                    f"{file_label}:{line_no}: duplicate bench section `{section_id}`"
+                )
             seen_ids.add(section_id)
             open_section = (section_id, line_no)
         elif end_match:
@@ -795,80 +859,116 @@ def sync_files(
             )
             diffs.append(diff)
             if write:
-                path.write_text(updated, encoding="utf-8", newline="\n")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with atomic_save(str(path), text_mode=False, overwrite=True) as fh:
+                    fh.write(updated.encode("utf-8"))
 
     if not write and diffs:
         return 1, diffs
     return 0, diffs
 
 
-def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Update Markdown benchmark tables from JSON harness outputs."
-    )
-    parser.add_argument(
-        "--input-dir",
-        type=pathlib.Path,
-        default=None,
-        help=(
-            "Directory containing *.json files emitted by the benchmark harnesses. "
-            "Required for --write; omit with --check to validate bounded MDX markers only."
-        ),
-    )
-    parser.add_argument(
-        "--target",
-        dest="targets",
-        action="append",
-        type=pathlib.Path,
-        default=None,
-        help="MDX file(s) to update (default: docs/why-rust/benchmarks.mdx and docs/README.mdx).",
-    )
-    parser.add_argument(
-        "--section",
-        dest="sections",
-        action="append",
-        choices=sorted(SECTION_SPECS),
-        default=None,
-        help="Limit updates to one or more specific bounded bench section IDs (repeatable).",
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--write",
-        action="store_true",
-        help="Write updated tables into target files (default).",
-    )
-    mode.add_argument(
-        "--check",
-        action="store_true",
-        help=(
-            "Exit non-zero if any target would change (with --input-dir) or if any "
-            "bounded bench:START/bench:END markers are malformed (without --input-dir)."
-        ),
-    )
-    args = parser.parse_args(argv)
-    if args.input_dir is None and not args.check:
-        parser.error("--input-dir is required unless running marker-only --check")
-    return args
+app = typer.Typer(
+    add_completion=False,
+    help="Update Markdown benchmark tables from JSON harness outputs.",
+)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parse_args(argv)
-    targets = args.targets or [DEFAULT_BENCHMARKS_MDX, DEFAULT_README_MDX]
-    if args.input_dir is None:
-        exit_code, errors = validate_files(targets)
+@app.command()
+def cli(
+    input_dir: Annotated[
+        pathlib.Path | None,
+        typer.Option(
+            "--input-dir",
+            help=(
+                "Directory containing *.json files emitted by the benchmark harnesses. "
+                "Required for --write; omit with --check to validate MDX markers only."
+            ),
+        ),
+    ] = None,
+    targets: Annotated[
+        list[pathlib.Path] | None,
+        typer.Option(
+            "--target",
+            help=(
+                "MDX file(s) to update "
+                "(default: docs/why-rust/benchmarks.mdx and docs/README.mdx)."
+            ),
+        ),
+    ] = None,
+    sections: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--section",
+            help="Limit updates to specific bounded bench section IDs (repeatable).",
+        ),
+    ] = None,
+    write: Annotated[
+        bool,
+        typer.Option(
+            "--write", help="Write updated tables into target files (default)."
+        ),
+    ] = False,
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help=(
+                "Exit non-zero if any target would change (with --input-dir) or if any "
+                "bounded bench:START/bench:END markers are malformed."
+            ),
+        ),
+    ] = False,
+) -> int:
+    if write and check:
+        print("error: --write and --check are mutually exclusive", file=sys.stderr)
+        return 2
+    if input_dir is None and not check:
+        print(
+            "error: --input-dir is required unless running marker-only --check",
+            file=sys.stderr,
+        )
+        return 2
+    if sections:
+        invalid = [s for s in sections if s not in SECTION_SPECS]
+        if invalid:
+            valid = ", ".join(sorted(SECTION_SPECS))
+            print(
+                f"error: invalid --section value(s) {', '.join(invalid)} (valid: {valid})",
+                file=sys.stderr,
+            )
+            return 2
+
+    resolved_targets = targets or [DEFAULT_BENCHMARKS_MDX, DEFAULT_README_MDX]
+    if input_dir is None:
+        exit_code, errors = validate_files(resolved_targets)
         for error in errors:
             sys.stderr.write(f"error: {error}\n")
         return exit_code
-    only_sections = set(args.sections) if args.sections else None
+    only_sections = set(sections) if sections else None
     exit_code, diffs = sync_files(
-        input_dir=args.input_dir,
-        targets=targets,
-        write=not args.check,
+        input_dir=input_dir,
+        targets=resolved_targets,
+        write=not check,
         only_sections=only_sections,
     )
     for diff in diffs:
         sys.stdout.write(diff)
     return exit_code
+
+
+def main(argv: list[str] | None = None) -> int:
+    cmd = typer.main.get_command(app)
+    try:
+        result = cmd.main(args=argv, standalone_mode=False)
+    except click.exceptions.Exit as exc:
+        return int(exc.exit_code)
+    except click.ClickException as exc:
+        exc.show(file=sys.stderr)
+        return int(exc.exit_code)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+    return int(result) if isinstance(result, int) else 0
 
 
 if __name__ == "__main__":

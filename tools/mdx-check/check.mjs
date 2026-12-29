@@ -209,9 +209,9 @@ const TEXT_TREE_MARKERS = ["<!-- layout-tree:start -->", "<!-- layout-tree:end -
 // longer matches the repository.
 function canonicalLayout() {
   const print = (kind, scope = "") => {
-    const args = ["-I", LAYOUT_SCRIPT, "--print", kind];
+    const args = ["run", "--python", "python3", "--script", LAYOUT_SCRIPT, "--print", kind];
     if (scope) args.push("--scope", scope);
-    return execFileSync("python3", args, {
+    return execFileSync("uv", args, {
       encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
     }).replace(/\n$/, "");
   };

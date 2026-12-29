@@ -6,11 +6,11 @@ Lean Pure CDP browser automation crate from [seleniumbase-rs](https://github.com
 
 ## Quick start
 
-Add the crate from GitHub (tag `v0.18.2`):
+Add the crate from GitHub (tag `v0.18.3`):
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.2" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.18.3" }
 ```
 
 Drive Chromium directly without `chromedriver`:
