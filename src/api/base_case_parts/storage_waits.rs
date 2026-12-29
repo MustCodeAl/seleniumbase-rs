@@ -656,8 +656,8 @@ impl BaseCase {
         }
         const VISIBILITY_POLL_INTERVAL: Duration = Duration::from_millis(50);
         const VISIBILITY_SETTLE_DELAY: Duration = Duration::from_millis(200);
-        let deadline = std::time::Instant::now() + timeout;
-        while std::time::Instant::now() < deadline {
+        let deadline = tokio::time::Instant::now() + timeout;
+        while tokio::time::Instant::now() < deadline {
             tokio::time::sleep(VISIBILITY_POLL_INTERVAL).await;
             if self.displayed_or_log(css, "click_if_visible").await {
                 tokio::time::sleep(VISIBILITY_SETTLE_DELAY).await;
@@ -1297,7 +1297,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
     /// seconds, or the driver error when accepting the alert.
     pub async fn wait_for_and_accept_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let timeout_dur = Duration::from_secs(timeout);
         loop {
             if start.elapsed() > timeout_dur {
@@ -1323,7 +1323,7 @@ impl BaseCase {
     /// seconds, or the driver error when dismissing the alert.
     pub async fn wait_for_and_dismiss_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
         const ALERT_POLL_INTERVAL: Duration = Duration::from_millis(50);
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let timeout_dur = Duration::from_secs(timeout);
         loop {
             if start.elapsed() > timeout_dur {

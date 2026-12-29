@@ -203,10 +203,14 @@ pub(crate) fn render(argv: &[&OsStr], error: &Error<'static, '_>) -> String {
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    // A command that wants arguments and got none is answered with its page alone.
-    if !matches!(error, Error::MissingArgsHelp { .. }) {
-        text.push('\n');
-        text.push_str(&error_text(argv, error));
+    // Bare `sbrs` and commands that want arguments and got none are answered with
+    // their compact page alone (skipping the wide-terminal banner `render_failure` emits).
+    if !argv.is_empty() && !matches!(error, Error::MissingArgsHelp { .. }) {
+        let detail = error_text(argv, error);
+        if !detail.is_empty() {
+            text.push('\n');
+            text.push_str(&detail);
+        }
     }
     text
 }
@@ -444,6 +448,10 @@ mod tests {
         let error = Cli::parse_from(&argv).expect_err("no command is given");
         let text = render(&argv, &error);
         assert!(text.starts_with("Usage: sbrs [FLAGS] <COMMAND>"), "{text}");
+        assert!(
+            !text.contains("SeleniumBaseRust CLI") && !text.contains("/ __|"),
+            "bare `sbrs` must not append a truncated wide-terminal logo:\n{text}"
+        );
     }
 
     #[test]

@@ -1,19 +1,22 @@
-//! Streamable HTTP listener and graceful browser shutdown over `actix-web`.
+//! Streamable HTTP listener and graceful browser shutdown over `axum`.
 
 use std::fmt;
 use std::io;
-use std::net::{SocketAddr, TcpListener as StdTcpListener};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use actix_web::body::BoxBody;
-use actix_web::dev::{Server, ServiceRequest, ServiceResponse};
-use actix_web::http::StatusCode;
-use actix_web::middleware::{Next, from_fn};
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::response::Response;
 use futures_util::future::join_all;
-use rmcp_actix_web::transport::{CancellationToken, LocalSessionManager, StreamableHttpService};
+use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
+use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use tracing::{info, warn};
 
 use super::HttpOptions;
@@ -26,7 +29,6 @@ use crate::mcp::host::Host;
 use crate::mcp::{cdp, dev, driver, sb};
 
 type Closing = Pin<Box<dyn Future<Output = ()> + Send>>;
-type StartServer = Box<dyn FnOnce(StdTcpListener, Duration) -> io::Result<Server> + Send>;
 
 /// What the server needs once it is running to stop its sessions.
 struct Control {
@@ -34,12 +36,11 @@ struct Control {
     close: Box<dyn Fn(Duration) -> Closing + Send + Sync>,
 }
 
-/// Shared state mounted into every Actix worker's `App`.
-struct AppParts<S: Closeable> {
-    mount_path: String,
-    gate: Arc<Gate>,
+/// What every request needs: the checks, the live sessions, and the MCP service.
+struct App<S: Closeable> {
+    gate: Gate,
     registry: Arc<Registry<S>>,
-    http_service: StreamableHttpService<Session<S>, LocalSessionManager>,
+    service: StreamableHttpService<Session<S>, LocalSessionManager>,
 }
 
 /// A bound HTTP listener that has not started serving yet.
@@ -47,12 +48,12 @@ struct AppParts<S: Closeable> {
 /// Binding first lets a caller learn the port (`--listen 127.0.0.1:0`) before
 /// any request is handled.
 pub struct HttpServer {
-    listener: StdTcpListener,
+    listener: TcpListener,
     local: SocketAddr,
     name: &'static str,
     path: String,
     warning: Option<String>,
-    start: StartServer,
+    router: Router,
     control: Control,
     grace: Duration,
 }
@@ -137,36 +138,31 @@ impl HttpServer {
         let registry = Arc::new(Registry::<S>::new(options.max_sessions, grace));
         let mut sessions = LocalSessionManager::default();
         sessions.session_config.keep_alive = Some(options.idle);
-        let cancellation = CancellationToken::new();
+        // The checks of `Gate` are the only ones: rmcp's own `Host` and
+        // `Origin` lists would have to agree with them to the byte.
+        let config = StreamableHttpServerConfig::default()
+            .disable_allowed_hosts()
+            .disable_allowed_origins();
+        let cancellation = config.cancellation_token.clone();
 
         let for_sessions = Arc::clone(&registry);
-        let http_service = StreamableHttpService::builder()
-            .service_factory(Arc::new(move || {
+        let service = StreamableHttpService::new(
+            move || {
                 // A new session gets a host of its own, so it has a browser of its own.
                 let host = make_host();
                 let id = for_sessions.admit(host.clone()).ok_or_else(|| {
                     io::Error::other(format!("too many sessions ({})", for_sessions.max()))
                 })?;
                 Ok(Session::new(host, id, Arc::clone(&for_sessions)))
-            }))
-            .session_manager(Arc::new(sessions))
-            .stateful_mode(true)
-            // The checks of `Gate` are the only ones: rmcp's own `Host` and
-            // `Origin` lists would have to agree with them to the byte.
-            .allowed_hosts(Vec::new())
-            .allowed_origins(Vec::new())
-            .cancellation_token(cancellation.clone())
-            .build();
+            },
+            Arc::new(sessions),
+            config,
+        );
 
-        let workers = options.max_sessions.clamp(1, 2);
-        let parts = AppParts {
-            mount_path: options.path.clone(),
-            gate: Arc::new(Gate::new(&options, local)),
+        let app = Arc::new(App {
+            gate: Gate::new(&options, local),
             registry: Arc::clone(&registry),
-            http_service,
-        };
-        let start: StartServer = Box::new(move |std_listener, shutdown_grace| {
-            build_actix_server(std_listener, shutdown_grace, workers, parts)
+            service,
         });
         let control = Control {
             cancel: Box::new(move || cancellation.cancel()),
@@ -187,7 +183,7 @@ impl HttpServer {
             name,
             path: options.path.clone(),
             warning: options.exposure_warning(),
-            start,
+            router: Router::new().fallback(handle::<S>).with_state(app),
             control,
             grace,
         })
@@ -238,18 +234,19 @@ impl HttpServer {
     {
         let Self {
             listener,
-            start,
+            router,
             control,
             grace,
             name,
             ..
         } = self;
-        let server = (start)(listener, grace).map_err(|error| {
-            SeleniumBaseError::mcp("http", format!("cannot start the HTTP server: {error:#}"))
-                .with_source(error)
-        })?;
-        let handle = server.handle();
-        let mut serving = tokio::spawn(server);
+        let (stop, stopped) = oneshot::channel::<()>();
+        let serving = axum::serve(listener, router).with_graceful_shutdown(async move {
+            if stopped.await.is_err() {
+                tracing::trace!("HTTP shutdown sender dropped");
+            }
+        });
+        let mut serving = tokio::spawn(async move { serving.await });
 
         let ended_early = tokio::select! {
             ended = &mut serving => Some(ended),
@@ -262,25 +259,16 @@ impl HttpServer {
         let outcome = if let Some(ended) = ended_early {
             listener_outcome(ended)
         } else {
-            let stop = handle.stop(true);
-            if let Ok(ended) = tokio::time::timeout(grace, async {
-                stop.await;
-                (&mut serving).await
-            })
-            .await
-            {
+            if stop.send(()).is_err() {
+                tracing::trace!("HTTP server already stopped");
+            }
+            if let Ok(ended) = tokio::time::timeout(grace, &mut serving).await {
                 listener_outcome(ended)
             } else {
                 warn!(
                     server = name,
                     "connections did not close in time; dropping them"
                 );
-                if tokio::time::timeout(Duration::from_millis(100), handle.stop(false))
-                    .await
-                    .is_err()
-                {
-                    tracing::trace!(server = name, "forced HTTP server stop timed out");
-                }
                 serving.abort();
                 Ok(())
             }
@@ -329,9 +317,7 @@ pub async fn serve_http(
 }
 
 /// Binds the TCP socket ahead of serving so port `0` resolves before any request arrives.
-async fn bind_listener(
-    listen: SocketAddr,
-) -> Result<(StdTcpListener, SocketAddr), SeleniumBaseError> {
+async fn bind_listener(listen: SocketAddr) -> Result<(TcpListener, SocketAddr), SeleniumBaseError> {
     let listener = TcpListener::bind(listen).await.map_err(|error| {
         SeleniumBaseError::mcp("http", format!("cannot listen on {listen}: {error:#}"))
             .with_source(error)
@@ -340,77 +326,29 @@ async fn bind_listener(
         SeleniumBaseError::mcp("http", format!("cannot read the listen address: {error:#}"))
             .with_source(error)
     })?;
-    let std_listener = listener.into_std().map_err(|error| {
-        SeleniumBaseError::mcp(
-            "http",
-            format!("cannot prepare the listen socket: {error:#}"),
-        )
-        .with_source(error)
-    })?;
-    Ok((std_listener, local))
+    Ok((listener, local))
 }
 
-/// Maps the validated endpoint path to the prefix `rmcp-actix-web`'s scope expects.
-fn mount_scope_path(path: &str) -> &str {
-    if path == "/" { "" } else { path }
-}
-
-/// Starts the Actix Web HTTP server over an already-bound TCP listener.
-fn build_actix_server<S: Closeable>(
-    listener: StdTcpListener,
-    grace: Duration,
-    workers: usize,
-    parts: AppParts<S>,
-) -> io::Result<Server> {
-    let AppParts {
-        mount_path,
-        gate,
-        registry,
-        http_service,
-    } = parts;
-    let shutdown_secs = grace.as_secs().max(1);
-    actix_web::HttpServer::new(move || {
-        let gate = Arc::clone(&gate);
-        let registry = Arc::clone(&registry);
-        let scope_path = mount_scope_path(&mount_path);
-        actix_web::App::new()
-            .wrap(from_fn(move |req: ServiceRequest, next: Next<BoxBody>| {
-                let gate = Arc::clone(&gate);
-                let registry = Arc::clone(&registry);
-                async move { guard_request(req, next, &gate, &registry).await }
-            }))
-            .service(actix_web::web::scope(scope_path).service(http_service.clone().scope()))
-    })
-    .workers(workers)
-    .disable_signals()
-    .shutdown_timeout(shutdown_secs)
-    .listen(listener)
-    .map(actix_web::HttpServer::run)
-}
-
-/// Enforces the HTTP request gate and session cap before forwarding to the MCP service.
-async fn guard_request<S: Closeable>(
-    req: ServiceRequest,
-    next: Next<BoxBody>,
-    gate: &Gate,
-    registry: &Registry<S>,
-) -> Result<ServiceResponse<BoxBody>, actix_web::Error> {
-    if let Err(refusal) = gate.check(req.path(), req.headers()) {
-        let response = refuse(refusal, req.method());
-        return Ok(req.into_response(response));
+/// Answers one request: turns it away at the gate or hands it to `rmcp`'s HTTP service.
+async fn handle<S: Closeable>(State(app): State<Arc<App<S>>>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    if let Err(refusal) = app.gate.check(parts.uri.path(), &parts.headers) {
+        return refuse(refusal, &parts.method);
     }
-    if starts_session(req.method(), req.headers()) && registry.is_full() {
+    if starts_session(&parts.method, &parts.headers) && app.registry.is_full() {
         warn!(
-            max = registry.max(),
+            max = app.registry.max(),
             "refused a new MCP session: too many sessions"
         );
-        let response = error_response(
+        return error_response(
             StatusCode::SERVICE_UNAVAILABLE,
-            &format!("too many sessions ({})", registry.max()),
+            &format!("too many sessions ({})", app.registry.max()),
         );
-        return Ok(req.into_response(response));
     }
-    next.call(req).await
+    app.service
+        .handle(Request::from_parts(parts, body))
+        .await
+        .map(Body::new)
 }
 
 /// How the task that ran the listener ended.

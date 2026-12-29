@@ -87,7 +87,6 @@ color-eyre = { version = "0.6", default-features = false }
 tracing.workspace = true
 # `sbrs-mcp install`, `uninstall`, `clients`, `repair`, `upgrade`, and `audit`: powered by
 # `mcp-dock-lib-rs` (46 AI clients, atomic edits, post-install verification, and zero-config audit).
-# Pinned to v0.5.0 commit until 0.5.0 is published on crates.io (0.4.3 is latest there).
 mcp-dock-lib-rs = { version = "0.5", optional = true }
 # Finds `cargo-binstall` and other tools on PATH (`self_upgrade`).
 which.workspace = true

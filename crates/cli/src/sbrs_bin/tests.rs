@@ -1446,4 +1446,112 @@ mod page_cli_tests {
         }
         assert!(try_parse_checked(&["sbrs", "drivers"]).is_err());
     }
+
+    #[test]
+    fn doctor_palette_respects_color_toggle() {
+        let plain = DoctorPalette::with_color(false);
+        assert_eq!(plain.heading("Browser binary"), "Browser binary");
+        assert_eq!(plain.env_key("SB_BROWSER"), "SB_BROWSER");
+        assert_eq!(plain.ok("Found"), "Found");
+        assert!(!plain.err("Not found").contains('\x1b'));
+
+        let colored = DoctorPalette::with_color(true);
+        assert!(colored.heading("Browser binary").contains('\x1b'));
+        assert!(colored.env_key("SB_BROWSER").contains('\x1b'));
+        assert!(colored.ok("Found").contains('\x1b'));
+        assert!(colored.err("Not found").contains('\x1b'));
+        assert!(colored.hint("Hint").contains('\x1b'));
+    }
+
+    #[test]
+    fn completions_install_flag_parses_and_resolves_standard_paths() {
+        let cli = parse(&["sbrs", "completions", "zsh", "--install"]);
+        assert!(matches!(
+            cli.command,
+            Commands::Completions {
+                shell: CompletionFormat::Zsh,
+                install: true
+            }
+        ));
+
+        let home = Path::new("/tmp/fake-home");
+        let cfg = Path::new("/tmp/fake-cfg");
+        let data = Path::new("/tmp/fake-data");
+        let brew = Path::new("/tmp/fake-brew/site-functions");
+
+        assert_eq!(
+            CompletionFormat::Zsh
+                .install_path_in(home, Some(cfg), Some(data), Some(brew))
+                .unwrap(),
+            brew.join("_sbrs")
+        );
+        assert_eq!(
+            CompletionFormat::Zsh
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            data.join("zsh").join("site-functions").join("_sbrs")
+        );
+        assert_eq!(
+            CompletionFormat::Bash
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            data.join("bash-completion")
+                .join("completions")
+                .join("sbrs")
+        );
+        assert_eq!(
+            CompletionFormat::Fish
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            cfg.join("fish").join("completions").join("sbrs.fish")
+        );
+        assert_eq!(
+            CompletionFormat::Warp
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            home.join(".fig")
+                .join("autocomplete")
+                .join("src")
+                .join("sbrs.ts")
+        );
+        assert_eq!(
+            CompletionFormat::WarpWorkflows
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            home.join(".warp").join("workflows").join("sbrs.yaml")
+        );
+        assert_eq!(
+            CompletionFormat::Inshellisense
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            home.join(".inshellisense").join("specs").join("sbrs.ts")
+        );
+        assert_eq!(
+            CompletionFormat::InshellisenseJson
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            home.join(".inshellisense").join("specs").join("sbrs.json")
+        );
+        assert_eq!(
+            CompletionFormat::Man
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .unwrap(),
+            data.join("man").join("man1").join("sbrs.1")
+        );
+        assert!(
+            CompletionFormat::McpSchema
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .is_err()
+        );
+        assert!(
+            CompletionFormat::McpRmcp
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .is_err()
+        );
+        assert!(
+            CompletionFormat::McpRustSdk
+                .install_path_in(home, Some(cfg), Some(data), None)
+                .is_err()
+        );
+    }
 }

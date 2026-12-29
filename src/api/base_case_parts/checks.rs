@@ -635,7 +635,7 @@ impl BaseCase {
     /// the default timeout.
     pub async fn assert_url(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         let mut last_url = String::new();
         loop {
             match self.current_url().await {

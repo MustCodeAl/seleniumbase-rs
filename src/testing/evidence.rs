@@ -86,7 +86,10 @@ pub(crate) async fn take_failure(
         traceback: FailureDetails::from_error(error).detail,
         exception: error.to_string(),
     };
-    let written = log_test_failure_data(&taken.folder, &info);
+    let folder = taken.folder.clone();
+    let written = tokio::task::spawn_blocking(move || log_test_failure_data(&folder, &info))
+        .await
+        .unwrap_or_else(|err| Err(io::Error::other(err)));
     note(&mut taken, "basic_test_info.txt", written);
     taken
 }
@@ -116,7 +119,10 @@ async fn current_page_url(page: &dyn PromptPage) -> Option<String> {
 async fn take_screenshot(page: &dyn PromptPage, taken: &mut Taken) {
     match page.screenshot_png().await {
         Ok(png) => {
-            let written = log_screenshot(&taken.folder, &png);
+            let folder = taken.folder.clone();
+            let written = tokio::task::spawn_blocking(move || log_screenshot(&folder, &png))
+                .await
+                .unwrap_or_else(|err| Err(io::Error::other(err)));
             note(taken, "screenshot.png", written);
         }
         Err(error) => tracing::warn!(%error, "no screenshot of the page was taken"),
@@ -126,7 +132,13 @@ async fn take_screenshot(page: &dyn PromptPage, taken: &mut Taken) {
 async fn take_source(page: &dyn PromptPage, taken: &mut Taken) {
     match page.page_source().await {
         Ok(html) => {
-            let written = log_page_source(&taken.folder, taken.last_page.as_deref(), &html);
+            let folder = taken.folder.clone();
+            let last_page = taken.last_page.clone();
+            let written = tokio::task::spawn_blocking(move || {
+                log_page_source(&folder, last_page.as_deref(), &html)
+            })
+            .await
+            .unwrap_or_else(|err| Err(io::Error::other(err)));
             note(taken, "page_source.html", written);
         }
         Err(error) => tracing::warn!(%error, "the page source was not taken"),

@@ -278,14 +278,14 @@ impl BaseCase {
         selectors: &[&str],
         timeout_secs: u64,
     ) -> Result<String, SeleniumBaseError> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
         loop {
             for css in selectors {
                 if self.is_element_visible(*css).await? {
                     return Ok((*css).to_owned());
                 }
             }
-            if std::time::Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 return Err(SeleniumBaseError::wait_timeout(
                     "none of the selectors became visible".to_owned(),
                     None,
@@ -650,7 +650,7 @@ impl BaseCase {
     /// page has to be opened.
     pub async fn open_if_not_url(&mut self, url: &str) -> Result<(), SeleniumBaseError> {
         let normalized = crate::base::urls::normalize_page_url(url)?;
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         loop {
             if self
                 .current_url()

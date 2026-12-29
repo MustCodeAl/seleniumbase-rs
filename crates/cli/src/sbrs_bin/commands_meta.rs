@@ -82,9 +82,9 @@ pub(crate) async fn solve_captcha_and_expect(
             "return !!document.body && document.body.innerText.toLowerCase().includes({needle});"
         );
         const TEXT_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(wait);
         while sb.execute_script(&script).await? != Value::Bool(true) {
-            if std::time::Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 return Err(seleniumbase_rs::SeleniumBaseError::assertion_failed(
                     format!(
                         "the text '{text}' is not on the page {wait} seconds after the CAPTCHA"
@@ -782,6 +782,64 @@ pub(crate) async fn install_doctor_driver_for(
     Ok(installed.path)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DoctorPalette {
+    color: bool,
+}
+
+impl DoctorPalette {
+    pub(crate) fn stdout() -> Self {
+        Self {
+            color: seleniumbase_rs::common::color::use_color(&std::io::stdout()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn with_color(color: bool) -> Self {
+        Self { color }
+    }
+
+    pub(crate) fn banner(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::BANNER_LABEL.paint(text, self.color)
+    }
+
+    pub(crate) fn heading(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::KEYWORD.paint(text, self.color)
+    }
+
+    pub(crate) fn env_key(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::GLOBAL_VAR.paint(text, self.color)
+    }
+
+    pub(crate) fn value(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::SINGLETON.paint(text, self.color)
+    }
+
+    pub(crate) fn path(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::PATH.paint(text, self.color)
+    }
+
+    pub(crate) fn ok(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::SUCCESS.paint(text, self.color)
+    }
+
+    pub(crate) fn warn(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::WARNING.paint(text, self.color)
+    }
+
+    pub(crate) fn err(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::ERROR.paint(text, self.color)
+    }
+
+    pub(crate) fn hint(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::DETAIL.paint(text, self.color)
+    }
+
+    pub(crate) fn dim(&self, text: impl std::fmt::Display) -> String {
+        seleniumbase_rs::common::color::palette::DIM.paint(text, self.color)
+    }
+}
+
 pub(crate) fn print_doctor_config(
     target: Browser,
     runtime: &RuntimeConfig,
@@ -789,46 +847,72 @@ pub(crate) fn print_doctor_config(
     webdriver_url: &str,
     chrome_bin_variable: Option<&Path>,
 ) {
+    let style = DoctorPalette::stdout();
     for problem in problems {
-        println!("Invalid variable, default used: {problem}");
+        println!(
+            "{}: {problem}",
+            style.warn("Invalid variable, default used")
+        );
     }
-    println!("SB_BROWSER: {}", target.as_str());
-    println!("SB_WEBDRIVER_URL: {webdriver_url}");
     println!(
-        "SB_CHROME_BIN: {}",
-        chrome_bin_variable
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "(auto-detect)".to_owned())
+        "{}: {}",
+        style.env_key("SB_BROWSER"),
+        style.value(target.as_str())
     );
     println!(
-        "SB_PATCH_CACHE_DIR: {}",
+        "{}: {}",
+        style.env_key("SB_WEBDRIVER_URL"),
+        style.path(webdriver_url)
+    );
+    println!(
+        "{}: {}",
+        style.env_key("SB_CHROME_BIN"),
+        chrome_bin_variable
+            .map(|p| style.path(p.display()))
+            .unwrap_or_else(|| style.dim("(auto-detect)"))
+    );
+    println!(
+        "{}: {}",
+        style.env_key("SB_PATCH_CACHE_DIR"),
         runtime
             .patch_cache_dir
             .as_deref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "(platform cache)".to_owned())
+            .map(|p| style.path(p.display()))
+            .unwrap_or_else(|| style.dim("(platform cache)"))
     );
     println!(
-        "SB_LOG_LEVEL: {}",
+        "{}: {}",
+        style.env_key("SB_LOG_LEVEL"),
         runtime
             .log_level
             .as_deref()
-            .unwrap_or("(unset: RUST_LOG, then info)")
-    );
-    println!("SB_LOG_FORMAT: {:?}", runtime.log_format);
-    println!(
-        "SB_SHUTDOWN_TIMEOUT_SECS: {}",
-        runtime.shutdown_timeout.as_secs()
+            .map(|level| style.value(level))
+            .unwrap_or_else(|| style.dim("(unset: RUST_LOG, then info)"))
     );
     println!(
-        "SB_CHROMEDRIVER_PORT: {}",
+        "{}: {}",
+        style.env_key("SB_LOG_FORMAT"),
+        style.value(format!("{:?}", runtime.log_format))
+    );
+    println!(
+        "{}: {}",
+        style.env_key("SB_SHUTDOWN_TIMEOUT_SECS"),
+        style.value(runtime.shutdown_timeout.as_secs())
+    );
+    println!(
+        "{}: {}",
+        style.env_key("SB_CHROMEDRIVER_PORT"),
         if runtime.chromedriver_port == 0 {
-            "0 (ephemeral)".to_owned()
+            style.dim("0 (ephemeral)")
         } else {
-            runtime.chromedriver_port.to_string()
+            style.value(runtime.chromedriver_port)
         }
     );
-    println!("SB_IMPLICIT_WAIT_SECS: {}", runtime.implicit_wait.as_secs());
+    println!(
+        "{}: {}",
+        style.env_key("SB_IMPLICIT_WAIT_SECS"),
+        style.value(runtime.implicit_wait.as_secs())
+    );
 }
 
 pub(crate) fn inspect_doctor_browser(
@@ -836,16 +920,25 @@ pub(crate) fn inspect_doctor_browser(
     browser_bin: Option<&Path>,
     failures: &mut Vec<String>,
 ) -> bool {
+    let style = DoctorPalette::stdout();
     println!();
-    println!("Browser binary");
+    println!("{}", style.heading("Browser binary"));
     match browser_bin {
         Some(path) if path.exists() => {
-            println!("  Found: {}", path.display());
+            println!("  {}: {}", style.ok("Found"), style.path(path.display()));
             true
         }
         Some(path) => {
-            println!("  Configured path missing: {}", path.display());
-            println!("  Hint: set SB_CHROME_BIN to a valid Chrome/Chromium executable");
+            println!(
+                "  {}: {}",
+                style.err("Configured path missing"),
+                style.path(path.display())
+            );
+            println!(
+                "  {}: set {} to a valid Chrome/Chromium executable",
+                style.hint("Hint"),
+                style.env_key("SB_CHROME_BIN")
+            );
             failures.push(format!(
                 "the browser at {} does not exist: set SB_CHROME_BIN to a valid Chrome or \
                  Chromium executable",
@@ -854,8 +947,12 @@ pub(crate) fn inspect_doctor_browser(
             false
         }
         None if target == Browser::Chrome => {
-            println!("  Not found");
-            println!("  Hint: install Google Chrome/Chromium or set SB_CHROME_BIN");
+            println!("  {}", style.err("Not found"));
+            println!(
+                "  {}: install Google Chrome/Chromium or set {}",
+                style.hint("Hint"),
+                style.env_key("SB_CHROME_BIN")
+            );
             failures.push(
                 "no Chrome or Chromium was found: install Google Chrome or Chromium, or set \
                  SB_CHROME_BIN to its executable"
@@ -865,8 +962,11 @@ pub(crate) fn inspect_doctor_browser(
         }
         None => {
             let label = doctor_browser_label(target);
-            println!("  Not found ({label})");
-            println!("  Hint: install {label} or put it on PATH");
+            println!("  {}", style.err(format!("Not found ({label})")));
+            println!(
+                "  {}: install {label} or put it on PATH",
+                style.hint("Hint")
+            );
             failures.push(format!(
                 "no {label} installation was found: install {label} or make sure it is on PATH"
             ));
@@ -880,32 +980,55 @@ pub(crate) fn inspect_doctor_patch_cache(
     browser_bin: Option<&Path>,
     cache_dir: &Path,
 ) {
+    let style = DoctorPalette::stdout();
     println!();
-    println!("Patch cache");
+    println!("{}", style.heading("Patch cache"));
     if !target.is_chromium_based() {
         println!(
-            "  Skipped (not applicable to {})",
-            doctor_browser_label(target)
+            "  {}",
+            style.dim(format!(
+                "Skipped (not applicable to {})",
+                doctor_browser_label(target)
+            ))
         );
         return;
     }
     let Some(path) = browser_bin else {
         println!(
-            "  Skipped (no {} binary found)",
-            doctor_browser_label(target)
+            "  {}",
+            style.dim(format!(
+                "Skipped (no {} binary found)",
+                doctor_browser_label(target)
+            ))
         );
         return;
     };
     let patcher = ChromeBinaryPatcher::new(path).cache_dir(cache_dir);
     match patcher.patched_path() {
-        Ok(cached) if cached.exists() => println!("  Cached patched binary: {}", cached.display()),
+        Ok(cached) if cached.exists() => {
+            println!(
+                "  {}: {}",
+                style.ok("Cached patched binary"),
+                style.path(cached.display())
+            );
+        }
         Ok(cached) => {
-            println!("  Cache path: {}", cached.display());
-            println!("  Hint: run `sbrs patch-chrome --path <chrome>` to populate the cache");
+            println!(
+                "  {}: {}",
+                style.dim("Cache path"),
+                style.path(cached.display())
+            );
+            println!(
+                "  {}: run `sbrs patch-chrome --path <chrome>` to populate the cache",
+                style.hint("Hint")
+            );
         }
         Err(err) => {
-            println!("  Unable to compute cache path: {err}");
-            println!("  Hint: verify the Chrome path and cache directory are writable");
+            println!("  {}: {err}", style.warn("Unable to compute cache path"));
+            println!(
+                "  {}: verify the Chrome path and cache directory are writable",
+                style.hint("Hint")
+            );
         }
     }
 }
@@ -915,6 +1038,7 @@ pub(crate) async fn inspect_doctor_driver(
     browser_bin: Option<&Path>,
     failures: &mut Vec<String>,
 ) -> (args_doctor::ChromedriverFinding, Option<u32>) {
+    let style = DoctorPalette::stdout();
     let heading = doctor_driver_heading(target);
     let stem = assets::driver_stem_for(target);
     let path_var = assets::driver_path_var_for(target);
@@ -922,10 +1046,10 @@ pub(crate) async fn inspect_doctor_driver(
     let install_hint = doctor_install_hint(target);
 
     println!();
-    println!("{heading}");
+    println!("{}", style.heading(heading));
     match assets::lookup_driver_for(target) {
         assets::DriverLookup::Found(path) => {
-            println!("  Found: {}", path.display());
+            println!("  {}: {}", style.ok("Found"), style.path(path.display()));
             let pinned = std::env::var_os(path_var).is_some_and(|value| !value.is_empty());
             let driver = binary_major_for(&path, target).await;
             let browser = match browser_bin {
@@ -936,12 +1060,17 @@ pub(crate) async fn inspect_doctor_driver(
                 match (driver, browser) {
                     (Some(driver_major), Some(browser_major)) if driver_major == browser_major => {
                         println!(
-                            "  Version: {driver_major} (matches {browser_label} {browser_major})"
+                            "  Version: {} {}",
+                            style.ok(driver_major),
+                            style.dim(format!("(matches {browser_label} {browser_major})"))
                         );
                     }
                     (Some(driver_major), Some(browser_major)) => {
                         println!(
-                            "  Version: {driver_major}, but {browser_label} is {browser_major}"
+                            "  Version: {}",
+                            style.err(format!(
+                                "{driver_major}, but {browser_label} is {browser_major}"
+                            ))
                         );
                         let hint_cmd = install_hint
                             .as_deref()
@@ -952,23 +1081,33 @@ pub(crate) async fn inspect_doctor_driver(
                              `{hint_cmd}` to fetch the matching one"
                         ));
                         println!(
-                            "  Hint: a {stem} only drives its own {browser_label} version; \
-                             run `{hint_cmd}` to fetch the matching one"
+                            "  {}: a {stem} only drives its own {browser_label} version; \
+                             run `{hint_cmd}` to fetch the matching one",
+                            style.hint("Hint")
                         );
                     }
-                    (Some(driver_major), None) => println!("  Version: {driver_major}"),
+                    (Some(driver_major), None) => {
+                        println!("  Version: {}", style.value(driver_major));
+                    }
                     (None, _) => {}
                 }
             } else {
                 match (driver, browser) {
                     (Some(driver_major), Some(browser_major)) => {
                         println!(
-                            "  Version: {driver_major} (compatible with {browser_label} {browser_major})"
+                            "  Version: {} {}",
+                            style.ok(driver_major),
+                            style.dim(format!("(compatible with {browser_label} {browser_major})"))
                         );
                     }
-                    (Some(driver_major), None) => println!("  Version: {driver_major}"),
+                    (Some(driver_major), None) => {
+                        println!("  Version: {}", style.value(driver_major));
+                    }
                     (None, Some(browser_major)) => {
-                        println!("  Browser version: {browser_label} {browser_major}");
+                        println!(
+                            "  Browser version: {}",
+                            style.value(format!("{browser_label} {browser_major}"))
+                        );
                     }
                     (None, None) => {}
                 }
@@ -976,14 +1115,22 @@ pub(crate) async fn inspect_doctor_driver(
             if stem == "chromedriver" {
                 match ChromedriverPatcher::new(&path).needs_patch() {
                     Ok(true) => {
-                        println!("  Status: contains automation markers");
+                        println!("  Status: {}", style.warn("contains automation markers"));
                         println!(
-                            "  Hint: run `sbrs patch-chromedriver --path {}`",
+                            "  {}: run `sbrs patch-chromedriver --path {}`",
+                            style.hint("Hint"),
                             path.display()
                         );
                     }
-                    Ok(false) => println!("  Status: no obvious automation markers"),
-                    Err(err) => println!("  Status: unable to inspect binary ({err})"),
+                    Ok(false) => {
+                        println!("  Status: {}", style.ok("no obvious automation markers"));
+                    }
+                    Err(err) => {
+                        println!(
+                            "  Status: {}",
+                            style.warn(format!("unable to inspect binary ({err})"))
+                        );
+                    }
                 }
             }
             (
@@ -996,13 +1143,22 @@ pub(crate) async fn inspect_doctor_driver(
         }
         assets::DriverLookup::MissingConfigured(path) => {
             println!(
-                "  {path_var} is set to {}, which is not a file",
-                path.display()
+                "  {} is set to {}, which is not a file",
+                style.env_key(path_var),
+                style.err(path.display())
             );
             if let Some(hint_cmd) = install_hint {
-                println!("  Hint: fix or unset {path_var}, or run `{hint_cmd}`");
+                println!(
+                    "  {}: fix or unset {}, or run `{hint_cmd}`",
+                    style.hint("Hint"),
+                    style.env_key(path_var)
+                );
             } else {
-                println!("  Hint: fix or unset {path_var}");
+                println!(
+                    "  {}: fix or unset {}",
+                    style.hint("Hint"),
+                    style.env_key(path_var)
+                );
             }
             (
                 args_doctor::ChromedriverFinding::Missing { configured: true },
@@ -1010,13 +1166,28 @@ pub(crate) async fn inspect_doctor_driver(
             )
         }
         assets::DriverLookup::NotFound => {
-            println!("  Not found in {}/ or on PATH", assets::DRIVERS_DIR);
+            println!(
+                "  {}",
+                style.warn(format!("Not found in {}/ or on PATH", assets::DRIVERS_DIR))
+            );
             if let Some(hint_cmd) = install_hint {
-                println!("  Hint: run `{hint_cmd}` or set {path_var}");
+                println!(
+                    "  {}: run `{hint_cmd}` or set {}",
+                    style.hint("Hint"),
+                    style.env_key(path_var)
+                );
             } else if target == Browser::Safari {
-                println!("  Hint: run `safaridriver --enable` on macOS or set {path_var}");
+                println!(
+                    "  {}: run `safaridriver --enable` on macOS or set {}",
+                    style.hint("Hint"),
+                    style.env_key(path_var)
+                );
             } else {
-                println!("  Hint: install {stem} or set {path_var}");
+                println!(
+                    "  {}: install {stem} or set {}",
+                    style.hint("Hint"),
+                    style.env_key(path_var)
+                );
             }
             (
                 args_doctor::ChromedriverFinding::Missing { configured: false },
@@ -1030,8 +1201,12 @@ pub(crate) async fn run_doctor(
     options: &DoctorArgs,
     target: Browser,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    println!("seleniumbase-rs environment diagnostics");
-    println!("========================================");
+    let style = DoctorPalette::stdout();
+    println!(
+        "{}",
+        style.banner("seleniumbase-rs environment diagnostics")
+    );
+    println!("{}", style.dim("========================================"));
     // What is wrong, one sentence each with its fix: they decide the exit status.
     let mut failures: Vec<String> = Vec::new();
 
@@ -1095,9 +1270,12 @@ pub(crate) async fn run_doctor(
             return Err(Box::new(DoctorFailed { problems: failures }));
         }
         println!();
-        println!("Problems (--warn-only: the exit status stays 0)");
+        println!(
+            "{}",
+            style.warn("Problems (--warn-only: the exit status stays 0)")
+        );
         for failure in &failures {
-            println!("  - {failure}");
+            println!("  {} {failure}", style.err("-"));
         }
     }
 

@@ -20,7 +20,7 @@
 //!   ordered flush.
 
 use std::fmt;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::json::{Value, to_string};
 use seleniumbase_rs::sb_cdp::{Page, Point};
@@ -863,7 +863,7 @@ impl PlaywrightLocator {
         action: &str,
         expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
-        let deadline = Instant::now() + self.timeout;
+        let deadline = tokio::time::Instant::now() + self.timeout;
         let mut delay_ms = 5_u64;
         loop {
             let value = self.page.evaluate(expression).await?;
@@ -871,7 +871,7 @@ impl PlaywrightLocator {
             if value["status"].as_str() == Some("ok") {
                 return Ok(value);
             }
-            if Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 let state = value["status"].as_str().unwrap_or("unavailable");
                 return Err(SeleniumBaseError::wait_timeout(
                     format!(
@@ -881,7 +881,7 @@ impl PlaywrightLocator {
                     Some(self.timeout),
                 ));
             }
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             tokio::time::sleep(Duration::from_millis(delay_ms).min(remaining)).await;
             delay_ms = delay_ms.saturating_mul(2).min(50);
         }

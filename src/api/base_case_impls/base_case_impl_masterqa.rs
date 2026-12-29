@@ -149,7 +149,7 @@ impl BaseCase {
         self.execute_script(&script).await?;
         tokio::time::sleep(MASTERQA_ALERT_SETTLE).await;
 
-        let deadline = std::time::Instant::now() + max_idle;
+        let deadline = tokio::time::Instant::now() + max_idle;
         loop {
             match self.alert_text().await {
                 // Python lets any alert that is not the question pass.
@@ -157,7 +157,7 @@ impl BaseCase {
                 Ok(_) => {}
                 Err(_) => break,
             }
-            if std::time::Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 if let Err(error) = self.quit().await {
                     tracing::warn!(%error, "failed to quit browser after MasterQA idle timeout");
                 }

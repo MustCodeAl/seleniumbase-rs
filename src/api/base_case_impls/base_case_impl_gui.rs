@@ -4,6 +4,13 @@
 
 use crate::api::gui::Gui;
 
+fn gui_task_error(action: &str, err: tokio::task::JoinError) -> SeleniumBaseError {
+    SeleniumBaseError::new(
+        ErrorKind::Gui(format!("GUI {action} task panicked: {err}")),
+        err,
+    )
+}
+
 /// A function-body script that returns the position of the centre of the
 /// element matching `css` as screen coordinates `{x, y}`, which is where the
 /// native pointer has to go to click it.
@@ -95,10 +102,14 @@ impl BaseCase {
     pub async fn gui_click_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::try_new()?;
-        gui.move_mouse(x, y)?;
-        gui.click()?;
-        Ok(())
+        tokio::task::spawn_blocking(move || {
+            let mut gui = Gui::try_new()?;
+            gui.move_mouse(x, y)?;
+            gui.click()?;
+            Ok(())
+        })
+        .await
+        .map_err(|err| gui_task_error("click", err))?
     }
 
     /// Move the mouse to the center of the element matching `css` plus an
@@ -116,10 +127,14 @@ impl BaseCase {
     y: i32,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (cx, cy) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::try_new()?;
-        gui.move_mouse(cx + x, cy + y)?;
-        gui.click()?;
-        Ok(())
+        tokio::task::spawn_blocking(move || {
+            let mut gui = Gui::try_new()?;
+            gui.move_mouse(cx + x, cy + y)?;
+            gui.click()?;
+            Ok(())
+        })
+        .await
+        .map_err(|err| gui_task_error("click", err))?
     }
 
     /// Press a single key by name. See [`Gui::key_from_str`] for valid names.
@@ -189,9 +204,13 @@ impl BaseCase {
     pub async fn gui_drag_and_drop(&mut self, source_selector: impl Into<Selector>, target_selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
             let from = self.element_center_screen_coords(&source_selector.into()).await?;
             let to = self.element_center_screen_coords(&target_selector.into()).await?;
-            let mut gui = Gui::try_new()?;
-            gui.drag(from, to)?;
-            Ok(())
+            tokio::task::spawn_blocking(move || {
+                let mut gui = Gui::try_new()?;
+                gui.drag(from, to)?;
+                Ok(())
+            })
+            .await
+            .map_err(|err| gui_task_error("drag", err))?
         }
 
     /// Press the left mouse button at `(x, y)` without releasing it.
@@ -240,9 +259,13 @@ impl BaseCase {
     pub async fn gui_move_to_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let (x, y) = self.element_center_screen_coords(css).await?;
-        let mut gui = Gui::try_new()?;
-        gui.move_mouse(x, y)?;
-        Ok(())
+        tokio::task::spawn_blocking(move || {
+            let mut gui = Gui::try_new()?;
+            gui.move_mouse(x, y)?;
+            Ok(())
+        })
+        .await
+        .map_err(|err| gui_task_error("move", err))?
     }
 
     /// Move the mouse to absolute screen coordinates `(x, y)`.

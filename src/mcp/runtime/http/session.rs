@@ -27,7 +27,7 @@ pub(super) struct Registry<S> {
     next: AtomicU64,
     live: Mutex<HashMap<u64, Host<S>>>,
     /// Caller's Tokio runtime so `Session::drop` spawns browser cleanups where
-    /// `drain_cleanups` awaits them, rather than on a stopping Actix worker.
+    /// `drain_cleanups` awaits them, even if a session drops during teardown.
     runtime: Option<tokio::runtime::Handle>,
 }
 
