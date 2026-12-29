@@ -1,6 +1,6 @@
 //! Assertions on elements, text, the title and the URL, and on page errors.
 
-use super::webdriver::{selector_prop, timeout_prop, waits as w};
+use super::{selector_prop, timeout_prop, waits as w};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

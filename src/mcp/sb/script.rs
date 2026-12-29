@@ -1,6 +1,6 @@
 //! Running JavaScript in the page.
 
-use super::webdriver::files_scripts as w;
+use super::files_scripts as w;
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

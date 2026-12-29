@@ -1,6 +1,6 @@
 //! Cookies, `localStorage` and `sessionStorage`.
 
-use super::webdriver::storage_windows as w;
+use super::storage_windows as w;
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

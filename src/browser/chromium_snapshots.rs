@@ -34,11 +34,10 @@ use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 
-use crate::base::binaries::{
-    CHROMIUM_DIR, DOWNLOADS_DIR, downloaded_executable_async, find_executable_async,
-};
+use crate::base::binaries::{CHROMIUM_DIR, DOWNLOADS_DIR};
 use crate::base::driver_access::{CodeSignature, make_runnable_async};
 use crate::base::kind::Browser;
+use crate::browser::binary_async::{downloaded_executable_async, find_executable_async};
 use crate::browser::chrome_for_testing::{fetch_bytes, http_client, install_archive};
 use crate::browser::driver_version::binary_major;
 use crate::error::SeleniumBaseError;

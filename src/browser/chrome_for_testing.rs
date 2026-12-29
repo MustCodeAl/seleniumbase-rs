@@ -20,13 +20,13 @@ use std::time::Duration;
 use reqwest::Client;
 use serde_json::Value;
 
-use crate::base::binaries::{
-    CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR, downloaded_driver_async,
-    downloaded_executable_async, find_executable_async,
-};
+use crate::base::binaries::{CHROME_FOR_TESTING_DIR, CHROME_HEADLESS_SHELL_DIR, DOWNLOADS_DIR};
 use crate::base::driver_access::{CodeSignature, make_runnable_async};
 use crate::base::kind::Browser;
 use crate::base::options::{DriverVersion, ReleaseChannel};
+use crate::browser::binary_async::{
+    downloaded_driver_async, downloaded_executable_async, find_executable_async,
+};
 use crate::browser::download_progress::{DownloadProgress, archive_name, platform_label};
 use crate::error::{ErrorKind, SeleniumBaseError};
 

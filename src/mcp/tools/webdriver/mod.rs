@@ -4,13 +4,45 @@
 //! timeout for the element, so every handler that takes a `timeout` waits for
 //! the element to be visible first and then acts.
 
-pub(in crate::mcp::sb) mod actions;
-pub(in crate::mcp::sb) mod files_scripts;
-pub(in crate::mcp::sb) mod session;
-pub(in crate::mcp::sb) mod storage_windows;
+mod actions;
+#[path = "../../sb/assertions.rs"]
+mod assertions;
+#[path = "../../sb/challenges.rs"]
+mod challenges;
+#[path = "../../sb/interaction/clicks.rs"]
+mod clicks;
+#[path = "../../sb/interaction/elements.rs"]
+mod elements;
+#[path = "../../sb/files.rs"]
+mod files;
+mod files_scripts;
+#[path = "../../sb/interaction/forms.rs"]
+mod forms;
+#[path = "../../sb/browser/navigation.rs"]
+mod navigation;
+#[path = "../../sb/browser/page.rs"]
+mod page;
+#[path = "../../sb/interaction/pointer.rs"]
+mod pointer;
+#[path = "../../sb/presentation.rs"]
+mod presentation;
+#[path = "../../sb/script.rs"]
+mod script;
+#[path = "../../sb/interaction/scrolling.rs"]
+mod scrolling;
+mod session;
+#[path = "../../sb/browser/session.rs"]
+mod session_tools;
+#[path = "../../sb/browser/storage.rs"]
+mod storage;
+mod storage_windows;
 #[cfg(test)]
 mod tests;
-pub(in crate::mcp::sb) mod waits;
+#[path = "../../sb/waits.rs"]
+mod wait_tools;
+mod waits;
+#[path = "../../sb/browser/windows.rs"]
+mod windows;
 
 use std::time::Duration;
 
@@ -25,7 +57,7 @@ use crate::mcp::devtools::DevSession;
 use crate::mcp::network_watch::FailureDrain;
 use crate::mcp::schema::Prop;
 use crate::mcp::tool::{Args, Output, ToolError};
-use crate::mcp::{Closeable, Ctx};
+use crate::mcp::{Closeable, Ctx, ToolDef};
 
 const DEFAULT_ELEMENT_TIMEOUT_SECS: f64 = 5.0;
 
@@ -170,12 +202,36 @@ async fn is_existing_file(path: &std::path::Path) -> Result<bool, SeleniumBaseEr
     }
 }
 
-pub(in crate::mcp::sb) fn selector_prop() -> Prop {
+fn selector_prop() -> Prop {
     Prop::string("CSS selector or XPath")
 }
 
-pub(in crate::mcp::sb) fn timeout_prop(default: f64) -> Prop {
+fn timeout_prop(default: f64) -> Prop {
     Prop::number("Seconds to wait for the element")
         .min(0.0)
         .default(default)
+}
+
+pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
+    [
+        session_tools::tools(),
+        navigation::tools(),
+        page::tools(),
+        elements::tools(),
+        clicks::tools(),
+        forms::tools(),
+        pointer::tools(),
+        wait_tools::tools(),
+        assertions::tools(),
+        storage::tools(),
+        scrolling::tools(),
+        windows::tools(),
+        challenges::tools(),
+        files::tools(),
+        script::tools(),
+        presentation::tools(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

@@ -1,6 +1,6 @@
 //! Starting and closing the browser, and the page overview.
 
-use super::webdriver::session::{self as w, start_schema};
+use super::session::{self as w, start_schema};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::Schema;

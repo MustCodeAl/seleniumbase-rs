@@ -11,11 +11,11 @@ use crate::mcp::tool::{Args, Output, ToolError};
 const DEFAULT_SCROLL_PERCENT: i64 = 25;
 const PERCENT_DIVISOR: f64 = 100.0;
 
-pub(in crate::mcp::sb) async fn get_cookies(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(super) async fn get_cookies(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     json_output(ctx.session().await?.inner().cookies().await?)
 }
 
-pub(in crate::mcp::sb) async fn delete_all_cookies(
+pub(super) async fn delete_all_cookies(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -27,10 +27,7 @@ pub(in crate::mcp::sb) async fn delete_all_cookies(
     Ok("All cookies deleted.".into())
 }
 
-pub(in crate::mcp::sb) async fn save_cookies(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn save_cookies(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let (path, name) = ctx.cookie_file(args.str_or("name", "cookies.txt")?)?;
     let safe_path = ctx.ensure_confined_write_path(&path).await?;
     ctx.session()
@@ -41,10 +38,7 @@ pub(in crate::mcp::sb) async fn save_cookies(
     Ok(format!("Cookies saved to {name}").into())
 }
 
-pub(in crate::mcp::sb) async fn load_cookies(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn load_cookies(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let (path, name) = ctx.cookie_file(args.str_or("name", "cookies.txt")?)?;
     if !is_existing_file(&path).await? {
         return Err(ToolError::Refused(format!(
@@ -59,7 +53,7 @@ pub(in crate::mcp::sb) async fn load_cookies(
     Ok(format!("Cookies loaded from {name}").into())
 }
 
-pub(in crate::mcp::sb) async fn get_local_storage_item(
+pub(super) async fn get_local_storage_item(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -69,7 +63,7 @@ pub(in crate::mcp::sb) async fn get_local_storage_item(
     ))
 }
 
-pub(in crate::mcp::sb) async fn set_local_storage_item(
+pub(super) async fn set_local_storage_item(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -82,7 +76,7 @@ pub(in crate::mcp::sb) async fn set_local_storage_item(
     Ok(format!("Set localStorage[{key:?}]").into())
 }
 
-pub(in crate::mcp::sb) async fn get_session_storage_item(
+pub(super) async fn get_session_storage_item(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -96,7 +90,7 @@ pub(in crate::mcp::sb) async fn get_session_storage_item(
     ))
 }
 
-pub(in crate::mcp::sb) async fn set_session_storage_item(
+pub(super) async fn set_session_storage_item(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -109,10 +103,7 @@ pub(in crate::mcp::sb) async fn set_session_storage_item(
     Ok(format!("Set sessionStorage[{key:?}]").into())
 }
 
-pub(in crate::mcp::sb) async fn scroll_into_view(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn scroll_into_view(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     ctx.session()
         .await?
@@ -122,18 +113,12 @@ pub(in crate::mcp::sb) async fn scroll_into_view(
     Ok(format!("Scrolled {selector} into view.").into())
 }
 
-pub(in crate::mcp::sb) async fn scroll_to_top(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn scroll_to_top(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     ctx.session().await?.inner_mut().scroll_to_top().await?;
     Ok("Scrolled to top.".into())
 }
 
-pub(in crate::mcp::sb) async fn scroll_to_bottom(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn scroll_to_bottom(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     ctx.session().await?.inner_mut().scroll_to_bottom().await?;
     Ok("Scrolled to bottom.".into())
 }
@@ -209,45 +194,30 @@ async fn scroll_by_percent(
     Ok(format!("Scrolled {way} {amount}.").into())
 }
 
-pub(in crate::mcp::sb) async fn scroll_up(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn scroll_up(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     scroll_by_percent(ctx, args, ScrollDirection::Up).await
 }
 
-pub(in crate::mcp::sb) async fn scroll_down(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn scroll_down(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     scroll_by_percent(ctx, args, ScrollDirection::Down).await
 }
 
-pub(in crate::mcp::sb) async fn get_window_rect(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(super) async fn get_window_rect(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     let (x, y, width, height) = ctx.session().await?.inner().window_rect().await?;
     Ok(json!({ "x": x, "y": y, "width": width, "height": height }).into())
 }
 
-pub(in crate::mcp::sb) async fn maximize_window(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn maximize_window(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     ctx.session().await?.inner_mut().maximize_window().await?;
     Ok("Window maximized.".into())
 }
 
-pub(in crate::mcp::sb) async fn minimize_window(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn minimize_window(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     ctx.session().await?.inner().minimize_window().await?;
     Ok("Window minimized.".into())
 }
 
-pub(in crate::mcp::sb) async fn open_new_tab(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn open_new_tab(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let switch_to = args.bool_or("switch_to", /* default = */ true)?;
     let mut guard = ctx.session().await?;
     guard
@@ -258,7 +228,7 @@ pub(in crate::mcp::sb) async fn open_new_tab(
     Ok(format!("Opened new tab (switch_to={switch_to})").into())
 }
 
-pub(in crate::mcp::sb) async fn switch_to_newest_tab(
+pub(super) async fn switch_to_newest_tab(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -270,7 +240,7 @@ pub(in crate::mcp::sb) async fn switch_to_newest_tab(
     Ok("Switched to newest tab.".into())
 }
 
-pub(in crate::mcp::sb) async fn switch_to_default_window(
+pub(super) async fn switch_to_default_window(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -282,10 +252,7 @@ pub(in crate::mcp::sb) async fn switch_to_default_window(
     Ok("Switched to default (first) tab.".into())
 }
 
-pub(in crate::mcp::sb) async fn switch_to_frame(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn switch_to_frame(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text_or("selector", "iframe")?;
     ctx.session()
         .await?
@@ -295,7 +262,7 @@ pub(in crate::mcp::sb) async fn switch_to_frame(
     Ok(format!("Switched into frame {selector}").into())
 }
 
-pub(in crate::mcp::sb) async fn switch_to_default_content(
+pub(super) async fn switch_to_default_content(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -307,10 +274,7 @@ pub(in crate::mcp::sb) async fn switch_to_default_content(
     Ok("Switched back to main page.".into())
 }
 
-pub(in crate::mcp::sb) async fn activate_cdp_mode(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn activate_cdp_mode(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = nonempty(&args, "url")?;
     let mut guard = ctx.session().await?;
     let case = guard.inner_mut();
@@ -321,10 +285,7 @@ pub(in crate::mcp::sb) async fn activate_cdp_mode(
     Ok(format!("CDP Mode activated (url={})", url.unwrap_or("none")).into())
 }
 
-pub(in crate::mcp::sb) async fn solve_captcha(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn solve_captcha(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     let solved = ctx
         .session()
         .await?
@@ -338,18 +299,12 @@ pub(in crate::mcp::sb) async fn solve_captcha(
     .into())
 }
 
-pub(in crate::mcp::sb) async fn get_mfa_code(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn get_mfa_code(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let key = args.str("totp_key")?;
     Ok(ctx.session().await?.inner().mfa_code(key)?.into())
 }
 
-pub(in crate::mcp::sb) async fn enter_mfa_code(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn enter_mfa_code(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let (selector, key) = (args.selector_text("selector")?, args.str("totp_key")?);
     ctx.session()
         .await?

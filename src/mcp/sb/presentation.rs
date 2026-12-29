@@ -1,6 +1,6 @@
 //! Showing where the session is working, and pausing.
 
-use super::webdriver::{files_scripts as w, selector_prop, timeout_prop};
+use super::{files_scripts as w, selector_prop, timeout_prop};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

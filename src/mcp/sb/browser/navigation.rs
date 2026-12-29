@@ -1,6 +1,6 @@
 //! Opening a URL and moving through the history.
 
-use super::webdriver::actions as w;
+use super::actions as w;
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

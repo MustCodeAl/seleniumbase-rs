@@ -13,11 +13,11 @@ use thirtyfour::prelude::WebDriver;
 use thirtyfour::session::http::{Body, HttpClient};
 use tracing::info;
 
-use crate::base::binaries;
-use crate::base::binaries::Platform;
+use crate::base::binaries::{self, Platform};
 use crate::base::config::{Browser, BrowserConfig, server_url_for_joins};
 use crate::base::options::{BrowserSettings, DriverVersion, LaunchSwitch, ReleaseChannel};
 use crate::base::virtual_display::{self, BrowserWindow, XvfbProcess};
+use crate::browser::binary_async;
 use crate::browser::chrome_for_testing::{
     install_chrome_for_testing, install_chrome_headless_shell,
 };
@@ -460,7 +460,7 @@ async fn resolve_browser_binary(config: &mut BrowserConfig) -> Result<(), Seleni
         .has(LaunchSwitch::ProxyForDriverDownload)
         .then_some(config.browser.proxy.server.as_deref())
         .flatten();
-    let found = match binaries::locate_async(config.browser.kind).await {
+    let found = match binary_async::locate_async(config.browser.kind).await {
         Some(found) => found,
         // Chrome for Testing, chrome-headless-shell and Chromium are downloads, so a missing
         // one is fetched: the stable build of the first two, the newest snapshot of Chromium.

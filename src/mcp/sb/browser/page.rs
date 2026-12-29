@@ -1,6 +1,6 @@
 //! Reading the page: its address, title, user agent, text and source.
 
-use super::webdriver::{actions as w, selector_prop};
+use super::{actions as w, selector_prop};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

@@ -3,6 +3,8 @@
 
 pub use crate::base::binaries;
 #[cfg(feature = "webdriver")]
+pub(crate) mod binary_async;
+#[cfg(feature = "webdriver")]
 pub mod chrome_for_testing;
 #[cfg(feature = "webdriver")]
 pub mod chromium_snapshots;

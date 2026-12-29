@@ -1,7 +1,7 @@
 //! Counting elements and asking whether they are present, visible, clickable or
 //! selected.
 
-use super::webdriver::{actions as w, selector_prop};
+use super::{actions as w, selector_prop};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

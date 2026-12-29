@@ -116,10 +116,7 @@ pub(super) fn build_start_browser_plan(args: &Args) -> Result<StartBrowserPlan, 
     })
 }
 
-pub(in crate::mcp::sb) async fn start_browser(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn start_browser(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let plan = build_start_browser_plan(&args)?;
     let requested_plugins = parse_plugins_subset(&args, ctx.plugin_selection())?;
     let config = configure_webdriver_build(
@@ -146,10 +143,7 @@ pub(in crate::mcp::sb) async fn start_browser(
     .into())
 }
 
-pub(in crate::mcp::sb) async fn close_browser(
-    ctx: Ctx<BaseCase>,
-    _args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn close_browser(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
     if let Some(guard) = ctx.try_session().await {
         crate::mcp::network_watch::clear_session_monitors(
             std::ptr::from_ref(guard.inner()) as usize
@@ -163,7 +157,7 @@ pub(in crate::mcp::sb) async fn close_browser(
 }
 
 /// The `get_devtools_endpoint` tool for the WebDriver (`sb`) MCP server.
-pub(in crate::mcp::sb) fn devtools_endpoint_tool() -> ToolDef<BaseCase> {
+pub(super) fn devtools_endpoint_tool() -> ToolDef<BaseCase> {
     ToolDef::new(
         "get_devtools_endpoint",
         "Get DevTools Endpoint",
@@ -192,7 +186,7 @@ async fn get_devtools_endpoint(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> 
 }
 
 /// The `get_page_info` tool for the WebDriver (`sb`) MCP server.
-pub(in crate::mcp::sb) fn page_info_tool() -> ToolDef<BaseCase> {
+pub(super) fn page_info_tool() -> ToolDef<BaseCase> {
     ToolDef::new(
         "get_page_info",
         "Get Page Info",
@@ -225,7 +219,7 @@ async fn get_page_info(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolEr
 }
 
 /// The arguments accepted by `start_browser` on the WebDriver (`sb`) MCP server.
-pub(in crate::mcp::sb) fn start_schema() -> Schema {
+pub(super) fn start_schema() -> Schema {
     use crate::mcp::Prop;
     Schema::new()
         .optional(

@@ -43,10 +43,7 @@ async fn save_screenshot_as(
     Ok(format!("Screenshot saved as {name}").into())
 }
 
-pub(in crate::mcp::sb) async fn save_screenshot(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn save_screenshot(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let name = nonempty(&args, "name")?.unwrap_or("screenshot.png");
     let scope = if args.bool_or("full_page", /* default = */ false)? {
         ScreenshotScope::FullPage
@@ -56,10 +53,7 @@ pub(in crate::mcp::sb) async fn save_screenshot(
     save_screenshot_as(&ctx, nonempty(&args, "folder")?, name, scope).await
 }
 
-pub(in crate::mcp::sb) async fn save_page_source(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn save_page_source(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let name = nonempty(&args, "name")?.unwrap_or("page_source.html");
     let path = ctx.output_path(nonempty(&args, "folder")?, name)?;
     let source = ctx.session().await?.inner().page_source().await?;
@@ -67,10 +61,7 @@ pub(in crate::mcp::sb) async fn save_page_source(
     Ok(format!("Page source saved as {name}").into())
 }
 
-pub(in crate::mcp::sb) async fn print_to_pdf(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn print_to_pdf(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     use base64::Engine as _;
 
     let name = nonempty(&args, "name")?.unwrap_or("page.pdf");
@@ -108,10 +99,7 @@ pub(in crate::mcp::sb) async fn print_to_pdf(
     Ok(format!("Page saved as PDF: {name}").into())
 }
 
-pub(in crate::mcp::sb) async fn download_file(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn download_file(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let url = args.str("file_url")?;
     let Ok(parsed) = url::Url::parse(url) else {
         return Err(ToolError::invalid("file_url", "not a valid URL"));
@@ -154,10 +142,7 @@ pub(in crate::mcp::sb) async fn download_file(
 
 /// Evaluates an expression with the DevTools `Runtime.evaluate`, awaiting a
 /// returned promise.
-pub(in crate::mcp::sb) async fn evaluate(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let expression = args.str("expression")?;
     let response = ctx
         .session()
@@ -178,20 +163,14 @@ pub(in crate::mcp::sb) async fn evaluate(
     Ok(Output::Json(response["result"]["value"].clone()))
 }
 
-pub(in crate::mcp::sb) async fn execute_script(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn execute_script(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let script = args.str("script")?;
     Ok(Output::Json(
         ctx.session().await?.inner().execute_script(script).await?,
     ))
 }
 
-pub(in crate::mcp::sb) async fn highlight(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
+pub(super) async fn highlight(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     // Cap loops so a high argument cannot stall the browser session.
     let loops = args
         .opt_usize("loops")?
@@ -205,7 +184,7 @@ pub(in crate::mcp::sb) async fn highlight(
     .await
 }
 
-pub(in crate::mcp::sb) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(super) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let duration = args.seconds_or("duration", 1.0)?;
     ctx.session()
@@ -217,7 +196,7 @@ pub(in crate::mcp::sb) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<
     Ok(format!("Flashed {selector}").into())
 }
 
-pub(in crate::mcp::sb) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(super) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let seconds = args.seconds_or("seconds", 0.0)?;
     ctx.session()
         .await?

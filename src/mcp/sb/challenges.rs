@@ -1,7 +1,7 @@
 //! CDP mode, CAPTCHAs and one-time codes: what stands between the session and a
 //! protected page.
 
-use super::webdriver::{selector_prop, storage_windows as w};
+use super::{selector_prop, storage_windows as w};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};

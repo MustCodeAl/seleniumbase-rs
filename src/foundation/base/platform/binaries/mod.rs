@@ -102,53 +102,11 @@ fn find_file(dir: &Path, names: &[&str], depth: usize) -> Option<PathBuf> {
         .find_map(|folder| find_file(&folder, names, depth - 1))
 }
 
-/// Async wrapper around [`downloaded_executable`] for callers on a Tokio runtime.
-#[cfg(feature = "webdriver")]
-pub(crate) async fn downloaded_executable_async(
-    browser: Browser,
-    root: PathBuf,
-) -> Option<PathBuf> {
-    match tokio::task::spawn_blocking(move || downloaded_executable(browser, &root)).await {
-        Ok(found) => found,
-        Err(error) => {
-            tracing::warn!(%error, task = "downloaded_executable", "binary discovery task failed");
-            None
-        }
-    }
-}
-
 /// Looks for a file called one of `names` in `dir` and the folders under it, at
 /// most six levels down. Folders are never matched.
 #[cfg(feature = "webdriver")]
 pub(crate) fn find_executable(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     find_file(dir, names, 6)
-}
-
-/// Async wrapper around [`find_executable`] for callers on a Tokio runtime.
-#[cfg(feature = "webdriver")]
-pub(crate) async fn find_executable_async(
-    dir: PathBuf,
-    names: &'static [&'static str],
-) -> Option<PathBuf> {
-    match tokio::task::spawn_blocking(move || find_executable(&dir, names)).await {
-        Ok(found) => found,
-        Err(error) => {
-            tracing::warn!(%error, task = "find_executable", "binary discovery task failed");
-            None
-        }
-    }
-}
-
-/// Async wrapper around [`locate`] that runs on Tokio's blocking thread pool.
-#[cfg(feature = "webdriver")]
-pub(crate) async fn locate_async(browser: Browser) -> Option<PathBuf> {
-    match tokio::task::spawn_blocking(move || locate(browser)).await {
-        Ok(found) => found,
-        Err(error) => {
-            tracing::warn!(%error, task = "locate", "binary discovery task failed");
-            None
-        }
-    }
 }
 
 fn env_override(
@@ -320,22 +278,6 @@ fn collect_versioned_folders(root: &Path, stem: &str) -> Vec<(Vec<u32>, PathBuf)
         .collect();
     folders.sort();
     folders
-}
-
-/// Async wrapper around [`downloaded_driver`] for callers on a Tokio runtime.
-#[cfg(feature = "webdriver")]
-pub(crate) async fn downloaded_driver_async(
-    root: PathBuf,
-    stem: &'static str,
-    names: &'static [&'static str],
-) -> Option<PathBuf> {
-    match tokio::task::spawn_blocking(move || downloaded_driver(&root, stem, names)).await {
-        Ok(found) => found,
-        Err(error) => {
-            tracing::warn!(%error, task = "downloaded_driver", "binary discovery task failed");
-            None
-        }
-    }
 }
 
 /// A version of a driver's folder name, as numbers, for picking the newest:

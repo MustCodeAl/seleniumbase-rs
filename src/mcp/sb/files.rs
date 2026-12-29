@@ -1,7 +1,7 @@
 //! Screenshots, page source, PDFs and downloads, written to the server's
 //! output directory.
 
-use super::webdriver::files_scripts as w;
+use super::files_scripts as w;
 use crate::api::base_case::BaseCase;
 use crate::mcp::ToolDef;
 use crate::mcp::modern::add_pdf_schema_props;
