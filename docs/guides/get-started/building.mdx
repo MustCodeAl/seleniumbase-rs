@@ -127,14 +127,14 @@ workspace layout, the checks, the real-Chrome tests and build problems), see
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.2): install Rust 1.101 (rustup), a C compiler and Google Chrome (or Chromium/Edge/Brave/Opera/Vivaldi/Firefox), then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.18.2` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.18.2`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
+Summary for AI exports (v0.18.3): install Rust 1.101 (rustup), a C compiler and Google Chrome (or Chromium/Edge/Brave/Opera/Vivaldi/Firefox), then clone the repository and run `cargo build --bin sbrs` and `sbrs doctor`. Without a checkout, use `brew install mustcodeal/tap/sbrs` or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --locked`. Release archives ship for five platforms (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), which `cargo binstall` and mise's `github:` backend install directly (see [Install sbrs with mise](#install-sbrs-with-mise)). The library defaults to `default = ["webdriver"]` so both `BaseCase` and `sb_cdp` work out of the box; set `default-features = false` or depend on `seleniumbase-rs-cdp` (`crates/cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. The command-line package `seleniumbase-rs-cli` turns on `pdf`, `mcp-server`, `mcp-client`, and `plugins-builtin` by default. With `[tool_alias] sbrs = "github:MustCodeAl/seleniumbase-rs"` in `mise.toml`, `mise ls-remote sbrs` lists the release versions and `mise use -g sbrs@0.18.3` installs `sbrs` and `sbrs-mcp` onto `PATH`; or build from source with `cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.18.3`. mise installs no completions; the archive holds them in `completions/` under `mise where sbrs`, and `sbrs completions <shell>` writes them for any install.
 
 </Visibility>
 
 {/* auto-sync:START build-metadata */}
 | Property | Current value |
 | --- | --- |
-| Workspace version | `0.18.2` |
+| Workspace version | `0.18.3` |
 | Rust edition / MSRV | Edition `2024`, Rust `1.101` |
 | Library default features | `webdriver` |
 | CLI default features (`seleniumbase-rs-cli`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` |
@@ -467,7 +467,7 @@ Then run:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.18.2
+mise use -g sbrs@0.18.3
 ```
 
 [Install sbrs with mise](#install-sbrs-with-mise) below covers upgrades, completions, and building from a git tag with `cargo:`.
@@ -513,7 +513,7 @@ Then list and install versions with `sbrs`:
 
 ```bash Terminal
 mise ls-remote sbrs
-mise use -g sbrs@0.18.2
+mise use -g sbrs@0.18.3
 sbrs --version
 sbrs-mcp --version
 ```
@@ -529,7 +529,7 @@ ARM64) or you want custom Cargo features, mise's `cargo:` backend builds
 
 ```bash Terminal
 mise use -g rust@1.100
-mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.18.2'
+mise use -g 'cargo:https://github.com/MustCodeAl/seleniumbase-rs@tag:v0.18.3'
 ```
 
 Add `features = ["tui"]` to the tool's options for the terminal UI. A git source
@@ -541,7 +541,7 @@ tag, and change it to upgrade.
 ```bash Terminal
 mise outdated sbrs
 mise use -g sbrs@latest
-mise uninstall sbrs@0.18.2
+mise uninstall sbrs@0.18.3
 ```
 
 For the `cargo:` entry, write the new tag in `mise.toml` (or run `mise use`
@@ -578,7 +578,7 @@ package `seleniumbase-rs-cli` turns `pdf`, `mcp-server`, `mcp-client`, and
 | `tokio-console` | `dep:console-subscriber`, `tokio/tracing` | Serves tokio-console (https://github.com/tokio-rs/console). Build with RUSTFLAGS="--cfg tokio_unstable"; never on by default. |
 | `error-backtrace` | *(no extra dependencies)* | Capture a backtrace for every SeleniumBaseError (useful for debugging). |
 | `s3` | `dep:object_store`, `object_store/aws`, `dep:bytes` | Uploads screenshots and artifacts to Amazon S3 (`object_store`). |
-| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:actix-web`, `dep:rmcp-actix-web`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `actix-web`, `rmcp-actix-web`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
+| `mcp-server` | `webdriver`, `dep:rmcp`, `dep:axum`, `dep:rmcp-router`, `cli`, `dep:subtle`, `dep:secrecy` | Enables `webdriver`, `rmcp`, `axum`, `rmcp-router`, `cli`, `subtle`, `secrecy`. |
 | `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
 | `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
 | `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |

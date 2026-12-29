@@ -20,7 +20,7 @@ sb_steps! {
 
     /// Saves a screenshot into a folder.
     fn save_screenshot_to_folder_as(sb, folder: String, name: String) {
-        std::fs::create_dir_all(&folder)?;
+        tokio::fs::create_dir_all(&folder).await?;
         let path = std::path::Path::new(&folder).join(with_png(&normalize_text(&name)));
         sb.save_screenshot_to_path(path).await
     }

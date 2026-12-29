@@ -835,7 +835,7 @@ impl BaseCase {
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.wait_secs(timeout));
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         let mut last_url = String::new();
         loop {
             match self.current_url().await {
@@ -1303,7 +1303,7 @@ impl BaseCase {
     /// contain `expected` when the default timeout expires.
     pub async fn assert_title_contains(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         let mut last_title = String::new();
         loop {
             match self.title().await {

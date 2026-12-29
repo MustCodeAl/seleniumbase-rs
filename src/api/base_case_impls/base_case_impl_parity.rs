@@ -387,12 +387,12 @@ impl BaseCase {
         const SCRIPT: &str = "if (typeof angular === 'undefined') return true; \
             const injector = angular.element(document.body).injector(); \
             return !injector || injector.get('$http').pendingRequests.length === 0;";
-        let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
         loop {
             if self.execute_script(SCRIPT).await?.as_bool().unwrap_or(true) {
                 return Ok(());
             }
-            if std::time::Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 return Err(SeleniumBaseError::wait_timeout(
                     "AngularJS requests to finish",
                     Some(Duration::from_secs(timeout_secs)),

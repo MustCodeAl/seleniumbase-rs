@@ -534,7 +534,7 @@ impl BaseCase {
     /// `expected` before the default timeout expires.
     pub async fn assert_title(&self, expected: &str) -> Result<(), SeleniumBaseError> {
         let timeout = std::time::Duration::from_secs(self.default_wait_secs());
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         let mut last_title = String::new();
         let mut delay = Duration::from_millis(25);
         loop {
@@ -798,7 +798,7 @@ impl BaseCase {
         self.check_time_limit()?;
         self.record_selector("wait_for_element_not_visible", css, None);
         let selector = shadow_find::checked(css)?;
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
         let mut delay = Duration::from_millis(25);
         loop {
@@ -1288,7 +1288,7 @@ impl BaseCase {
         timeout: u64,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
-        let start = std::time::Instant::now();
+        let start = tokio::time::Instant::now();
         let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
         let mut delay = Duration::from_millis(25);
         loop {

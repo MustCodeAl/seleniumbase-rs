@@ -1,5 +1,4 @@
-use actix_web::http::Method;
-use actix_web::http::header::{HeaderMap, HeaderName, HeaderValue};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
 
 use super::gate::{Gate, Refusal, digest, same_digest, starts_session};
 use super::session::Registry;

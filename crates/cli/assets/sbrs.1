@@ -793,7 +793,7 @@ Launch the Recorder, a terminal app (needs a build with the `tui` feature).
 Run a scenario file, the way to do several steps in one browser, and write an optional dashboard.
 .TP
 \fBcompletions\fR
-Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
+Generate or install a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
 .TP
 \fBimport\-python\fR
 Convert common SeleniumBase or Selenium Python code into a Rust test.
@@ -4770,12 +4770,15 @@ Print help
 sbrs run\-scenario \-\-file scenario.json
 .RE
 .SH "SBRS COMPLETIONS"
-Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
+Generate or install a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
 .PP
 \fBUsage:\fR sbrs completions [OPTIONS] <SHELL>
 .PP
 \fBOptions:\fR
 .PP
+.TP
+\fB\-\-install\fR
+Install the generated artifact into the standard user location for the target
 .TP
 \fB\-h, \-\-help\fR
 Print help
@@ -4788,7 +4791,7 @@ Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `ins
 .PP
 .PP
 .RS 4
-sbrs completions zsh
+sbrs completions zsh \-\-install
 .RE
 .SH "SBRS IMPORT-PYTHON"
 Convert common SeleniumBase or Selenium Python code into a Rust test.

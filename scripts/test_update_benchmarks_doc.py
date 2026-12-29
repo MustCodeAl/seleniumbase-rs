@@ -8,6 +8,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -16,7 +17,9 @@ if str(SCRIPTS_DIR) not in sys.path:
 import update_benchmarks_doc as ubd  # noqa: E402
 
 
-def _write_json(directory: pathlib.Path, name: str, payload: dict[str, object]) -> None:
+def _write_json(
+    directory: pathlib.Path, name: str, payload: Mapping[str, object]
+) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / name).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
@@ -86,10 +89,30 @@ def _engine(
         },
     }
     if include_cdp_extras:
-        ops["launch_browser"] = {"runs": 5, "median_ms": 340.0, "p95_ms": 420.0, "min_ms": 320.0}
-        ops["first_page"] = {"runs": 5, "median_ms": 60.0, "p95_ms": 80.0, "min_ms": 50.0}
-        ops["type_keys"] = {"runs": 100, "median_ms": 120.0, "p95_ms": 125.0, "min_ms": 118.0}
-        ops["wait_visible_delay"] = {"runs": 40, "median_ms": 4.8, "p95_ms": 5.6, "min_ms": 3.8}
+        ops["launch_browser"] = {
+            "runs": 5,
+            "median_ms": 340.0,
+            "p95_ms": 420.0,
+            "min_ms": 320.0,
+        }
+        ops["first_page"] = {
+            "runs": 5,
+            "median_ms": 60.0,
+            "p95_ms": 80.0,
+            "min_ms": 50.0,
+        }
+        ops["type_keys"] = {
+            "runs": 100,
+            "median_ms": 120.0,
+            "p95_ms": 125.0,
+            "min_ms": 118.0,
+        }
+        ops["wait_visible_delay"] = {
+            "runs": 40,
+            "median_ms": 4.8,
+            "p95_ms": 5.6,
+            "min_ms": 3.8,
+        }
 
     entry: dict[str, object] = {
         "id": engine_id,
@@ -274,14 +297,20 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            drift_code, diffs = ubd.sync_files(bench_dir, [benchmarks_mdx, readme_mdx], write=False)
+            drift_code, diffs = ubd.sync_files(
+                bench_dir, [benchmarks_mdx, readme_mdx], write=False
+            )
             self.assertEqual(drift_code, 1)
             self.assertEqual(len(diffs), 2)
 
-            write_code, _ = ubd.sync_files(bench_dir, [benchmarks_mdx, readme_mdx], write=True)
+            write_code, _ = ubd.sync_files(
+                bench_dir, [benchmarks_mdx, readme_mdx], write=True
+            )
             self.assertEqual(write_code, 0)
 
-            clean_code, clean_diffs = ubd.sync_files(bench_dir, [benchmarks_mdx, readme_mdx], write=False)
+            clean_code, clean_diffs = ubd.sync_files(
+                bench_dir, [benchmarks_mdx, readme_mdx], write=False
+            )
             self.assertEqual(clean_code, 0)
             self.assertEqual(clean_diffs, [])
 
@@ -296,9 +325,14 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             self.assertIn("Rust Playwright", rendered_bench)
             self.assertIn("JS Playwright", rendered_bench)
             self.assertIn("Playwright bridge via CDP.", rendered_bench)
-            self.assertIn("Python Selenium:** skipped (chromedriver missing)", rendered_bench)
+            self.assertIn(
+                "Python Selenium:** skipped (chromedriver missing)", rendered_bench
+            )
             self.assertNotIn("—", rendered_bench)
-            self.assertIn("Resident memory (RSS) of the Rust driving process alone", rendered_bench)
+            self.assertIn(
+                "Resident memory (RSS) of the Rust driving process alone",
+                rendered_bench,
+            )
             self.assertIn("Concurrent tabs in one Chromium", rendered_bench)
 
             rendered_readme = readme_mdx.read_text(encoding="utf-8")
@@ -326,7 +360,9 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             self.assertNotIn("stale", updated)
 
             with self.assertRaises(ValueError):
-                ubd.update_mdx_markers("{/* bench:START:readme-summary */}\nmissing end\n", dataset)
+                ubd.update_mdx_markers(
+                    "{/* bench:START:readme-summary */}\nmissing end\n", dataset
+                )
 
     def test_rejects_unknown_schema_version_or_duplicate_engine(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
@@ -340,7 +376,16 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             payload = {
                 "schema_version": 1,
                 "engines": [
-                    _engine("rust_sb_cdp", "Rust `sb_cdp`", "rust", "seleniumbase-rs", "0.17.0", "cdp", 1.0, 7.9)
+                    _engine(
+                        "rust_sb_cdp",
+                        "Rust `sb_cdp`",
+                        "rust",
+                        "seleniumbase-rs",
+                        "0.17.0",
+                        "cdp",
+                        1.0,
+                        7.9,
+                    )
                 ],
             }
             _write_json(dup_dir, "a.json", payload)
@@ -475,12 +520,12 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             self.assertEqual(code, 0)
             rendered = benchmarks_mdx.read_text(encoding="utf-8")
 
-            headless_block = rendered.split("{/* bench:START:multi-engine-matrix */}")[1].split(
-                "{/* bench:END:multi-engine-matrix */}"
-            )[0]
-            headed_block = rendered.split("{/* bench:START:headed_comparison */}")[1].split(
-                "{/* bench:END:headed_comparison */}"
-            )[0]
+            headless_block = rendered.split("{/* bench:START:multi-engine-matrix */}")[
+                1
+            ].split("{/* bench:END:multi-engine-matrix */}")[0]
+            headed_block = rendered.split("{/* bench:START:headed_comparison */}")[
+                1
+            ].split("{/* bench:END:headed_comparison */}")[0]
 
             # Headless block uses scale=1.0 (0.40 ms locator_count, 7.9 MiB RSS) and includes JS Playwright.
             self.assertIn("**0.40 ms**", headless_block)
@@ -514,7 +559,9 @@ class UpdateBenchmarksDocTests(unittest.TestCase):
             self.assertIn("Rust `BaseCase`", rendered)
             self.assertIn("Pending headed run.", rendered)
 
-    def test_marker_only_check_mode_validates_repo_docs_and_rejects_malformed(self) -> None:
+    def test_marker_only_check_mode_validates_repo_docs_and_rejects_malformed(
+        self,
+    ) -> None:
         self.assertEqual(ubd.main(["--check"]), 0)
 
         with self.assertRaises(ValueError):

@@ -43,11 +43,14 @@ jobs:
       - name: Setup mise and Rust toolchain
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust
 
       - name: Set up mbx cache
         uses: jdx/mr-boxington-action@v1
         with:
+          version: "2.6.1"
           cache-key-suffix: browser-smoke
           save-on-pull-request: true
 
@@ -119,7 +122,9 @@ jobs:
       - name: Setup mise and Rust toolchain
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust,cargo-nextest
 
       - name: Install clippy and rustfmt
         run: mise exec -- rustup component add clippy rustfmt
@@ -127,6 +132,7 @@ jobs:
       - name: Set up mbx cache
         uses: jdx/mr-boxington-action@v1
         with:
+          version: "2.6.1"
           cache-key-suffix: check-${{ matrix.cache_key }}
           save-on-pull-request: true
 
@@ -208,7 +214,9 @@ jobs:
       - name: Setup mise and Rust toolchain
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust,cargo-nextest
 
       - name: Install clippy
         run: mise exec -- rustup component add clippy
@@ -216,6 +224,7 @@ jobs:
       - name: Set up mbx cache
         uses: jdx/mr-boxington-action@v1
         with:
+          version: "2.6.1"
           cache-key-suffix: library
           save-on-pull-request: true
 
@@ -297,11 +306,14 @@ jobs:
       - name: Setup mise and declared rust-version
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: rust
 
       - name: Set up mbx cache
         uses: jdx/mr-boxington-action@v1
         with:
+          version: "2.6.1"
           cache-key-suffix: msrv
           save-on-pull-request: true
 
@@ -337,18 +349,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup mise and Python
+      - name: Setup mise, Python 3.15, and uv
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
         env:
-          MISE_ENABLE_TOOLS: python
+          MISE_ENABLE_TOOLS: python,uv
 
-      - name: Check metadata, layout trees, and parity docs
+      - name: Check metadata, layout trees, parity docs, and script tests
         run: mise run check-docs
-
-      - name: Run doc sync unit tests
-        run: python3 -I -B -m unittest discover -s scripts -p 'test_*.py' -v
 
   docs:
     name: Build and publish docs
@@ -361,10 +370,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup mise and Rust toolchain
+      - name: Setup mise, Python 3.15, and mdBook
         uses: jdx/mise-action@v5
         with:
-          version: "2026.12.0"
+          version: "2026.12.21"
+        env:
+          MISE_ENABLE_TOOLS: python,mdbook
 
       # mise-action has run `mise install`, which installs the mdBook that mise.toml pins.
       - name: Build docs

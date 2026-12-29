@@ -131,7 +131,7 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.18.2): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.101 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
+Summary for AI exports (v0.18.3): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.101 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` turns on `pdf`, `mcp-server`, `mcp-client` and `plugins-builtin`.
 
 </Visibility>
 
@@ -407,6 +407,7 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 <LayoutDir name="release" note="build-binaries.sh: the release archives for Linux and macOS Intel" />
 <LayoutFile name="docs_layout_tree.py" note="mise run layout-tree: writes the layout trees of the docs pages" />
 <LayoutFile name="docs7_changelog.py" note="writes docs/changelog.mdx from CHANGELOG.md" />
+<LayoutFile name="generate_gitlab_ci.py" note="mise run generate-gitlab-ci: generates GitLab CI and mise-upgrade jobs" />
 </LayoutDir>
 <LayoutDir name="docker" note="the Linux verification image (Dockerfile.verify, verify-linux.sh) and firefox-check/" />
 <LayoutDir name="fuzz" note="cargo-fuzz targets for the importers, Selenium IDE files and selectors" />

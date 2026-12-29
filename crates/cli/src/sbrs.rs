@@ -153,10 +153,10 @@ use commands_meta::resolve_pdf;
 #[cfg(feature = "tui")]
 use commands_meta::run_recorder_app;
 use commands_meta::{
-    PageEnd, check_page_arguments, command_name, context, encryption_passphrase, ensure_parent_dir,
-    file_len_or_zero, here, http_download, navigable_url_async, report_created, run_doctor,
-    run_download, run_grid, run_prompt, selected_browser, solve_captcha_and_expect, start_page_url,
-    text_or_stdin, write_creating_parent, wrong_passphrase,
+    DoctorPalette, PageEnd, check_page_arguments, command_name, context, encryption_passphrase,
+    ensure_parent_dir, file_len_or_zero, here, http_download, navigable_url_async, report_created,
+    run_doctor, run_download, run_grid, run_prompt, selected_browser, solve_captcha_and_expect,
+    start_page_url, text_or_stdin, write_creating_parent, wrong_passphrase,
 };
 #[cfg(feature = "pdf")]
 use handlers::run_pdf_text_cmd;

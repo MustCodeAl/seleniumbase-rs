@@ -687,12 +687,17 @@ impl BaseCase {
             // The banner goes to standard output, which may be a terminal.
             color: crate::common::color::use_color(&std::io::stdout()),
         };
-        let saved = crate::api::recording::write_recording(
-            &recorder.actions,
-            &target,
-            &options,
-            &mut std::io::stdout(),
-        )?;
+        let actions = recorder.actions;
+        let saved = tokio::task::spawn_blocking(move || {
+            crate::api::recording::write_recording(
+                &actions,
+                &target,
+                &options,
+                &mut std::io::stdout(),
+            )
+        })
+        .await
+        .map_err(|err| SeleniumBaseError::from(std::io::Error::other(err)))??;
         Ok(Some(saved))
     }
 

@@ -476,6 +476,30 @@ async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn assert_downloaded_file_uses_virtual_tokio_clock_when_paused() {
+    let (browser, _mock) = Browser::new_mocked();
+    let page = browser.default_page().await.unwrap();
+    let wall = std::time::Instant::now();
+    let started = tokio::time::Instant::now();
+
+    let error = page
+        .assert_downloaded_file("never-appears.txt", Duration::from_secs(10))
+        .await
+        .expect_err("file does not exist");
+
+    assert!(
+        matches!(error.kind(), ErrorKind::WaitTimeout(_)),
+        "{error:?}"
+    );
+    assert!(started.elapsed() >= Duration::from_secs(10));
+    assert!(
+        wall.elapsed() < Duration::from_secs(2),
+        "paused clock should not wait 10s in wall time: {:?}",
+        wall.elapsed()
+    );
+}
+
 #[test_log::test(tokio::test)]
 async fn saving_a_file_as_a_path_names_the_file_and_returns_that_path() {
     let (page, mock) = quick_page().await;

@@ -18,6 +18,7 @@ for extra in (str(TOOLS_DIR), str(PARITY_DIR)):
         sys.path.insert(0, extra)
 
 import docs7_changelog  # noqa: E402
+import generate_gitlab_ci  # noqa: E402
 import render_docs  # noqa: E402
 
 
@@ -62,7 +63,10 @@ class Docs7ChangelogTests(unittest.TestCase):
             out.write_text(rendered + "\nSTALE\n", encoding="utf-8")
             diff_out = io.StringIO()
             err_out = io.StringIO()
-            with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
+            with (
+                contextlib.redirect_stdout(diff_out),
+                contextlib.redirect_stderr(err_out),
+            ):
                 rc_drift = docs7_changelog.main(
                     ["--check", "--source", str(source), "--out", str(out)]
                 )
@@ -90,7 +94,10 @@ class Docs7ChangelogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             docs = root / "docs"
-            _write(docs / "contributing" / "releasing-and-ci.mdx", "---\ntitle: \"CI\"\n---\n")
+            _write(
+                docs / "contributing" / "releasing-and-ci.mdx",
+                '---\ntitle: "CI"\n---\n',
+            )
             _write(
                 docs / "docs.json",
                 '{"redirects": [{"source": "/contributing/ci", "destination": "/contributing/releasing-and-ci#ci-on-gitlab"}]}\n',
@@ -106,7 +113,9 @@ class Docs7ChangelogTests(unittest.TestCase):
                 rc = docs7_changelog.main(["--source", str(source), "--out", str(out)])
             self.assertEqual(rc, 0)
             rendered = out.read_text(encoding="utf-8")
-            self.assertIn("[CI guide](/contributing/releasing-and-ci#ci-on-gitlab)", rendered)
+            self.assertIn(
+                "[CI guide](/contributing/releasing-and-ci#ci-on-gitlab)", rendered
+            )
             self.assertIn("[custom](/contributing/releasing-and-ci#custom)", rendered)
 
 
@@ -152,11 +161,90 @@ class ParityRenderDocsTests(unittest.TestCase):
             out_path.write_text(rendered + "\nDRIFT\n", encoding="utf-8")
             diff_out = io.StringIO()
             err_out = io.StringIO()
-            with contextlib.redirect_stdout(diff_out), contextlib.redirect_stderr(err_out):
+            with (
+                contextlib.redirect_stdout(diff_out),
+                contextlib.redirect_stderr(err_out),
+            ):
                 rc_drift = render_docs.main(["--root", str(root), "--check"])
             self.assertEqual(rc_drift, 1)
             self.assertIn("DRIFT", diff_out.getvalue())
             self.assertIn("out of date", err_out.getvalue())
+
+
+class GenerateGitlabCiTests(unittest.TestCase):
+    def test_standard_ci_generation_and_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _write(root / "mise.toml", '[tools]\nrust = "1.101"\n')
+            _write(root / "mise.lock", "")
+            out_path = root / "generated.gitlab-ci.yml"
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = generate_gitlab_ci.main(
+                    [
+                        "--root",
+                        str(root),
+                        "--task",
+                        "gate",
+                        "--name",
+                        "gate",
+                        "--enable-tools",
+                        "rust,cargo-nextest",
+                        "--write",
+                        "--out",
+                        str(out_path),
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            rendered = out_path.read_text(encoding="utf-8")
+            self.assertIn("ghcr.io/jdx/mise:2026.12.21-debian", rendered)
+            self.assertIn("mise install --locked", rendered)
+            self.assertIn("mise run gate", rendered)
+            self.assertIn("MISE_ENABLE_TOOLS: 'rust,cargo-nextest'", rendered)
+
+    def test_upgrade_pr_generation_with_rebase_and_daily_groups(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _write(root / "mise.toml", '[tools]\npython = "3.15.3"\n')
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with (
+                contextlib.redirect_stdout(out_buf),
+                contextlib.redirect_stderr(err_buf),
+            ):
+                rc = generate_gitlab_ci.main(
+                    [
+                        "--root",
+                        str(root),
+                        "--upgrade-pr",
+                        "--daily-group",
+                        "cargo,tools",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            yaml_text = out_buf.getvalue()
+            self.assertIn("mise-upgrade:", yaml_text)
+            self.assertIn("mise-rebase:", yaml_text)
+            self.assertIn("resource_group: mise-upgrade", yaml_text)
+            self.assertIn("--pr-conflicts --pr-base $CI_DEFAULT_BRANCH", yaml_text)
+            self.assertIn('--pr-groups "cargo,tools"', yaml_text)
+            self.assertIn("MISE_GITLAB_TOKEN", err_buf.getvalue())
+
+    def test_upgrade_pr_rejects_task_when_groups_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            _write(
+                root / "mise.toml",
+                '[upgrade_prs.groups.cargo]\npackage_managers = ["cargo"]\n',
+            )
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                rc = generate_gitlab_ci.main(
+                    ["--root", str(root), "--upgrade-pr", "--task", "ci"]
+                )
+            self.assertEqual(rc, 2)
+            self.assertIn("[upgrade_prs] groups", err_buf.getvalue())
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@
 //! [`PlaywrightSidecar`] on demand with [`PlaywrightPage::sidecar`].
 
 use std::fmt;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use seleniumbase_rs::json::Value;
 use seleniumbase_rs::sb_cdp::{
@@ -224,20 +224,20 @@ impl PlaywrightPage {
     /// if reading the page URL fails.
     pub async fn wait_for_url(&self, pattern: &str) -> Result<(), SeleniumBaseError> {
         let timeout = self.page.timeout();
-        let deadline = Instant::now() + timeout;
+        let deadline = tokio::time::Instant::now() + timeout;
         let mut delay_ms = 5_u64;
         loop {
             let current = self.page.url().await?;
             if url_matches_pattern(&current, pattern) {
                 return Ok(());
             }
-            if Instant::now() >= deadline {
+            if tokio::time::Instant::now() >= deadline {
                 return Err(SeleniumBaseError::wait_timeout(
                     format!("URL matching {pattern:?} (last URL: {current:?})"),
                     Some(timeout),
                 ));
             }
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             tokio::time::sleep(Duration::from_millis(delay_ms).min(remaining)).await;
             delay_ms = delay_ms.saturating_mul(2).min(50);
         }

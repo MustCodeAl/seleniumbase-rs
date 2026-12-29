@@ -23,7 +23,7 @@ All pages are in `pages/common/`.
 | `sbrs-mcp.md` | the `sbrs-mcp` binary |
 | `sbrs-dev.md` | the `sbrs-dev` plugin authoring CLI |
 
-The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.18.2 and from
+The examples come from `sbrs --help` and `sbrs <command> --help` of version 0.18.3 and from
 `docs/ecosystem/mcp/server.mdx`. When a command changes, regenerate the matching page from its
 help rather than from memory.
 

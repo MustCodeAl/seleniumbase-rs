@@ -48,7 +48,7 @@
       "title": "Copy agent prompt",
       "description": "Paste into Antigravity, Gemini CLI, Claude Code, or Codex.",
       "icon": "sparkles",
-      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.18.2) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt and /guides/get-started/quick-reference first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`), keep builders and `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`) synchronous (no `.await`), await browser/network calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` (no `?`) on `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never add `tokio`, `serde_json`, or `thirtyfour` directly when `seleniumbase_rs` re-exports them."
+      "copy": "Set up SeleniumBaseRust (seleniumbase-rs v0.18.3) in this project. Read https://mustcodeal-seleniumbase-rs.docs7.io/llms.txt and /guides/get-started/quick-reference first. Use `use seleniumbase_rs::prelude::*;` (or `seleniumbase-rs-cdp` for driverless Pure CDP), never invent `get_*` getters (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`), keep builders and `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`) synchronous (no `.await`), await browser/network calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` (no `?`) on `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never add `tokio`, `serde_json`, or `thirtyfour` directly when `seleniumbase_rs` re-exports them."
     },
     {
       "title": "Open llms.txt",

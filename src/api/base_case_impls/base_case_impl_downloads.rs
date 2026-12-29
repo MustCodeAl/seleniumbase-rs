@@ -49,6 +49,26 @@ fn folder_has_match(folder: &Path, re: &Regex) -> Result<bool, SeleniumBaseError
     Ok(false)
 }
 
+/// Non-blocking check for whether `folder` holds a file matching `re`.
+async fn folder_has_match_async(folder: &Path, re: &Regex) -> Result<bool, SeleniumBaseError> {
+    let mut entries = match tokio::fs::read_dir(folder).await {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err.into()),
+    };
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_type().await?.is_file()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| re.is_match(name))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Waits up to `timeout_secs` for a file in `folder` whose name `regex`
 /// matches, for a download that is still being written.
 ///
@@ -64,7 +84,7 @@ async fn wait_for_downloaded_name(
 ) -> Result<(), SeleniumBaseError> {
     let re = regex_or_err(regex)?;
     poll_until_true(timeout_secs, String::new(), || async {
-        folder_has_match(folder, &re)
+        folder_has_match_async(folder, &re).await
     })
     .await
     .map_err(|error| {

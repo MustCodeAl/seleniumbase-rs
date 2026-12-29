@@ -1186,14 +1186,23 @@ pub(crate) enum Commands {
         #[usage(long, value_hint = usage::ValueHint::FilePath, extensions("html", "htm"), help = "Optional path to write a scenario dashboard")]
         dashboard: Option<String>,
     },
-    /// Generate a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
-    #[usage(help_heading = "Info and setup", example = "sbrs completions zsh")]
+    /// Generate or install a completion script for a supported shell or IDE terminal (`warp`, `inshellisense`, `carapace`, `nushell`, `fig`).
+    #[usage(
+        help_heading = "Info and setup",
+        example = "sbrs completions zsh --install"
+    )]
     Completions {
         #[usage(
             value_enum,
             help = "Shell or IDE target (`bash`, `zsh`, `fish`, `elvish`, `powershell`, `warp`, `inshellisense`, `inshellisense-json`, `carapace`, `nushell`, `warp-workflows`, `fig`, `usage`, `man`)"
         )]
         shell: CompletionFormat,
+        #[usage(
+            long,
+            bool_value,
+            help = "Install the generated artifact into the standard user location for the target"
+        )]
+        install: bool,
     },
     /// Convert common SeleniumBase or Selenium Python code into a Rust test.
     #[usage(
