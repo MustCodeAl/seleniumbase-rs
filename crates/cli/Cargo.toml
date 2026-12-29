@@ -69,7 +69,7 @@ usage-dynamic = "7"
 # `preserve_order`: `sbrs-mcp install` rewrites a client's JSON config and must keep the order
 # of its keys.
 serde_json = { workspace = true, features = ["preserve_order"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs", "parking_lot"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "signal", "sync", "process", "net", "io-util", "fs"] }
 # `sbrs install` downloads with `reqwest::get`; the TLS provider is the library's.
 reqwest.workspace = true
 tempfile.workspace = true
