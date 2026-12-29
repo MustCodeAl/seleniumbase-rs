@@ -9,7 +9,7 @@ Launching a real browser for every unit test slows down local loops and makes CI
 
 <Visibility for="agents">
 
-Code-generation rules for offline tests (v0.18.2):
+Code-generation rules for offline tests (v0.18.3):
 1. Enable `features = ["test-util"]` under `[dev-dependencies]` so mocks stay out of production builds.
 2. `Browser::new_mocked()` is synchronous and returns `(Browser, MockCtrl)`.
 3. `mock.reply(method, value)` and `mock.on(method, handler)` are synchronous; `browser.default_page().await?`, `page.evaluate(...).await?`, and `MockBidiServer::start(...).await` are async.
