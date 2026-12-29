@@ -14,8 +14,10 @@
 # clippy and rustfmt come from rust-toolchain.toml: a tool option such as
 # `components` here would make mise ask for trust (see the note below).
 rust = "1.101"
-# tools/parity scripts, run as `python3 -I`. The crate itself needs no Python.
+# Repo docs, parity, and CI generator scripts (`uv run --python python3 --script`).
+# The crate itself needs no Python.
 python = "3.15.3"
+uv = "latest"
 # `npx`, for the Docs7 preview (docs/guides/get-started/building.mdx).
 node = "lts"
 mdbook = "latest"
@@ -50,7 +52,21 @@ run = "unsloppy check --changed --strict --verbose"
 
 [tasks.unsloppy-gate]
 description = "Run full unsloppy gate verification and emit .unsloppy/receipt.json"
+env = { UNSLOPPY_GATE_TIMEOUT_SECS = "1200" }
 run = "unsloppy gate --receipt .unsloppy/receipt.json"
+
+[tasks.ci]
+description = "Standard mise CI entrypoint: format, lint, tests, and docs drift checks"
+run = [
+  { task = "fmt" },
+  { task = "lint" },
+  { task = "test" },
+  { task = "check-docs" },
+]
+
+[tasks.generate-gitlab-ci]
+description = "Generate GitLab CI YAML for mise tasks or `mise upgrade --pr` (pass flags after --)"
+run = "uv run --python python3 --script tools/generate_gitlab_ci.py"
 
 [tasks.unsloppy-inspect]
 description = "Inspect the latest .unsloppy/receipt.json gate receipt"
@@ -318,7 +334,7 @@ run = "sh tools/release/build-binaries.sh"
 # (`mise run mdx` runs that check).
 [tasks.layout-tree]
 description = "Write the layout trees of the docs pages again, and every copy of the tree component"
-run = "python3 -I tools/docs_layout_tree.py"
+run = "uv run --python python3 --script tools/docs_layout_tree.py"
 
 # Sync bounded metadata blocks, layout trees, and parity docs. Pass `--full` to also regenerate
 # api_index.json, CLI completions/man/reference, and `cargo rdme` (when installed).
@@ -339,10 +355,10 @@ elif [ "$#" -gt 0 ]; then
   echo "usage: mise run sync-docs [--full]" >&2
   exit 2
 fi
-python3 -I -B scripts/sync_docs_metadata.py --write
-python3 -I -B tools/docs_layout_tree.py
-python3 -I -B tools/parity/render_docs.py
-python3 -I -B tools/docs7_changelog.py
+uv run --python python3 --script scripts/sync_docs_metadata.py --write
+uv run --python python3 --script tools/docs_layout_tree.py
+uv run --python python3 --script tools/parity/render_docs.py
+uv run --python python3 --script tools/docs7_changelog.py
 '''
 
 [tasks.check-docs]
@@ -357,14 +373,15 @@ for arg in "$@"; do
     *) echo "usage: mise run check-docs [--diagrams]" >&2; exit 2 ;;
   esac
 done
-python3 -I -B scripts/sync_docs_metadata.py --check --summary
+uv run --python python3 --script scripts/sync_docs_metadata.py --check --summary
 python3 -m json.tool docs/docs.json > /dev/null
 python3 -m json.tool context7.json > /dev/null
-python3 -I -B tools/docs_layout_tree.py --check
-python3 -I -B tools/parity/render_docs.py --check
-python3 -I -B tools/docs7_changelog.py --check
-python3 -I -B scripts/update_benchmarks_doc.py --check
-python3 -I -B -m unittest discover -s scripts -p "test_*.py"
+uv run --python python3 --script tools/docs_layout_tree.py --check
+uv run --python python3 --script tools/parity/render_docs.py --check
+uv run --python python3 --script tools/docs7_changelog.py --check
+uv run --python python3 --script scripts/update_benchmarks_doc.py --check
+uv run --python python3 --with boltons --with click --with plumbum --with tomlkit --with typer \
+  python -B -m unittest discover -s scripts -p "test_*.py"
 if [ "$with_diagrams" -eq 1 ]; then
   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
 fi
@@ -429,11 +446,11 @@ usage = '''
 arg "<seleniumbase>" help="Path to the SeleniumBase checkout"
 arg "<mcp>" help="Path to the seleniumbase-mcp checkout"
 '''
-run = 'python3 -I tools/parity/extract_api.py --seleniumbase "$usage_seleniumbase" --mcp "$usage_mcp" --out parity/upstream-api.json'
+run = 'uv run --python python3 --script tools/parity/extract_api.py --seleniumbase "$usage_seleniumbase" --mcp "$usage_mcp" --out parity/upstream-api.json'
 
 [tasks.parity-seed]
 description = "Add proposed entries to parity/api.toml for upstream names it does not list"
-run = "python3 -I tools/parity/seed_manifest.py"
+run = "uv run --python python3 --script tools/parity/seed_manifest.py"
 
 [tasks.parity-check]
 description = "Check that parity/api.toml agrees with the upstream API and the Rust sources"
@@ -443,7 +460,7 @@ run = "cargo test -p seleniumbase-rs --features mcp-server --test offline parity
 [tasks.parity-docs]
 description = "Regenerate docs/why-rust/parity.mdx and fail if it was out of date"
 run = [
-  "python3 -I tools/parity/render_docs.py",
+  "uv run --python python3 --script tools/parity/render_docs.py",
   "git diff --exit-code docs/why-rust/parity.mdx",
 ]
 

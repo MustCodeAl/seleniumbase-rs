@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "boltons>=25.0.0",
+#   "click>=8.1.0",
+#   "typer>=0.15.0",
+# ]
+# ///
 """Benchmark Python browser automation frameworks on the shared local fixture.
 
 Covers:
@@ -15,7 +23,6 @@ exact same local loopback HTML page as ``benches/cdp_latency.rs``,
 
 from __future__ import annotations
 
-import argparse
 import importlib.metadata
 import json
 import os
@@ -30,10 +37,14 @@ import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+import click
+import typer
+from boltons.fileutils import atomic_save
 
 FIXTURE = (
-    '<!doctype html><html><head><title>Bench</title></head><body>\n'
+    "<!doctype html><html><head><title>Bench</title></head><body>\n"
     '<h1 id="title">Bench page</h1>\n'
     '<p id="para">some text to read</p>\n'
     '<button id="btn" onclick="window.__clicks=(window.__clicks||0)+1">Go</button>\n'
@@ -80,7 +91,7 @@ def serve_fixture() -> tuple[ThreadingHTTPServer, str]:
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    host, port = server.server_address
+    host, port = server.server_address[:2]
     return server, f"http://{host}:{port}/"
 
 
@@ -155,7 +166,12 @@ def find_chrome_binary() -> str | None:
     env_bin = os.environ.get("CHROME_BIN") or os.environ.get("CHROMIUM_BIN")
     if env_bin and Path(env_bin).exists():
         return env_bin
-    for candidate in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
+    for candidate in (
+        "chromium",
+        "chromium-browser",
+        "google-chrome",
+        "google-chrome-stable",
+    ):
         path = shutil.which(candidate)
         if path:
             return path
@@ -230,7 +246,9 @@ def _failed_entry(
     }
 
 
-def bench_pure_cdp(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+def bench_pure_cdp(
+    url: str, binary: str | None, headed: bool = False
+) -> dict[str, Any]:
     mode = "headed" if headed else "headless"
     try:
         import seleniumbase  # type: ignore[import-not-found]
@@ -338,7 +356,9 @@ def bench_pure_cdp(url: str, binary: str | None, headed: bool = False) -> dict[s
     }
 
 
-def bench_sb_webdriver(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+def bench_sb_webdriver(
+    url: str, binary: str | None, headed: bool = False
+) -> dict[str, Any]:
     mode = "headed" if headed else "headless"
     chromedriver = find_chromedriver_binary()
     if not chromedriver:
@@ -453,7 +473,9 @@ def bench_sb_webdriver(url: str, binary: str | None, headed: bool = False) -> di
     }
 
 
-def bench_playwright_python(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+def bench_playwright_python(
+    url: str, binary: str | None, headed: bool = False
+) -> dict[str, Any]:
     mode = "headed" if headed else "headless"
     try:
         from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
@@ -592,7 +614,9 @@ def _make_raw_selenium_driver(
     return webdriver.Chrome(options=opts)
 
 
-def bench_raw_selenium(url: str, binary: str | None, headed: bool = False) -> dict[str, Any]:
+def bench_raw_selenium(
+    url: str, binary: str | None, headed: bool = False
+) -> dict[str, Any]:
     mode = "headed" if headed else "headless"
     chromedriver = find_chromedriver_binary()
     if not chromedriver:
@@ -715,49 +739,71 @@ def bench_raw_selenium(url: str, binary: str | None, headed: bool = False) -> di
     }
 
 
-def _resolve_modes(args: argparse.Namespace) -> list[str]:
-    if args.mode is not None:
-        return ["headless", "headed"] if args.mode == "both" else [args.mode]
-    if args.headed or _env_flag_truthy("SB_BENCH_HEADED"):
+def _resolve_modes(mode: str | None, headed: bool) -> list[str]:
+    if mode is not None:
+        return ["headless", "headed"] if mode == "both" else [mode]
+    if headed or _env_flag_truthy("SB_BENCH_HEADED"):
         return ["headed"]
     return ["headless"]
 
 
-def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Benchmark Python browser automation frameworks against the shared fixture."
-    )
-    parser.add_argument(
-        "--json-out",
-        type=Path,
-        default=None,
-        help="Optional path to write structured JSON benchmark results.",
-    )
-    parser.add_argument(
-        "--engines",
-        nargs="+",
-        choices=ENGINE_IDS,
-        default=list(ENGINE_IDS),
-        help="Subset of Python engines to run (default: all four).",
-    )
-    mode_group = parser.add_mutually_exclusive_group()
-    mode_group.add_argument(
-        "--mode",
-        choices=MODE_CHOICES,
-        default=None,
-        help="Browser display mode to benchmark: headless, headed, or both (default: headless, or headed if SB_BENCH_HEADED=1).",
-    )
-    mode_group.add_argument(
-        "--headed",
-        action="store_true",
-        help="Run in headed browser mode (shorthand for --mode headed).",
-    )
-    return parser.parse_args(argv)
+app = typer.Typer(
+    add_completion=False,
+    help="Benchmark Python browser automation frameworks against the shared fixture.",
+)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parse_args(argv)
-    modes = _resolve_modes(args)
+@app.command()
+def cli(
+    json_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--json-out",
+            help="Optional path to write structured JSON benchmark results.",
+        ),
+    ] = None,
+    engines_selected: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--engines",
+            help="Subset of Python engines to run (repeatable; default: all four).",
+        ),
+    ] = None,
+    mode: Annotated[
+        str | None,
+        typer.Option(
+            "--mode",
+            help="Browser display mode: headless, headed, or both.",
+        ),
+    ] = None,
+    headed: Annotated[
+        bool,
+        typer.Option(
+            "--headed",
+            help="Run in headed browser mode (shorthand for --mode headed).",
+        ),
+    ] = False,
+) -> int:
+    if mode is not None and headed:
+        print("error: --mode and --headed are mutually exclusive", file=sys.stderr)
+        return 2
+    if mode is not None and mode not in MODE_CHOICES:
+        print(
+            f"error: invalid --mode {mode!r} (expected {', '.join(MODE_CHOICES)})",
+            file=sys.stderr,
+        )
+        return 2
+    selected = list(engines_selected) if engines_selected else list(ENGINE_IDS)
+    invalid_engines = [item for item in selected if item not in ENGINE_IDS]
+    if invalid_engines:
+        print(
+            f"error: invalid --engines {', '.join(invalid_engines)} "
+            f"(expected {', '.join(ENGINE_IDS)})",
+            file=sys.stderr,
+        )
+        return 2
+
+    modes = _resolve_modes(mode, headed)
     env_mode = modes[0] if len(modes) == 1 else "both"
     binary = find_chrome_binary()
 
@@ -767,32 +813,56 @@ def main(argv: list[str] | None = None) -> int:
         f"{os.cpu_count() or 0} cores, mode={env_mode}, binary={binary or 'auto'}.\n"
     )
 
-    runners: dict[str, tuple[str, str, str, Callable[[str, str | None, bool], dict[str, Any]]]] = {
+    runners: dict[
+        str, tuple[str, str, str, Callable[[str, str | None, bool], dict[str, Any]]]
+    ] = {
         "sb_cdp": ("python_sb_cdp", "Python `sb_cdp`", "cdp", bench_pure_cdp),
-        "sb_webdriver": ("python_sb_webdriver", "Python `SB` (WebDriver)", "webdriver", bench_sb_webdriver),
-        "playwright": ("python_playwright", "Python Playwright", "playwright", bench_playwright_python),
-        "selenium": ("python_selenium", "Python Selenium", "webdriver", bench_raw_selenium),
+        "sb_webdriver": (
+            "python_sb_webdriver",
+            "Python `SB` (WebDriver)",
+            "webdriver",
+            bench_sb_webdriver,
+        ),
+        "playwright": (
+            "python_playwright",
+            "Python Playwright",
+            "playwright",
+            bench_playwright_python,
+        ),
+        "selenium": (
+            "python_selenium",
+            "Python Selenium",
+            "webdriver",
+            bench_raw_selenium,
+        ),
     }
 
     engines: list[dict[str, Any]] = []
     server, url = serve_fixture()
     try:
-        for mode in modes:
-            headed = mode == "headed"
-            for key in args.engines:
+        for run_mode in modes:
+            run_headed = run_mode == "headed"
+            for key in selected:
                 engine_id, label, protocol, fn = runners[key]
                 framework = "seleniumbase" if key.startswith("sb_") else key
                 try:
-                    engines.append(fn(url, binary, headed))
+                    engines.append(fn(url, binary, run_headed))
                 except Exception as exc:  # noqa: BLE001
-                    print(f"{label} ({mode}) benchmark failed: {exc}\n", file=sys.stderr)
-                    engines.append(_failed_entry(engine_id, label, framework, protocol, exc, mode=mode))
+                    print(
+                        f"{label} ({run_mode}) benchmark failed: {exc}\n",
+                        file=sys.stderr,
+                    )
+                    engines.append(
+                        _failed_entry(
+                            engine_id, label, framework, protocol, exc, mode=run_mode
+                        )
+                    )
     finally:
         server.shutdown()
         server.server_close()
 
-    if args.json_out is not None:
-        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+    if json_out is not None:
+        json_out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "schema_version": 1,
             "environment": {
@@ -805,9 +875,25 @@ def main(argv: list[str] | None = None) -> int:
             },
             "engines": engines,
         }
-        args.json_out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        rendered = json.dumps(payload, indent=2) + "\n"
+        with atomic_save(str(json_out), text_mode=False, overwrite=True) as fh:
+            fh.write(rendered.encode("utf-8"))
 
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    cmd = typer.main.get_command(app)
+    try:
+        result = cmd.main(args=argv, standalone_mode=False)
+    except click.exceptions.Exit as exc:
+        return int(exc.exit_code)
+    except click.ClickException as exc:
+        exc.show(file=sys.stderr)
+        return int(exc.exit_code)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+    return int(result) if isinstance(result, int) else 0
 
 
 if __name__ == "__main__":

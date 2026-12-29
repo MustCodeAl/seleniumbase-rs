@@ -1,3 +1,12 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "boltons>=25.0.0",
+#   "click>=8.1.0",
+#   "typer>=0.15.0",
+# ]
+# ///
 """Write docs/changelog.mdx, a Docs7 changelog page, from CHANGELOG.md.
 
 Each release section of CHANGELOG.md becomes one <Update> block whose tags come
@@ -6,20 +15,22 @@ and a Removed heading, or the word BREAKING anywhere in the section, gives
 "Breaking".
 
 Usage:
-    python3 -I tools/docs7_changelog.py            # write docs/changelog.mdx
-    python3 -I tools/docs7_changelog.py --check    # verify up to date; exit 1 on drift
-
-Only the standard library is used.
+    uv run --script tools/docs7_changelog.py            # write docs/changelog.mdx
+    uv run --script tools/docs7_changelog.py --check    # verify up to date
 """
 
 from __future__ import annotations
 
-import argparse
 import difflib
 import json
 import re
 import sys
 from pathlib import Path
+from typing import Annotated
+
+import click
+import typer
+from boltons.fileutils import atomic_save
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "CHANGELOG.md"
@@ -27,7 +38,9 @@ OUT = ROOT / "docs" / "changelog.mdx"
 DOCS_JSON = ROOT / "docs" / "docs.json"
 REPO = "https://github.com/MustCodeAl/seleniumbase-rs"
 
-RELEASE = re.compile(r"^## \[?(?P<version>[^\]\s]+)\]?(?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$")
+RELEASE = re.compile(
+    r"^## \[?(?P<version>[^\]\s]+)\]?(?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$"
+)
 LINK_DEFINITION = re.compile(r"^\[[^\]]+\]: \S+\s*$")
 FENCE = re.compile(r"^\s*(```|~~~)")
 INLINE = re.compile(r"(`[^`\n]*`)")
@@ -86,7 +99,9 @@ STATIC_DOC_ROUTES = {
 }
 
 
-def fix_link(target, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
+def fix_link(
+    target, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None
+):
     """A link target that works from the changelog page, or None to drop the link.
 
     Every entry sits inside an <Update> component, where Docs7 does not rewrite
@@ -98,12 +113,18 @@ def fix_link(target, *, docs_root: Path | None = None, redirects: dict[str, str]
     if target.startswith("docs/"):
         resolved_docs = docs_root if docs_root is not None else (ROOT / "docs")
         active_redirects = REDIRECTS if redirects is None else redirects
-        raw_page, _, anchor = target[len("docs/"):].partition("#")
+        raw_page, _, anchor = target[len("docs/") :].partition("#")
         redirect_anchor = ""
         if raw_page.rstrip("/") in STATIC_DOC_ROUTES:
             route = STATIC_DOC_ROUTES[raw_page.rstrip("/")]
         else:
-            page = raw_page[:-3] if raw_page.endswith(".md") else raw_page[:-4] if raw_page.endswith(".mdx") else raw_page
+            page = (
+                raw_page[:-3]
+                if raw_page.endswith(".md")
+                else raw_page[:-4]
+                if raw_page.endswith(".mdx")
+                else raw_page
+            )
             route = f"/{page.strip('/')}" if page.strip("/") else "/"
             for _ in range(4):
                 route_base, _, route_frag = route.partition("#")
@@ -127,7 +148,9 @@ def fix_link(target, *, docs_root: Path | None = None, redirects: dict[str, str]
     return None
 
 
-def prose(segment, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
+def prose(
+    segment, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None
+):
     """MDX-safe prose: no autolinks, no bare braces or angle brackets."""
     segment = AUTOLINK.sub(r"\1", segment)
 
@@ -142,7 +165,9 @@ def prose(segment, *, docs_root: Path | None = None, redirects: dict[str, str] |
     return segment.replace("<", "&lt;")
 
 
-def clean(body, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
+def clean(
+    body, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None
+):
     """Escape prose outside code, indent nothing, and trim blank edges."""
     out = []
     fenced = False
@@ -156,7 +181,9 @@ def clean(body, *, docs_root: Path | None = None, redirects: dict[str, str] | No
             parts = INLINE.split(line)
             out.append(
                 "".join(
-                    p if p.startswith("`") else prose(p, docs_root=docs_root, redirects=redirects)
+                    p
+                    if p.startswith("`")
+                    else prose(p, docs_root=docs_root, redirects=redirects)
                     for p in parts
                 )
             )
@@ -213,7 +240,9 @@ def latest(tag):
     ]
 
 
-def render(releases, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None):
+def render(
+    releases, *, docs_root: Path | None = None, redirects: dict[str, str] | None = None
+):
     released = [version for version, date, _ in releases if date]
     latest_label = tag_of(released[0]) if released else "Unreleased"
     lines = [
@@ -245,7 +274,10 @@ def render(releases, *, docs_root: Path | None = None, redirects: dict[str, str]
         if date and not version.startswith("v"):
             description = f"v{version}"
         tag_list = ", ".join(f'"{t}"' for t in tags(body))
-        lines += [f'<Update label="{label}" description="{description}" tags={{[{tag_list}]}}>', ""]
+        lines += [
+            f'<Update label="{label}" description="{description}" tags={{[{tag_list}]}}>',
+            "",
+        ]
         if date:
             lines += [downloads(tag_of(version)), ""]
         lines += clean(body, docs_root=docs_root, redirects=redirects)
@@ -265,8 +297,12 @@ def sync_changelog(
         print(f"error: changelog source missing: {source}", file=sys.stderr)
         return 2
     docs_root = out.parent
-    resolved_docs_json = docs_json if docs_json is not None else (docs_root / "docs.json")
-    redirects = _load_redirects(resolved_docs_json) if resolved_docs_json.exists() else {}
+    resolved_docs_json = (
+        docs_json if docs_json is not None else (docs_root / "docs.json")
+    )
+    redirects = (
+        _load_redirects(resolved_docs_json) if resolved_docs_json.exists() else {}
+    )
     releases = sections(source.read_text(encoding="utf-8"))
     rendered = render(releases, docs_root=docs_root, redirects=redirects)
     if check:
@@ -291,31 +327,59 @@ def sync_changelog(
         print(f"{out.name} is up to date ({len(releases)} releases)")
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(rendered, encoding="utf-8", newline="\n")
+    with atomic_save(str(out), text_mode=False, overwrite=True) as fh:
+        fh.write(rendered.encode("utf-8"))
     print(f"wrote {out} ({len(releases)} releases)")
     return 0
 
 
+app = typer.Typer(
+    add_completion=False,
+    help="Render or verify docs/changelog.mdx from CHANGELOG.md.",
+)
+
+
+@app.command()
+def cli(
+    write: Annotated[
+        bool,
+        typer.Option("--write", help="Write rendered changelog to --out (default)."),
+    ] = False,
+    check: Annotated[
+        bool,
+        typer.Option(
+            "--check",
+            help="Verify --out matches --source without writing; exit 1 on drift.",
+        ),
+    ] = False,
+    source: Annotated[
+        Path,
+        typer.Option("--source", help="Input CHANGELOG.md path."),
+    ] = SOURCE,
+    out: Annotated[
+        Path,
+        typer.Option("--out", help="Output docs/changelog.mdx path."),
+    ] = OUT,
+) -> int:
+    if write and check:
+        print("error: --write and --check are mutually exclusive", file=sys.stderr)
+        return 2
+    return sync_changelog(source=source, out=out, check=check)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Render or verify docs/changelog.mdx from CHANGELOG.md."
-    )
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument(
-        "--write",
-        action="store_true",
-        help="Write rendered changelog to --out (default).",
-    )
-    mode.add_argument(
-        "--check",
-        action="store_true",
-        help="Verify --out matches --source without writing; exit 1 with diff on drift.",
-    )
-    parser.add_argument("--source", type=Path, default=SOURCE, help="Input CHANGELOG.md path.")
-    parser.add_argument("--out", type=Path, default=OUT, help="Output docs/changelog.mdx path.")
-    args = parser.parse_args(argv)
-    return sync_changelog(source=args.source, out=args.out, check=args.check)
+    cmd = typer.main.get_command(app)
+    try:
+        result = cmd.main(args=argv, standalone_mode=False)
+    except click.exceptions.Exit as exc:
+        return int(exc.exit_code)
+    except click.ClickException as exc:
+        exc.show(file=sys.stderr)
+        return int(exc.exit_code)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 1
+    return int(result) if isinstance(result, int) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
