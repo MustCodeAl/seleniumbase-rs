@@ -10,7 +10,7 @@ Add the crate from GitHub (tag `v0.18.3`):
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.0" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
 ```
 
 Drive Chromium directly without `chromedriver`:
