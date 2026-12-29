@@ -7,13 +7,16 @@ use crate::api::base_case::BaseCase;
 use crate::mcp::ctx::Ctx;
 use crate::mcp::tool::{Args, Output, ToolError};
 
-pub(in crate::mcp) async fn open_url(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn open_url(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     let url = args.str("url")?;
     ctx.session().await?.inner_mut().open(url).await?;
     Ok(format!("Navigated to {url}").into())
 }
 
-pub(in crate::mcp) async fn refresh_page(
+pub(in crate::mcp::sb) async fn refresh_page(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -24,7 +27,10 @@ pub(in crate::mcp) async fn refresh_page(
     .await
 }
 
-pub(in crate::mcp) async fn go_back(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn go_back(
+    ctx: Ctx<BaseCase>,
+    _args: Args,
+) -> Result<Output, ToolError> {
     on_case(ctx, async |case| {
         case.go_back().await?;
         Ok("Navigated back.".to_owned())
@@ -32,7 +38,7 @@ pub(in crate::mcp) async fn go_back(ctx: Ctx<BaseCase>, _args: Args) -> Result<O
     .await
 }
 
-pub(in crate::mcp) async fn go_forward(
+pub(in crate::mcp::sb) async fn go_forward(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -43,33 +49,36 @@ pub(in crate::mcp) async fn go_forward(
     .await
 }
 
-pub(in crate::mcp) async fn get_current_url(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_current_url(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.current_url().await).await
 }
 
-pub(in crate::mcp) async fn get_title(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_title(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.title().await).await
 }
 
-pub(in crate::mcp) async fn get_origin(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_origin(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.origin().await).await
 }
 
-pub(in crate::mcp) async fn get_user_agent(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_user_agent(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.user_agent().await).await
 }
 
-pub(in crate::mcp) async fn get_page_source(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_page_source(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
     on_case(ctx, async |case| case.page_source().await).await
 }
 
-pub(in crate::mcp) async fn get_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn get_text(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     let selector = args.selector_text_or("selector", "body")?;
     let case = ctx.session().await?;
     Ok(case.inner().text(selector).await?.into())
 }
 
-pub(in crate::mcp) async fn get_element_html(
+pub(in crate::mcp::sb) async fn get_element_html(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -79,7 +88,7 @@ pub(in crate::mcp) async fn get_element_html(
     Ok(element.html().await?.into())
 }
 
-pub(in crate::mcp) async fn get_attribute(
+pub(in crate::mcp::sb) async fn get_attribute(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -94,7 +103,7 @@ pub(in crate::mcp) async fn get_attribute(
     ))
 }
 
-pub(in crate::mcp) async fn find_elements_count(
+pub(in crate::mcp::sb) async fn find_elements_count(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -105,7 +114,7 @@ pub(in crate::mcp) async fn find_elements_count(
     )))
 }
 
-pub(in crate::mcp) async fn is_element_present(
+pub(in crate::mcp::sb) async fn is_element_present(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -116,7 +125,7 @@ pub(in crate::mcp) async fn is_element_present(
     )))
 }
 
-pub(in crate::mcp) async fn is_element_visible(
+pub(in crate::mcp::sb) async fn is_element_visible(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -127,7 +136,7 @@ pub(in crate::mcp) async fn is_element_visible(
     )))
 }
 
-pub(in crate::mcp) async fn is_element_clickable(
+pub(in crate::mcp::sb) async fn is_element_clickable(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -138,7 +147,7 @@ pub(in crate::mcp) async fn is_element_clickable(
     )))
 }
 
-pub(in crate::mcp) async fn is_text_visible(
+pub(in crate::mcp::sb) async fn is_text_visible(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -150,7 +159,7 @@ pub(in crate::mcp) async fn is_text_visible(
     )))
 }
 
-pub(in crate::mcp) async fn is_selected(
+pub(in crate::mcp::sb) async fn is_selected(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -161,7 +170,7 @@ pub(in crate::mcp) async fn is_selected(
     )))
 }
 
-pub(in crate::mcp) async fn click_element(
+pub(in crate::mcp::sb) async fn click_element(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -172,7 +181,7 @@ pub(in crate::mcp) async fn click_element(
     .await
 }
 
-pub(in crate::mcp) async fn click_if_visible(
+pub(in crate::mcp::sb) async fn click_if_visible(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -185,7 +194,7 @@ pub(in crate::mcp) async fn click_if_visible(
     Ok(format!("click_if_visible ran for {selector}").into())
 }
 
-pub(in crate::mcp) async fn click_visible_elements(
+pub(in crate::mcp::sb) async fn click_visible_elements(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -210,7 +219,7 @@ pub(in crate::mcp) async fn click_visible_elements(
     Ok(format!("Clicked visible elements matching {selector}").into())
 }
 
-pub(in crate::mcp) async fn click_nth_visible_element(
+pub(in crate::mcp::sb) async fn click_nth_visible_element(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -227,7 +236,7 @@ pub(in crate::mcp) async fn click_nth_visible_element(
     Ok(format!("Clicked visible element #{number} matching {selector}").into())
 }
 
-pub(in crate::mcp) async fn click_link(
+pub(in crate::mcp::sb) async fn click_link(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -240,7 +249,7 @@ pub(in crate::mcp) async fn click_link(
     Ok(format!("Clicked link with text '{text}'").into())
 }
 
-pub(in crate::mcp) async fn double_click(
+pub(in crate::mcp::sb) async fn double_click(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -251,7 +260,7 @@ pub(in crate::mcp) async fn double_click(
     .await
 }
 
-pub(in crate::mcp) async fn context_click(
+pub(in crate::mcp::sb) async fn context_click(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -264,7 +273,10 @@ pub(in crate::mcp) async fn context_click(
     Ok(format!("Right-clicked {selector}").into())
 }
 
-pub(in crate::mcp) async fn type_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn type_text(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     on_element(ctx, args, async |case, selector, args| {
         let text = args.str("text").map_err(tool_arg_error)?;
         if args
@@ -281,7 +293,10 @@ pub(in crate::mcp) async fn type_text(ctx: Ctx<BaseCase>, args: Args) -> Result<
     .await
 }
 
-pub(in crate::mcp) async fn set_value(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn set_value(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     args.str("text")?;
     on_element(ctx, args, async |case, selector, args| {
         let text = args.str("text").map_err(tool_arg_error)?;
@@ -291,7 +306,7 @@ pub(in crate::mcp) async fn set_value(ctx: Ctx<BaseCase>, args: Args) -> Result<
     .await
 }
 
-pub(in crate::mcp) async fn clear_input(
+pub(in crate::mcp::sb) async fn clear_input(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -302,7 +317,10 @@ pub(in crate::mcp) async fn clear_input(
     .await
 }
 
-pub(in crate::mcp) async fn submit(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn submit(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     on_element(ctx, args, async |case, selector, _| {
         case.submit(selector).await?;
         Ok(format!("Submitted form via {selector}"))
@@ -310,7 +328,7 @@ pub(in crate::mcp) async fn submit(ctx: Ctx<BaseCase>, args: Args) -> Result<Out
     .await
 }
 
-pub(in crate::mcp) async fn select_option_by_text(
+pub(in crate::mcp::sb) async fn select_option_by_text(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -323,7 +341,7 @@ pub(in crate::mcp) async fn select_option_by_text(
     .await
 }
 
-pub(in crate::mcp) async fn select_option_by_value(
+pub(in crate::mcp::sb) async fn select_option_by_value(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -336,7 +354,7 @@ pub(in crate::mcp) async fn select_option_by_value(
     .await
 }
 
-pub(in crate::mcp) async fn select_option_by_index(
+pub(in crate::mcp::sb) async fn select_option_by_index(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -355,7 +373,7 @@ pub(in crate::mcp) async fn select_option_by_index(
     .await
 }
 
-pub(in crate::mcp) async fn hover_and_click(
+pub(in crate::mcp::sb) async fn hover_and_click(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -369,7 +387,7 @@ pub(in crate::mcp) async fn hover_and_click(
     Ok(format!("Hovered {hover} then clicked {click}").into())
 }
 
-pub(in crate::mcp) async fn drag_and_drop(
+pub(in crate::mcp::sb) async fn drag_and_drop(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -383,7 +401,7 @@ pub(in crate::mcp) async fn drag_and_drop(
     Ok(format!("Dragged {drag} onto {drop}").into())
 }
 
-pub(in crate::mcp) async fn nested_click(
+pub(in crate::mcp::sb) async fn nested_click(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -397,7 +415,7 @@ pub(in crate::mcp) async fn nested_click(
     Ok(format!("Clicked {selector} inside {parent}").into())
 }
 
-pub(in crate::mcp) async fn choose_file(
+pub(in crate::mcp::sb) async fn choose_file(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {

@@ -346,7 +346,6 @@ def browser_detail():
         ),
         _file("downloader.rs", "downloading a browser or a driver"),
         _file("driver_install.rs", "installs geckodriver and msedgedriver"),
-        _file("driver_version.rs", "matches chromedriver to Chrome"),
         element,
         _file("launcher.rs", "chromedriver discovery, startup and StealthOptions"),
         _file("mod.rs", "the browser module"),
@@ -401,16 +400,14 @@ def ext_detail():
             "reporting and logging plugins",
             _file("driver_manager.rs", "driver manager plugin"),
             _file("mod.rs", "the plugins module"),
-            _file("object_log.rs", "object logging plugin"),
             _file("observer.rs", "observer plugin"),
             _file("page_source.rs", "page source plugin"),
             _file("reports.rs", "reporting plugin"),
-            _file("s3_logging_plugin.rs", "S3 logging plugin"),
             _file("screen_shots.rs", "screenshot plugin"),
         ),
         _folder(
             "undetected",
-            "undetected-Chrome launch helpers, binary patching, detached processes and the CDP reactor",
+            "undetected-Chrome launch helpers, binary patching and detached processes",
             _file("dprocess.rs", "detached chromedriver and browser processes"),
             _file("mod.rs", "the undetected module"),
             _folder(
@@ -420,7 +417,6 @@ def ext_detail():
                 _file("mod.rs", "chromedriver patcher and module root"),
                 _file("tests.rs", "tests of binary patching"),
             ),
-            _file("reactor.rs", "the background CDP Fetch interceptor"),
             _file("uc.rs", "undetected-chromedriver mode"),
         ),
     ]
@@ -743,7 +739,14 @@ def cli_lib_detail():
             "plugin_scaffold.rs",
             "plugin scaffolding generator for `sbrs-dev plugin new`",
         ),
-        _file("prompt.rs", "the shell prompt line"),
+        _folder(
+            "prompt",
+            "the shell prompt line and cached probes",
+            _file("cache.rs", "short-lived prompt probe cache"),
+            _file("mod.rs", "prompt formatting entry points"),
+            _file("probe.rs", "browser and driver version probes for the prompt"),
+            _file("tests.rs", "tests of the shell prompt"),
+        ),
         _file("scaffold.rs", "sbrs mkdir and mkfile"),
         scripts,
     ]
@@ -774,6 +777,7 @@ def utilities_detail():
         _file("helpers.rs", "shared Python converter helpers"),
         _file("mod.rs", "the pyconv module"),
         _file("parse.rs", "the parser"),
+        _file("selenium.rs", "Python Selenium and SeleniumBase AST conversion"),
         _file("stmt.rs", "statements"),
         _file("table.rs", "the method table"),
         _file("tests.rs", "tests of the converter"),
@@ -848,6 +852,7 @@ def cli_package_detail():
             "report.rs",
             "sbrs report finish and, with the turso feature, report history",
         ),
+        _file("session.rs", "sbrs session open, list, snapshot, click, fill, eval, close"),
         _file("tools.rs", "the smaller tool commands"),
     )
     commands = _folder(
@@ -863,7 +868,17 @@ def cli_package_detail():
             _file("container.rs", "container configuration generator"),
             _file("logs.rs", "driver log directory commands"),
             _file("mod.rs", "drivers subcommand router"),
-            _file("ops.rs", "install, update, uninstall, doctor, patch, and launch"),
+            _folder(
+                "ops",
+                "install, update, uninstall, doctor, patch, and launch",
+                _file("discovery.rs", "installed browser and driver discovery"),
+                _file("doctor_launch.rs", "driver health checks and launch helpers"),
+                _file("manage.rs", "install, update, uninstall, and path resolution"),
+                _file("mod.rs", "driver operation entry points"),
+                _file("relocate.rs", "driver relocation and staging"),
+                _file("sync.rs", "driver synchronization with installed browsers"),
+                _file("tests.rs", "tests of driver operations"),
+            ),
         ),
         _file(
             "failure.rs",
@@ -877,6 +892,17 @@ def cli_package_detail():
         _file("info.rs", "sbrs version and the info commands"),
         _file("proxy.rs", "sbrs proxy"),
         _file("report.rs", "sbrs report"),
+        _folder(
+            "session",
+            "sbrs session persistent named CDP browser sessions",
+            _file("launch.rs", "Chromium launch and CDP discovery"),
+            _file("mod.rs", "session subcommand router"),
+            _file("model.rs", "session state and registry schema"),
+            _file("ops.rs", "click, fill, eval, and session operations"),
+            _file("registry.rs", "named session persistence and lock handling"),
+            _file("snapshot.rs", "accessibility tree snapshot capture and filtering"),
+            _file("tests.rs", "tests of sbrs session"),
+        ),
         _file("trace.rs", "sbrs trace show: opens a trace folder's viewer"),
         _file("upgrade.rs", "sbrs upgrade / update command handler"),
     )
@@ -913,8 +939,11 @@ def cli_package_detail():
         _file("args_types.rs", "parsed CLI argument types"),
         _file("commands.rs", "command dispatch"),
         _file("commands_meta.rs", "command metadata"),
+        _file("devtools.rs", "sbrs devtools browser launcher"),
+        _file("dispatch.rs", "top-level subcommand dispatch"),
         _file("handlers.rs", "command handlers"),
         _file("output.rs", "CLI output formatting helpers"),
+        _file("runner.rs", "test and script runner dispatch"),
         _file("tests.rs", "tests of sbrs binary dispatch"),
         _file(
             "watch.rs",
@@ -1052,7 +1081,7 @@ LAYOUT = D(
             *foundation_detail(),
             check="all",
         ),
-        D("mcp", "the MCP servers cdp, driver, sb and dev, and their tools"),
+        D("mcp", "the MCP servers cdp, sb and dev, and their tools"),
         D(
             "cli",
             "the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/",
@@ -1150,6 +1179,14 @@ LAYOUT = D(
             D("tests", "every test that runs the real sbrs or sbrs-mcp binary"),
             open=True,
             check="all",
+        ),
+        D(
+            "converter",
+            "the package seleniumbase-rs-converter: Python, Selenium IDE, Puppeteer and Playwright script conversion and Rust code generation shared with the companion",
+        ),
+        D(
+            "converter-wasm",
+            "the standalone WebAssembly build of the converter for the browser extension",
         ),
         D(
             "own-imports",

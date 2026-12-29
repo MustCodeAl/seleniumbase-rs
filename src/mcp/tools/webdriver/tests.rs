@@ -7,6 +7,7 @@ use super::*;
 use crate::browser::config::{Browser, BrowserConfig, DriverMode};
 use crate::common::webdriver_mock::{MockWebDriver, Reply};
 use crate::config::plugins::PluginSelection;
+use crate::mcp::support::parse_plugins_subset;
 
 /// A page with two cookies, one of them `HttpOnly`, which scripts cannot read.
 fn page_with_cookies() -> MockWebDriver {
@@ -442,23 +443,23 @@ async fn sb_emulation_permissions_and_har_tools_work_on_mocked_cdp() {
 }
 
 #[tokio::test]
-async fn driver_parity_tools_expose_plugins_and_files() {
-    let dir = tempfile::tempdir().unwrap();
-    // Driver server parity tools: list_plugins, save_page_source, print_to_pdf, get_devtools_endpoint.
-    let driver_host = crate::mcp::driver::host(crate::mcp::Settings::new(dir.path()));
-    let plugins = driver_host
+async fn sb_server_tools_expose_plugins_and_files() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // WebDriver server tools: list_plugins, save_page_source, print_to_pdf, get_devtools_endpoint.
+    let sb_host = crate::mcp::sb::host(crate::mcp::Settings::new(dir.path()));
+    let plugins = sb_host
         .call("list_plugins", serde_json::Map::new())
         .await
-        .expect("driver list_plugins");
+        .expect("sb list_plugins");
     assert!(plugins.as_text().is_some_and(|s| !s.is_empty()));
-    let not_running = driver_host
+    let not_running = sb_host
         .call("get_devtools_endpoint", serde_json::Map::new())
         .await
-        .expect("driver get_devtools_endpoint")
+        .expect("sb get_devtools_endpoint")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("json payload");
     assert_eq!(not_running["running"], false);
-    assert!(driver_host.tool_names().contains(&"save_page_source"));
-    assert!(driver_host.tool_names().contains(&"print_to_pdf"));
+    assert!(sb_host.tool_names().contains(&"save_page_source"));
+    assert!(sb_host.tool_names().contains(&"print_to_pdf"));
 }

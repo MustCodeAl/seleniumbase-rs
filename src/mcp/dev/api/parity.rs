@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::{MAX_LIMIT, folded_eq};
 use crate::error::closest_match;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::dev::NoBrowser;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::json_output;
@@ -196,6 +196,12 @@ fn status_matches(wanted: &str, entry: &toml::Table) -> bool {
 /// Builds a compact JSON summary of `parity/api.toml` for `sbrs://dev/parity`.
 pub(in crate::mcp::dev) fn summary() -> Value {
     summary_of(parity())
+}
+
+/// Iterates over every `(surface, name, entry)` in the embedded `parity/api.toml` manifest.
+pub(in crate::mcp::dev) fn all_entries()
+-> impl Iterator<Item = (&'static str, &'static str, &'static toml::Table)> {
+    entries(parity())
 }
 
 fn summary_of(table: &toml::Table) -> Value {

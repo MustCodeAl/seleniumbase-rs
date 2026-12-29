@@ -107,8 +107,14 @@ pub(crate) fn host_for_server(
         .get("browserName")
         .and_then(Value::as_str)
         .is_some_and(|name| name.eq_ignore_ascii_case(TAURI_BROWSER_NAME));
+    let bidi_active = capabilities
+        .get("webSocketUrl")
+        .and_then(Value::as_str)
+        .is_some_and(|url| !url.is_empty());
     if embedded {
         (BrowserFamily::Embedded, HostInfo::embedded())
+    } else if family == BrowserFamily::Firefox && bidi_active {
+        (family, HostInfo::webdriver_firefox_bidi())
     } else {
         (family, HostInfo::webdriver(family))
     }
@@ -150,16 +156,24 @@ fn has_legacy(set: &PluginSet) -> bool {
 }
 
 /// The host the plugins of `set` are checked against for a WebDriver browser of
-/// `family`.
+/// `family` (and optional Firefox WebDriver BiDi).
 ///
 /// Firefox and Safari have no DevTools channel through WebDriver, so their host
-/// refuses a plugin that needs `raw:cdp` or a `cdp:` domain. A plugin that
-/// declares nothing is treated as needing `raw:cdp`, yet such plugins have always
-/// run on those browsers (only their `send` is refused, when they call it, as
-/// the guide says). So a set with one is checked as for Chromium's WebDriver,
-/// and a set of declared plugins only is checked against the browser's own host.
-fn webdriver_host(set: &PluginSet, family: BrowserFamily) -> HostInfo {
-    if family != BrowserFamily::Chromium && has_legacy(set) {
+/// refuses a plugin that needs `raw:cdp` or a `cdp:` domain; when Firefox runs
+/// with WebDriver BiDi enabled (`bidi = true`), [`HostInfo::webdriver_firefox_bidi`]
+/// permits declared `bidi:*` capabilities while still refusing `cdp:*` and `raw:cdp`.
+/// A plugin that declares nothing is treated as needing `raw:cdp`, yet such plugins
+/// have always run on those browsers (only their `send` is refused, when they call
+/// it, as the guide says). On Firefox BiDi, the host stays
+/// [`HostInfo::webdriver_firefox_bidi`] so mixed sets combining legacy and declared
+/// `bidi:*` plugins are not misclassified as Chromium, while `check_webdriver_host`
+/// exempts only the implicit legacy `raw:cdp` capability. On classic Firefox and
+/// Safari, a set containing a legacy plugin is checked against Chromium's WebDriver
+/// host, and a set of declared plugins only is checked against the browser's own host.
+fn webdriver_host(set: &PluginSet, family: BrowserFamily, bidi: bool) -> HostInfo {
+    if family == BrowserFamily::Firefox && bidi {
+        HostInfo::webdriver_firefox_bidi()
+    } else if family != BrowserFamily::Chromium && has_legacy(set) {
         HostInfo::webdriver(BrowserFamily::Chromium)
     } else {
         HostInfo::webdriver(family)
@@ -230,6 +244,7 @@ fn extension_dirs(config: &BrowserConfig) -> Vec<PathBuf> {
 /// it, and a throwaway one otherwise.
 pub(crate) fn settings_of(config: &BrowserConfig, family: BrowserFamily) -> LaunchSettings {
     let mut settings = LaunchSettings::default();
+    settings.set_family(family);
     settings.set_profile(match config.browser.user_data_dir.as_deref() {
         Some(folder) => ProfileView::Persistent(PathBuf::from(folder)),
         None => ProfileView::Ephemeral,
@@ -361,6 +376,12 @@ pub(crate) fn apply_settings(
                 }
                 config.browser.proxy.server = proxy;
             }
+            if trusted_ca_spkis != before.trusted_ca_spkis {
+                return Err(cannot(
+                    "Firefox",
+                    "pin trusted CA SPKI hashes at launch; configure Firefox enterprise roots or accept_insecure_certs instead",
+                ));
+            }
             if args != before.args || prefs != before.prefs {
                 config.session.firefox = firefox_options(&args, prefs)?;
             }
@@ -373,10 +394,11 @@ pub(crate) fn apply_settings(
                 || prefs != before.prefs
                 || extensions != before.extensions
                 || proxy != before.proxy
+                || trusted_ca_spkis != before.trusted_ca_spkis
             {
                 return Err(cannot(
                     "Safari",
-                    "take arguments, preferences, extensions or a proxy at launch",
+                    "take arguments, preferences, extensions, trusted CA SPKIs or a proxy at launch",
                 ));
             }
         }
@@ -554,17 +576,18 @@ fn firefox_options(
     Ok(firefox)
 }
 
-/// Checks the plugins of `config` and lets them change its start-up
-/// settings; the set is checked again afterwards.
-///
-/// Compatible with `reuse_session`: sessions sharing identical post-launch
-/// settings and plugin set fingerprints reuse safely via [`crate::browser::reuse::ReuseKey`],
-/// while differing plugin configs remain isolated.
-///
-/// # Errors
-///
-/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin is refused or a hook fails,
-/// and what [`apply_settings`] returns.
+/// Whether the refused `capability` on `plugin` is the implicit `raw:cdp`
+/// capability of an undeclared legacy plugin.
+fn is_legacy_raw_cdp(plugins: &PluginSet, plugin: &str, capability: &str) -> bool {
+    let raw_cdp =
+        seleniumbase_rs_plugin::Capability::Raw(seleniumbase_rs_plugin::RawKind::Cdp).to_string();
+    capability == raw_cdp
+        && plugins
+            .audit()
+            .iter()
+            .any(|row| row.plugin == plugin && row.category.is_none())
+}
+
 fn check_webdriver_host(
     plugins: &PluginSet,
     context: &LaunchContext,
@@ -572,14 +595,41 @@ fn check_webdriver_host(
 ) -> Result<(), SeleniumBaseError> {
     match plugins.check_with(context, host) {
         Ok(()) => Ok(()),
+        Err(seleniumbase_rs_plugin::PluginError::Unsupported {
+            ref plugin,
+            ref capability,
+            ..
+        }) if host.kind() == HostKind::WebDriverFirefoxBidi
+            && is_legacy_raw_cdp(plugins, plugin, capability) =>
+        {
+            plugins.check(context)?;
+            for row in plugins.audit() {
+                if row.category.is_none()
+                    && matches!(row.capability, seleniumbase_rs_plugin::Capability::Raw(_))
+                {
+                    continue;
+                }
+                if !host.supports(&row.capability) {
+                    return Err(seleniumbase_rs_plugin::PluginError::Unsupported {
+                        plugin: row.plugin,
+                        capability: row.capability.to_string(),
+                        host: host.name(),
+                    }
+                    .into());
+                }
+            }
+            Ok(())
+        }
         Err(seleniumbase_rs_plugin::PluginError::Unsupported { capability, .. })
             if capability == seleniumbase_rs_plugin::Capability::TestHooks.to_string() =>
         {
             plugins.check(context)?;
             for row in plugins.audit() {
                 if row.capability == seleniumbase_rs_plugin::Capability::Task
-                    || (host.kind() == HostKind::WebDriverOther
-                        && matches!(row.capability, seleniumbase_rs_plugin::Capability::Raw(_)))
+                    || (matches!(
+                        host.kind(),
+                        HostKind::WebDriverOther | HostKind::WebDriverFirefoxBidi
+                    ) && matches!(row.capability, seleniumbase_rs_plugin::Capability::Raw(_)))
                 {
                     return Err(seleniumbase_rs_plugin::PluginError::Unsupported {
                         plugin: row.plugin,
@@ -595,6 +645,27 @@ fn check_webdriver_host(
     }
 }
 
+fn normalize_firefox_bidi(config: &mut BrowserConfig) -> Result<(), SeleniumBaseError> {
+    if config.browser.kind != Browser::Firefox {
+        return Ok(());
+    }
+    if config.browser.ad_block || crate::browser::proxy_auth::login_for(config)?.is_some() {
+        config.session.bidi = true;
+    }
+    Ok(())
+}
+
+/// Checks the plugins of `config` and lets them change its start-up
+/// settings; the set is checked again afterwards.
+///
+/// Compatible with `reuse_session`: sessions sharing identical post-launch
+/// settings and plugin set fingerprints reuse safely via [`crate::browser::reuse::ReuseKey`],
+/// while differing plugin configs remain isolated.
+///
+/// # Errors
+///
+/// [`ErrorKind::Plugin`](crate::ErrorKind::Plugin) when a plugin is refused or a hook fails,
+/// and what [`apply_settings`] returns.
 pub(crate) async fn before_launch(
     mut config: BrowserConfig,
 ) -> Result<BrowserConfig, SeleniumBaseError> {
@@ -602,16 +673,19 @@ pub(crate) async fn before_launch(
         return Ok(config);
     }
     let family = family_of(config.browser.kind)?;
+    normalize_firefox_bidi(&mut config)?;
     // A fresh instance of each per-launch plugin, kept in the configuration so
     // the hooks that follow reach the same instances.
     config.plugins = config.plugins().for_launch().into();
     let plugins = config.plugins().clone();
-    let host = webdriver_host(&plugins, family);
+    let host = webdriver_host(&plugins, family, config.session.bidi);
     check_webdriver_host(&plugins, &launch_context(&config, family), &host)?;
     let mut settings = settings_of(&config, family);
     plugins.before_launch(&mut settings).await?;
     apply_settings(&mut config, family, settings)?;
-    check_webdriver_host(&plugins, &launch_context(&config, family), &host)?;
+    normalize_firefox_bidi(&mut config)?;
+    let post_host = webdriver_host(&plugins, family, config.session.bidi);
+    check_webdriver_host(&plugins, &launch_context(&config, family), &post_host)?;
     Ok(config)
 }
 
@@ -822,6 +896,9 @@ impl BrowserHandle for DriverBrowser<'_> {
 
     async fn send(&self, method: &str, params: Value) -> PluginResult<Value> {
         guard::refuse_interception(method)?;
+        if is_bidi_method(method) && self.family == BrowserFamily::Firefox {
+            return send_bidi(self.driver, method, params).await;
+        }
         devtools(self.driver, self.family)?
             .execute(method, params)
             .await
@@ -863,8 +940,15 @@ impl PageHandle for DriverPage<'_> {
         Engine::WebDriver
     }
 
+    fn family(&self) -> BrowserFamily {
+        self.family
+    }
+
     async fn send(&self, method: &str, params: Value) -> PluginResult<Value> {
         guard::refuse_interception(method)?;
+        if is_bidi_method(method) && self.family == BrowserFamily::Firefox {
+            return send_bidi(self.driver, method, params).await;
+        }
         let params = if method == guard::SET_BLOCKED_URLS {
             // The lock is not held while the driver works.
             guard::merge_blocked_urls(&mut locked(&self.blocked), &params)?
@@ -944,6 +1028,38 @@ impl PageHandle for DriverPage<'_> {
             .await
             .map_err(|error| script_threw(&error))
     }
+}
+
+/// Whether `method` names a WebDriver BiDi module command (lowercase domain prefix).
+fn is_bidi_method(method: &str) -> bool {
+    let Some((domain, _)) = method.split_once('.') else {
+        return false;
+    };
+    matches!(
+        domain,
+        "session"
+            | "browser"
+            | "browsingContext"
+            | "emulation"
+            | "network"
+            | "script"
+            | "storage"
+            | "permissions"
+            | "input"
+            | "webExtension"
+    )
+}
+
+/// Sends a raw WebDriver BiDi command over `driver`'s BiDi WebSocket.
+async fn send_bidi(driver: &WebDriver, method: &str, params: Value) -> PluginResult<Value> {
+    let bidi = driver.bidi().await.map_err(|error| {
+        PluginError::other(format!(
+            "Firefox BiDi connection failed while sending `{method}`: {error:#}"
+        ))
+    })?;
+    bidi.send_raw(method, params)
+        .await
+        .map_err(|error| PluginError::other(format!("Firefox BiDi `{method}` failed: {error:#}")))
 }
 
 /// The DevTools channel of a Chromium session.

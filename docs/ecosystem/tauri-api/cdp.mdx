@@ -175,7 +175,8 @@ are kept in the plugin, so its minimum Rust version stays 1.88.
 | `chromium_args(&self) -> Vec<String>` | The loopback debugging switches, the opt-in stealth flags, then the additional arguments; nothing at all when the automation gate is off. |
 | `port(&self) -> Option<u16>` | The port these settings use, for an app that turns on CEF's remote debugging itself; `None` when the gate is off or the port asked for is in use. |
 | `devtools_port(&self) -> Option<u16>` | Alias for `port(&self)` returning the resolved DevTools debugging port. |
-| `unsafe apply_env(&self) -> Vec<String>` | Appends the arguments to `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and returns them for CEF initialization; changes nothing when the gate is off. |
+| `webview2_args(&self) -> Option<WebView2Args>` | Reads `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` without mutating the process environment and returns the merged `WebView2Args` (`env_name()`, `env_value()`, `args()`, `into_args()`); returns `None` when the gate is off or an existing value contains reserved switches or invalid Unicode. |
+| `webview2_args_with_existing(&self, existing: Option<&str>) -> Option<WebView2Args>` | Pure variant of `webview2_args` that merges against an explicit `existing` string without reading or mutating the process environment. |
 | `cdp::enabled_port() -> Option<u16>` | The port the launch settings turned on in this process, which the plugin reports. |
 | `cdp::devtools_port() -> Option<u16>` | Alias for `cdp::enabled_port()` returning the active DevTools debugging port for this process. |
 
@@ -186,14 +187,14 @@ Additional arguments that mention `remote-debugging-`, `remote-allow-origins`
 or `edge-webview-switches`, in any case and with any prefix (`--`, `-`, `/`),
 or that contain a NUL byte, are dropped.
 
-Call `apply_env()` before any threads or runtime initialization. Its safety
-contract requires exclusive access to the process environment. It respects
-the existing automation gate and returns an empty vector without changes when
-that gate is off. Existing WebView2 arguments are preserved; reserved switches
-in them, or a value that is not valid Unicode, make it return an empty vector.
-`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` stays in the environment, because
-WebView2 reads it when it creates its environment: remove it with
-`Command::env_remove` for a child process that must not inherit it.
+Call `webview2_args()` (or the fully pure `webview2_args_with_existing(existing)`)
+to compute the merged WebView2 arguments safely with zero `unsafe` and no
+process-global environment mutation. It respects the automation gate and returns
+`None` when that gate is off, when no port is active, or when existing WebView2
+arguments contain reserved switches or invalid Unicode. Pass
+`webview2.env_value()` to `WebviewWindowBuilder::additional_browser_args`, or
+forward `(webview2.env_name(), webview2.env_value())` to a child process with
+`Command::env`.
 
 ```rust
 use tauri_plugin_sbrs_automation::cdp::CdpStealthConfig;
@@ -201,10 +202,11 @@ use tauri_plugin_sbrs_automation::cdp::CdpStealthConfig;
 fn main() {
     // A free loopback port; `.stealth_args(true)` opts in to the stealth flags.
     let config = CdpStealthConfig::default();
-    // SAFETY: no threads or runtime have been started in this process.
-    let args = unsafe { config.apply_env() };
-    // Pass args to your app's CEF initialization before creating windows.
-    // WebView2 reads WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS at startup.
+    if let Some(webview2) = config.webview2_args() {
+        // WebView2: pass `webview2.env_value()` to `WebviewWindowBuilder::additional_browser_args`.
+        // CEF: pass `webview2.args()` (or `config.chromium_args()`) to CEF initialization.
+        let _ = (webview2.env_name(), webview2.env_value(), webview2.args());
+    }
 }
 ```
 

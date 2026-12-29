@@ -68,6 +68,8 @@ mod cli_report_finish;
 mod cli_scaffold;
 #[path = "cli_codegen/cli_scripts.rs"]
 mod cli_scripts;
+#[path = "cli_commands/cli_session.rs"]
+mod cli_session;
 #[path = "cli_flags/cli_strict.rs"]
 mod cli_strict;
 #[path = "cli_codegen/cli_terminal_apps.rs"]

@@ -7,7 +7,7 @@ sidebarTitle: "Python parity"
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.18.3): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
+Ground truth for AI agents (v0.19.0): the left column (`Python SeleniumBase (upstream)`) lists upstream Python SeleniumBase and seleniumbase-mcp names (such as `get_text`, `get_attribute`, `get_title`, `get_current_url`, `get_cookies`), NOT Rust method names. Always read the `Rust (seleniumbase-rs)` column for the actual Rust API. Rust drops Python `get_` prefixes under C-GETTER: call `text()`, `attribute()`, `title()`, `current_url()`, `cookies()`, `page_source()`, `html()`, and `window_size()` instead of `get_*`. Import core types and all five capability traits in one line via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;` for driverless Pure CDP with zero WebDriver dependencies).
 
 </Visibility>
 
@@ -32,7 +32,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | [`SB()` arguments](#sb()-arguments) | 110 | 102 | 1 | 7 | 0 |
 | [`Driver()` arguments](#driver()-arguments) | 77 | 63 | 11 | 3 | 0 |
 | [MCP: CDP server](#mcp-cdp-server) | 24 | 24 | 0 | 0 | 0 |
-| [MCP: Driver server](#mcp-driver-server) | 26 | 26 | 0 | 0 | 0 |
+| [MCP: Driver server](#mcp-driver-server) | 26 | 0 | 26 | 0 | 0 |
 | [MCP: SB server](#mcp-sb-server) | 88 | 88 | 0 | 0 | 0 |
 
 ## BaseCase methods
@@ -1111,7 +1111,7 @@ Python `--option` flags.
 | `--with-db_reporting` | implemented | `ReportSettings::with_db_reporting` | A Python spelling of --with-db-reporting; `sbrs test` takes both. |
 | `--with-page-source` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves `page_source.html` in `latest_logs/<test id>/`. `PageSourceOnFailurePlugin` is the equivalent for a test that runs through `Plugins::run_browser_test`. |
 | `--with-page_source` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`), because `page_source.html` is always written for a failing test of the `sb` and `sb_cdp` fixtures. |
-| `--with-s3-logging` | implemented | `ReportSettings::with_s3_logging` | `sbrs test --with-s3-logging`, `SB_WITH_S3_LOGGING` or `with_s3_logging` in the `[test]` table: when a test ends, the `sb` and `sb_cdp` fixtures upload its `latest_logs/<test id>/` folder to the bucket `SB_S3_BUCKET` names (region `SB_S3_REGION`, else `AWS_REGION`, else us-east-1; key prefix `SB_S3_PREFIX`) with S3LoggingPlugin::upload_file. It needs the feature `s3` of seleniumbase-rs in the tested crate; without it the flag logs a warning and does nothing. |
+| `--with-s3-logging` | implemented | `ReportSettings::with_s3_logging` | `sbrs test --with-s3-logging`, `SB_WITH_S3_LOGGING` or `with_s3_logging` in the `[report]` table: accepted for compatibility and logs a migration warning directing users to `seleniumbase-rs-plugin-cloud-logging` in `seleniumbase-rs-plugins` (which handles S3, Azure Blob Storage, and GCS uploads using `SB_S3_BUCKET`, `SB_S3_REGION`/`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_ENDPOINT_URL`). |
 | `--with-s3_logging` | implemented | `ReportSettings::with_s3_logging` | A Python spelling of --with-s3-logging; `sbrs test` takes both. |
 | `--with-screen-shots` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`): always on in the `sb` and `sb_cdp` fixtures, where a failing test leaves `screenshot.png` in `latest_logs/<test id>/` (`--no-screenshot` turns it off). `ScreenshotOnFailurePlugin` is the equivalent for a test that runs through `Plugins::run_browser_test`. |
 | `--with-screen_shots` | not-applicable |  | Retired pytest no-op (not accepted by `sbrs test`), because `screenshot.png` is always written for a failing test of the `sb` and `sb_cdp` fixtures. |
@@ -1356,36 +1356,36 @@ Rust: `sbrs-mcp --server cdp`.
 
 ## MCP: Driver server
 
-Rust: `sbrs-mcp --server driver`.
+Consolidated into `sbrs-mcp --server sb`.
 
 | Python SeleniumBase (upstream) | Status | Rust (seleniumbase-rs) | Notes |
 | --- | --- | --- | --- |
-| `activate_cdp_mode` | implemented | `mcp::driver` |  |
-| `assert_element` | implemented | `mcp::driver` |  |
-| `assert_text` | implemented | `mcp::driver` |  |
-| `click_element` | implemented | `mcp::driver` |  |
-| `close_browser` | implemented | `mcp::driver` |  |
-| `execute_script` | implemented | `mcp::driver` |  |
-| `find_elements_count` | implemented | `mcp::driver` |  |
-| `get_current_url` | implemented | `mcp::driver` |  |
-| `get_page_source` | implemented | `mcp::driver` |  |
-| `get_text` | implemented | `mcp::driver` |  |
-| `get_title` | implemented | `mcp::driver` |  |
-| `go_back` | implemented | `mcp::driver` |  |
-| `go_forward` | implemented | `mcp::driver` |  |
-| `is_element_visible` | implemented | `mcp::driver` |  |
-| `open_url` | implemented | `mcp::driver` |  |
-| `refresh_page` | implemented | `mcp::driver` |  |
-| `save_screenshot` | implemented | `mcp::driver` |  |
-| `select_option_by_index` | implemented | `mcp::driver` |  |
-| `select_option_by_text` | implemented | `mcp::driver` |  |
-| `select_option_by_value` | implemented | `mcp::driver` |  |
-| `solve_captcha` | implemented | `mcp::driver` |  |
-| `start_browser` | implemented | `mcp::driver` |  |
-| `switch_to_default_content` | implemented | `mcp::driver` |  |
-| `switch_to_frame` | implemented | `mcp::driver` |  |
-| `type_text` | implemented | `mcp::driver` |  |
-| `wait_for_element` | implemented | `mcp::driver` |  |
+| `activate_cdp_mode` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `assert_element` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `assert_text` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `click_element` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `close_browser` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `execute_script` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `find_elements_count` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `get_current_url` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `get_page_source` | composed | `BaseCase::page_source` | Retired legacy `driver` MCP server; `sbrs-mcp --server sb` exposes `get_html_source` and `save_page_source`. |
+| `get_text` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `get_title` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `go_back` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `go_forward` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `is_element_visible` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `open_url` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `refresh_page` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `save_screenshot` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `select_option_by_index` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `select_option_by_text` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `select_option_by_value` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `solve_captcha` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `start_browser` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `switch_to_default_content` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `switch_to_frame` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `type_text` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
+| `wait_for_element` | composed | `mcp::sb` | Retired legacy `driver` MCP server; consolidated into `sbrs-mcp --server sb` (`mcp::sb`). |
 
 ## MCP: SB server
 

@@ -1,64 +1,33 @@
-//! Tool handlers shared by the two WebDriver servers.
-//!
-//! The `driver` server mirrors upstream's `Driver()` tools and the `sb` server
-//! its `SB()` tools. Both drive a [`BaseCase`], so most tools are the same
-//! handler registered under both.
+//! WebDriver MCP tool handlers backing the `sb` server on [`BaseCase`].
 //!
 //! `BaseCase` methods act at once, while the tools promise to wait up to a
 //! timeout for the element, so every handler that takes a `timeout` waits for
 //! the element to be visible first and then acts.
 
-mod actions;
-mod files_scripts;
-mod session;
-mod storage_windows;
+pub(in crate::mcp::sb) mod actions;
+pub(in crate::mcp::sb) mod files_scripts;
+pub(in crate::mcp::sb) mod session;
+pub(in crate::mcp::sb) mod storage_windows;
 #[cfg(test)]
 mod tests;
-mod waits;
+pub(in crate::mcp::sb) mod waits;
 
 use std::time::Duration;
 
 use serde_json::Value;
 
-use super::ctx::{Closeable, Ctx};
-use super::devtools::DevSession;
-use super::network_watch::FailureDrain;
-use super::tool::{Args, Output, ToolError};
+#[cfg(test)]
+use session::start_schema;
+
 use crate::api::base_case::BaseCase;
 use crate::error::SeleniumBaseError;
+use crate::mcp::devtools::DevSession;
+use crate::mcp::network_watch::FailureDrain;
+use crate::mcp::schema::Prop;
+use crate::mcp::tool::{Args, Output, ToolError};
+use crate::mcp::{Closeable, Ctx};
 
-pub(in crate::mcp) use actions::{
-    choose_file, clear_input, click_element, click_if_visible, click_link,
-    click_nth_visible_element, click_visible_elements, context_click, double_click, drag_and_drop,
-    find_elements_count, get_attribute, get_current_url, get_element_html, get_origin,
-    get_page_source, get_text, get_title, get_user_agent, go_back, go_forward, hover_and_click,
-    is_element_clickable, is_element_present, is_element_visible, is_selected, is_text_visible,
-    nested_click, open_url, refresh_page, select_option_by_index, select_option_by_text,
-    select_option_by_value, set_value, submit, type_text,
-};
-pub(in crate::mcp) use files_scripts::{
-    download_file, evaluate, execute_script, flash, highlight, print_to_pdf, save_page_source,
-    save_screenshot, save_screenshot_file, sleep,
-};
-pub(crate) use session::parse_plugins_subset;
-pub(in crate::mcp) use session::{
-    close_browser, devtools_endpoint_tool, page_info_tool, start_browser, start_schema,
-};
-pub(in crate::mcp) use storage_windows::{
-    activate_cdp_mode, delete_all_cookies, enter_mfa_code, get_cookies, get_local_storage_item,
-    get_mfa_code, get_session_storage_item, get_window_rect, load_cookies, maximize_window,
-    minimize_window, open_new_tab, save_cookies, scroll_down, scroll_into_view, scroll_to_bottom,
-    scroll_to_top, scroll_up, set_local_storage_item, set_session_storage_item, solve_captcha,
-    switch_to_default_content, switch_to_default_window, switch_to_frame, switch_to_newest_tab,
-};
-pub(in crate::mcp) use waits::{
-    assert_element, assert_element_not_visible, assert_element_present, assert_exact_text,
-    assert_no_404_errors, assert_no_js_errors, assert_text, assert_title, assert_url,
-    assert_url_contains, wait_for_element, wait_for_element_absent, wait_for_element_not_visible,
-    wait_for_element_present, wait_for_text,
-};
-
-pub(super) const DEFAULT_ELEMENT_TIMEOUT_SECS: f64 = 5.0;
+const DEFAULT_ELEMENT_TIMEOUT_SECS: f64 = 5.0;
 
 impl Closeable for BaseCase {
     async fn close(mut self) {
@@ -109,16 +78,16 @@ impl DevSession for BaseCase {
     async fn watch_network(&mut self) -> Result<bool, SeleniumBaseError> {
         let key = std::ptr::from_ref(self) as usize;
         let pure_page = self.pure_cdp_page();
-        if super::network_watch::is_watching_network(
+        if crate::mcp::network_watch::is_watching_network(
             key,
             pure_page.as_ref().map(crate::sb_cdp::Page::id),
         ) {
             return Ok(true);
         }
         let source = if let Some(page) = pure_page {
-            super::network_watch::NetworkWatchSource::PureCdp(page)
+            crate::mcp::network_watch::NetworkWatchSource::PureCdp(page)
         } else if let Ok(rx) = self.bidi_listen_network().await {
-            super::network_watch::NetworkWatchSource::Bidi(rx)
+            crate::mcp::network_watch::NetworkWatchSource::Bidi(rx)
         } else if let Ok(endpoint) = self.devtools_endpoint().await {
             let current_url = match self.current_url().await {
                 Ok(url) => Some(url),
@@ -127,7 +96,7 @@ impl DevSession for BaseCase {
                     None
                 }
             };
-            super::network_watch::NetworkWatchSource::DevTools {
+            crate::mcp::network_watch::NetworkWatchSource::DevTools {
                 endpoint,
                 current_url,
             }
@@ -138,36 +107,31 @@ impl DevSession for BaseCase {
                     .to_owned(),
             ));
         };
-        super::network_watch::register_network_watch(key, source).await
+        crate::mcp::network_watch::register_network_watch(key, source).await
     }
 
     fn network_failures(&mut self, drain: FailureDrain) -> Option<(Vec<Value>, usize)> {
-        super::network_watch::session_network_failures(std::ptr::from_ref(self) as usize, drain)
+        crate::mcp::network_watch::session_network_failures(
+            std::ptr::from_ref(self) as usize,
+            drain,
+        )
     }
 }
 
 /// `BaseCase` waits in whole seconds; round up so half a second still waits.
-pub(super) fn whole_seconds(timeout: Duration) -> u64 {
+fn whole_seconds(timeout: Duration) -> u64 {
     timeout.as_secs() + u64::from(timeout.subsec_nanos() > 0)
 }
 
 /// Waits up to `timeout` for `selector` to be visible.
-pub(super) async fn ready(
-    case: &BaseCase,
-    selector: &str,
-    timeout: Duration,
-) -> Result<(), ToolError> {
+async fn ready(case: &BaseCase, selector: &str, timeout: Duration) -> Result<(), ToolError> {
     case.wait_for_element(selector).timeout(timeout).await?;
     Ok(())
 }
 
 /// Runs the common shape of a tool: take `selector` and `timeout`, wait for
 /// the element, act on it, and report with the returned message.
-pub(super) async fn on_element<F>(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-    act: F,
-) -> Result<Output, ToolError>
+async fn on_element<F>(ctx: Ctx<BaseCase>, args: Args, act: F) -> Result<Output, ToolError>
 where
     F: AsyncFnOnce(&mut BaseCase, &str, &Args) -> Result<String, SeleniumBaseError>,
 {
@@ -179,7 +143,7 @@ where
 }
 
 /// Runs a tool that needs the session but no element.
-pub(super) async fn on_case<F>(ctx: Ctx<BaseCase>, act: F) -> Result<Output, ToolError>
+async fn on_case<F>(ctx: Ctx<BaseCase>, act: F) -> Result<Output, ToolError>
 where
     F: AsyncFnOnce(&mut BaseCase) -> Result<String, SeleniumBaseError>,
 {
@@ -187,18 +151,18 @@ where
     Ok(act(case.inner_mut()).await?.into())
 }
 
-pub(super) fn tool_arg_error(error: ToolError) -> SeleniumBaseError {
+fn tool_arg_error(error: ToolError) -> SeleniumBaseError {
     SeleniumBaseError::invalid_config(format!("{error:#}")).with_source(error)
 }
 
 /// Lets a handler that reads `selector` serve a tool whose argument has a
 /// more specific name.
-pub(super) fn rename(mut args: Args, from: &str, to: &str) -> Args {
+fn rename(mut args: Args, from: &str, to: &str) -> Args {
     args.rename(from, to);
     args
 }
 
-pub(super) async fn is_existing_file(path: &std::path::Path) -> Result<bool, SeleniumBaseError> {
+async fn is_existing_file(path: &std::path::Path) -> Result<bool, SeleniumBaseError> {
     match tokio::fs::metadata(path).await {
         Ok(meta) => Ok(meta.is_file()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -206,12 +170,12 @@ pub(super) async fn is_existing_file(path: &std::path::Path) -> Result<bool, Sel
     }
 }
 
-pub(in crate::mcp) fn selector_prop() -> super::schema::Prop {
-    super::schema::Prop::string("CSS selector or XPath")
+pub(in crate::mcp::sb) fn selector_prop() -> Prop {
+    Prop::string("CSS selector or XPath")
 }
 
-pub(in crate::mcp) fn timeout_prop(default: f64) -> super::schema::Prop {
-    super::Prop::number("Seconds to wait for the element")
+pub(in crate::mcp::sb) fn timeout_prop(default: f64) -> Prop {
+    Prop::number("Seconds to wait for the element")
         .min(0.0)
         .default(default)
 }

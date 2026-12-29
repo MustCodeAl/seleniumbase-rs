@@ -207,6 +207,8 @@ consumer_paths() {
         ;;
       companion) scan "$dir" 'seleniumbase_rs::' keep rs ts ;;
       plugins)
+        scan "$core/src" 'seleniumbase_rs_cert_trust::' keep rs
+        scan "$core/crates/cli/src" 'seleniumbase_rs_cert_trust::' keep rs
         scan "$core/src" 'seleniumbase_rs_plugin::' keep rs
         scan "$core/crates/cli/src" 'seleniumbase_rs_plugin::' keep rs
         scan "$core/src" 'seleniumbase_rs_plugins_builtin::' keep rs
@@ -221,6 +223,7 @@ contract_paths() {
   {
     case $1 in
       plugins)
+        scan "$2" 'seleniumbase_rs_cert_trust::' skip rs
         scan "$2" 'seleniumbase_rs_plugin::' skip rs
         scan "$2" 'seleniumbase_rs_plugins_builtin::' skip rs
         ;;
@@ -273,21 +276,21 @@ check_golden() {
   printf 'ok   companion: golden programs equal the copies in tests/contract_companion/\n'
 }
 
-# check_plugins_rev: both lines of Cargo.toml name the same plugins repository and commit, and
-# the commit is on the main branch of the plugins checkout.
+# check_plugins_rev: every plugins-repo dependency line of Cargo.toml names the same plugins
+# repository and commit, and the commit is on the main branch of the plugins checkout.
 check_plugins_rev() {
   local dir manifest lines revs urls rev
   dir=$(consumer_dir plugins)
   manifest=$core/Cargo.toml
-  lines=$(grep -E '^seleniumbase-rs-plugin(s-builtin)? = ' "$manifest" || true)
-  if [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" != 2 ]; then
-    bad "plugins: expected two plugin lines in Cargo.toml (seleniumbase-rs-plugin and seleniumbase-rs-plugins-builtin)"
+  lines=$(grep -E '^seleniumbase-rs-(cert-trust|plugin|plugins-builtin|plugin-block-resources|plugin-imap) = ' "$manifest" || true)
+  if [ "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" != 5 ]; then
+    bad "plugins: expected five plugins-repo lines in Cargo.toml (cert-trust, plugin, plugins-builtin, plugin-block-resources, plugin-imap)"
     return
   fi
-  revs=$(printf '%s\n' "$lines" | sed -E 's/.*rev = "([0-9a-f]+)".*/\1/' | sort -u)
+  revs=$(printf '%s\n' "$lines" | sed -E 's/.*rev = "([^"]+)".*/\1/' | sort -u)
   urls=$(printf '%s\n' "$lines" | sed -E 's/.*git = "([^"]+)".*/\1/' | sort -u)
   if [ "$(printf '%s\n' "$revs" | wc -l | tr -d ' ')" != 1 ] || [ "$(printf '%s\n' "$urls" | wc -l | tr -d ' ')" != 1 ]; then
-    bad "plugins: the two plugin lines of Cargo.toml name different sources: $(printf '%s ' "$revs" "$urls")"
+    bad "plugins: the plugins-repo lines of Cargo.toml name different sources: $(printf '%s ' "$revs" "$urls")"
     return
   fi
   rev=$revs

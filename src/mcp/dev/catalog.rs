@@ -3,7 +3,7 @@
 use rmcp::model::{ContentBlock, PromptMessage, Role};
 use serde_json::{Map, Value};
 
-use super::{NoBrowser, api};
+use super::{NoBrowser, api, docs};
 use crate::mcp::devtools;
 use crate::mcp::prompts::{PromptArg, PromptDef};
 use crate::mcp::resources::{ResourceBody, ResourceDef};
@@ -16,6 +16,12 @@ pub(super) const DEV_PARITY_URI: &str = "sbrs://dev/parity";
 
 /// URI of the compiled built-in plugins resource.
 pub(super) const DEV_PLUGINS_URI: &str = "sbrs://dev/plugins";
+
+/// URI of the embedded `llms.txt` documentation resource.
+pub(super) const DOCS_LLMS_URI: &str = "sbrs://docs/llms";
+
+/// URI of the embedded `api_index.json` public API index resource.
+pub(super) const DOCS_API_INDEX_URI: &str = "sbrs://docs/api-index";
 
 /// Read-only resources offered by the `dev` server.
 pub(super) fn resources() -> Vec<ResourceDef<NoBrowser>> {
@@ -45,7 +51,26 @@ pub(super) fn resources() -> Vec<ResourceDef<NoBrowser>> {
             "Built-in browser plugins compiled into this build, with their category, enabled \
              state, and summary.",
             "text/plain",
-            |ctx| std::future::ready(Ok(ResourceBody::text(ctx.list_plugins(), "text/plain"))),
+            |ctx| {
+                let text = crate::cli::plugin_cmd::list(ctx.plugin_selection());
+                std::future::ready(Ok(ResourceBody::text(text, "text/plain")))
+            },
+        ),
+        ResourceDef::fixed(
+            DOCS_LLMS_URI,
+            "docs-llms",
+            "LLM quick-reference (llms.txt)",
+            "Embedded `llms.txt` project overview, critical API facts, and documentation links.",
+            "text/markdown",
+            |_ctx| std::future::ready(Ok(ResourceBody::text(docs::LLMS_TXT, "text/markdown"))),
+        ),
+        ResourceDef::fixed(
+            DOCS_API_INDEX_URI,
+            "docs-api-index",
+            "Public API index (api_index.json)",
+            "Embedded `api_index.json` catalog of public `BaseCase` and Pure CDP methods.",
+            "application/json",
+            |_ctx| std::future::ready(Ok(ResourceBody::text(api::INDEX_JSON, "application/json"))),
         ),
     ]
 }
@@ -249,7 +274,16 @@ mod tests {
         let ctx = crate::mcp::ctx::Ctx::<NoBrowser>::new(crate::mcp::Settings::new("out"));
         let list = resources();
         let uris: Vec<&str> = list.iter().map(ResourceDef::uri).collect();
-        assert_eq!(uris, [DEV_FEATURES_URI, DEV_PARITY_URI, DEV_PLUGINS_URI]);
+        assert_eq!(
+            uris,
+            [
+                DEV_FEATURES_URI,
+                DEV_PARITY_URI,
+                DEV_PLUGINS_URI,
+                DOCS_LLMS_URI,
+                DOCS_API_INDEX_URI,
+            ]
+        );
 
         let features = list[0].read(ctx.clone(), DEV_FEATURES_URI).await.unwrap();
         let ResourceBody::Text { text, mime_type } = features else {
@@ -267,11 +301,37 @@ mod tests {
         let parsed: Value = serde_json::from_str(&text).unwrap();
         assert!(parsed["total"].as_u64().unwrap() > 100);
 
-        let plugins = list[2].read(ctx, DEV_PLUGINS_URI).await.unwrap();
+        let plugins = list[2]
+            .read(ctx.clone(), DEV_PLUGINS_URI)
+            .await
+            .expect("plugins resource reads");
         let ResourceBody::Text { text, mime_type } = plugins else {
             panic!("expected text for plugins resource");
         };
         assert_eq!(mime_type, "text/plain");
         assert_ne!(text, "");
+
+        let llms = list[3]
+            .read(ctx.clone(), DOCS_LLMS_URI)
+            .await
+            .expect("llms resource reads");
+        let ResourceBody::Text { text, mime_type } = llms else {
+            panic!("expected markdown text for llms resource");
+        };
+        assert_eq!(mime_type, "text/markdown");
+        assert_eq!(text, docs::LLMS_TXT);
+        assert!(text.contains("# seleniumbase-rs"));
+
+        let api_index = list[4]
+            .read(ctx, DOCS_API_INDEX_URI)
+            .await
+            .expect("api-index resource reads");
+        let ResourceBody::Text { text, mime_type } = api_index else {
+            panic!("expected JSON text for api-index resource");
+        };
+        assert_eq!(mime_type, "application/json");
+        assert_eq!(text, api::INDEX_JSON);
+        let parsed: Value = serde_json::from_str(&text).expect("api-index parses as JSON");
+        assert!(parsed.as_array().expect("api-index is a JSON array").len() > 500);
     }
 }

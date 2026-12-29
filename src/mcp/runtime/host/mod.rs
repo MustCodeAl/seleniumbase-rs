@@ -2,20 +2,36 @@
 
 mod protocol;
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
 
 use rmcp::model::Tool;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use super::ctx::{Closeable, Ctx, Probe, RefVerify, Settings, ToolDef};
+use crate::common::poison::locked;
+
 use super::failure::{FAILURE_PROBE_TIMEOUT, FailureReport, concerns_page, focus_selector};
 use super::journal::CallRecord;
 use super::progress::{Progress, ProgressSink};
 use super::prompts::PromptDef;
 use super::refs;
 use super::resources::ResourceDef;
-use super::tool::{Args, Output, ToolError};
+use super::schema::{Prop, Schema};
+use super::tool::{Args, Effect, Output, ToolError};
+use super::tool_def::{Probe, RefVerify};
+use super::{Closeable, Ctx, Settings, ToolDef};
+
+/// Tool name automatically registered on hosts that declare lazy tool groups.
+pub(crate) const ENABLE_TOOLS_NAME: &str = "enable_tools";
+
+/// Environment variable that exposes every lazy tool group up front when set to `"all"`.
+pub(crate) const MCP_TOOLS_ENV: &str = "SBRS_MCP_TOOLS";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GroupVisibility {
+    Lazy,
+    All,
+}
 
 /// The first line of the text a tool marked [`untrusted`](ToolDef::untrusted)
 /// returns.
@@ -35,6 +51,9 @@ struct Shared<S> {
     resources: Vec<ResourceDef<S>>,
     prompts: Vec<PromptDef>,
     refs_verify: Option<RefVerify<S>>,
+    available_groups: Vec<&'static str>,
+    enabled_groups: Mutex<BTreeSet<String>>,
+    all_tools_visible: bool,
 }
 
 /// A named set of tools and the session they share.
@@ -70,6 +89,64 @@ impl<S: Send + 'static> Host<S> {
         tools: Vec<ToolDef<S>>,
         settings: Settings,
     ) -> Self {
+        let visibility = if std::env::var(MCP_TOOLS_ENV)
+            .is_ok_and(|value| value.trim().eq_ignore_ascii_case("all"))
+        {
+            GroupVisibility::All
+        } else {
+            GroupVisibility::Lazy
+        };
+        Self::build(name, instructions, tools, settings, visibility)
+    }
+
+    /// Assembles a server with every lazy tool group exposed immediately (like `SBRS_MCP_TOOLS=all`).
+    #[must_use]
+    pub fn new_with_all_tools(
+        name: &'static str,
+        instructions: &'static str,
+        tools: Vec<ToolDef<S>>,
+        settings: Settings,
+    ) -> Self {
+        Self::build(name, instructions, tools, settings, GroupVisibility::All)
+    }
+
+    fn build(
+        name: &'static str,
+        instructions: &'static str,
+        mut tools: Vec<ToolDef<S>>,
+        settings: Settings,
+        visibility: GroupVisibility,
+    ) -> Self {
+        let available_groups: Vec<&'static str> = tools
+            .iter()
+            .filter_map(ToolDef::group)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let all_tools_visible = available_groups.is_empty() || visibility == GroupVisibility::All;
+        if !all_tools_visible && !tools.iter().any(|tool| tool.name() == ENABLE_TOOLS_NAME) {
+            let item_schema = json!({
+                "type": "string",
+                "enum": available_groups,
+            });
+            tools.push(ToolDef::new(
+                ENABLE_TOOLS_NAME,
+                "Enable Tools",
+                "Enable one or more lazy tool groups for this session so their tools appear in \
+                 tools/list and become immediately callable.",
+                Effect::Set,
+                Schema::new().required(
+                    "groups",
+                    Prop::array_of(item_schema, "One or more tool group names to enable"),
+                ),
+                |_ctx, _args| async {
+                    Err(ToolError::invalid(
+                        "groups",
+                        "enable_tools must be dispatched through Host::call",
+                    ))
+                },
+            ));
+        }
         let mut tool_index = HashMap::with_capacity(tools.len());
         for (index, tool) in tools.iter().enumerate() {
             // Preserve `Vec::iter().find` first-match precedence if duplicate names exist.
@@ -88,6 +165,9 @@ impl<S: Send + 'static> Host<S> {
                 resources: Vec::new(),
                 prompts: Vec::new(),
                 refs_verify: None,
+                available_groups,
+                enabled_groups: Mutex::new(BTreeSet::new()),
+                all_tools_visible,
             }),
         }
     }
@@ -256,10 +336,95 @@ impl<S: Send + 'static> Host<S> {
         self.shared.name
     }
 
-    /// The names of the tools, in the order they are listed.
+    /// The names of the currently visible tools, in the order they are listed.
     #[must_use]
     pub fn tool_names(&self) -> Vec<&'static str> {
-        self.shared.tools.iter().map(ToolDef::name).collect()
+        self.visible_tool_indices()
+            .into_iter()
+            .map(|idx| self.shared.tools[idx].name())
+            .collect()
+    }
+
+    /// Lazy tool groups registered on this host, sorted alphabetically.
+    #[must_use]
+    pub fn available_tool_groups(&self) -> &[&'static str] {
+        &self.shared.available_groups
+    }
+
+    /// Enables one or more lazy tool groups on this host and returns the newly exposed tool names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ToolError::InvalidArgument`] when `groups` is empty or contains an unknown group.
+    pub fn enable_tool_groups(
+        &self,
+        groups: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<Vec<&'static str>, ToolError> {
+        let mut canonical = Vec::new();
+        for group in groups {
+            let name = group.as_ref();
+            let Some(&known) = self
+                .shared
+                .available_groups
+                .iter()
+                .find(|&&available| available == name)
+            else {
+                return Err(ToolError::invalid(
+                    "groups",
+                    format!(
+                        "unknown tool group '{name}'; available: {}",
+                        self.shared.available_groups.join(", ")
+                    ),
+                ));
+            };
+            canonical.push(known);
+        }
+        if canonical.is_empty() {
+            return Err(ToolError::invalid(
+                "groups",
+                format!(
+                    "pass at least one group; available: {}",
+                    self.shared.available_groups.join(", ")
+                ),
+            ));
+        }
+        let mut enabled = locked(&self.shared.enabled_groups);
+        let mut newly_enabled = Vec::new();
+        for group in canonical {
+            if enabled.insert(group.to_owned()) {
+                newly_enabled.push(group);
+            }
+        }
+        drop(enabled);
+        let added_tools = self
+            .shared
+            .tools
+            .iter()
+            .filter(|tool| tool.group().is_some_and(|g| newly_enabled.contains(&g)))
+            .map(ToolDef::name)
+            .collect();
+        Ok(added_tools)
+    }
+
+    fn visible_tool_indices(&self) -> Vec<usize> {
+        if self.shared.all_tools_visible {
+            return (0..self.shared.tools.len()).collect();
+        }
+        let enabled = locked(&self.shared.enabled_groups);
+        self.shared
+            .tools
+            .iter()
+            .enumerate()
+            .filter(|(_, tool)| tool.group().is_none_or(|group| enabled.contains(group)))
+            .map(|(idx, _)| idx)
+            .collect()
+    }
+
+    fn is_group_enabled(&self, group: &str) -> bool {
+        if self.shared.all_tools_visible {
+            return true;
+        }
+        locked(&self.shared.enabled_groups).contains(group)
     }
 
     /// The names of the tools whose output is page text, which clients are
@@ -274,10 +439,13 @@ impl<S: Send + 'static> Host<S> {
             .collect()
     }
 
-    /// The tools as clients see them: name, description, schema, annotations.
+    /// The currently visible tools as clients see them: name, description, schema, annotations.
     #[must_use]
     pub fn describe_tools(&self) -> Vec<Tool> {
-        self.shared.described_tools.clone()
+        self.visible_tool_indices()
+            .into_iter()
+            .map(|idx| self.shared.described_tools[idx].clone())
+            .collect()
     }
 
     /// The shared context, for tests that inspect or seed the session.
@@ -316,9 +484,23 @@ impl<S: Send + 'static> Host<S> {
         arguments: Map<String, Value>,
         progress: Option<ProgressSink>,
     ) -> Result<Output, ToolError> {
+        if name == ENABLE_TOOLS_NAME && !self.shared.all_tools_visible {
+            return self.handle_enable_tools(&Args::new(arguments));
+        }
         let tool = self
             .find_tool(name)
             .ok_or_else(|| ToolError::UnknownTool(name.to_owned()))?;
+        if let Some(group) = tool.group()
+            && !self.is_group_enabled(group)
+        {
+            return Err(ToolError::invalid(
+                "tool",
+                format!(
+                    "tool '{name}' is in lazy group '{group}'; call {ENABLE_TOOLS_NAME} with \
+                     groups=[\"{group}\"] first (or set {MCP_TOOLS_ENV}=all)"
+                ),
+            ));
+        }
         let arguments = self.resolve_refs(arguments).await?;
         let logged_args = CallRecord::shorten_arguments(&arguments);
         let started = std::time::Instant::now();
@@ -390,6 +572,37 @@ impl<S: Send + 'static> Host<S> {
         }
     }
 
+    fn handle_enable_tools(&self, args: &Args) -> Result<Output, ToolError> {
+        let raw = args
+            .value("groups")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ToolError::invalid("groups", "expected a non-empty array of group names")
+            })?;
+        let mut groups = Vec::with_capacity(raw.len());
+        for item in raw {
+            let group = item
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    ToolError::invalid("groups", "every group name must be a non-empty string")
+                })?;
+            groups.push(group);
+        }
+        let added_tools = self.enable_tool_groups(&groups)?;
+        let active_groups: Vec<String> = locked(&self.shared.enabled_groups)
+            .iter()
+            .cloned()
+            .collect();
+        Ok(json!({
+            "enabled_groups": active_groups,
+            "added_tools": added_tools,
+            "available_groups": self.shared.available_groups,
+        })
+        .into())
+    }
+
     fn find_tool(&self, name: &str) -> Option<&ToolDef<S>> {
         self.shared
             .tool_index
@@ -415,8 +628,8 @@ mod tests {
 
     use super::protocol::{ToolTrust, error_result};
     use super::*;
-    use crate::mcp::ctx::ProbeFuture;
     use crate::mcp::refs::{RefEntry, RefFuture, RefProbe};
+    use crate::mcp::tool_def::ProbeFuture;
 
     #[test]
     fn output_paths_stay_inside_the_output_directory() {
@@ -653,5 +866,63 @@ mod tests {
                 "{folder:?}/{file:?} should be refused, got {outcome:?}"
             );
         }
+    }
+
+    #[test]
+    fn lazy_tool_groups_enable_from_str_slices_and_gate_list_changed_capability() {
+        let make_tools = || {
+            vec![
+                ToolDef::new(
+                    "core_tool",
+                    "Core",
+                    "Always visible.",
+                    crate::mcp::tool::Effect::Observe,
+                    crate::mcp::schema::Schema::new(),
+                    |_ctx: Ctx<()>, _args: Args| async { Ok(Output::from("ok")) },
+                ),
+                ToolDef::new(
+                    "extra_tool",
+                    "Extra",
+                    "Lazy tool.",
+                    crate::mcp::tool::Effect::Observe,
+                    crate::mcp::schema::Schema::new(),
+                    |_ctx: Ctx<()>, _args: Args| async { Ok(Output::from("ok")) },
+                )
+                .in_group("extra"),
+            ]
+        };
+
+        let lazy: Host<()> = Host::build(
+            "test-lazy",
+            "",
+            make_tools(),
+            Settings::new("out"),
+            GroupVisibility::Lazy,
+        );
+        let lazy_tools_cap = lazy
+            .get_info()
+            .capabilities
+            .tools
+            .expect("tools capability advertised");
+        assert_eq!(lazy_tools_cap.list_changed, Some(true));
+
+        let added = lazy
+            .enable_tool_groups(["extra"])
+            .expect("enabling known group succeeds");
+        assert_eq!(added, vec!["extra_tool"]);
+        assert!(lazy.is_group_enabled("extra"));
+
+        let eager: Host<()> =
+            Host::new_with_all_tools("test-eager", "", make_tools(), Settings::new("out"));
+        let eager_tools_cap = eager
+            .get_info()
+            .capabilities
+            .tools
+            .expect("tools capability advertised");
+        assert_ne!(
+            eager_tools_cap.list_changed,
+            Some(true),
+            "all-tools-visible hosts must not advertise tool list_changed"
+        );
     }
 }

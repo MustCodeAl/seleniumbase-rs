@@ -1,13 +1,12 @@
 //! SeleniumBase MCP server.
 //!
-//! Serves one of four toolsets to an MCP client over stdio:
+//! Serves one of three toolsets to an MCP client over stdio:
 //!
 //! - `cdp`: Chrome over the DevTools Protocol, with no WebDriver.
-//! - `driver`: the `Driver()` toolset over WebDriver.
-//! - `sb`: the broader `SB()` toolset over WebDriver, plus this crate's
+//! - `sb`: the full `SB()` toolset over WebDriver, plus this crate's
 //!   stealth tools (the default).
 //! - `dev`: development, library, command-line and diagnostics tools; it starts
-//!   no browser, so it runs next to one of the others.
+//!   no browser, so it runs next to either browser server.
 //!
 //! ```bash
 //! cargo run --bin sbrs-mcp --features mcp-server -- --server cdp
@@ -86,7 +85,7 @@ use mcp_cmd::Command;
     args_conflicts_with_subcommands
 )]
 struct Cli {
-    /// Which toolset to serve: cdp, driver, sb (the default) or dev (development tools, no browser) (SB_MCP_SERVER)
+    /// Which toolset to serve: cdp, sb (the default) or dev (development tools, no browser) (SB_MCP_SERVER)
     #[usage(long)]
     server: Option<Profile>,
     /// Give every browser the server starts a built-in plugin (SB_PLUGINS; repeatable)

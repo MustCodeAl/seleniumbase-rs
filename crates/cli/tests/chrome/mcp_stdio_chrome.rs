@@ -406,11 +406,7 @@ fn names(tools: &[Value]) -> Vec<&str> {
 #[tokio::test]
 async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
     let dir = tempfile::tempdir().unwrap();
-    for (server, name) in [
-        ("cdp", "seleniumbase-cdp"),
-        ("driver", "seleniumbase-driver"),
-        ("sb", "seleniumbase-sb"),
-    ] {
+    for (server, name) in [("cdp", "seleniumbase-cdp"), ("sb", "seleniumbase-sb")] {
         let mut mcp = Client::spawn(server, &dir.path().join(server));
 
         let init = mcp.initialize().await;
@@ -456,21 +452,14 @@ async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
                 "{server} lacks {needed}: {listed:?}"
             );
         }
-        match server {
-            "driver" => assert_eq!(
-                listed.len(),
-                44,
-                "the Driver() toolset, the debugging and page tools: {listed:?}"
-            ),
-            "sb" => assert!(
+        if server == "sb" {
+            assert!(
                 listed.len() > 80,
                 "the SB() toolset and ours: {}",
                 listed.len()
-            ),
-            _ => {}
+            );
         }
-        // The debugging tools: the `driver` server has the ones that run on its engine
-        // without recording network events.
+        // The debugging tools shared across browser servers.
         for needed in [
             "inspect_page",
             "suggest_selectors",
@@ -568,6 +557,7 @@ async fn the_dev_server_speaks_mcp_over_stdio_and_needs_no_browser() {
         [
             "find_api",
             "parity_lookup",
+            "query_docs",
             "python_to_rust",
             "scaffold",
             "scaffold_plugin",
@@ -1145,10 +1135,10 @@ async fn the_sb_server_runs_a_whole_session_over_stdio() {
 #[tokio::test]
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
-async fn the_driver_server_runs_a_session_in_undetected_mode_and_leaves_cleanly() {
-    let dir = tempfile::tempdir().unwrap();
+async fn the_sb_server_runs_a_session_in_undetected_mode_and_leaves_cleanly() {
+    let dir = tempfile::tempdir().expect("tempdir");
     let base = serve();
-    let mut mcp = Client::spawn("driver", dir.path());
+    let mut mcp = Client::spawn("sb", dir.path());
     mcp.initialize().await;
 
     // What a client does first: the defaults, which turn undetected mode on.
@@ -1198,7 +1188,7 @@ async fn the_driver_server_runs_a_session_in_undetected_mode_and_leaves_cleanly(
         "submitted:buyer@example.test"
     );
 
-    mcp.text("save_screenshot", json!({ "filename": "shot.png" }))
+    mcp.text("save_screenshot", json!({ "name": "shot.png" }))
         .await;
     let png = std::fs::read(dir.path().join("out").join("shot.png")).expect("the screenshot");
     assert!(png.starts_with(b"\x89PNG"));

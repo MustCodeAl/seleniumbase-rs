@@ -15,7 +15,7 @@ use rmcp::service::{RequestContext, RoleServer};
 use tracing::info;
 
 use crate::common::shutdown::{cleanup_within, spawn_cleanup};
-use crate::mcp::ctx::Closeable;
+use crate::mcp::Closeable;
 use crate::mcp::host::Host;
 
 /// The sessions that are alive, each with its `Host`.

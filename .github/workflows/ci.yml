@@ -94,9 +94,6 @@ jobs:
             features: ""
             cache_key: default
           - os: ubuntu-latest
-            features: "s3"
-            cache_key: s3
-          - os: ubuntu-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf
           # The `sb` fixtures and the Gherkin steps: the mock-driven tests of `testing` and `bdd`.
@@ -111,9 +108,6 @@ jobs:
             features: ""
             cache_key: default
           - os: macos-latest
-            features: "s3"
-            cache_key: s3
-          - os: macos-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf
           - os: macos-latest
@@ -122,9 +116,6 @@ jobs:
           - os: windows-latest
             features: ""
             cache_key: default
-          - os: windows-latest
-            features: "s3"
-            cache_key: s3
           - os: windows-latest
             features: "mcp-server,pdf"
             cache_key: mcp-pdf

@@ -224,7 +224,7 @@ fn plugin_info_shows_what_a_plugin_declares() {
     for expected in [
         "category      privacy",
         "enabled       no",
-        "a Chromium-based browser",
+        "needs         -",
         "launch.args",
         "enforced",
         "--plugin-opt 'shield.KEY=VALUE'",
@@ -236,25 +236,29 @@ fn plugin_info_shows_what_a_plugin_declares() {
 
 #[test]
 fn plugin_info_shows_what_the_task_plugins_declare() {
-    for (name, category, capabilities) in [
+    for (name, category, needs, capabilities) in [
         (
             "fetcher",
             "core",
+            "needs         a Chromium-based browser",
             &["page.evaluate", "net.intercept", "net.observe", "task"][..],
         ),
         (
             "extractor",
             "core",
+            "needs         -",
             &["page.evaluate", "page.navigate", "task"][..],
         ),
         (
             "batcher",
             "environment",
+            "needs         a Chromium-based browser",
             &["contexts", "page.evaluate", "page.navigate", "task"][..],
         ),
         (
             "crawler",
             "testing",
+            "needs         a Chromium-based browser",
             &[
                 "net.observe",
                 "page.evaluate",
@@ -274,7 +278,7 @@ fn plugin_info_shows_what_the_task_plugins_declare() {
         for expected in [
             category.as_str(),
             "enabled       no",
-            "a Chromium-based browser",
+            needs,
             options.as_str(),
         ]
         .into_iter()

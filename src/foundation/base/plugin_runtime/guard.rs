@@ -29,18 +29,37 @@ use serde_json::{Value, json};
 /// The command that sets a tab's blocklist.
 pub(crate) const SET_BLOCKED_URLS: &str = "Network.setBlockedURLs";
 
-/// Refuses the commands of the `Fetch` domain and the deprecated
-/// `Network.setRequestInterception`, which pauses requests the same way.
+/// WebDriver BiDi network commands that pause, modify, or answer intercepted requests.
+const BIDI_INTERCEPTION_METHODS: &[&str] = &[
+    "network.addIntercept",
+    "network.removeIntercept",
+    "network.continueRequest",
+    "network.continueResponse",
+    "network.continueWithAuth",
+    "network.failRequest",
+    "network.provideResponse",
+];
+
+/// Refuses CDP `Fetch.*` / `Network.setRequestInterception` and WebDriver BiDi
+/// `network.*` request-interception commands, which pause or answer requests
+/// owned by the host.
 ///
 /// # Errors
 ///
-/// [`PluginError::Other`] naming `method` and what to send instead.
+/// [`PluginError::Other`] naming `method` and why the host refuses it.
 pub(crate) fn refuse_interception(method: &str) -> Result<(), PluginError> {
     if method.starts_with("Fetch.") || method == "Network.setRequestInterception" {
         return Err(PluginError::other(format!(
             "{method} is not available to plugins: the host owns request interception (one \
              Fetch.enable per tab, shared with the library's proxy login), so a plugin cannot \
              enable, change or answer it. To stop requests, send Network.setBlockedURLs"
+        )));
+    }
+    if BIDI_INTERCEPTION_METHODS.contains(&method) {
+        return Err(PluginError::other(format!(
+            "{method} is not available to plugins: the host owns WebDriver BiDi network \
+             interception (shared with the library's proxy login and ad-block), so a plugin \
+             cannot add, remove, or answer network intercepts"
         )));
     }
     Ok(())
@@ -116,6 +135,37 @@ mod tests {
             "Page.navigate",
         ] {
             refuse_interception(method).unwrap_or_else(|error| panic!("{method}: {error}"));
+        }
+    }
+
+    #[test]
+    fn bidi_network_interception_commands_are_refused() {
+        for method in [
+            "network.addIntercept",
+            "network.removeIntercept",
+            "network.continueRequest",
+            "network.continueResponse",
+            "network.continueWithAuth",
+            "network.failRequest",
+            "network.provideResponse",
+        ] {
+            let error = refuse_interception(method)
+                .expect_err("BiDi network interception command must be refused")
+                .to_string();
+            assert!(error.contains(method), "{error}");
+            assert!(
+                error.contains("WebDriver BiDi network interception"),
+                "{error}"
+            );
+        }
+        for method in [
+            "network.setCacheBehavior",
+            "network.setExtraHeaders",
+            "script.addPreloadScript",
+            "browsingContext.getTree",
+        ] {
+            refuse_interception(method)
+                .unwrap_or_else(|error| panic!("non-interception BiDi {method} refused: {error}"));
         }
     }
 

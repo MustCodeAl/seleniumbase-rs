@@ -504,3 +504,76 @@ async fn probe_browser_supports_firefox_edge_and_brave() {
         })
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn probe_browser_skips_safari_version_flag_and_uses_embedded_chromium_for_vivaldi_opera() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let mut cache = VersionCache::disabled();
+
+    // Safari binary without an Info.plist must never be invoked with `--version`.
+    let safari_marker = dir.path().join("safari-ran");
+    let fake_safari = dir.path().join("Safari");
+    std::fs::write(
+        &fake_safari,
+        format!(
+            "#!/bin/sh\ntouch '{}'\necho 'Safari 18.0'\n",
+            safari_marker.display()
+        ),
+    )
+    .expect("write fake safari script");
+    std::fs::set_permissions(&fake_safari, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fake safari");
+    let safari_probe = probe_browser(
+        Browser::Safari,
+        &BrowserLocation::Found(fake_safari),
+        &DriverLookup::NotFound,
+        &mut cache,
+        now,
+    )
+    .await;
+    assert_eq!(safari_probe.segment, None);
+    assert!(
+        !safari_marker.exists(),
+        "Safari --version must never be executed"
+    );
+
+    // Vivaldi reports marketing version 7.x alongside embedded Chromium 134.x.
+    let vivaldi = driver_script(
+        dir.path(),
+        "vivaldi",
+        "Vivaldi 7.3.3635.9 (Chromium 134.0.6998.178)",
+    );
+    let chromedriver = driver_script(dir.path(), "chromedriver", "ChromeDriver 134.0.6998.178");
+    let vivaldi_probe = probe_browser(
+        Browser::Vivaldi,
+        &BrowserLocation::Found(vivaldi),
+        &DriverLookup::Found(chromedriver),
+        &mut cache,
+        now,
+    )
+    .await;
+    assert_eq!(
+        vivaldi_probe.segment,
+        Some(Segment {
+            browser: "vivaldi".to_owned(),
+            major: 134,
+            driver: DriverStatus::Ready,
+        })
+    );
+
+    // Opera with marketing version only must not leak 117 as a Chromium milestone.
+    let opera = driver_script(dir.path(), "opera", "Opera 117.0.5408.53");
+    let opera_probe = probe_browser(
+        Browser::Opera,
+        &BrowserLocation::Found(opera),
+        &DriverLookup::NotFound,
+        &mut cache,
+        now,
+    )
+    .await;
+    assert_eq!(opera_probe.segment, None);
+}

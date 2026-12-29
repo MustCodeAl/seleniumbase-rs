@@ -24,39 +24,8 @@ fn crypto_error(context: &str, error: ring::error::Unspecified) -> SeleniumBaseE
     SeleniumBaseError::unsupported(context).with_source(CryptoFailure(error))
 }
 
-/// Scrambles `plaintext` by XOR-ing it with the repeating `key`, then writes it as Base64.
-///
-/// This is not encryption: use [`encrypt_with_passphrase`] for a secret. [`xor_deobfuscate`]
-/// reverses it.
-#[must_use]
-pub fn xor_obfuscate(plaintext: &str, key: &str) -> String {
-    let bytes: Vec<u8> = plaintext
-        .bytes()
-        .zip(key.bytes().cycle())
-        .map(|(a, b)| a ^ b)
-        .collect();
-    base64::engine::general_purpose::STANDARD.encode(&bytes)
-}
-
-/// Reverses [`xor_obfuscate`]: reads the Base64, XORs it with the repeating `key` and returns the
-/// result as text.
-///
-/// # Errors
-///
-/// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `ciphertext` is not Base64 or the result is
-/// not UTF-8 (a wrong key usually gives the latter).
-pub fn xor_deobfuscate(ciphertext: &str, key: &str) -> Result<String, SeleniumBaseError> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(ciphertext)
-        .map_err(|e| SeleniumBaseError::invalid_config("bad base64").with_source(e))?;
-    let plain: Vec<u8> = bytes
-        .iter()
-        .zip(key.bytes().cycle())
-        .map(|(&a, b)| a ^ b)
-        .collect();
-    String::from_utf8(plain)
-        .map_err(|e| SeleniumBaseError::invalid_config("invalid utf8").with_source(e))
-}
+#[doc(inline)]
+pub use super::obfuscate::{xor_deobfuscate, xor_obfuscate};
 
 /// Encrypts `plaintext` with AES-256-GCM under the raw 32-byte `key` and a random nonce.
 /// Encrypts `plaintext` with AES-256-GCM using a raw 32-byte key.

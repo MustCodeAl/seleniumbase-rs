@@ -27,7 +27,16 @@ fn pinned_rev(manifest: &Table) -> String {
 }
 
 /// All dependencies on the plugins repository.
-const PLUGINS_REPO_DEPS: [&str; 4] = [
+const PLUGINS_REPO_DEPS: [&str; 5] = [
+    "seleniumbase-rs-cert-trust",
+    "seleniumbase-rs-plugin",
+    "seleniumbase-rs-plugins-builtin",
+    "seleniumbase-rs-plugin-block-resources",
+    "seleniumbase-rs-plugin-imap",
+];
+
+/// Feature-gated plugin dependencies on the plugins repository (`optional = true`).
+const OPTIONAL_PLUGINS_REPO_DEPS: [&str; 4] = [
     "seleniumbase-rs-plugin",
     "seleniumbase-rs-plugins-builtin",
     "seleniumbase-rs-plugin-block-resources",
@@ -105,12 +114,22 @@ fn the_plugins_repo_dependencies_use_one_source_spec() {
             Some(pinned_rev(&manifest).as_str()),
             "`{name}` is pinned to the same commit of the plugins repository"
         );
+    }
+    for name in OPTIONAL_PLUGINS_REPO_DEPS {
+        let dependency = &manifest["dependencies"][name];
         assert_eq!(
             dependency.get("optional").and_then(Value::as_bool),
             Some(true),
             "`{name}` is optional: a build without plugins does not fetch it"
         );
     }
+    assert_eq!(
+        manifest["dependencies"]["seleniumbase-rs-cert-trust"]
+            .get("optional")
+            .and_then(Value::as_bool),
+        None,
+        "`seleniumbase-rs-cert-trust` is always available for core TLS SPKI pinning"
+    );
 }
 
 #[test]
@@ -165,6 +184,8 @@ fn the_lockfile_resolves_both_to_one_package_source() {
     );
     let builtin = sources("seleniumbase-rs-plugins-builtin");
     assert_eq!(builtin, api, "the aggregator comes from the same source");
+    let cert_trust = sources("seleniumbase-rs-cert-trust");
+    assert_eq!(cert_trust, api, "cert-trust comes from the same source");
 }
 
 /// The feature a name stands for, as its list of entries.

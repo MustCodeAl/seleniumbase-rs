@@ -18,21 +18,27 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::NoBrowser;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::json_output;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The index of public methods, written by `index_gen`.
-const INDEX_JSON: &str = include_str!("api_index.json");
+pub(super) const INDEX_JSON: &str = include_str!("api_index.json");
 
 /// Compact summary of `parity/api.toml` for the `sbrs://dev/parity` resource.
 pub(super) fn parity_summary() -> Value {
     parity::summary()
 }
 
+/// Iterates over every `(surface, name, entry)` in the embedded `parity/api.toml` manifest.
+pub(super) fn parity_entries()
+-> impl Iterator<Item = (&'static str, &'static str, &'static toml::Table)> {
+    parity::all_entries()
+}
+
 /// Most entries one call returns.
-const MAX_LIMIT: usize = 50;
+pub(super) const MAX_LIMIT: usize = 50;
 
 /// One public method in the index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,11 +64,18 @@ pub(super) struct ApiEntry {
 
 /// Pre-lowercased view of an [`ApiEntry`] built once at first search so
 /// `find_api` never re-lowercases non-ASCII doc strings on every call.
-struct IndexedEntry {
-    entry: ApiEntry,
-    name_lower: String,
-    owner_lower: String,
-    doc_lower: String,
+#[derive(Debug)]
+pub(super) struct IndexedEntry {
+    pub(super) entry: ApiEntry,
+    pub(super) name_lower: String,
+    pub(super) owner_lower: String,
+    pub(super) doc_lower: String,
+}
+
+/// Returns the cached embedded API index entries with pre-lowercased search fields.
+#[must_use]
+pub(super) fn indexed_entries() -> &'static [IndexedEntry] {
+    indexed()
 }
 
 /// The embedded index with pre-lowercased search fields.

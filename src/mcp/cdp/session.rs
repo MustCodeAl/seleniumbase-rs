@@ -1,14 +1,67 @@
 //! Starting and closing the browser, and what is known about the session.
 
+use std::path::Path;
+
 use serde_json::json;
 
 use super::Cdp;
+use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{ChromiumPreference, Ctx, Started, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
-use crate::mcp::support::nonempty;
+use crate::mcp::support::{nonempty, parse_plugins_subset};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
-use crate::sb_cdp::{Browser, LaunchOptions};
+use crate::mcp::{Ctx, Started, ToolDef};
+use crate::sb_cdp::{Browser, LaunchOptions, LaunchOptionsBuilder};
+
+/// Whether `start_browser` requested Chromium explicitly or left the default browser selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChromiumPreference {
+    Default,
+    UseChromium,
+}
+
+fn configure_cdp_launch(
+    browser_binary: Option<&Path>,
+    plugins: &PluginSelection,
+    requested_plugins: Option<&PluginSelection>,
+    mut options: LaunchOptionsBuilder,
+    chromium: ChromiumPreference,
+    browser: Option<crate::base::kind::Browser>,
+) -> Result<LaunchOptions, ToolError> {
+    if let Some(path) = browser_binary {
+        if chromium == ChromiumPreference::UseChromium {
+            return Err(ToolError::invalid(
+                "use_chromium",
+                "the operator set the browser executable (SB_CHROME_BIN), so use_chromium \
+                 cannot change it",
+            ));
+        }
+        if browser.is_some() {
+            return Err(ToolError::invalid(
+                "browser",
+                "the operator set the browser executable (SB_CHROME_BIN), so browser \
+                 cannot change it",
+            ));
+        }
+        options = options.executable_path(path);
+    }
+    plugins.ensure_supported()?;
+    #[cfg(feature = "plugins")]
+    let options = options.plugin_selection(plugins);
+    let options = options.build()?;
+    if let Some(subset) = requested_plugins {
+        subset.ensure_supported()?;
+    }
+    #[cfg(feature = "plugins")]
+    let options = if let Some(subset) = requested_plugins {
+        let mut options = options;
+        options.plugins = crate::plugin_host::build(subset)?;
+        options
+    } else {
+        options
+    };
+    Ok(options)
+}
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![
@@ -63,10 +116,15 @@ pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
         ToolDef::new(
             "close_browser",
             "Close Browser",
-            "Close the browser session and everything in it: tabs, cookies and history. Safe \
-             to call when nothing is running.",
+            "Close the browser session (or detach without terminating an externally attached \
+             browser). Safe to call when nothing is running.",
             Effect::Set,
-            Schema::new(),
+            Schema::new().optional(
+                "detach",
+                Prop::boolean(
+                    "Disconnect without terminating an externally attached browser (defaults to true for attached sessions)",
+                ),
+            ),
             close_browser,
         ),
         ToolDef::new(
@@ -156,20 +214,15 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     if let Some(proxy) = nonempty(&args, "proxy")? {
         options = options.proxy(proxy);
     }
-    let requested_plugins =
-        ctx.with_plugins(|operator| crate::mcp::webdriver::parse_plugins_subset(&args, operator))?;
-    #[cfg_attr(
-        not(feature = "plugins"),
-        expect(unused_mut, reason = "mutated only when plugins feature is enabled")
-    )]
-    let mut options = ctx.configure_cdp_launch(options, chromium, browser)?;
-    if let Some(subset) = requested_plugins {
-        subset.ensure_supported()?;
-        #[cfg(feature = "plugins")]
-        {
-            options.plugins = crate::plugin_host::build(&subset)?;
-        }
-    }
+    let requested_plugins = parse_plugins_subset(&args, ctx.plugin_selection())?;
+    let options = configure_cdp_launch(
+        ctx.browser_binary(),
+        ctx.plugin_selection(),
+        requested_plugins.as_ref(),
+        options,
+        chromium,
+        browser,
+    )?;
 
     let browser_label = browser.map_or(
         if use_chromium { "chromium" } else { "chrome" },
@@ -191,12 +244,19 @@ async fn start_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     .into())
 }
 
-async fn close_browser(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> {
+async fn close_browser(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
+    let detach_arg = args.opt_bool("detach")?;
     let Some(cdp) = ctx.take().await else {
         return Ok("No browser session is currently running.".into());
     };
-    cdp.browser.close().await?;
-    Ok("The browser session was closed.".into())
+    let detach = detach_arg.unwrap_or(cdp.attached);
+    if detach {
+        cdp.browser.detach().await?;
+        Ok("Detached from the browser session (browser kept running).".into())
+    } else {
+        cdp.browser.close_force().await?;
+        Ok("The browser session was closed.".into())
+    }
 }
 
 async fn get_devtools_endpoint(ctx: Ctx<Cdp>) -> Result<Output, ToolError> {
@@ -234,10 +294,7 @@ async fn get_page_info(ctx: Ctx<Cdp>, _args: Args) -> Result<Output, ToolError> 
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
-    use crate::config::plugins::PluginSelection;
     use crate::mcp::Settings;
 
     #[test]
@@ -325,5 +382,49 @@ mod tests {
             "{conflict:?}"
         );
         assert!(host.ctx().try_session().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn close_browser_detach_skips_browser_close_while_force_close_sends_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let host = super::super::host(Settings::new(dir.path()));
+
+        let (browser_detach, ctrl_detach) = Browser::new_mocked();
+        let cdp_detach = Cdp::attach(browser_detach)
+            .await
+            .expect("attach mocked cdp for detach");
+        host.ctx()
+            .start(async move { Ok::<_, ToolError>(cdp_detach) })
+            .await
+            .expect("seed detach session");
+        host.call(
+            "close_browser",
+            serde_json::from_value(json!({ "detach": true })).expect("object args"),
+        )
+        .await
+        .expect("detach close_browser");
+        assert!(
+            ctrl_detach.calls_to("Browser.close").is_empty(),
+            "close_browser(detach=true) must not send Browser.close"
+        );
+
+        let (browser_close, ctrl_close) = Browser::new_mocked();
+        let cdp_close = Cdp::attach(browser_close)
+            .await
+            .expect("attach mocked cdp for close");
+        host.ctx()
+            .start(async move { Ok::<_, ToolError>(cdp_close) })
+            .await
+            .expect("seed close session");
+        host.call(
+            "close_browser",
+            serde_json::from_value(json!({ "detach": false })).expect("object args"),
+        )
+        .await
+        .expect("force close_browser");
+        assert!(
+            !ctrl_close.calls_to("Browser.close").is_empty(),
+            "close_browser(detach=false) must send Browser.close"
+        );
     }
 }

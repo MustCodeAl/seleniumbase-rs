@@ -141,6 +141,12 @@ fn firefox_devtools_proxy_prefs(
             .map(seleniumbase_rs::ProxyPreset::proxy_bypass_list)
             .unwrap_or_default();
         prefs.extend(parsed.firefox_preferences(&bypass));
+        if proxy_preset.is_some() {
+            prefs.insert(
+                "network.proxy.allow_hijacking_localhost".to_owned(),
+                json!(true),
+            );
+        }
     }
     Ok(prefs)
 }
@@ -185,7 +191,23 @@ async fn run_firefox_devtools(
         .ok_or("Firefox was not found on this machine; install it or pass --browser-path")?;
     let tls_flags = resolve_devtools_tls_flags(args)?;
     let proxy = resolve_proxy(args.proxy.as_deref(), args.proxy_list.as_deref())?;
-    let proxy_prefs = firefox_devtools_proxy_prefs(proxy.as_deref(), tls_flags.proxy_preset)?;
+    let mut proxy_prefs = firefox_devtools_proxy_prefs(proxy.as_deref(), tls_flags.proxy_preset)?;
+    if let Some(ua) = args.agent.as_deref() {
+        proxy_prefs.insert("general.useragent.override".to_owned(), json!(ua));
+    }
+    if let Some(locale) = args.locale.as_deref() {
+        proxy_prefs.insert("intl.accept_languages".to_owned(), json!(locale));
+    }
+    if args.ad_block {
+        eprintln!(
+            "note: Firefox CLI remote debugging does not install ad-block rules automatically; pass --ad-block via WebDriver BiDi or FirefoxBidiOptions."
+        );
+    }
+    if args.extension_dir.is_some() {
+        eprintln!(
+            "note: Firefox CLI remote debugging does not load unpacked --extension-dir flags; install add-ons through FirefoxBidiBrowser or WebDriver."
+        );
+    }
     if let Some(cert) = &tls_flags.ca_cert {
         eprintln!(
             "note: Firefox CLI remote debugging does not accept a --ca-cert CLI flag; import {} into the Firefox profile or pass acceptInsecureCerts via WebDriver BiDi.",
@@ -243,7 +265,7 @@ async fn run_firefox_devtools(
         println!("{name} remote debugging / WebDriver BiDi listening:");
         println!("  HTTP endpoint: {http_url}");
         println!("  BiDi WebSocket: {ws_url}");
-        println!("  sbrs-mcp (Firefox): sbrs-mcp --server sb --browser firefox");
+        println!("  sbrs-mcp (Firefox): SB_BROWSER=firefox sbrs-mcp --server sb");
     }
     tokio::select! {
         signal = shutdown.recv() => {

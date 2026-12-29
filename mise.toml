@@ -136,7 +136,7 @@ run = [
   "cargo doc -p seleniumbase-rs --no-deps --no-default-features",
   "cargo doc -p seleniumbase-rs-cdp --no-deps",
   'cargo doc --no-deps --features "mcp-server test-util testing bdd profiling"',
-  'cargo doc --no-deps --features "mcp-server test-util testing bdd allure tui plugins turso gui visual pdf s3 profiling"',
+  'cargo doc --no-deps --features "mcp-server test-util testing bdd allure tui plugins turso gui visual pdf profiling"',
 ]
 
 [tasks.diagrams]
@@ -225,19 +225,19 @@ run = [
 
 # The library has no `playwright` feature (Stealthy Playwright Mode is the workspace crate
 # crates/playwright), so it is in neither feature list below. They need the system packages of the
-# `gui` and `s3` features.
+# `gui` feature.
 [tasks.test-all]
 description = "Run tests with all optional features enabled"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0", MBX_SCHEDULER_TESTS = "1" }
 run = [
-  "cargo nextest run --features s3,mcp-server,full-tracing,gui,tui,pdf",
-  "cargo test --doc --features s3,mcp-server,full-tracing,gui,tui,pdf",
+  "cargo nextest run --features mcp-server,full-tracing,gui,tui,pdf",
+  "cargo test --doc --features mcp-server,full-tracing,gui,tui,pdf",
 ]
 
 [tasks.build]
 description = "Build the library and all binaries (the command line is crates/cli)"
 env = { CARGO_INCREMENTAL = "0", CARGO_PROFILE_DEV_DEBUG = "0" }
-run = "cargo build --all-targets --features s3,mcp-server,full-tracing,gui,tui,pdf"
+run = "cargo build --all-targets --features mcp-server,full-tracing,gui,tui,pdf"
 
 [tasks.deny]
 description = "Dependency licences, advisories and sources"

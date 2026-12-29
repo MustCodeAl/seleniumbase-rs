@@ -259,7 +259,7 @@ fn plan_input<'a>(only: Only, plugins: &'a [String], options: &'a [String]) -> P
     PlanInput {
         exe: EXE,
         name: "seleniumbase",
-        browser: "driver",
+        browser: "sb",
         output_dir: "/data/out",
         plugins,
         plugin_opts: options,
@@ -273,7 +273,7 @@ fn the_plan_has_a_browser_entry_and_a_dev_entry_with_the_same_output_folder() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].name, "seleniumbase");
     assert_eq!(entries[0].spec.command, EXE);
-    assert_eq!(entries[0].spec.args, ["--server", "driver"]);
+    assert_eq!(entries[0].spec.args, ["--server", "sb"]);
     assert_eq!(entries[1].name, "seleniumbase-dev");
     assert_eq!(entries[1].spec.command, EXE);
     assert_eq!(entries[1].spec.args, ["--server", "dev"]);
@@ -304,7 +304,7 @@ fn plugin_flags_go_to_the_browser_entry_only() {
         entries[0].spec.args,
         [
             "--server",
-            "driver",
+            "sb",
             "--plugin",
             "shield",
             "--plugin",

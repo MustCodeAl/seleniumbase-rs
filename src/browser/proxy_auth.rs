@@ -14,8 +14,6 @@
 //! A remote WebDriver server does not share its browser's DevTools endpoint, so
 //! a proxy with a login is refused there before anything starts.
 
-use std::net::IpAddr;
-
 use futures_util::StreamExt as _;
 use serde::Serialize;
 use serde_json::Value;
@@ -149,10 +147,7 @@ fn server_is_local(url: &str) -> bool {
     let Some(host) = parsed.as_ref().and_then(reqwest::Url::host_str) else {
         return false;
     };
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    host.eq_ignore_ascii_case("localhost")
-        || host.to_ascii_lowercase().ends_with(".localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    crate::base::net_host::is_loopback_host(host)
 }
 
 /// The `host:port` of the browser's DevTools endpoint, from the capabilities

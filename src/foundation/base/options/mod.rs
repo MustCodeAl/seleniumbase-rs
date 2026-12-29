@@ -65,6 +65,8 @@ mod page_load;
 mod plugins;
 #[path = "net/proxy.rs"]
 mod proxy;
+#[path = "net/proxy_rules.rs"]
+mod proxy_rules;
 #[path = "net/proxy_settings.rs"]
 mod proxy_settings;
 #[path = "net/tls.rs"]
@@ -91,12 +93,11 @@ pub use chromium_args::parse_chromium_args;
 pub(crate) use chromium_args::switch_args;
 pub use chromium_settings::ChromiumSettings;
 
+pub use crate::base::net_host::{is_loopback_host, is_loopback_ip, is_public_ip};
 pub use device::{
     DeviceMetrics, MOBILE_USER_AGENT, default_mobile_user_agent, mobile_user_agent_for_binary,
     mobile_user_agent_for_major,
 };
-#[cfg(feature = "webdriver")]
-pub(crate) use device::{MAX_PLIST_BYTES, parse_chromium_major};
 pub(crate) use device::{MobileEmulation, emulated_phone_for, mobile_user_agent_for_browser};
 pub use driver::{DriverVersion, ReleaseChannel};
 #[cfg(feature = "webdriver")]

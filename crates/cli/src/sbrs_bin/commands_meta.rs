@@ -192,6 +192,7 @@ impl Commands {
             | Self::ImportPlaywright { .. }
             | Self::ImportPuppeteer { .. }
             | Self::Devtools { .. }
+            | Self::Session(_)
             | Self::Plugin(_)
             | Self::Trace(_)
             | Self::Har(_) => false,

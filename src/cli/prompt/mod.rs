@@ -21,9 +21,10 @@
 //!     major: 155,
 //!     driver: DriverStatus::Ready,
 //! };
-//! let format: PromptFormat = "{browser} {major} {driver}".parse().unwrap();
+//! let format: PromptFormat = "{browser} {major} {driver}".parse()?;
 //! assert_eq!(format.render(&segment, Marks::Unicode), "chrome 155 ✓driver");
 //! assert_eq!(format.render(&segment, Marks::Ascii), "chrome 155 +driver");
+//! # Ok::<(), seleniumbase_rs::cli::prompt::FormatError>(())
 //! ```
 //!
 //! [`major_without_running`]: crate::browser::driver_version::major_without_running
@@ -142,12 +143,16 @@ pub struct PromptFormat {
 }
 
 impl Default for PromptFormat {
-    #[expect(
-        clippy::expect_used,
-        reason = "DEFAULT_FORMAT is a constant: a bad one is a bug, not an input error"
-    )]
     fn default() -> Self {
-        DEFAULT_FORMAT.parse().expect("the default format is valid")
+        Self {
+            pieces: vec![
+                Piece::Browser,
+                Piece::Text(" ".to_owned()),
+                Piece::Major,
+                Piece::Text(" ".to_owned()),
+                Piece::Driver,
+            ],
+        }
     }
 }
 

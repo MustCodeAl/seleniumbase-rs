@@ -1,17 +1,17 @@
 //! Model Context Protocol servers for browser automation and for developing
 //! with this library.
 //!
-//! Three servers expose SeleniumBase to an MCP client, each over one shared
+//! Two browser servers expose SeleniumBase to an MCP client, each over one shared
 //! browser session:
 //!
 //! - [`cdp`]: the Pure CDP engine ([`sb_cdp`](crate::sb_cdp)), which drives
 //!   Chrome directly without a WebDriver.
-//! - [`driver`]: the `Driver()` toolset over WebDriver.
-//! - [`sb`]: the broader `SB()` toolset over WebDriver, with the stealth tools.
+//! - [`sb`]: the full WebDriver `SB()` toolset (a strict superset of upstream's
+//!   `Driver()` toolset), with the stealth tools.
 //!
-//! A fourth, [`dev`], starts no browser. It helps with the library, the `sbrs`
-//! command line and with diagnosing problems; load it next to one of the
-//! three.
+//! A third server, [`dev`], starts no browser. It helps with the library, the
+//! `sbrs` command line, and diagnosing problems; load it next to either
+//! browser server.
 //!
 //! A server is a [`Host`]: a list of [`ToolDef`]s plus the session they share.
 //! Tool failures are returned to the model as error results it can act on,
@@ -27,7 +27,7 @@
 //! # }
 //! ```
 
-#[path = "runtime/ctx/mod.rs"]
+#[path = "runtime/ctx.rs"]
 mod ctx;
 mod devtools;
 #[cfg(feature = "plugin-imap")]
@@ -63,29 +63,27 @@ mod refs;
 mod resources;
 #[path = "runtime/schema.rs"]
 mod schema;
+#[path = "runtime/settings.rs"]
+mod settings;
 #[path = "runtime/support.rs"]
 mod support;
 #[path = "runtime/tool.rs"]
 mod tool;
-#[path = "tools/webdriver/mod.rs"]
-mod webdriver;
+#[path = "runtime/tool_def.rs"]
+mod tool_def;
 
 pub mod cdp;
 #[cfg(feature = "mcp-client")]
 pub mod client;
 
 pub mod dev;
-pub mod driver;
 #[path = "runtime/router.rs"]
 pub mod router;
 pub mod sb;
 #[path = "tools/stealth.rs"]
 mod stealth;
 
-pub use ctx::{
-    Closeable, Ctx, OUTPUT_DIR_VAR, Profile, Session, Settings, SettingsBuilder, Started, ToolDef,
-    ToolFuture,
-};
+pub use ctx::{Ctx, Session, Started};
 pub use failure::FailureReport;
 pub use host::{Host, UNTRUSTED_META_KEY, UNTRUSTED_NOTICE};
 pub use http::{
@@ -103,7 +101,9 @@ pub use schema::{Prop, Schema};
 /// The type of the bearer token (`HttpOptions::token`, `generate_token`,
 /// `client::Target::Http`) and the trait whose `expose_secret` reads it.
 pub use secrecy::{ExposeSecret, SecretString};
+pub use settings::{Closeable, OUTPUT_DIR_VAR, Profile, Settings, SettingsBuilder};
 pub use tool::{Args, Effect, Output, ToolError};
+pub use tool_def::{ToolDef, ToolFuture};
 
 use std::time::Duration;
 
@@ -144,7 +144,6 @@ pub async fn serve(profile: Profile) -> Result<(), SeleniumBaseError> {
 pub async fn serve_with(profile: Profile, settings: Settings) -> Result<(), SeleniumBaseError> {
     let result = match profile {
         Profile::Cdp => run(cdp::host(settings)).await,
-        Profile::Driver => run(driver::host(settings)).await,
         Profile::Sb => run(sb::host(settings)).await,
         Profile::Dev => run(dev::host(settings)).await,
     };
@@ -401,7 +400,7 @@ mod tests {
                     .map(|tool| tool["name"].as_str().unwrap())
                     .collect();
                 assert_eq!(names, expected);
-                assert_eq!(names.len(), 13);
+                assert_eq!(names.len(), 14);
 
                 send(
                     &mut client,

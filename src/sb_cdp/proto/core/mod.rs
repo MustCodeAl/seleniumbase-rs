@@ -28,7 +28,7 @@ use super::context_options::ContextRoute;
 use super::endpoint::DevToolsEndpoint;
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
-use super::intercept_types::{InterceptState, Rule, Seen};
+use super::intercept_types::{InterceptState, MockEntry, Rule, Seen};
 use super::launch::{LaunchOptions, WorkerOverrides};
 use super::proxy_auth::{Credentials, ProxyAuth};
 #[cfg(test)]
@@ -81,12 +81,18 @@ pub(crate) const REMOVED: &str = "[removed]";
 pub(in crate::sb_cdp) trait TabInterceptHandle: fmt::Debug + Send + Sync {
     /// Whether this tab currently has active per-tab interception rules.
     fn has_tab_rules(&self) -> bool;
+    /// Whether this tab currently has active stateful network mocks.
+    fn has_mocks(&self) -> bool;
     /// Whether this tab inherits browser-wide interception rules.
     fn include_browser(&self) -> bool;
     /// Attaches per-tab interception rules and returns `(log, generation)`.
     fn attach_tab(&self, rules: Vec<Rule>) -> (Arc<StdMutex<Vec<Seen>>>, u64);
     /// Detaches per-tab interception rules matching `generation`.
     fn detach_tab(&self, generation: u64) -> bool;
+    /// Attaches a stateful per-URL network mock entry.
+    fn attach_mock(&self, entry: Arc<MockEntry>);
+    /// Detaches the stateful network mock matching `id`.
+    fn detach_mock(&self, id: u64) -> bool;
     /// Aborts the background Fetch event loop task.
     fn shutdown(&self);
 }
@@ -143,10 +149,7 @@ pub(crate) fn devtools_authority(host: &str, port: u16) -> String {
     }
 }
 
-/// Returns `true` when `host` resolves strictly to the local loopback interface.
-pub(crate) fn is_loopback_host(host: &str) -> bool {
-    matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
-}
+pub(crate) use crate::base::net_host::is_loopback_host;
 
 /// Adds the `urls` of a `Network.setBlockedURLs` command to `blocked`, each
 /// pattern once and in the order it first arrived.
@@ -226,11 +229,12 @@ pub(crate) trait TraceSink: fmt::Debug + Send + Sync {
 pub(super) struct Inner {
     pub(super) client: Arc<Client>,
     pub(super) process: Mutex<Option<Child>>,
-    pub(super) _profile: Option<TempDir>,
+    /// Throwaway profile directory deleted on drop unless preserved by `Browser::detach`.
+    pub(super) profile: StdMutex<Option<TempDir>>,
     /// The virtual screen the window is on, kept until the browser is dropped.
     pub(super) display: StdMutex<Option<XvfbProcess>>,
-    /// Ends the launched browser if this program ends without closing it.
-    pub(super) _guard: Option<OrphanGuard>,
+    /// Ends the launched browser if this program ends without closing or detaching it.
+    pub(super) guard: StdMutex<Option<OrphanGuard>>,
     /// The DevTools endpoint host.
     pub(super) host: String,
     pub(super) port: u16,
@@ -328,6 +332,21 @@ impl Drop for Inner {
                 task.abort();
             }
         }
+        if let Some(mut child) = self.process.get_mut().take() {
+            if let Err(error) = child.start_kill() {
+                tracing::debug!(%error, "CDP browser start_kill failed during drop");
+            }
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn(async move {
+                    if let Err(error) = child.wait().await {
+                        tracing::debug!(%error, "CDP browser wait failed during drop");
+                    }
+                });
+            }
+        }
+        if let Ok(guard) = self.guard.get_mut() {
+            drop(guard.take());
+        }
         #[cfg(feature = "plugins")]
         self.close_plugins_in_background();
     }
@@ -404,9 +423,9 @@ impl BrowserCore {
                 auth: Arc::new(ProxyAuth::new(launch_credentials)),
                 client,
                 process: Mutex::new(process),
-                _profile: profile,
+                profile: StdMutex::new(profile),
                 display: StdMutex::new(None),
-                _guard: guard,
+                guard: StdMutex::new(guard),
                 host,
                 port,
                 ws_url,
@@ -548,9 +567,55 @@ impl BrowserCore {
         &self.inner.ws_url
     }
 
-    /// The ids Chrome gave unpacked extensions loaded at launch.
+    /// The ids Chrome gave unpacked extensions loaded at launch or runtime.
     pub(crate) fn extension_ids(&self) -> Vec<String> {
         locked(&self.inner.extension_ids).clone()
+    }
+
+    /// Loads an unpacked extension at runtime (`Extensions.loadUnpacked`) and tracks its id.
+    pub(crate) async fn install_extension(&self, path: &Path) -> Result<String, SeleniumBaseError> {
+        let path_str = path.to_str().ok_or_else(|| {
+            SeleniumBaseError::invalid_config(format!(
+                "install_extension: extension path is not valid UTF-8: {}",
+                path.display()
+            ))
+        })?;
+        if path_str.trim().is_empty() {
+            return Err(SeleniumBaseError::invalid_config(
+                "install_extension: extension path must not be empty",
+            ));
+        }
+        let response = self
+            .execute("Extensions.loadUnpacked", json!({ "path": path_str }))
+            .await?;
+        let id = response["id"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                SeleniumBaseError::cdp_driver("Extensions.loadUnpacked returned no extension id")
+            })?
+            .to_owned();
+        let mut ids = locked(&self.inner.extension_ids);
+        if !ids.iter().any(|existing| existing == &id) {
+            ids.push(id.clone());
+        }
+        Ok(id)
+    }
+
+    /// Uninstalls a loaded extension by `extension_id` (`Extensions.uninstall`).
+    pub(crate) async fn uninstall_extension(
+        &self,
+        extension_id: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        if extension_id.trim().is_empty() {
+            return Err(SeleniumBaseError::invalid_config(
+                "uninstall_extension: extension_id must not be empty",
+            ));
+        }
+        self.execute("Extensions.uninstall", json!({ "id": extension_id }))
+            .await?;
+        locked(&self.inner.extension_ids).retain(|existing| existing != extension_id);
+        Ok(())
     }
 
     /// The DevTools endpoint descriptor for this browser.

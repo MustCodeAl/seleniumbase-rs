@@ -12,7 +12,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
-use crate::discovery::TargetKind;
+use crate::discovery::{DiscoveryError, TargetKind};
+use crate::error::DesktopError;
 
 /// Options submitted by the UI for launching a Cargo or `sbrs` run.
 #[derive(Debug, Clone, Deserialize)]
@@ -122,14 +123,11 @@ struct ActiveRun {
 
 impl RunnerState {
     /// Stops any active child process. Returns `true` if a process was killed.
-    pub async fn stop(&self) -> Result<bool, String> {
+    pub async fn stop(&self) -> Result<bool, DesktopError> {
         let mut guard = self.active.lock().await;
         if let Some(mut run) = guard.take() {
             run.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
-            run.child
-                .kill()
-                .await
-                .map_err(|e| format!("failed to kill process: {e}"))?;
+            run.child.kill().await.map_err(DesktopError::Kill)?;
             Ok(true)
         } else {
             Ok(false)
@@ -142,22 +140,24 @@ impl RunnerState {
         app: AppHandle<R>,
         req: RunRequest,
         sbrs_bin: Option<String>,
-    ) -> Result<u64, String> {
+    ) -> Result<u64, DesktopError> {
         {
             let guard = state.active.lock().await;
             if guard.is_some() {
-                return Err(
+                return Err(DesktopError::InvalidRequest(
                     "a run is already in progress; stop it before starting another".to_owned(),
-                );
+                ));
             }
         }
 
         let workspace = PathBuf::from(&req.workspace);
-        if !workspace.is_dir() {
-            return Err(format!(
-                "workspace folder does not exist: {}",
-                workspace.display()
-            ));
+        match tokio::fs::metadata(&workspace).await {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(DiscoveryError::WorkspaceNotFound(workspace).into()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(DiscoveryError::WorkspaceNotFound(workspace).into());
+            }
+            Err(err) => return Err(DesktopError::io("inspect", &workspace, err)),
         }
 
         let run_id = {
@@ -185,9 +185,10 @@ impl RunnerState {
             },
         );
 
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("failed to spawn `{program}`: {e}"))?;
+        let mut child = cmd.spawn().map_err(|source| DesktopError::Spawn {
+            program: program.clone(),
+            source,
+        })?;
 
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -202,39 +203,10 @@ impl RunnerState {
             });
         }
 
-        let app_out = app.clone();
-        let out_task = tauri::async_runtime::spawn(async move {
-            if let Some(pipe) = stdout {
-                let mut lines = BufReader::new(pipe).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let _ = app_out.emit(
-                        "runner-log",
-                        RunnerLogEvent {
-                            run_id,
-                            stream: "stdout".to_owned(),
-                            line,
-                        },
-                    );
-                }
-            }
-        });
-
-        let app_err = app.clone();
-        let err_task = tauri::async_runtime::spawn(async move {
-            if let Some(pipe) = stderr {
-                let mut lines = BufReader::new(pipe).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let _ = app_err.emit(
-                        "runner-log",
-                        RunnerLogEvent {
-                            run_id,
-                            stream: "stderr".to_owned(),
-                            line,
-                        },
-                    );
-                }
-            }
-        });
+        let out_task =
+            tauri::async_runtime::spawn(forward_log_stream(app.clone(), run_id, "stdout", stdout));
+        let err_task =
+            tauri::async_runtime::spawn(forward_log_stream(app.clone(), run_id, "stderr", stderr));
 
         let state_bg = state.clone();
         tauri::async_runtime::spawn(async move {
@@ -291,6 +263,31 @@ impl RunnerState {
     }
 }
 
+async fn forward_log_stream<R, T>(
+    app: AppHandle<R>,
+    run_id: u64,
+    stream: &'static str,
+    pipe: Option<T>,
+) where
+    R: Runtime,
+    T: tokio::io::AsyncRead + Unpin + Send,
+{
+    let Some(pipe) = pipe else {
+        return;
+    };
+    let mut lines = BufReader::new(pipe).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let _ = app.emit(
+            "runner-log",
+            RunnerLogEvent {
+                run_id,
+                stream: stream.to_owned(),
+                line,
+            },
+        );
+    }
+}
+
 fn append_features(args: &mut Vec<String>, req: &RunRequest) {
     if let Some(feat) = req
         .features
@@ -323,18 +320,22 @@ fn append_test_args(args: &mut Vec<String>, req: &RunRequest) {
 fn build_command(
     req: &RunRequest,
     sbrs_bin: Option<String>,
-) -> Result<(String, Vec<String>), String> {
+) -> Result<(String, Vec<String>), DesktopError> {
     match req.mode {
         RunMode::CargoTarget => {
             let mut args = Vec::new();
             let kind = req.target_kind.unwrap_or(TargetKind::IntegrationTest);
             match kind {
                 TargetKind::Example => {
-                    let name = req
-                        .target
-                        .as_deref()
-                        .filter(|s| !s.is_empty())
-                        .ok_or_else(|| "missing example target name".to_owned())?;
+                    let name =
+                        req.target
+                            .as_deref()
+                            .filter(|s| !s.is_empty())
+                            .ok_or_else(|| {
+                                DesktopError::InvalidRequest(
+                                    "missing example target name".to_owned(),
+                                )
+                            })?;
                     args.extend(["run".to_owned(), "--example".to_owned(), name.to_owned()]);
                     append_features(&mut args, req);
                     if let Some(cli_args) = req.cli_args.as_deref().filter(|v| !v.is_empty()) {
@@ -347,11 +348,13 @@ fn build_command(
                     append_test_args(&mut args, req);
                 }
                 TargetKind::IntegrationTest => {
-                    let name = req
-                        .target
-                        .as_deref()
-                        .filter(|s| !s.is_empty())
-                        .ok_or_else(|| "missing test target name".to_owned())?;
+                    let name =
+                        req.target
+                            .as_deref()
+                            .filter(|s| !s.is_empty())
+                            .ok_or_else(|| {
+                                DesktopError::InvalidRequest("missing test target name".to_owned())
+                            })?;
                     args.extend(["test".to_owned(), "--test".to_owned(), name.to_owned()]);
                     append_test_args(&mut args, req);
                 }
@@ -363,7 +366,9 @@ fn build_command(
                 .cli_args
                 .clone()
                 .filter(|v| !v.is_empty())
-                .ok_or_else(|| "missing CLI arguments for sbrs".to_owned())?;
+                .ok_or_else(|| {
+                    DesktopError::InvalidRequest("missing CLI arguments for sbrs".to_owned())
+                })?;
             if let Some(bin) = sbrs_bin {
                 Ok((bin, cli_args))
             } else {

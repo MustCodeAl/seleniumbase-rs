@@ -24,9 +24,9 @@ use super::gate::{Gate, error_response, refuse, starts_session};
 use super::session::{Registry, Session};
 use crate::common::shutdown::{Shutdown, cleanup_within, drain_cleanups, timeout_from_env};
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Closeable, Profile, Settings};
 use crate::mcp::host::Host;
-use crate::mcp::{cdp, dev, driver, sb};
+use crate::mcp::{Closeable, Profile, Settings};
+use crate::mcp::{cdp, dev, sb};
 
 type Closing = Pin<Box<dyn Future<Output = ()> + Send>>;
 
@@ -87,12 +87,6 @@ impl HttpServer {
         match profile {
             Profile::Cdp => {
                 Self::bind_named(profile.name(), options, move || cdp::host(settings.clone())).await
-            }
-            Profile::Driver => {
-                Self::bind_named(profile.name(), options, move || {
-                    driver::host(settings.clone())
-                })
-                .await
             }
             Profile::Sb => {
                 Self::bind_named(profile.name(), options, move || sb::host(settings.clone())).await

@@ -1,7 +1,7 @@
-//! Converting Python SeleniumBase tests into Rust tests.
+//! Converting Python SeleniumBase and Selenium WebDriver tests into Rust tests.
 //!
-//! [`convert`] reads a Python file with a small parser ([`parse`]), finds the
-//! tests in it ([`units`]: classes with test methods, `def test_*`
+//! [`convert`] reads a Python file with a small parser (`parse`), finds the
+//! tests in it (`units`: classes with test methods, `def test_*`
 //! functions, `with SB(...)` blocks and scripts), and writes each as an
 //! rstest fixture test, the form `sbrs mkfile` writes:
 //!
@@ -17,10 +17,11 @@
 //! `activate_cdp_mode()`) becomes a pure CDP test (`sb_cdp: SbCdp`, `Page`
 //! and `Locator` calls).
 //!
-//! The Python methods and their Rust calls are in [`table`] (the `BaseCase`
-//! methods) and [`cdp`] (the pure CDP calls); the tests check both against the
-//! real signatures. What is not translated stays as a placeholder comment with a
-//! diagnostic, so nothing is dropped silently.
+//! The Python methods and their Rust calls are in `table` (the `BaseCase`
+//! methods), `cdp` (the pure CDP calls), and `selenium` (raw Selenium WebDriver
+//! calls); the tests check the tables against the real signatures. What is not
+//! translated stays as a placeholder comment with a diagnostic, so nothing is
+//! dropped silently.
 
 mod ast;
 mod cdp;
@@ -29,13 +30,12 @@ mod expr;
 mod generated;
 mod helpers;
 mod parse;
+mod selenium;
 mod stmt;
 mod table;
 #[cfg(test)]
 mod tests;
 mod tr;
-
-pub(crate) use tr::one_line;
 mod units;
 
 use std::alloc::Allocator;
@@ -49,12 +49,14 @@ use units::{Cases, Unit};
 use crate::common::arena::BumpArena;
 use crate::utilities::importer::script_import_options::{ImportDiagnostic, ImportSeverity};
 
-/// A converted file.
-pub(crate) struct Converted {
-    /// The Rust source.
-    pub(crate) rust: String,
-    /// What was not converted.
-    pub(crate) diagnostics: Vec<ImportDiagnostic>,
+/// A converted Python file and any diagnostics emitted during translation.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Converted {
+    /// The generated Rust test source.
+    pub rust: String,
+    /// Diagnostics for statements that could not be translated cleanly.
+    pub diagnostics: Vec<ImportDiagnostic>,
 }
 
 /// One test, written.
@@ -73,9 +75,10 @@ struct Written<'src> {
     expected_failure: bool,
 }
 
-/// Converts a Python SeleniumBase file; `test_name` names the test when the
-/// file holds one.
-pub(crate) fn convert(source: &str, test_name: &str) -> Converted {
+/// Converts a Python SeleniumBase or Selenium WebDriver file into Rust tests;
+/// `test_name` names the test when the file holds one.
+#[must_use]
+pub fn convert(source: &str, test_name: &str) -> Converted {
     let mut diagnostics = Vec::new();
     let arena = BumpArena::<8192>::new();
     let module = match parse::parse_module_in(source, arena.allocator()) {
@@ -199,20 +202,6 @@ fn translate_unit<'ast, 'src, A: Allocator>(tr: &mut Tr<'_, 'src, A>, unit: &Uni
     for block in &unit.epilogue {
         tr.stmts(block);
     }
-}
-
-/// A file of one fixture test whose body is `lines` (a statement or comment
-/// each), for the Selenium reading of `import_python`.
-pub(crate) fn render_lines(test_name: &str, lines: &[String]) -> String {
-    let written = Written {
-        name: fn_ident(test_name),
-        lines: lines.iter().map(|line| (0, line.clone())).collect(),
-        cdp: false,
-        imports: BTreeSet::new(),
-        cases: None,
-        expected_failure: false,
-    };
-    render(None, test_name, &[], &[], &[written])
 }
 
 /// A Rust function name for a test.

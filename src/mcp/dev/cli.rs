@@ -14,10 +14,10 @@ use super::NoBrowser;
 use crate::browser::driver_version::VERSION_TIMEOUT;
 use crate::cli::scripts::sb_install::{self, DriverName};
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 /// The future of a driver download. A boxed future, because [`Installer`] stores closures that return it.
 pub type InstallFuture = Pin<Box<dyn Future<Output = Result<PathBuf, SeleniumBaseError>> + Send>>;
@@ -149,7 +149,7 @@ mod tests {
 
     use super::*;
     use crate::cli::plugin_cmd;
-    use crate::mcp::ctx::Settings;
+    use crate::mcp::Settings;
 
     async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))

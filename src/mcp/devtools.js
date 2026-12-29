@@ -12,59 +12,27 @@
 (function (op, args) {
   "use strict";
 
+  // @include dom_a11y.js
+  // @include selector_core.js
+
   // How many elements a walk of the page looks at before it stops.
   var MAX_NODES = 20000;
-  // The most characters of text an answer repeats for one element.
-  var TEXT_LIMIT = 80;
-  // Attributes that tests hang their hooks on, best first.
-  var TEST_ATTRIBUTES = [
-    "data-testid", "data-test-id", "data-test", "data-qa", "data-cy", "data-pw",
-    "data-automation-id", "data-e2e"
-  ];
-  var INTERACTIVE_ROLES = [
-    "button", "link", "checkbox", "radio", "textbox", "searchbox", "combobox",
-    "listbox", "slider", "spinbutton", "switch", "tab", "menuitem",
-    "menuitemcheckbox", "menuitemradio", "option", "treeitem"
-  ];
+  // Attributes that tests hang their hooks on, best first (bound from selector_core.js).
+  var TEST_ATTRIBUTES = SB_TESTID_ATTRIBUTES;
 
-  // ------------------------------------------------------------------
-  // Small helpers
-  // ------------------------------------------------------------------
-
-  function normal(text) {
-    return String(text == null ? "" : text).replace(/\s+/g, " ").trim();
-  }
-
-  function clip(text, limit) {
-    text = normal(text);
-    limit = limit || TEXT_LIMIT;
-    return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
-  }
-
-  function quote(value) {
-    return '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-  }
-
-  function cssIdent(value) {
-    if (window.CSS && CSS.escape) return CSS.escape(value);
-    return String(value).replace(/[^a-zA-Z0-9_-]/g, function (c) { return "\\" + c; });
-  }
-
-  function xpathLiteral(value) {
-    if (value.indexOf("'") === -1) return "'" + value + "'";
-    if (value.indexOf('"') === -1) return '"' + value + '"';
-    return "concat('" + value.split("'").join("', \"'\", '") + "')";
-  }
-
-  // Ids and classes that a framework or a build made up, and that change
-  // from one build or one page load to the next.
-  function looksGenerated(value) {
-    return /\d{3,}/.test(value) ||
-      /[0-9a-f]{6,}/i.test(value) && /\d/.test(value) ||
-      /^(css|sc|jsx|emotion|ember|mui|chakra|svelte)-/i.test(value) ||
-      /^:r[0-9a-z]+:$/.test(value) ||
-      /__[a-zA-Z0-9]{5}$/.test(value);
-  }
+  // Shared DOM/a11y helpers (bound from dom_a11y.js) and selector helpers (selector_core.js)
+  var normal = sbNormal;
+  var clip = sbClip;
+  var cssIdent = sbCssIdent;
+  var isEnabled = sbIsEnabled;
+  var inputType = sbInputType;
+  var quote = sbCssQuote;
+  var xpathLiteral = sbXpathLiteral;
+  var looksGenerated = sbLooksGenerated;
+  function isVisible(el) { return sbIsVisible(el, false); }
+  function roleOf(el) { return sbRoleOf(el); }
+  function isInteractive(el) { return sbIsInteractive(el, false); }
+  function nameOf(el) { return sbAccessibleName(el); }
 
   // The Levenshtein distance between two short strings, for near misses.
   function distance(a, b) {
@@ -90,113 +58,12 @@
     return distance(wanted.toLowerCase(), found.toLowerCase()) <= Math.min(allowed, 3);
   }
 
-  // ------------------------------------------------------------------
   // Elements
-  // ------------------------------------------------------------------
-
-  function isVisible(el) {
-    if (!el || !el.isConnected) return false;
-    var view = el.ownerDocument.defaultView;
-    if (!view) return false;
-    var style = view.getComputedStyle(el);
-    if (style.display === "none") return false;
-    if (style.visibility === "hidden" || style.visibility === "collapse") return false;
-    if (parseFloat(style.opacity) === 0) return false;
-    var r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  }
-
-  function isEnabled(el) {
-    if (el.disabled) return false;
-    if (el.getAttribute("aria-disabled") === "true") return false;
-    var fieldset = el.closest && el.closest("fieldset[disabled]");
-    return !fieldset;
-  }
 
   function inViewport(el) {
     var r = el.getBoundingClientRect();
     var view = el.ownerDocument.defaultView;
     return r.bottom > 0 && r.right > 0 && r.top < view.innerHeight && r.left < view.innerWidth;
-  }
-
-  function inputType(el) {
-    return (el.getAttribute("type") || "text").toLowerCase();
-  }
-
-  function roleOf(el) {
-    var explicit = el.getAttribute("role");
-    if (explicit) return explicit.split(/\s+/)[0];
-    switch (el.localName) {
-      case "a": return el.hasAttribute("href") ? "link" : "generic";
-      case "button": case "summary": return "button";
-      case "select": return el.multiple || el.size > 1 ? "listbox" : "combobox";
-      case "textarea": return "textbox";
-      case "img": return "img";
-      case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": return "heading";
-      case "input": {
-        var roles = {
-          button: "button", submit: "button", reset: "button", image: "button",
-          checkbox: "checkbox", radio: "radio", range: "slider", number: "spinbutton",
-          search: "searchbox", hidden: "none"
-        };
-        return roles[inputType(el)] || "textbox";
-      }
-    }
-    return el.isContentEditable ? "textbox" : "generic";
-  }
-
-  function isInteractive(el) {
-    var tag = el.localName;
-    if (tag === "input") return inputType(el) !== "hidden";
-    if (tag === "button" || tag === "select" || tag === "textarea" || tag === "summary") return true;
-    if (tag === "a" && el.hasAttribute("href")) return true;
-    if (el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable)) return true;
-    var role = el.getAttribute("role");
-    if (role && INTERACTIVE_ROLES.indexOf(role.split(/\s+/)[0]) !== -1) return true;
-    if (el.hasAttribute("onclick")) return true;
-    var tabindex = el.getAttribute("tabindex");
-    return tabindex !== null && Number(tabindex) >= 0 && tag !== "iframe" && tag !== "body";
-  }
-
-  function textOfIds(ids, root) {
-    return ids.split(/\s+/).map(function (id) {
-      var target = root.getElementById ? root.getElementById(id) : null;
-      return target ? target.textContent : "";
-    }).join(" ");
-  }
-
-  // The element's accessible name, roughly as a screen reader would say it.
-  function nameOf(el) {
-    var root = el.getRootNode();
-    var labelledBy = el.getAttribute("aria-labelledby");
-    if (labelledBy) {
-      var byIds = clip(textOfIds(labelledBy, root));
-      if (byIds) return byIds;
-    }
-    var aria = el.getAttribute("aria-label");
-    if (aria && aria.trim()) return clip(aria);
-    if (el.labels && el.labels.length) {
-      var labels = clip(Array.prototype.map.call(el.labels, function (l) { return l.textContent; }).join(" "));
-      if (labels) return labels;
-    }
-    var tag = el.localName;
-    if (tag === "input") {
-      var type = inputType(el);
-      if (type === "submit" || type === "button" || type === "reset") return clip(el.value || type);
-      if (type === "image") return clip(el.getAttribute("alt") || "");
-    }
-    if (tag === "img") return clip(el.getAttribute("alt") || "");
-    if (tag !== "input" && tag !== "select" && tag !== "textarea") {
-      var text = clip(el.textContent);
-      if (text) return text;
-      var img = el.querySelector("img[alt]");
-      if (img && img.getAttribute("alt").trim()) return clip(img.getAttribute("alt"));
-    }
-    var title = el.getAttribute("title");
-    if (title && title.trim()) return clip(title);
-    var placeholder = el.getAttribute("placeholder");
-    if (placeholder && placeholder.trim()) return clip(placeholder);
-    return "";
   }
 
   // Calls `visit(el)` for every element under `root` and under the open
@@ -255,9 +122,7 @@
     return name ? text + " " + quote(clip(name, 40)) : text;
   }
 
-  // ------------------------------------------------------------------
   // Selectors for an element
-  // ------------------------------------------------------------------
 
   function count(selector, root) {
     try { return query(selector, root); } catch (e) { return []; }
@@ -371,9 +236,7 @@
     return root && root.host ? root.host : null;
   }
 
-  // ------------------------------------------------------------------
   // Operations
-  // ------------------------------------------------------------------
 
   function pageFacts() {
     return {
@@ -839,9 +702,7 @@
     };
   }
 
-  // ------------------------------------------------------------------
   // Page parsing: snapshot, outline, text, links, tables and forms
-  // ------------------------------------------------------------------
 
   var SKIP_TAGS = {
     script: 1, style: 1, noscript: 1, template: 1, head: 1, meta: 1, link: 1, title: 1, base: 1
@@ -1066,6 +927,17 @@
     var maxDepth = args.depth || 12;
     var maxNodes = args.max_nodes || 400;
     var includeHidden = !!args.include_hidden;
+    var viewportOnly = !!args.viewport;
+    var fullText = !!args.full;
+    var TEXT_TAGS = { p: 1, li: 1, dd: 1, dt: 1, blockquote: 1, figcaption: 1, td: 1, th: 1 };
+    function inViewport(el) {
+      if (!viewportOnly) return true;
+      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect) return true;
+      var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+      return rect.bottom > 0 && rect.right > 0 && rect.top < vh && rect.left < vw;
+    }
     var scope = scopeRoot();
     if (scope.error) return { error: scope.error };
     var out = pageFacts();
@@ -1112,13 +984,15 @@
       if (SKIP_TAGS[el.localName]) return;
       if (!includeHidden && hiddenSubtree(el)) return;
       var role = snapRole(el);
-      var wanted = outline || (!!role && (!NAMED_ONLY[role] || !!snapName(el, role)));
+      var fullCandidate = !outline && fullText && !role && TEXT_TAGS[el.localName] && !el.children.length && (el.textContent || "").trim().length > 0;
+      var effectiveRole = fullCandidate ? "text" : role;
+      var wanted = outline || fullCandidate || (!!role && (!NAMED_ONLY[role] || !!snapName(el, role)));
       var childDepth = depth;
-      if (wanted && (includeHidden || isVisible(el))) {
+      if (wanted && (includeHidden || isVisible(el)) && inViewport(el)) {
         if (depth >= maxDepth || nodes.length >= maxNodes) {
           state.more++;
         } else {
-          nodes.push(entryFor(el, role, depth));
+          nodes.push(entryFor(el, effectiveRole, depth));
           childDepth = depth + 1;
         }
       }
@@ -1171,7 +1045,7 @@
     return (node.shadowRoot || node).childNodes;
   }
 
-  // ---- tables -------------------------------------------------------
+  // Table parsing
 
   function rowList(table) {
     if (table.localName === "table") {
@@ -1289,7 +1163,7 @@
     return { url: location.href, title: document.title, tables: tables, more_tables: more };
   }
 
-  // ---- forms --------------------------------------------------------
+  // Form parsing
 
   function fieldType(el) {
     if (el.localName === "input") return inputType(el);
@@ -1349,7 +1223,7 @@
     return { url: location.href, title: document.title, forms: forms, more_forms: more };
   }
 
-  // ---- links --------------------------------------------------------
+  // Link extraction
 
   function regionOf(el) {
     for (var node = el.parentElement; node; node = node.parentElement) {
@@ -1401,7 +1275,7 @@
     };
   }
 
-  // ---- readable text ------------------------------------------------
+  // Readable text extraction
 
   function densest(root) {
     var current = root;

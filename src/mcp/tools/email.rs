@@ -20,9 +20,9 @@ use seleniumbase_rs_plugin_imap::{
 };
 use serde_json::{Map, Value, json};
 
-use super::ctx::{Ctx, ToolDef};
 use super::schema::{Prop, Schema};
 use super::tool::{Args, Effect, Output, ToolError};
+use super::{Ctx, ToolDef};
 use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
 use crate::plugin_host::TokioTimer;
@@ -191,7 +191,7 @@ fn build(selection: &PluginSelection, requested: Option<u64>) -> Result<Imap, To
 
 async fn wait_for_email<S: Send + 'static>(ctx: Ctx<S>, args: Args) -> Result<Output, ToolError> {
     let request = request(&args)?;
-    let imap = ctx.with_plugins(|plugins| build(plugins, request.timeout_secs))?;
+    let imap = build(ctx.plugin_selection(), request.timeout_secs)?;
     let clock = Clock::new(Arc::new(TokioTimer));
     let outcome = imap.wait_for_email(&request.query, &clock).await;
     answer(outcome).map(Output::from)

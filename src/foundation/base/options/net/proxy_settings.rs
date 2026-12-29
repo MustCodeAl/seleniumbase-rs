@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::proxy::ProxyBypassList;
+use super::proxy::{ProxyAddress, ProxyBypassList};
 use super::tls::ProxyPreset;
 use crate::base::net::Proxy;
 use crate::error::SeleniumBaseError;
@@ -87,6 +87,19 @@ impl ProxySettings {
     pub fn parsed_server(&self) -> Result<Option<Proxy>, SeleniumBaseError> {
         self.effective_server().map(Proxy::parse).transpose()
     }
+
+    /// Parses [`effective_server`](Self::effective_server) into a strictly validated
+    /// [`ProxyAddress`] when set.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when
+    /// the effective server fails [`ProxyAddress`] validation.
+    pub fn parsed_address(&self) -> Result<Option<ProxyAddress>, SeleniumBaseError> {
+        self.effective_server()
+            .map(str::parse::<ProxyAddress>)
+            .transpose()
+    }
 }
 
 impl ProxyPreset {
@@ -127,13 +140,25 @@ mod tests {
 
     #[test]
     fn from_proxy_and_parsed_server_round_trip_with_redacted_debug() {
-        let proxy = Proxy::parse("http://alice:s3cret@proxy.example.com:8080").unwrap();
+        let proxy =
+            Proxy::parse("http://alice:s3cret@proxy.example.com:8080").expect("valid proxy");
         let settings = ProxySettings::from_proxy(&proxy);
-        assert_eq!(settings.parsed_server().unwrap(), Some(proxy));
+        assert_eq!(
+            settings.parsed_server().expect("valid parsed server"),
+            Some(proxy)
+        );
+        assert_eq!(
+            settings
+                .parsed_address()
+                .expect("valid parsed address")
+                .map(|address| address.chrome_server()),
+            Some("proxy.example.com:8080".to_owned())
+        );
         assert!(!format!("{settings:?}").contains("s3cret"));
 
         let empty = ProxySettings::default();
-        assert_eq!(empty.parsed_server().unwrap(), None);
+        assert_eq!(empty.parsed_server().expect("empty parsed server"), None);
+        assert_eq!(empty.parsed_address().expect("empty parsed address"), None);
 
         let invalid = ProxySettings {
             server: Some("user:pass@".to_owned()),

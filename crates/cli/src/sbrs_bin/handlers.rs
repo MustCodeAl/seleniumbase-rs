@@ -955,6 +955,7 @@ pub(crate) async fn try_run_offline_command(
             crypto::interactive(crypto::Kind::Decrypt).await?;
         }
         Commands::Devtools { .. } => run_devtools(args).await?,
+        Commands::Session(session) => crate::session::run(session, args).await?,
         #[cfg(feature = "tui")]
         Commands::Recorder => run_recorder_app(args)?,
         #[cfg(not(feature = "tui"))]

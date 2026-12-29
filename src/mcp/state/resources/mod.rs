@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use output::read_ctx_output;
 
-use super::ctx::{Ctx, PageResourceKind};
+use super::ctx::Ctx;
 use super::devtools::{DevSession, SESSION_WAIT};
 use super::journal::CallRecord;
 
@@ -329,12 +329,11 @@ fn journal<S: Send + 'static>(ctx: &Ctx<S>) -> ResourceBody {
 /// `sbrs://page/snapshot` and `sbrs://page/text`: the last text a page tool
 /// read. The text is forgotten when the browser is closed.
 fn page_text<S: Send + 'static>(ctx: &Ctx<S>, uri: &str) -> Result<ResourceBody, ResourceError> {
-    let kind = if uri == PAGE_TEXT_URI {
-        PageResourceKind::Text
-    } else {
-        PageResourceKind::Snapshot
+    let (kept, tool) = {
+        let table = ctx.refs();
+        let (text, tool) = table.cached_resource(uri == PAGE_TEXT_URI);
+        (text.map(str::to_owned), tool)
     };
-    let (kept, tool) = ctx.page_resource(kind);
     kept.map(|text| ResourceBody::text(text, "text/plain"))
         .ok_or_else(|| {
             ResourceError::NotFound(format!(
@@ -385,7 +384,7 @@ mod tests {
     use output::{percent_decode, read_output};
 
     use super::*;
-    use crate::mcp::ctx::Settings;
+    use crate::mcp::Settings;
 
     fn settings(dir: &Path) -> Settings {
         Settings::new(dir)

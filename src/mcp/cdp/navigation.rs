@@ -3,9 +3,9 @@
 use serde_json::{Value, json};
 
 use super::{Cdp, navigate_for_client};
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![

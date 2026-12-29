@@ -1,10 +1,10 @@
 //! Clicking, hovering and dragging.
 
 use super::{Cdp, HOVER_PAUSE, NO_WAIT, selector_prop, timeout_prop};
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![

@@ -1,9 +1,9 @@
 //! CAPTCHAs: what stands between the session and a protected page.
 
 use super::Cdp;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::schema::Schema;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {
     vec![ToolDef::new(

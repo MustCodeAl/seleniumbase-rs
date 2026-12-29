@@ -19,7 +19,7 @@ use cli::{
 
 use super::NoBrowser;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::{json_output, nonempty};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
@@ -523,6 +523,25 @@ mod tests {
         assert_eq!(payload["summary"]["warnings"], 1);
         assert_eq!(payload["findings"].as_array().unwrap().len(), 2);
         assert_eq!(payload["filtered_files"], json!(["src/a.rs", "src/c.rs"]));
+
+        let boundary = parse_unsloppy_stdout(
+            r#"{"summary":{"errors":3,"warnings":2,"total":5},"findings":[{"file":"src/a.rs","severity":"error"},{"file":"/repo/src/c.rs","severity":"warning"},{"file":"my_src/a.rs","severity":"error"},{"file":"src/a.rs.bak","severity":"error"},{"file":"src/c.rs/extra.rs","severity":"warning"}]}"#,
+            OutputFormat::Json,
+            &[String::from("src/a.rs"), String::from("src/c.rs")],
+        )
+        .expect("JSON output parsed")
+        .expect("filtered output ok");
+        let boundary_payload = boundary.as_json().expect("JSON payload");
+        assert_eq!(boundary_payload["summary"]["errors"], 1);
+        assert_eq!(boundary_payload["summary"]["warnings"], 1);
+        assert_eq!(boundary_payload["summary"]["total"], 2);
+        assert_eq!(
+            boundary_payload["findings"]
+                .as_array()
+                .expect("findings array")
+                .len(),
+            2
+        );
     }
 
     #[tokio::test]

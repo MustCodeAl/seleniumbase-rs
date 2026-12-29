@@ -321,7 +321,7 @@ prompt that runs the checks, is in
 <LayoutDir name="ext" note="extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)" />
 <LayoutDir name="firefox_bidi" note="driverless Firefox WebDriver BiDi client (no geckodriver)" />
 <LayoutDir name="foundation" note="shared base types, error handling, core reports, common helpers, storage, and JS assets" />
-<LayoutDir name="mcp" note="the MCP servers cdp, driver, sb and dev, and their tools" />
+<LayoutDir name="mcp" note="the MCP servers cdp, sb and dev, and their tools" />
 <LayoutDir name="cli" note="the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/" />
 <LayoutDir name="testing" note="the rstest sb fixtures; bdd/: Gherkin through rstest-bdd" />
 <LayoutDir name="config" note="settings, runtime config, browser/test options, proxy and ad-block lists" />
@@ -352,6 +352,8 @@ prompt that runs the checks, is in
 </LayoutDir>
 <LayoutDir name="tests" note="every test that runs the real sbrs or sbrs-mcp binary" />
 </LayoutDir>
+<LayoutDir name="converter" note="the package seleniumbase-rs-converter: Python, Selenium IDE, Puppeteer and Playwright script conversion and Rust code generation shared with the companion" />
+<LayoutDir name="converter-wasm" note="the standalone WebAssembly build of the converter for the browser extension" />
 <LayoutDir name="own-imports" note="tests that import only seleniumbase_rs: the proof that its re-exports work" />
 <LayoutDir name="playwright" note="the package seleniumbase-rs-playwright: Stealthy Playwright Mode, rustwright attached to a stealthy sb_cdp browser" />
 </LayoutDir>
@@ -856,8 +858,8 @@ required companions.
 
 <Step title="Wire it in" icon="plug">
 
-Wire the setting into the launcher (`browser/session/capabilities.rs` and `launch.rs`), provider scripts,
-or the reactor if applicable. A provider defines only a setting that is a
+Wire the setting into the launcher (`browser/session/capabilities.rs` and `launch.rs`) or provider scripts
+if applicable. A provider defines only a setting that is a
 `Value`, and handles `Off` where it has one.
 
 </Step>
@@ -949,7 +951,7 @@ try. Files a tool writes go through the output directory
 <Step title="Register it" icon="list-ol">
 
 Register it in the group file of the server that offers it (`src/mcp/cdp/`,
-`src/mcp/driver/`, `src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
+`src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
 and review the insta snapshots of the tool lists (`tests/offline/snapshots/`):
 run `cargo test -p seleniumbase-rs --features mcp-server --test offline
 mcp_tool_lists`, read the diff with `cargo insta review`, accept it with

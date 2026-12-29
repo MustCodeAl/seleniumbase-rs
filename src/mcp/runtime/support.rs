@@ -4,8 +4,9 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 #[cfg(test)]
-use super::ctx::Settings;
+use super::Settings;
 use super::tool::{Args, Output, ToolError};
+use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
 
 /// A text argument that counts as unset when empty, as clients often send "".
@@ -23,6 +24,58 @@ pub(super) fn json_output(value: impl serde::Serialize) -> Result<Output, ToolEr
 /// Whether a lookup failed only because nothing matched in time.
 pub(super) fn is_missing(error: &SeleniumBaseError) -> bool {
     error.is_element_not_found() || error.is_wait_timeout()
+}
+
+/// Parses an optional `plugins` string-array argument as a subset of the
+/// operator's enabled [`PluginSelection`], preserving operator plugin options
+/// and refusing any plugin not enabled by the operator.
+pub(super) fn parse_plugins_subset(
+    args: &Args,
+    operator: &PluginSelection,
+) -> Result<Option<PluginSelection>, ToolError> {
+    let Some(raw) = args.value("plugins") else {
+        return Ok(None);
+    };
+    let Some(items) = raw.as_array() else {
+        return Err(ToolError::invalid(
+            "plugins",
+            "expected an array of plugin name strings",
+        ));
+    };
+    let enabled_list = || {
+        if operator.enabled().is_empty() {
+            "none".to_owned()
+        } else {
+            operator.enabled().join(", ")
+        }
+    };
+    let mut subset = PluginSelection::new();
+    for item in items {
+        let Some(name) = item.as_str().map(str::trim).filter(|name| !name.is_empty()) else {
+            return Err(ToolError::invalid(
+                "plugins",
+                "each element of `plugins` must be a non-empty string",
+            ));
+        };
+        if !operator.enabled().iter().any(|enabled| enabled == name) {
+            return Err(ToolError::invalid(
+                "plugins",
+                format!(
+                    "the plugin `{name}` is not enabled for this server: the operator turns \
+                     plugins on with `sbrs-mcp --plugin NAME` and no tool argument adds one \
+                     (enabled: {})",
+                    enabled_list()
+                ),
+            ));
+        }
+        if !subset.enabled().iter().any(|chosen| chosen == name) {
+            subset = subset.enable(name);
+            if let Some(options) = operator.options_of(name) {
+                subset = subset.options(name, options.clone());
+            }
+        }
+    }
+    Ok(Some(subset))
 }
 
 /// Where the cookie file called `requested` lives, and the name it is stored

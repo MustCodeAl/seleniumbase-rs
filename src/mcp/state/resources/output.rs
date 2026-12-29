@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{ResourceBody, ResourceError};
-use crate::mcp::ctx::Ctx;
 #[cfg(test)]
-use crate::mcp::ctx::Settings;
+use crate::mcp::Settings;
+use crate::mcp::ctx::Ctx;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum FallbackKind {
@@ -134,15 +134,7 @@ async fn read_confined_output(
             )));
         }
     };
-    if !metadata.is_file() {
-        return Err(ResourceError::Invalid(format!("{decoded:?} is not a file")));
-    }
-    if metadata.len() > limit {
-        return Err(ResourceError::Invalid(format!(
-            "{decoded:?} is {} bytes; resources are limited to {limit}",
-            metadata.len()
-        )));
-    }
+    validate_output_metadata(&metadata, decoded, limit)?;
     let bytes = match tokio::fs::read(&real).await {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -155,17 +147,34 @@ async fn read_confined_output(
     Ok((real, bytes))
 }
 
+fn validate_output_metadata(
+    metadata: &std::fs::Metadata,
+    decoded: &str,
+    limit: u64,
+) -> Result<(), ResourceError> {
+    if !metadata.file_type().is_file() {
+        return Err(ResourceError::Invalid(format!("{decoded:?} is not a file")));
+    }
+    if metadata.len() > limit {
+        return Err(ResourceError::Invalid(format!(
+            "{decoded:?} is {} bytes; resources are limited to {limit}",
+            metadata.len()
+        )));
+    }
+    Ok(())
+}
+
 pub(super) async fn read_ctx_output<S: Send + 'static>(
     ctx: &Ctx<S>,
     path: &str,
     limit: u64,
 ) -> Result<ResourceBody, ResourceError> {
     let decoded = decode_confined_path(path)?;
-    let (output_dir, wanted) = match ctx.output_dir_and_path(&decoded) {
-        Ok(pair) => pair,
+    let wanted = match ctx.output_path(None, &decoded) {
+        Ok(path) => path,
         Err(error) => return Err(ResourceError::Invalid(format!("{error:#}"))),
     };
-    let (real, bytes) = read_confined_output(&output_dir, &wanted, &decoded, limit).await?;
+    let (real, bytes) = read_confined_output(ctx.output_dir(), &wanted, &decoded, limit).await?;
     Ok(finish_output_body(&real, bytes))
 }
 

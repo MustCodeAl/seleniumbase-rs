@@ -1,7 +1,7 @@
 ---
 title: "Reporting, Observers, GUI, PDF & Helpers (core, plugins, api)"
 sidebarTitle: "Reporting, GUI & PDF"
-description: "API reference for seleniumbase_rs::core (TestRun, dashboard, junit, allure), seleniumbase_rs::plugins (test observers and S3), and specialized api modules (Gui, PdfReader, Chart, TourTheme, HtmlInspector, recorder)."
+description: "API reference for seleniumbase_rs::core (TestRun, dashboard, junit, allure), seleniumbase_rs::plugins (test observers), and specialized api modules (Gui, PdfReader, Chart, TourTheme, HtmlInspector, recorder)."
 ---
 
 <Visibility for="agents">
@@ -22,9 +22,9 @@ Summary for AI exports (Reporting, Observers, GUI, PDF & Helpers (core, plugins,
 
 ---
 
-## Test-reporting plugins & cloud logs (`plugins`)
+## Test-reporting plugins (`plugins`)
 
-Not to be confused with **`plugin_api`** (`seleniumbase-rs-plugin`, browser lifecycle hooks; documented in [Plugin API](/plugins/api/overview)). `seleniumbase_rs::plugins` implements test-runner observers (`TestPlugin`):
+Not to be confused with **`plugin_api`** (`seleniumbase-rs-plugin`, browser lifecycle hooks; documented in [Plugin API](/plugins/api/overview)). `seleniumbase_rs::plugins` implements test-runner observers (`TestPlugin`). Cloud artifact uploaders (Amazon S3, Azure Blob Storage, and Google Cloud Storage) live in [`seleniumbase-rs-plugin-cloud-logging`](/plugins/community/cloud-logging):
 
 | Item | Role |
 |---|---|
@@ -33,8 +33,6 @@ Not to be confused with **`plugin_api`** (`seleniumbase-rs-plugin`, browser life
 | `page_source::PageSourceOnFailurePlugin` | Captures DOM HTML on test failures. |
 | `reports::{ReportPlugin, RunReporterPlugin, ResultStorePlugin}` | Records outcomes into HTML/JUnit/dashboard reports or Turso `ResultStore`. |
 | `driver_manager::DriverStack` | Tracks active drivers during test cleanup. |
-| `object_log::put_bytes` | Writes byte artifacts to any `object_store::ObjectStore` (in-memory, local FS, cloud). |
-| `s3_logging_plugin::{S3LoggingPlugin, S3UploadError}` *(feature `s3`)* | `S3LoggingPlugin::from_env()` / `from_lookup(...)` & `upload(...)` using `SB_S3_BUCKET`, `SB_S3_REGION` / `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and optional `AWS_ENDPOINT_URL`. |
 
 ---
 

@@ -1,11 +1,11 @@
 //! CDP mode, CAPTCHAs and one-time codes: what stands between the session and a
 //! protected page.
 
+use super::webdriver::{selector_prop, storage_windows as w};
 use crate::api::base_case::BaseCase;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::tool::Effect;
-use crate::mcp::webdriver::{self as w, selector_prop};
 
 pub(super) fn tools() -> Vec<ToolDef<BaseCase>> {
     vec![

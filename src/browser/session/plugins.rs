@@ -10,7 +10,7 @@ use crate::browser::reuse::{self, ReuseKey};
 use crate::error::SeleniumBaseError;
 
 use super::browser_session::BrowserSession;
-use super::emulation::fingerprint_blocklist;
+use super::connect::normalize_firefox_bidi;
 
 /// Browser plugins (feature `plugins`, ADR 004); see
 /// [`BrowserConfigBuilder::plugins`](crate::BrowserConfigBuilder::plugins).
@@ -22,8 +22,9 @@ impl BrowserSession {
     /// browser without re-running `on_browser`; otherwise a new browser is
     /// launched, started with its plugins, and registered in the reuse pool.
     pub(super) async fn connect_with_plugins(
-        config: BrowserConfig,
+        mut config: BrowserConfig,
     ) -> Result<Self, SeleniumBaseError> {
+        normalize_firefox_bidi(&mut config)?;
         let config = plugin_hooks::before_launch(config).await?;
         let family = plugin_hooks::family_of(config.browser.kind)?;
         let plugins = config.plugins().clone();
@@ -61,19 +62,21 @@ impl BrowserSession {
                     }
                 }
             }
-            let mut session = Self::launch_with_plugins(&config, &plugins, family).await?;
+            let mut session = Self::launch_with_plugins(config, &plugins, family).await?;
             session.share(key);
             return Ok(session);
         }
-        Self::launch_with_plugins(&config, &plugins, family).await
+        Self::launch_with_plugins(config, &plugins, family).await
     }
 
     async fn launch_with_plugins(
-        config: &BrowserConfig,
+        mut config: BrowserConfig,
         plugins: &seleniumbase_rs_plugin::PluginSet,
         family: seleniumbase_rs_plugin::BrowserFamily,
     ) -> Result<Self, SeleniumBaseError> {
-        let mut session = match Self::connect_new(config.clone()).await {
+        normalize_firefox_bidi(&mut config)?;
+        let bidi = config.session.bidi;
+        let mut session = match Self::connect_new(config).await {
             Ok(session) => session,
             Err(error) => {
                 // `before_launch` ran for a launch that ends here.
@@ -83,21 +86,13 @@ impl BrowserSession {
         };
         session.check_server_for(plugins, family).await?;
         session
-            .start_plugins(
-                SessionPlugins::new(plugins.clone(), family).with_bidi(config.session.bidi),
-            )
+            .start_plugins(SessionPlugins::new(plugins.clone(), family).with_bidi(bidi))
             .await?;
         Ok(session)
     }
 
     fn plugin_blocklist(&self) -> Vec<String> {
-        let mut blocked = plugin_hooks::blocked_urls_of(&self.ad_block);
-        for url in fingerprint_blocklist() {
-            if !blocked.contains(&url) {
-                blocked.push(url);
-            }
-        }
-        blocked
+        plugin_hooks::blocked_urls_of(&self.ad_block)
     }
 
     /// Checks `plugins` again against what the server says it is, now that
@@ -132,12 +127,7 @@ impl BrowserSession {
     /// The first hook that fails. The browser is closed then: one without
     /// what its plugins add is not handed out.
     async fn start_plugins(&mut self, plugins: SessionPlugins) -> Result<(), SeleniumBaseError> {
-        let mut blocked = plugin_hooks::blocked_urls_of(&self.ad_block);
-        for url in fingerprint_blocklist() {
-            if !blocked.contains(&url) {
-                blocked.push(url);
-            }
-        }
+        let blocked = plugin_hooks::blocked_urls_of(&self.ad_block);
         let plugins = plugins.with_blocked(blocked);
         let started = plugins.start(self.webdriver()?).await;
         self.plugins = Some(plugins);
@@ -160,7 +150,9 @@ impl BrowserSession {
         config: &BrowserConfig,
     ) -> Result<(), SeleniumBaseError> {
         // Checked first, so a refusal leaves the session as it was.
-        let prepared = plugin_hooks::before_launch(config.clone()).await?;
+        let mut prepared = config.clone();
+        normalize_firefox_bidi(&mut prepared)?;
+        let prepared = plugin_hooks::before_launch(prepared).await?;
         if let Some(old) = self.plugins.take() {
             old.close().await;
         }

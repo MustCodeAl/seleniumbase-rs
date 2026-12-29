@@ -110,26 +110,24 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 {/* layout-tree-component:end */}
 
 `sbrs-mcp` exposes a browser to any [Model Context Protocol] client
-(Claude Desktop, Claude Code, ...) over stdio. It serves one of three browser
-toolsets, the same tools as the Python `seleniumbase-mcp` project with tools of
-our own for developing, debugging and testing, and a fourth server, `dev`, that
-starts no browser and helps with the library, the `sbrs` command line and
-finding out what is wrong:
+(Claude Desktop, Claude Code, ...) over stdio. It serves one of two browser
+toolsets (`cdp` or `sb`), plus a third server, `dev`, that starts no browser
+and helps with the library, the `sbrs` command line, and finding out what is
+wrong:
 
 {/* auto-sync:START mcp-servers */}
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
-| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 53 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `driver` | `seleniumbase-driver` | WebDriver, `Driver()` toolset + debugging tools | 44 | — |
+| `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 55 | +`wait_for_email` when `plugin-imap` is enabled with options |
 | `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 13 | — |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | — |
 
-Default `dev` tools (13): `find_api`, `parity_lookup`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
+Default `dev` tools (14): `find_api`, `parity_lookup`, `query_docs`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 {/* auto-sync:END mcp-servers */}
 
 <Info>
 
-The three browser servers keep one browser session for the whole conversation:
+Both browser servers keep one browser session for the whole conversation:
 call `start_browser` once, use the other tools, then `close_browser`. The `dev`
 server has no session.
 
@@ -158,7 +156,7 @@ Bundles the `seleniumbase-rs` skill, model-triggered API guardrail rule, and bot
 agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugins/seleniumbase-rs
 ```
 
-Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.18.3`, or `cargo install`).
+Make sure `sbrs-mcp` is installed on your `PATH` (via Homebrew `brew install MustCodeAl/tap/sbrs`, `mise use -g sbrs@0.19.0`, or `cargo install`).
 
 </Tab>
 
@@ -275,7 +273,7 @@ assistant the browser and the development tools:
 
 | Entry | Starts | For |
 | --- | --- | --- |
-| `seleniumbase` | `sbrs-mcp --server cdp` | Driving a browser. `--server driver` or `--server sb` picks another browser toolset. |
+| `seleniumbase` | `sbrs-mcp --server cdp` | Driving a browser. `--server sb` picks the WebDriver browser toolset. |
 | `seleniumbase-dev` | `sbrs-mcp --server dev` | Development, library, CLI and diagnostics tools. It starts no browser. |
 
 Both entries start the binary by its **absolute path** (the one you ran, with links
@@ -288,7 +286,7 @@ client that starts it with only flags keeps working.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--server` | `cdp` | The browser toolset: `cdp` (the lightest), `driver` or `sb`. |
+| `--server` | `cdp` | The browser toolset: `cdp` (the lightest) or `sb`. |
 | `--name NAME` | `seleniumbase` | The name of the browser entry. The development entry is `NAME-dev`. |
 | `--only browser` or `--only dev` | both | Register, or on `uninstall` remove, just one of the two entries. |
 | `--output-dir DIR` | `sbrs-mcp` in your data folder | Where the tools write their files. It becomes `SB_MCP_OUTPUT_DIR` and is created. |
@@ -1733,7 +1731,7 @@ async fn run() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 }
 ```
 
-`mcp::cdp::host`, `mcp::driver::host`, `mcp::sb::host` and `mcp::dev::host` build
+`mcp::cdp::host`, `mcp::sb::host`, and `mcp::dev::host` build
 a `Host` you can call directly with `Host::call(name, arguments)`, which is how
 the test suite exercises every tool against a mocked browser. The `dev` server
 takes its driver downloader as a parameter (`mcp::dev::host_with_installer`), so

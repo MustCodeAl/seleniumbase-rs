@@ -156,7 +156,14 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
             Expr::Name(name) => self.name(name),
             Expr::List(items) | Expr::Tuple(items) => self.list(items),
             Expr::Dict(_) => Err(Skip::warn("a dict is not translated")),
-            Expr::Attr(base, attr) => self.attribute(base, attr),
+            Expr::Attr(base, attr) => {
+                if let Some(result) = self.try_selenium_attr(base, attr) {
+                    let rendered = result?;
+                    self.rendered_value(rendered, attr, hoist)
+                } else {
+                    self.attribute(base, attr)
+                }
+            }
             Expr::Call(func, args) => {
                 let rendered = self.render_any(func, args)?;
                 let hint = match &**func {
@@ -193,13 +200,16 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         match expr {
             Expr::Call(func, args) => {
                 self.receiver_method(func).is_some()
+                    || self.is_selenium_await_call(func)
                     || matches!(&**func, Expr::Attr(base, _) if self.may_await(base))
                     || args.iter().any(|arg| match arg {
                         Arg::Pos(value) | Arg::Kw(_, value) => self.may_await(value),
                         Arg::Spread(_) => false,
                     })
             }
-            Expr::Attr(base, _) => self.may_await(base),
+            Expr::Attr(base, attr) => {
+                self.try_selenium_attr(base, attr).is_some() || self.may_await(base)
+            }
             Expr::Unary(_, operand) => self.may_await(operand),
             Expr::Binary(left, _, right) => self.may_await(left) || self.may_await(right),
             Expr::IfExp(cond, then_expr, else_expr) => {
@@ -984,6 +994,9 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
     ) -> TResult<Rendered> {
         if let Some(method) = self.receiver_method(func) {
             return self.render_call(method, args);
+        }
+        if let Some(result) = self.try_selenium_call(func, args) {
+            return result;
         }
         match func {
             Expr::Name(name) => self.builtin(name, args),

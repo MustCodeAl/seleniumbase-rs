@@ -2,8 +2,8 @@
 //! `[plugins]` table of the settings file and `SB_PLUGINS` choose the plugins
 //! every browser the server starts gets.
 //!
-//! The real server runs over stdio, and no browser is started. The `driver`
-//! and `sb` servers (WebDriver) talk to a fake WebDriver server on a loopback
+//! The real server runs over stdio, and no browser is started. The `sb` server
+//! (WebDriver) talks to a fake WebDriver server on a loopback
 //! port, whose new-session request shows the switches the plugins added; the
 //! `cdp` server launches a script that records its arguments and exits, so
 //! the launch fails after the plugins have had their say. What a plugin does
@@ -163,31 +163,26 @@ async fn webdriver_chrome_args(
 }
 
 #[tokio::test]
-async fn the_driver_and_sb_servers_start_their_browsers_with_the_plugins_of_the_flags() {
-    let dir = tempfile::tempdir().unwrap();
-    for profile in ["driver", "sb"] {
-        let with = webdriver_chrome_args(dir.path(), &[], profile, &["--plugin", "shield"]).await;
-        assert!(
-            with.iter().any(|arg| arg == SHIELD_SWITCH),
-            "{profile}: {with:?}"
-        );
+async fn the_sb_server_starts_its_browser_with_the_plugins_of_the_flags() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let with = webdriver_chrome_args(dir.path(), &[], "sb", &["--plugin", "shield"]).await;
+    assert!(with.iter().any(|arg| arg == SHIELD_SWITCH), "sb: {with:?}");
 
-        let without = webdriver_chrome_args(dir.path(), &[], profile, &[]).await;
-        assert!(
-            !without.iter().any(|arg| arg == SHIELD_SWITCH),
-            "{profile} without the flag: {without:?}"
-        );
-    }
+    let without = webdriver_chrome_args(dir.path(), &[], "sb", &[]).await;
+    assert!(
+        !without.iter().any(|arg| arg == SHIELD_SWITCH),
+        "sb without the flag: {without:?}"
+    );
 }
 
 #[tokio::test]
 async fn a_plugin_option_flag_reaches_the_plugin_of_the_server() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("tempdir");
 
     let args = webdriver_chrome_args(
         dir.path(),
         &[],
-        "driver",
+        "sb",
         &[
             "--plugin",
             "shield",
@@ -206,12 +201,12 @@ async fn a_plugin_option_flag_reaches_the_plugin_of_the_server() {
 
 #[tokio::test]
 async fn the_settings_file_and_sb_plugins_choose_the_plugins_too() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write sbase_config.toml");
 
     let from_variable =
         webdriver_chrome_args(dir.path(), &[("SB_PLUGINS", "shield")], "sb", &[]).await;
@@ -220,7 +215,7 @@ async fn the_settings_file_and_sb_plugins_choose_the_plugins_too() {
         "{from_variable:?}"
     );
 
-    let off = webdriver_chrome_args(dir.path(), &[("SB_PLUGINS", "")], "driver", &[]).await;
+    let off = webdriver_chrome_args(dir.path(), &[("SB_PLUGINS", "")], "sb", &[]).await;
     assert!(
         !off.iter().any(|arg| arg == SHIELD_SWITCH),
         "SB_PLUGINS= beats the file: {off:?}"

@@ -148,7 +148,7 @@ seleniumbase-rs/               # the workspace root
 │   ├── ext/                   # extension layers: undetected Chrome patching, reporting plugins, and plugin host (feature plugins live in seleniumbase-rs-plugins)
 │   ├── firefox_bidi/          # driverless Firefox WebDriver BiDi client (no geckodriver)
 │   ├── foundation/            # shared base types, error handling, core reports, common helpers, storage, and JS assets
-│   ├── mcp/                   # the MCP servers cdp, driver, sb and dev, and their tools
+│   ├── mcp/                   # the MCP servers cdp, sb and dev, and their tools
 │   ├── cli/                   # the library half of sbrs, with no parser: commands.rs, scaffold.rs, scripts/
 │   ├── testing/               # the rstest sb fixtures; bdd/: Gherkin through rstest-bdd
 │   ├── config/                # settings, runtime config, browser/test options, proxy and ad-block lists
@@ -174,6 +174,8 @@ seleniumbase-rs/               # the workspace root
 │   │   │   ├── style.rs       # anstyle, anstream, and owo-colors CLI styling helpers
 │   │   │   └── mcp_install/   # sbrs-mcp install, uninstall, clients, repair, upgrade and audit
 │   │   └── tests/             # every test that runs the real sbrs or sbrs-mcp binary
+│   ├── converter/             # the package seleniumbase-rs-converter: Python, Selenium IDE, Puppeteer and Playwright script conversion and Rust code generation shared with the companion
+│   ├── converter-wasm/        # the standalone WebAssembly build of the converter for the browser extension
 │   ├── own-imports/           # tests that import only seleniumbase_rs: the proof that its re-exports work
 │   └── playwright/            # the package seleniumbase-rs-playwright: Stealthy Playwright Mode, rustwright attached to a stealthy sb_cdp browser
 ├── tests/                     # integration tests of the library
@@ -593,7 +595,7 @@ engines) and `src/mcp/stealth.rs` for how an extra toolset is attached.
    try. Files a tool writes go through the output directory
    (`SB_MCP_OUTPUT_DIR`), never to an arbitrary path.
 3. Register it in the group file of the server that offers it (`src/mcp/cdp/`,
-   `src/mcp/driver/`, `src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
+   `src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
    and review the insta snapshots of the tool lists (`tests/offline/snapshots/`):
    run `cargo test -p seleniumbase-rs --features mcp-server --test offline
    mcp_tool_lists`, read the diff with `cargo insta review`, accept it with

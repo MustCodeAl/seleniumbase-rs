@@ -43,7 +43,7 @@ async fn save_screenshot_as(
     Ok(format!("Screenshot saved as {name}").into())
 }
 
-pub(in crate::mcp) async fn save_screenshot(
+pub(in crate::mcp::sb) async fn save_screenshot(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -56,21 +56,7 @@ pub(in crate::mcp) async fn save_screenshot(
     save_screenshot_as(&ctx, nonempty(&args, "folder")?, name, scope).await
 }
 
-/// The `driver` server's form, which names the file `filename`.
-pub(in crate::mcp) async fn save_screenshot_file(
-    ctx: Ctx<BaseCase>,
-    args: Args,
-) -> Result<Output, ToolError> {
-    let name = nonempty(&args, "filename")?.unwrap_or("screenshot.png");
-    let scope = if args.bool_or("full_page", /* default = */ false)? {
-        ScreenshotScope::FullPage
-    } else {
-        ScreenshotScope::Viewport
-    };
-    save_screenshot_as(&ctx, None, name, scope).await
-}
-
-pub(in crate::mcp) async fn save_page_source(
+pub(in crate::mcp::sb) async fn save_page_source(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -81,7 +67,7 @@ pub(in crate::mcp) async fn save_page_source(
     Ok(format!("Page source saved as {name}").into())
 }
 
-pub(in crate::mcp) async fn print_to_pdf(
+pub(in crate::mcp::sb) async fn print_to_pdf(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -122,7 +108,7 @@ pub(in crate::mcp) async fn print_to_pdf(
     Ok(format!("Page saved as PDF: {name}").into())
 }
 
-pub(in crate::mcp) async fn download_file(
+pub(in crate::mcp::sb) async fn download_file(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -168,7 +154,10 @@ pub(in crate::mcp) async fn download_file(
 
 /// Evaluates an expression with the DevTools `Runtime.evaluate`, awaiting a
 /// returned promise.
-pub(in crate::mcp) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn evaluate(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     let expression = args.str("expression")?;
     let response = ctx
         .session()
@@ -189,7 +178,7 @@ pub(in crate::mcp) async fn evaluate(ctx: Ctx<BaseCase>, args: Args) -> Result<O
     Ok(Output::Json(response["result"]["value"].clone()))
 }
 
-pub(in crate::mcp) async fn execute_script(
+pub(in crate::mcp::sb) async fn execute_script(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
@@ -199,7 +188,10 @@ pub(in crate::mcp) async fn execute_script(
     ))
 }
 
-pub(in crate::mcp) async fn highlight(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn highlight(
+    ctx: Ctx<BaseCase>,
+    args: Args,
+) -> Result<Output, ToolError> {
     // Cap loops so a high argument cannot stall the browser session.
     let loops = args
         .opt_usize("loops")?
@@ -213,7 +205,7 @@ pub(in crate::mcp) async fn highlight(ctx: Ctx<BaseCase>, args: Args) -> Result<
     .await
 }
 
-pub(in crate::mcp) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
     let duration = args.seconds_or("duration", 1.0)?;
     ctx.session()
@@ -225,7 +217,7 @@ pub(in crate::mcp) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Outp
     Ok(format!("Flashed {selector}").into())
 }
 
-pub(in crate::mcp) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
+pub(in crate::mcp::sb) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let seconds = args.seconds_or("seconds", 0.0)?;
     ctx.session()
         .await?

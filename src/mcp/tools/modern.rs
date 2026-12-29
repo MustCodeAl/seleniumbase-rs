@@ -12,14 +12,6 @@ use crate::sb_cdp::{
     SecurityHeaderPolicy,
 };
 
-/// Whether a permission schema exposes an optional `origin` argument.
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(crate) enum OriginScope {
-    #[expect(dead_code, reason = "kept for symmetric origin-scope modeling")]
-    SessionOnly,
-    WithOrigin,
-}
-
 /// Appends optional PDF layout and range properties to a tool schema.
 #[must_use]
 pub(crate) fn add_pdf_schema_props(schema: Schema) -> Schema {
@@ -206,21 +198,19 @@ pub(crate) fn network_state_schema() -> Schema {
 }
 
 #[must_use]
-pub(crate) fn permissions_schema(scope: OriginScope) -> Schema {
-    let schema = Schema::new().required(
-        "permissions",
-        Prop::string_array(
-            "Permissions to grant (e.g. geolocation, notifications, microphone, camera, \
-             clipboard, background_sync, idle_detection, or \"all\")",
-        ),
-    );
-    match scope {
-        OriginScope::WithOrigin => schema.optional(
+pub(crate) fn permissions_schema() -> Schema {
+    Schema::new()
+        .required(
+            "permissions",
+            Prop::string_array(
+                "Permissions to grant (e.g. geolocation, notifications, microphone, camera, \
+                 clipboard, background_sync, idle_detection, or \"all\")",
+            ),
+        )
+        .optional(
             "origin",
             Prop::string("Origin to scope the permission grant to (omit for browser-wide)"),
-        ),
-        OriginScope::SessionOnly => schema,
-    }
+        )
 }
 
 #[must_use]

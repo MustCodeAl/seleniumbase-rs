@@ -12,7 +12,7 @@
 
 use seleniumbase_rs::config::plugins::PluginSelection;
 use seleniumbase_rs::mcp::cdp::{self, Cdp};
-use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, dev, driver, sb};
+use seleniumbase_rs::mcp::{Host, Output, Settings, ToolError, dev, sb};
 use serde_json::{Map, Value, json};
 
 const TOOL: &str = "wait_for_email";
@@ -157,7 +157,6 @@ async fn no_other_server_offers_it_not_even_the_dev_server() {
 
     assert!(!dev::host(settings()).tool_names().contains(&TOOL));
     assert!(!sb::host(settings()).tool_names().contains(&TOOL));
-    assert!(!driver::host(settings()).tool_names().contains(&TOOL));
 }
 
 // ----------------------------------------------------------------------

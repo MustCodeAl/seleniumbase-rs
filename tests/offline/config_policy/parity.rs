@@ -195,16 +195,12 @@ fn cli_source() -> String {
 
 #[cfg(feature = "mcp-server")]
 fn mcp_tools() -> BTreeMap<&'static str, BTreeSet<String>> {
-    use seleniumbase_rs::mcp::{Settings, cdp, driver, sb};
+    use seleniumbase_rs::mcp::{Settings, cdp, sb};
     let names = |names: Vec<&'static str>| names.into_iter().map(str::to_owned).collect();
     BTreeMap::from([
         (
             "cdp",
             names(cdp::host(Settings::new("unused")).tool_names()),
-        ),
-        (
-            "driver",
-            names(driver::host(Settings::new("unused")).tool_names()),
         ),
         ("sb", names(sb::host(Settings::new("unused")).tool_names())),
     ])

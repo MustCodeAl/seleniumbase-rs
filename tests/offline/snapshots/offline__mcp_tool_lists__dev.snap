@@ -4,7 +4,7 @@ expression: text
 ---
 {
   "server": "seleniumbase-dev",
-  "tool_count": 13,
+  "tool_count": 14,
   "tools": [
     {
       "annotations": {
@@ -101,6 +101,48 @@ expression: text
         "type": "object"
       },
       "name": "parity_lookup",
+      "untrusted": false
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Query Docs"
+      },
+      "description": "Search embedded seleniumbase-rs documentation (`llms.txt`), the public Rust API index (`api_index.json`), and Python SeleniumBase parity entries (`parity/api.toml`) case-insensitively across tokenized terms, ranking exact and multi-term matches first.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 10,
+            "description": "Most matches to return, 1 to 50",
+            "minimum": 1.0,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Non-empty search query, such as `ErrorRemediation`, `save_screenshot`, or `wait for text`",
+            "type": "string"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Which embedded documentation source to search: `all`, `llms`, `api`, or `parity`",
+            "enum": [
+              "all",
+              "llms",
+              "api",
+              "parity"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "query_docs",
       "untrusted": false
     },
     {

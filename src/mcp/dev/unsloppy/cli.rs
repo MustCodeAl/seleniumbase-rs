@@ -182,6 +182,16 @@ pub(super) fn build_cli_args(options: &CheckOptions<'_>) -> Result<Vec<String>, 
     Ok(cli_args)
 }
 
+/// Returns `true` when `path` equals `wanted` or ends with `wanted` on a path boundary.
+fn matches_wanted_path(path: &str, wanted: &str) -> bool {
+    let path = path.strip_prefix("./").unwrap_or(path);
+    let wanted = wanted.strip_prefix("./").unwrap_or(wanted);
+    path == wanted
+        || path
+            .strip_suffix(wanted)
+            .is_some_and(|prefix| prefix.ends_with('/') || prefix.ends_with('\\'))
+}
+
 /// Filters `findings` in a parsed JSON report to entries matching any path in `files`.
 pub(super) fn filter_json_findings(mut value: Value, files: &[String]) -> Value {
     if files.len() <= 1 {
@@ -190,26 +200,45 @@ pub(super) fn filter_json_findings(mut value: Value, files: &[String]) -> Value 
     let Some(root) = value.as_object_mut() else {
         return value;
     };
-    let mut errors = 0usize;
-    let mut warnings = 0usize;
-    if let Some(findings) = root.get_mut("findings").and_then(Value::as_array_mut) {
-        findings.retain(|item| {
-            let Some(path) = item.get("file").and_then(Value::as_str) else {
-                return false;
-            };
-            files.iter().any(|wanted| path.contains(wanted.as_str()))
-        });
-        for item in findings.iter() {
-            match item.get("severity").and_then(Value::as_str) {
-                Some("error") => errors += 1,
-                Some("warning") => warnings += 1,
-                _ => {}
+    let counts = root
+        .get_mut("findings")
+        .and_then(Value::as_array_mut)
+        .map(|findings| {
+            findings.retain(|item| {
+                let Some(path) = item.get("file").and_then(Value::as_str) else {
+                    return false;
+                };
+                files
+                    .iter()
+                    .any(|wanted| matches_wanted_path(path, wanted.as_str()))
+            });
+            let mut errors = 0usize;
+            let mut warnings = 0usize;
+            let mut infos = 0usize;
+            for item in findings.iter() {
+                match item.get("severity").and_then(Value::as_str) {
+                    Some("error") => errors += 1,
+                    Some("warning") => warnings += 1,
+                    Some("info") => infos += 1,
+                    _ => {}
+                }
             }
-        }
-    }
-    if let Some(summary) = root.get_mut("summary").and_then(Value::as_object_mut) {
+            (errors, warnings, infos, findings.len())
+        });
+    if let Some((errors, warnings, infos, total)) = counts
+        && let Some(summary) = root.get_mut("summary").and_then(Value::as_object_mut)
+    {
         summary.insert(String::from("errors"), json!(errors));
         summary.insert(String::from("warnings"), json!(warnings));
+        if summary.contains_key("infos") {
+            summary.insert(String::from("infos"), json!(infos));
+        }
+        if summary.contains_key("info") {
+            summary.insert(String::from("info"), json!(infos));
+        }
+        if summary.contains_key("total") {
+            summary.insert(String::from("total"), json!(total));
+        }
     }
     root.insert(String::from("filtered_files"), json!(files));
     value

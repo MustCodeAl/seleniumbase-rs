@@ -10,28 +10,18 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
-use ring::digest::{SHA256, digest};
+use seleniumbase_rs_cert_trust::{
+    CertTrustError, spki_sha256_pin_from_der, spki_sha256_pins_from_bytes,
+    spki_sha256_pins_from_pem, validate_spki_sha256_pin,
+};
 use serde::{Deserialize, Serialize};
 
 pub use super::proxy::LOOPBACK_BYPASS_OVERRIDE;
 use super::proxy::ProxyBypassList;
-use crate::error::SeleniumBaseError;
+use crate::error::{ErrorKind, SeleniumBaseError};
 
 /// Maximum certificate file size read when extracting SPKI pins (1 MiB).
 const MAX_CERT_FILE_BYTES: u64 = 1024 * 1024;
-
-/// Expected byte length of a SHA-256 digest.
-const SHA256_BYTES: usize = 32;
-
-const PEM_CERT_BEGIN: &str = "-----BEGIN CERTIFICATE-----";
-const PEM_CERT_END: &str = "-----END CERTIFICATE-----";
-
-const ASN1_TAG_INTEGER: u8 = 0x02;
-const ASN1_TAG_BIT_STRING: u8 = 0x03;
-const ASN1_TAG_SEQUENCE: u8 = 0x30;
-const ASN1_TAG_EXPLICIT_VERSION: u8 = 0xA0;
 
 /// Built-in local intercepting proxy presets for security testing and traffic inspection.
 ///
@@ -241,6 +231,11 @@ impl TlsSettings {
     }
 }
 
+fn map_cert_trust_error(error: CertTrustError) -> SeleniumBaseError {
+    let reason = error.to_string();
+    SeleniumBaseError::new(ErrorKind::InvalidConfig(reason), error)
+}
+
 /// Validates a Base64-encoded SHA-256 SPKI pin string (32 decoded bytes, no delimiters).
 ///
 /// # Errors
@@ -249,24 +244,8 @@ impl TlsSettings {
 /// valid standard Base64, or does not decode to a 32-byte SHA-256 digest.
 pub fn validate_spki_pin(pin: &str) -> Result<String, SeleniumBaseError> {
     let trimmed = pin.trim();
-    if trimmed.is_empty() || trimmed.contains(',') || trimmed.chars().any(char::is_whitespace) {
-        return Err(SeleniumBaseError::invalid_config(format!(
-            "invalid SPKI SHA-256 pin {pin:?}: expected a single Base64-encoded 32-byte digest"
-        )));
-    }
-    let decoded = STANDARD.decode(trimmed).map_err(|error| {
-        SeleniumBaseError::invalid_config(format!(
-            "invalid SPKI SHA-256 pin {trimmed:?}: invalid Base64"
-        ))
-        .with_source(error)
-    })?;
-    if decoded.len() != SHA256_BYTES {
-        return Err(SeleniumBaseError::invalid_config(format!(
-            "invalid SPKI SHA-256 pin {trimmed:?}: expected {SHA256_BYTES} decoded bytes, got {}",
-            decoded.len()
-        )));
-    }
-    Ok(STANDARD.encode(decoded))
+    validate_spki_sha256_pin(trimmed).map_err(map_cert_trust_error)?;
+    Ok(trimmed.to_owned())
 }
 
 /// Computes the Base64-encoded SHA-256 SPKI pin of a DER-encoded X.509 certificate.
@@ -280,52 +259,7 @@ pub fn validate_spki_pin(pin: &str) -> Result<String, SeleniumBaseError> {
 /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `der` is not a valid DER-encoded X.509 certificate
 /// containing a `SubjectPublicKeyInfo` sequence.
 pub fn spki_pin_from_der(der: &[u8]) -> Result<String, SeleniumBaseError> {
-    let (cert, trailing) = expect_der_tag(der, ASN1_TAG_SEQUENCE, "X.509 Certificate")?;
-    if !trailing.is_empty() {
-        return Err(SeleniumBaseError::invalid_config(format!(
-            "invalid X.509 DER certificate: {} trailing byte(s) after outer SEQUENCE",
-            trailing.len()
-        )));
-    }
-    let (tbs, _) = expect_der_tag(cert.value, ASN1_TAG_SEQUENCE, "TBSCertificate")?;
-    let mut cursor = tbs.value;
-
-    // Optional explicit [0] version (present in X.509 v2/v3, omitted in v1).
-    if cursor.first() == Some(&ASN1_TAG_EXPLICIT_VERSION) {
-        let (_, rest) = read_der_tlv(cursor, "TBSCertificate.version")?;
-        cursor = rest;
-    }
-
-    let (_, cursor) = expect_der_tag(cursor, ASN1_TAG_INTEGER, "TBSCertificate.serialNumber")?;
-    let (_, cursor) = expect_der_tag(cursor, ASN1_TAG_SEQUENCE, "TBSCertificate.signature")?;
-    let (_, cursor) = expect_der_tag(cursor, ASN1_TAG_SEQUENCE, "TBSCertificate.issuer")?;
-    let (_, cursor) = expect_der_tag(cursor, ASN1_TAG_SEQUENCE, "TBSCertificate.validity")?;
-    let (_, cursor) = expect_der_tag(cursor, ASN1_TAG_SEQUENCE, "TBSCertificate.subject")?;
-    let (spki, _) = expect_der_tag(
-        cursor,
-        ASN1_TAG_SEQUENCE,
-        "TBSCertificate.subjectPublicKeyInfo",
-    )?;
-
-    // Confirm SubjectPublicKeyInfo holds AlgorithmIdentifier (SEQUENCE) + subjectPublicKey (BIT STRING).
-    let (_, spki_rest) = expect_der_tag(
-        spki.value,
-        ASN1_TAG_SEQUENCE,
-        "SubjectPublicKeyInfo.algorithm",
-    )?;
-    let (_, spki_tail) = expect_der_tag(
-        spki_rest,
-        ASN1_TAG_BIT_STRING,
-        "SubjectPublicKeyInfo.subjectPublicKey",
-    )?;
-    if !spki_tail.is_empty() {
-        return Err(SeleniumBaseError::invalid_config(
-            "invalid SubjectPublicKeyInfo: unexpected trailing bytes",
-        ));
-    }
-
-    let hash = digest(&SHA256, spki.full);
-    Ok(STANDARD.encode(hash.as_ref()))
+    spki_sha256_pin_from_der(der).map_err(map_cert_trust_error)
 }
 
 /// Extracts Base64-encoded SHA-256 SPKI pins for every certificate in a PEM document.
@@ -335,35 +269,7 @@ pub fn spki_pin_from_der(der: &[u8]) -> Result<String, SeleniumBaseError> {
 /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if no `CERTIFICATE` PEM block is present, if a block
 /// is unclosed or contains invalid Base64, or if any certificate DER payload is malformed.
 pub fn spki_pins_from_pem(pem: &str) -> Result<Vec<String>, SeleniumBaseError> {
-    let mut pins = Vec::new();
-    let mut remaining = pem;
-    while let Some(begin_idx) = remaining.find(PEM_CERT_BEGIN) {
-        let after_begin = &remaining[begin_idx + PEM_CERT_BEGIN.len()..];
-        let Some(end_idx) = after_begin.find(PEM_CERT_END) else {
-            return Err(SeleniumBaseError::invalid_config(
-                "unterminated PEM certificate block: missing `-----END CERTIFICATE-----`",
-            ));
-        };
-        let b64_body: String = after_begin[..end_idx]
-            .chars()
-            .filter(|ch| !ch.is_ascii_whitespace())
-            .collect();
-        let der = STANDARD.decode(&b64_body).map_err(|error| {
-            SeleniumBaseError::invalid_config("invalid Base64 inside PEM certificate block")
-                .with_source(error)
-        })?;
-        let pin = spki_pin_from_der(&der)?;
-        if !pins.contains(&pin) {
-            pins.push(pin);
-        }
-        remaining = &after_begin[end_idx + PEM_CERT_END.len()..];
-    }
-    if pins.is_empty() {
-        return Err(SeleniumBaseError::invalid_config(
-            "no PEM `-----BEGIN CERTIFICATE-----` block found",
-        ));
-    }
-    Ok(pins)
+    spki_sha256_pins_from_pem(pem).map_err(map_cert_trust_error)
 }
 
 /// Extracts SPKI SHA-256 pins from either a PEM bundle or a single raw DER X.509 certificate.
@@ -372,17 +278,7 @@ pub fn spki_pins_from_pem(pem: &str) -> Result<Vec<String>, SeleniumBaseError> {
 ///
 /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) if `bytes` is empty or cannot be parsed as PEM or DER.
 pub fn spki_pins_from_bytes(bytes: &[u8]) -> Result<Vec<String>, SeleniumBaseError> {
-    if bytes.is_empty() {
-        return Err(SeleniumBaseError::invalid_config(
-            "certificate payload is empty",
-        ));
-    }
-    if let Ok(text) = std::str::from_utf8(bytes)
-        && text.contains(PEM_CERT_BEGIN)
-    {
-        return spki_pins_from_pem(text);
-    }
-    Ok(vec![spki_pin_from_der(bytes)?])
+    spki_sha256_pins_from_bytes(bytes).map_err(map_cert_trust_error)
 }
 
 /// Reads a PEM or DER X.509 certificate file from `path` and returns its SPKI SHA-256 pin(s).
@@ -414,95 +310,17 @@ pub fn spki_pins_from_file(path: impl AsRef<Path>) -> Result<Vec<String>, Seleni
     })
 }
 
-/// One parsed ASN.1 DER Tag-Length-Value slice.
-struct DerElement<'a> {
-    tag: u8,
-    full: &'a [u8],
-    value: &'a [u8],
-}
-
-fn expect_der_tag<'a>(
-    input: &'a [u8],
-    expected_tag: u8,
-    field: &str,
-) -> Result<(DerElement<'a>, &'a [u8]), SeleniumBaseError> {
-    let (elem, rest) = read_der_tlv(input, field)?;
-    if elem.tag != expected_tag {
-        return Err(SeleniumBaseError::invalid_config(format!(
-            "invalid X.509 DER at {field}: expected tag 0x{expected_tag:02x}, got 0x{:02x}",
-            elem.tag
-        )));
-    }
-    Ok((elem, rest))
-}
-
-fn read_der_tlv<'a>(
-    input: &'a [u8],
-    field: &str,
-) -> Result<(DerElement<'a>, &'a [u8]), SeleniumBaseError> {
-    let (&tag, after_tag) = input.split_first().ok_or_else(|| {
-        SeleniumBaseError::invalid_config(format!(
-            "truncated X.509 DER at {field}: missing tag byte"
-        ))
-    })?;
-    let (&first_len, after_first_len) = after_tag.split_first().ok_or_else(|| {
-        SeleniumBaseError::invalid_config(format!(
-            "truncated X.509 DER at {field}: missing length byte"
-        ))
-    })?;
-    let (header_len, value_len) = if first_len < 0x80 {
-        (2_usize, usize::from(first_len))
-    } else {
-        let num_octets = usize::from(first_len & 0x7f);
-        if num_octets == 0 {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "invalid X.509 DER at {field}: indefinite length encoding is not allowed"
-            )));
-        }
-        if num_octets > 4 {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "invalid X.509 DER at {field}: length field exceeds 4 octets"
-            )));
-        }
-        let len_bytes = after_first_len.get(..num_octets).ok_or_else(|| {
-            SeleniumBaseError::invalid_config(format!(
-                "truncated X.509 DER at {field}: incomplete multi-byte length"
-            ))
-        })?;
-        if len_bytes.first() == Some(&0) {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "invalid X.509 DER at {field}: non-minimal leading zero in length"
-            )));
-        }
-        let mut len = 0_usize;
-        for &byte in len_bytes {
-            len = (len << 8) | usize::from(byte);
-        }
-        if len < 0x80 {
-            return Err(SeleniumBaseError::invalid_config(format!(
-                "invalid X.509 DER at {field}: non-minimal long-form length {len}"
-            )));
-        }
-        (2 + num_octets, len)
-    };
-
-    let total_len = header_len.checked_add(value_len).ok_or_else(|| {
-        SeleniumBaseError::invalid_config(format!("invalid X.509 DER at {field}: length overflow"))
-    })?;
-    let full = input.get(..total_len).ok_or_else(|| {
-        SeleniumBaseError::invalid_config(format!(
-            "truncated X.509 DER at {field}: need {total_len} bytes, have {}",
-            input.len()
-        ))
-    })?;
-    let value = &full[header_len..total_len];
-    let rest = &input[total_len..];
-    Ok((DerElement { tag, full, value }, rest))
-}
-
 #[cfg(test)]
 mod tests {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use ring::digest::{SHA256, digest};
+
     use super::*;
+
+    const ASN1_TAG_INTEGER: u8 = 0x02;
+    const ASN1_TAG_BIT_STRING: u8 = 0x03;
+    const ASN1_TAG_SEQUENCE: u8 = 0x30;
 
     /// Self-signed EC P-256 X.509 v3 certificate generated with `openssl req -x509`.
     const TEST_EC_CERT_PEM: &str = "\

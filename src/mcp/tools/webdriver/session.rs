@@ -1,15 +1,17 @@
 //! Session lifecycle, browser startup planning, and schema helpers for WebDriver MCP tools.
 
+use std::path::Path;
+
 use serde_json::json;
 
 use crate::api::base_case::BaseCase;
-use crate::browser::config::{Browser, BrowserConfig, DriverMode};
+use crate::browser::config::{Browser, BrowserConfig, BrowserConfigBuilder, DriverMode};
 use crate::config::plugins::PluginSelection;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, Started, ToolDef};
 use crate::mcp::schema::Schema;
-use crate::mcp::support::nonempty;
+use crate::mcp::support::{nonempty, parse_plugins_subset};
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, Started, ToolDef};
 
 const WEBDRIVER_BROWSER_CHOICES: &[&str] = &[
     "chrome", "chromium", "edge", "brave", "opera", "vivaldi", "firefox", "safari", "comet", "cft",
@@ -23,56 +25,31 @@ pub(super) struct StartBrowserPlan {
     pub(super) builder: crate::browser::config::BrowserConfigBuilder,
 }
 
-/// Parses an optional `plugins` string-array argument as a subset of the
-/// operator's enabled [`PluginSelection`], preserving operator plugin options
-/// and refusing any plugin not enabled by the operator.
-pub(crate) fn parse_plugins_subset(
-    args: &Args,
-    operator: &PluginSelection,
-) -> Result<Option<PluginSelection>, ToolError> {
-    let Some(raw) = args.value("plugins") else {
-        return Ok(None);
-    };
-    let Some(items) = raw.as_array() else {
-        return Err(ToolError::invalid(
-            "plugins",
-            "expected an array of plugin name strings",
-        ));
-    };
-    let enabled_list = || {
-        if operator.enabled().is_empty() {
-            "none".to_owned()
-        } else {
-            operator.enabled().join(", ")
-        }
-    };
-    let mut subset = PluginSelection::new();
-    for item in items {
-        let Some(name) = item.as_str().map(str::trim).filter(|name| !name.is_empty()) else {
-            return Err(ToolError::invalid(
-                "plugins",
-                "each element of `plugins` must be a non-empty string",
-            ));
-        };
-        if !operator.enabled().iter().any(|enabled| enabled == name) {
-            return Err(ToolError::invalid(
-                "plugins",
-                format!(
-                    "the plugin `{name}` is not enabled for this server: the operator turns \
-                     plugins on with `sbrs-mcp --plugin NAME` and no tool argument adds one \
-                     (enabled: {})",
-                    enabled_list()
-                ),
-            ));
-        }
-        if !subset.enabled().iter().any(|chosen| chosen == name) {
-            subset = subset.enable(name);
-            if let Some(options) = operator.options_of(name) {
-                subset = subset.options(name, options.clone());
-            }
-        }
+fn configure_webdriver_build(
+    browser_binary: Option<&Path>,
+    plugins: &PluginSelection,
+    requested_plugins: Option<&PluginSelection>,
+    mut builder: BrowserConfigBuilder,
+) -> Result<BrowserConfig, ToolError> {
+    if let Some(path) = browser_binary {
+        builder = builder.binary_location(path);
     }
-    Ok(Some(subset))
+    plugins.ensure_supported()?;
+    #[cfg(feature = "plugins")]
+    let builder = builder.plugin_selection(plugins);
+    let config = builder.build()?;
+    if let Some(subset) = requested_plugins {
+        subset.ensure_supported()?;
+    }
+    #[cfg(feature = "plugins")]
+    let config = if let Some(subset) = requested_plugins {
+        let mut config = config;
+        config.plugins = crate::plugin_host::build(subset)?.into();
+        config
+    } else {
+        config
+    };
+    Ok(config)
 }
 
 fn parse_webdriver_browser(choice: &str) -> (&'static str, Browser) {
@@ -115,10 +92,12 @@ pub(super) fn build_start_browser_plan(args: &Args) -> Result<StartBrowserPlan, 
     let mut builder = BrowserConfig::from_env()?
         .into_builder()
         .browser(browser)
-        .headless(headless);
-    if uc {
-        builder = builder.mode(DriverMode::Uc);
-    }
+        .headless(headless)
+        .mode(if uc {
+            DriverMode::Uc
+        } else {
+            DriverMode::WebDriver
+        });
     builder = builder.ad_block(args.bool_or("ad_block", /* default = */ false)?);
     if incognito {
         builder = builder.incognito(incognito);
@@ -137,24 +116,18 @@ pub(super) fn build_start_browser_plan(args: &Args) -> Result<StartBrowserPlan, 
     })
 }
 
-pub(in crate::mcp) async fn start_browser(
+pub(in crate::mcp::sb) async fn start_browser(
     ctx: Ctx<BaseCase>,
     args: Args,
 ) -> Result<Output, ToolError> {
     let plan = build_start_browser_plan(&args)?;
-    let requested_plugins = ctx.with_plugins(|operator| parse_plugins_subset(&args, operator))?;
-    #[cfg_attr(
-        not(feature = "plugins"),
-        expect(unused_mut, reason = "mutated only when plugins feature is enabled")
-    )]
-    let mut config = ctx.configure_webdriver_build(plan.builder)?;
-    if let Some(subset) = requested_plugins {
-        subset.ensure_supported()?;
-        #[cfg(feature = "plugins")]
-        {
-            config.plugins = crate::plugin_host::build(&subset)?.into();
-        }
-    }
+    let requested_plugins = parse_plugins_subset(&args, ctx.plugin_selection())?;
+    let config = configure_webdriver_build(
+        ctx.browser_binary(),
+        ctx.plugin_selection(),
+        requested_plugins.as_ref(),
+        plan.builder,
+    )?;
 
     let started = ctx
         .start(async move { Ok::<_, ToolError>(Box::pin(BaseCase::new(config)).await?) })
@@ -173,7 +146,7 @@ pub(in crate::mcp) async fn start_browser(
     .into())
 }
 
-pub(in crate::mcp) async fn close_browser(
+pub(in crate::mcp::sb) async fn close_browser(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
@@ -189,8 +162,8 @@ pub(in crate::mcp) async fn close_browser(
     Ok("Browser closed.".into())
 }
 
-/// The `get_devtools_endpoint` tool, for the WebDriver servers (`sb` and `driver`).
-pub(in crate::mcp) fn devtools_endpoint_tool() -> ToolDef<BaseCase> {
+/// The `get_devtools_endpoint` tool for the WebDriver (`sb`) MCP server.
+pub(in crate::mcp::sb) fn devtools_endpoint_tool() -> ToolDef<BaseCase> {
     ToolDef::new(
         "get_devtools_endpoint",
         "Get DevTools Endpoint",
@@ -218,8 +191,8 @@ async fn get_devtools_endpoint(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> 
     Ok(answer.into())
 }
 
-/// The `get_page_info` tool, for the servers that offer it (`sb` and `driver`).
-pub(in crate::mcp) fn page_info_tool() -> ToolDef<BaseCase> {
+/// The `get_page_info` tool for the WebDriver (`sb`) MCP server.
+pub(in crate::mcp::sb) fn page_info_tool() -> ToolDef<BaseCase> {
     ToolDef::new(
         "get_page_info",
         "Get Page Info",
@@ -251,8 +224,8 @@ async fn get_page_info(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolEr
         .into())
 }
 
-/// The arguments of `start_browser`, which both servers accept.
-pub(in crate::mcp) fn start_schema() -> Schema {
+/// The arguments accepted by `start_browser` on the WebDriver (`sb`) MCP server.
+pub(in crate::mcp::sb) fn start_schema() -> Schema {
     use crate::mcp::Prop;
     Schema::new()
         .optional(

@@ -41,10 +41,30 @@ pub(crate) use types::DEFAULT_STARTUP_TIMEOUT;
 pub use types::{Proxy, WorkerOverrides};
 use types::{STARTUP_POLL_INTERVAL, VERSION_PROBE_TIMEOUT};
 
+/// Guards a spawned browser without Tokio `kill_on_drop` until handed to `BrowserCore`.
+#[derive(Debug)]
+pub(crate) struct LaunchChild(Option<Child>);
+
+impl LaunchChild {
+    pub(crate) fn take(&mut self) -> Option<Child> {
+        self.0.take()
+    }
+}
+
+impl Drop for LaunchChild {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take()
+            && let Err(error) = child.start_kill()
+        {
+            tracing::debug!(%error, "CDP browser start_kill failed during launch cleanup");
+        }
+    }
+}
+
 /// A running browser and the DevTools endpoint it published.
 pub(crate) struct LaunchedBrowser {
     pub(crate) binary: PathBuf,
-    pub(crate) child: Child,
+    pub(crate) child: LaunchChild,
     pub(crate) port: u16,
     pub(crate) ws_url: String,
     /// Keeps a throwaway profile alive until the browser is dropped.
@@ -162,6 +182,62 @@ fn fixed_port_probe(
     Ok(Some(client))
 }
 
+async fn unpack_extensions_for_launch(
+    options: &LaunchOptions,
+    profile_dir: &Path,
+    binary_name: &str,
+) -> Result<Vec<PathBuf>, SeleniumBaseError> {
+    if options.extension_archives.is_empty() {
+        return Ok(Vec::new());
+    }
+    let archives = options.extension_archives.clone();
+    let target_profile = profile_dir.to_path_buf();
+    let ext_binary = binary_name.to_owned();
+    tokio::task::spawn_blocking(move || unpack_extension_archives(&archives, &target_profile))
+        .await
+        .map_err(|error| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: ext_binary,
+                    reason: format!("unpacking extension archives failed: {error:#}"),
+                },
+                error,
+            )
+        })?
+}
+
+fn spawn_browser_child(
+    binary: &Path,
+    binary_name: &str,
+    options: &LaunchOptions,
+    profile_dir: &Path,
+    display: Option<&XvfbProcess>,
+    guard: &OrphanGuard,
+) -> Result<LaunchChild, SeleniumBaseError> {
+    let mut command = Command::new(binary);
+    command
+        .args(options.browser_args(profile_dir))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    if let Some(display) = display {
+        command.env("DISPLAY", display.display());
+    }
+    guard.enroll_tokio(&mut command);
+    command
+        .spawn()
+        .map(|child| LaunchChild(Some(child)))
+        .map_err(|e| {
+            SeleniumBaseError::new(
+                ErrorKind::BrowserLaunch {
+                    binary: binary_name.to_owned(),
+                    reason: format!("failed to spawn browser process: {e:#}"),
+                },
+                e,
+            )
+        })
+}
+
 pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, SeleniumBaseError> {
     let source = options.source.clone();
     let binary = tokio::task::spawn_blocking(move || source.resolve_binary())
@@ -177,24 +253,8 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
         })??;
     let binary_name = binary.display().to_string();
     let (profile_dir, profile) = prepare_launch_profile(options, &binary_name).await?;
-    let unpacked_extensions = if options.extension_archives.is_empty() {
-        Vec::new()
-    } else {
-        let archives = options.extension_archives.clone();
-        let target_profile = profile_dir.clone();
-        let ext_binary = binary_name.clone();
-        tokio::task::spawn_blocking(move || unpack_extension_archives(&archives, &target_profile))
-            .await
-            .map_err(|error| {
-                SeleniumBaseError::new(
-                    ErrorKind::BrowserLaunch {
-                        binary: ext_binary,
-                        reason: format!("unpacking extension archives failed: {error:#}"),
-                    },
-                    error,
-                )
-            })??
-    };
+    let unpacked_extensions =
+        unpack_extensions_for_launch(options, &profile_dir, &binary_name).await?;
     let endpoint_file = profile_dir.join("DevToolsActivePort");
     // A reused profile can hold a stale endpoint file from an earlier run; a
     // brand-new throwaway profile cannot.
@@ -221,34 +281,27 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
     let display = start_virtual_display(options).await?;
 
     let guard = OrphanGuard::start();
-    let mut command = Command::new(&binary);
-    command
-        .args(options.browser_args(&profile_dir))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    if let Some(display) = &display {
-        command.env("DISPLAY", display.display());
-    }
-
-    guard.enroll_tokio(&mut command);
-    let mut child = command.spawn().map_err(|e| {
-        SeleniumBaseError::new(
-            ErrorKind::BrowserLaunch {
-                binary: binary_name.clone(),
-                reason: format!("failed to spawn browser process: {e:#}"),
-            },
-            e,
-        )
-    })?;
+    let mut child_guard = spawn_browser_child(
+        &binary,
+        &binary_name,
+        options,
+        &profile_dir,
+        display.as_ref(),
+        &guard,
+    )?;
+    let Some(child) = child_guard.0.as_mut() else {
+        return Err(SeleniumBaseError::browser_launch(
+            binary_name,
+            "spawned browser process handle unexpectedly absent",
+        ));
+    };
     let stderr_rx = child
         .stderr
         .take()
         .map(|stderr| watch_stderr_endpoint(stderr, fixed_port));
 
     let (port, path) = wait_for_devtools_endpoint(
-        &mut child,
+        child,
         &binary_name,
         options.startup_timeout,
         fixed_port,
@@ -259,7 +312,7 @@ pub(crate) async fn launch(options: &LaunchOptions) -> Result<LaunchedBrowser, S
     .await?;
     Ok(LaunchedBrowser {
         binary,
-        child,
+        child: child_guard,
         port,
         ws_url: format!("ws://127.0.0.1:{port}{path}"),
         profile,
@@ -788,27 +841,27 @@ mod launch_tests {
 
     #[test]
     fn a_throwaway_profile_starts_with_the_password_prompts_off() {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().expect("create throwaway profile tempdir");
         write_profile_preferences(profile.path(), ProfileOwnership::ManagedTemp, &Map::new())
-            .unwrap();
+            .expect("write managed profile preferences");
         let written = read_preferences(profile.path());
         assert!(password_prompts_are_off(&written), "{written}");
     }
 
     #[test]
     fn the_callers_preferences_win_over_the_defaults_and_sit_beside_them() {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().expect("create profile tempdir");
         let options = LaunchOptions::builder()
             .preference("profile.password_manager_leak_detection", true)
             .preference("intl.accept_languages", "de-DE")
             .build()
-            .unwrap();
+            .expect("build launch options with preferences");
         write_profile_preferences(
             profile.path(),
             ProfileOwnership::ManagedTemp,
             &options.prefs,
         )
-        .unwrap();
+        .expect("write merged profile preferences");
         let written = read_preferences(profile.path());
         assert_eq!(written["profile"]["password_manager_leak_detection"], true);
         assert_eq!(written["profile"]["password_manager_enabled"], false);
@@ -818,9 +871,9 @@ mod launch_tests {
 
     #[test]
     fn a_profile_the_caller_named_is_left_as_it_is() {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().expect("create caller-owned profile tempdir");
         write_profile_preferences(profile.path(), ProfileOwnership::CallerOwned, &Map::new())
-            .unwrap();
+            .expect("skip empty caller-owned preferences");
         assert!(
             !profile.path().join("Default").join("Preferences").exists(),
             "nothing is written into a profile the caller owns"
@@ -828,7 +881,8 @@ mod launch_tests {
 
         let mut prefs = Map::new();
         prefs.insert("intl.accept_languages".to_owned(), json!("de-DE"));
-        write_profile_preferences(profile.path(), ProfileOwnership::CallerOwned, &prefs).unwrap();
+        write_profile_preferences(profile.path(), ProfileOwnership::CallerOwned, &prefs)
+            .expect("write caller-owned preferences");
         let written = read_preferences(profile.path());
         assert_eq!(written, json!({ "intl": { "accept_languages": "de-DE" } }));
     }

@@ -14,11 +14,11 @@ use crate::cli::scaffold::{GeneratedFile, ScaffoldError};
 use crate::cli::scripts::sb_mkdir::Suite;
 use crate::cli::scripts::sb_mkfile::TestFile;
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::devtools::is_test_name;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 use crate::utilities::python_importer::{
     ImportOptions, ImportSeverity, PythonSource, import_python,
 };
@@ -397,7 +397,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::mcp::ctx::Settings;
+    use crate::mcp::Settings;
 
     fn host() -> crate::mcp::Host<NoBrowser> {
         super::super::host(Settings::new("out"))

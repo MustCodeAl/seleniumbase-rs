@@ -25,11 +25,13 @@ mod session;
 #[path = "browser/storage.rs"]
 mod storage;
 mod waits;
+#[path = "../tools/webdriver/mod.rs"]
+mod webdriver;
 #[path = "browser/windows.rs"]
 mod windows;
 
-use super::ctx::{Settings, ToolDef};
 use super::host::Host;
+use super::{Settings, ToolDef};
 use super::{devtools, stealth};
 use crate::api::base_case::BaseCase;
 
@@ -47,7 +49,7 @@ stealth tools and diagnose_environment work without a browser.";
 /// Builds the `sb` server, with the stealth and developer tools.
 #[must_use]
 pub fn host(settings: Settings) -> Host<BaseCase> {
-    let mut tools = super::ctx::mark_untrusted(
+    let mut tools = super::tool_def::mark_untrusted(
         tools(),
         &[
             "get_text",

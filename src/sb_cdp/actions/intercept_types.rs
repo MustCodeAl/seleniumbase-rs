@@ -1,6 +1,6 @@
 //! Types, matching rules, and request/response translation for network interception.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 #[cfg(feature = "plugins")]
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -42,7 +42,8 @@ pub enum ResourceType {
 }
 
 impl ResourceType {
-    fn from_protocol(name: &str) -> Self {
+    #[must_use]
+    pub(crate) fn from_protocol(name: &str) -> Self {
         match name {
             "Document" => Self::Document,
             "Stylesheet" => Self::Stylesheet,
@@ -309,35 +310,44 @@ impl Rule {
     /// Whether the rule applies to `request`.
     #[must_use]
     pub fn matches(&self, request: &Request) -> bool {
-        let parsed = (!self.sites.is_empty() || !self.origins.is_empty())
-            .then(|| url::Url::parse(&request.url).ok())
-            .flatten();
+        // Evaluate cheap, zero-allocation filters before parsing the URL.
+        if !self.types.is_empty() && !self.types.contains(&request.resource_type) {
+            return false;
+        }
+        if !self.methods.is_empty()
+            && !self
+                .methods
+                .iter()
+                .any(|method| method.eq_ignore_ascii_case(&request.method))
+        {
+            return false;
+        }
+        if let Some(glob) = self.url.as_deref()
+            && !glob_match(glob, &request.url)
+        {
+            return false;
+        }
+        if self.sites.is_empty() && self.origins.is_empty() {
+            return true;
+        }
+        let Ok(parsed) = url::Url::parse(&request.url) else {
+            return false;
+        };
         let site_ok = self.sites.is_empty()
-            || parsed
-                .as_ref()
-                .and_then(url::Url::host_str)
-                .is_some_and(|host| {
-                    let host = host.to_ascii_lowercase();
-                    self.sites.iter().any(|site| {
-                        host == *site
-                            || (host.len() > site.len()
-                                && host.ends_with(site.as_str())
-                                && host.as_bytes()[host.len() - site.len() - 1] == b'.')
-                    })
-                });
-        let origin_ok = self.origins.is_empty()
-            || parsed.as_ref().is_some_and(|url| {
-                let origin = url.origin().ascii_serialization();
-                self.origins.contains(&origin)
+            || parsed.host_str().is_some_and(|host| {
+                self.sites.iter().any(|site| {
+                    host.eq_ignore_ascii_case(site)
+                        || (host.len() > site.len()
+                            && host.as_bytes()[host.len() - site.len() - 1] == b'.'
+                            && host.as_bytes()[host.len() - site.len()..]
+                                .eq_ignore_ascii_case(site.as_bytes()))
+                })
             });
-        self.url
-            .as_deref()
-            .is_none_or(|glob| glob_match(glob, &request.url))
-            && site_ok
-            && origin_ok
-            && (self.methods.is_empty()
-                || self.methods.contains(&request.method.to_ascii_uppercase()))
-            && (self.types.is_empty() || self.types.contains(&request.resource_type))
+        let origin_ok = self.origins.is_empty() || {
+            let origin = parsed.origin().ascii_serialization();
+            self.origins.contains(&origin)
+        };
+        site_ok && origin_ok
     }
 
     /// Whether the rule settles the request without the network: it blocks it
@@ -413,17 +423,24 @@ pub(crate) fn wrap_origin_init_script(origin: &str, source: &str) -> String {
 
 /// Whether `text` matches `pattern`, where `*` matches any run of characters
 /// (including none) and `?` any single character.
-fn glob_match(pattern: &str, text: &str) -> bool {
+pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
+    if pattern.is_ascii() && text.is_ascii() {
+        return glob_match_slice(pattern.as_bytes(), text.as_bytes(), b'?', b'*');
+    }
     let pattern: Vec<char> = pattern.chars().collect();
     let text: Vec<char> = text.chars().collect();
+    glob_match_slice(&pattern, &text, '?', '*')
+}
+
+fn glob_match_slice<T: Copy + Eq>(pattern: &[T], text: &[T], any_one: T, any_many: T) -> bool {
     let (mut p, mut t) = (0, 0);
     // Where the last `*` was, and how much text it has swallowed so far.
     let mut star: Option<(usize, usize)> = None;
     while t < text.len() {
-        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
+        if p < pattern.len() && (pattern[p] == any_one || pattern[p] == text[t]) {
             p += 1;
             t += 1;
-        } else if p < pattern.len() && pattern[p] == '*' {
+        } else if p < pattern.len() && pattern[p] == any_many {
             star = Some((p, t));
             p += 1;
         } else if let Some((star_p, star_t)) = star {
@@ -434,7 +451,7 @@ fn glob_match(pattern: &str, text: &str) -> bool {
             return false;
         }
     }
-    pattern[p..].iter().all(|c| *c == '*')
+    pattern[p..].iter().all(|c| *c == any_many)
 }
 
 /// One request an `Interception` saw, and what it did.
@@ -515,6 +532,116 @@ impl InterceptScope {
         } else {
             Self::TabOnly
         }
+    }
+}
+
+static NEXT_MOCK_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone)]
+pub(super) enum MockAction {
+    Respond(Response),
+    Abort,
+    Redirect(String),
+}
+
+impl MockAction {
+    fn to_rule(&self) -> Rule {
+        match self {
+            Self::Respond(response) => Rule::fulfill(response.clone()),
+            Self::Abort => Rule::block(),
+            Self::Redirect(url) => Rule::modify().redirect_to(url.clone()),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct MockState {
+    pub(super) method_filter: Option<String>,
+    pub(super) once: VecDeque<MockAction>,
+    pub(super) sticky: Option<MockAction>,
+    pub(super) calls: Vec<Request>,
+}
+
+/// Shared runtime state registered inside `TabIntercept` for a [`NetworkMock`](super::NetworkMock).
+#[derive(Debug)]
+pub(in crate::sb_cdp) struct MockEntry {
+    id: u64,
+    url_glob: String,
+    state: Mutex<MockState>,
+}
+
+fn normalize_method_filter(method: Option<&str>) -> Option<String> {
+    method
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_ascii_uppercase)
+}
+
+fn method_matches(filter: Option<&str>, method: &str) -> bool {
+    filter.is_none_or(|expected| method.eq_ignore_ascii_case(expected))
+}
+
+fn record_mock_call(calls: &mut Vec<Request>, request: &Request) {
+    if calls.len() < LOG_LIMIT {
+        calls.push(request.clone());
+    }
+}
+
+impl MockEntry {
+    pub(super) fn new(url_glob: String, method_filter: Option<&str>) -> Self {
+        Self {
+            id: NEXT_MOCK_ID.fetch_add(1, Ordering::AcqRel),
+            url_glob,
+            state: Mutex::new(MockState {
+                method_filter: normalize_method_filter(method_filter),
+                ..MockState::default()
+            }),
+        }
+    }
+
+    pub(in crate::sb_cdp) const fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub(super) fn url_glob(&self) -> &str {
+        &self.url_glob
+    }
+
+    pub(super) fn set_method_filter(&self, method: Option<&str>) {
+        let normalized = normalize_method_filter(method);
+        locked(&self.state).method_filter = normalized;
+    }
+
+    pub(super) fn with_state<R>(&self, f: impl FnOnce(&mut MockState) -> R) -> R {
+        let mut state = locked(&self.state);
+        f(&mut state)
+    }
+
+    /// Evaluates `request` against this mock, recording the call; returns the rule to
+    /// answer with, or `None` when the mock does not match or has no action queued.
+    pub(in crate::sb_cdp) fn handle(&self, request: &Request) -> Option<Rule> {
+        if !glob_match(&self.url_glob, &request.url) {
+            return None;
+        }
+        let mut state = locked(&self.state);
+        if !method_matches(state.method_filter.as_deref(), &request.method) {
+            return None;
+        }
+        record_mock_call(&mut state.calls, request);
+        let action = state.once.pop_front().or_else(|| state.sticky.clone());
+        action.map(|item| item.to_rule())
+    }
+
+    /// Records `request` when it matches this mock without consuming any queued `*_once` action.
+    pub(in crate::sb_cdp) fn observe(&self, request: &Request) {
+        if !glob_match(&self.url_glob, &request.url) {
+            return;
+        }
+        let mut state = locked(&self.state);
+        if !method_matches(state.method_filter.as_deref(), &request.method) {
+            return;
+        }
+        record_mock_call(&mut state.calls, request);
     }
 }
 

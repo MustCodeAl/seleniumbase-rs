@@ -12,7 +12,7 @@ Summary for AI exports (MCP Server & Client API (mcp)): API reference for seleni
 
 <Badge color="blue">Feature: mcp-server</Badge> <Badge color="purple">Feature: mcp-client</Badge>
 
-`seleniumbase_rs::mcp` provides both the Model Context Protocol servers (`cdp`, `driver`, `sb`, `dev`) and a typed MCP client (`mcp::client`, enabled by `mcp-client`).
+`seleniumbase_rs::mcp` provides both the Model Context Protocol servers (`cdp`, `sb`, `dev`) and a typed MCP client (`mcp::client`, enabled by `mcp-client`).
 
 ```toml Cargo.toml
 [dependencies]
@@ -23,11 +23,11 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", featu
 
 | Item | Signature | Role |
 |---|---|---|
-| `Profile` | `Cdp` \| `Driver` \| `Sb` \| `Dev` *(non-exhaustive)* | Server preset: pure CDP, WebDriver (`Driver()`), `BaseCase` (`SB()` + stealth), or browserless `dev` diagnostics. `Profile::ALL`, `Profile::name(self) -> &'static str`, `FromStr`. |
+| `Profile` | `Cdp` \| `Sb` \| `Dev` *(non-exhaustive)* | Server preset: pure CDP, WebDriver `BaseCase` (`SB()` + stealth), or browserless `dev` diagnostics. `Profile::ALL`, `Profile::name(self) -> &'static str`, `FromStr`. |
 | `serve` | `pub async fn serve(profile: Profile) -> Result<(), SeleniumBaseError>` | Serves `profile` over stdio with `Settings::from_env()` until client disconnect or `SIGINT`/`SIGTERM`, then shuts down the browser within `timeout_from_env()`. |
 | `serve_with` | `pub async fn serve_with(profile: Profile, settings: Settings) -> Result<(), SeleniumBaseError>` | Same as `serve`, using explicit `Settings` (e.g., custom `plugin_selection` or `output_dir`). |
 
-Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp::driver`, `mcp::sb`, `mcp::dev`.
+Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp::sb`, `mcp::dev`.
 
 ### Developer diagnostics server (`mcp::dev`)
 

@@ -12,9 +12,9 @@ use rmcp::model::{
 use rmcp::service::{RequestContext, RoleServer};
 use serde_json::{Map, Value};
 
-use super::{Host, UNTRUSTED_META_KEY, UNTRUSTED_NOTICE};
+use super::{ENABLE_TOOLS_NAME, Host, UNTRUSTED_META_KEY, UNTRUSTED_NOTICE};
 use crate::error::closest_match;
-use crate::mcp::ctx::ToolDef;
+use crate::mcp::ToolDef;
 use crate::mcp::failure::FailureReport;
 use crate::mcp::progress::ProgressSink;
 use crate::mcp::prompts::PromptDef;
@@ -62,7 +62,11 @@ impl<S: Send + 'static> Host<S> {
     /// What the server announces at the start: tools always, and resources
     /// only when it has some.
     fn capabilities(&self) -> ServerCapabilities {
-        let mut capabilities = ServerCapabilities::builder().enable_tools().build();
+        let mut builder = ServerCapabilities::builder().enable_tools();
+        if !self.shared.all_tools_visible && !self.shared.available_groups.is_empty() {
+            builder = builder.enable_tool_list_changed();
+        }
+        let mut capabilities = builder.build();
         if !self.shared.prompts.is_empty() {
             capabilities.prompts = Some(PromptsCapability::default());
         }
@@ -217,10 +221,6 @@ pub(super) fn error_result(report: &FailureReport, trust: ToolTrust) -> CallTool
     result
 }
 
-#[expect(
-    clippy::manual_async_fn,
-    reason = "the trait declares these methods as returning `impl Future`"
-)]
 impl<S: Send + 'static> ServerHandler for Host<S> {
     fn get_info(&self) -> ServerConfig {
         // A client names the server by this: without it, every server of this
@@ -238,12 +238,10 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + '_ {
-        async move {
-            Ok(ListToolsResult {
-                tools: self.describe_tools(),
-                ..Default::default()
-            })
-        }
+        std::future::ready(Ok(ListToolsResult {
+            tools: self.describe_tools(),
+            ..Default::default()
+        }))
     }
 
     fn list_resources(
@@ -251,11 +249,9 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListResourcesResult, ErrorData>> + '_ {
-        async move {
-            Ok(ListResourcesResult::with_all_items(
-                self.describe_resources(),
-            ))
-        }
+        std::future::ready(Ok(ListResourcesResult::with_all_items(
+            self.describe_resources(),
+        )))
     }
 
     fn list_resource_templates(
@@ -263,23 +259,19 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListResourceTemplatesResult, ErrorData>> + '_ {
-        async move {
-            Ok(ListResourceTemplatesResult::with_all_items(
-                self.describe_resource_templates(),
-            ))
-        }
+        std::future::ready(Ok(ListResourceTemplatesResult::with_all_items(
+            self.describe_resource_templates(),
+        )))
     }
 
-    fn read_resource(
+    async fn read_resource(
         &self,
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<ReadResourceResponse, ErrorData>> + '_ {
-        async move {
-            self.read_resource_at(&request.uri)
-                .await
-                .map(ReadResourceResponse::Complete)
-        }
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        self.read_resource_at(&request.uri)
+            .await
+            .map(ReadResourceResponse::Complete)
     }
 
     fn list_prompts(
@@ -287,7 +279,9 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListPromptsResult, ErrorData>> + '_ {
-        async move { Ok(ListPromptsResult::with_all_items(self.describe_prompts())) }
+        std::future::ready(Ok(ListPromptsResult::with_all_items(
+            self.describe_prompts(),
+        )))
     }
 
     fn get_prompt(
@@ -295,48 +289,53 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
         request: GetPromptRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<GetPromptResponse, ErrorData>> + '_ {
-        async move {
+        std::future::ready(
             self.render_prompt(&request)
-                .map(GetPromptResponse::Complete)
-        }
+                .map(GetPromptResponse::Complete),
+        )
     }
 
-    fn call_tool(
+    async fn call_tool(
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<CallToolResponse, ErrorData>> + '_ {
-        async move {
-            let arguments = self
-                .resolved_or_original(request.arguments.unwrap_or_default())
-                .await;
-            // A client that wants progress puts a token in the request's `_meta`.
-            let progress = context
-                .meta
-                .get_progress_token()
-                .map(|token| ProgressSink::to_peer(context.peer.clone(), token));
-            match self
-                .call_with(&request.name, arguments.clone(), progress)
-                .await
-            {
-                Ok(output) => Ok(self.success_result(&request.name, &output)),
-                Err(ToolError::UnknownTool(name)) => {
-                    Err(ErrorData::invalid_params(self.unknown_tool(&name), None))
+    ) -> Result<CallToolResponse, ErrorData> {
+        let arguments = self
+            .resolved_or_original(request.arguments.unwrap_or_default())
+            .await;
+        // A client that wants progress puts a token in the request's `_meta`.
+        let progress = context
+            .meta
+            .get_progress_token()
+            .map(|token| ProgressSink::to_peer(context.peer.clone(), token));
+        match self
+            .call_with(&request.name, arguments.clone(), progress)
+            .await
+        {
+            Ok(output) => {
+                if request.name == ENABLE_TOOLS_NAME
+                    && let Err(error) = context.peer.notify_tool_list_changed().await
+                {
+                    tracing::debug!(%error, "could not notify peer of tool list change");
                 }
-                Err(error) => {
-                    let trust = if self
-                        .find_tool(&request.name)
-                        .is_some_and(ToolDef::is_untrusted)
-                    {
-                        ToolTrust::Untrusted
-                    } else {
-                        ToolTrust::Trusted
-                    };
-                    Ok(CallToolResponse::Complete(error_result(
-                        &self.explain(&request.name, &arguments, &error).await,
-                        trust,
-                    )))
-                }
+                Ok(self.success_result(&request.name, &output))
+            }
+            Err(ToolError::UnknownTool(name)) => {
+                Err(ErrorData::invalid_params(self.unknown_tool(&name), None))
+            }
+            Err(error) => {
+                let trust = if self
+                    .find_tool(&request.name)
+                    .is_some_and(ToolDef::is_untrusted)
+                {
+                    ToolTrust::Untrusted
+                } else {
+                    ToolTrust::Trusted
+                };
+                Ok(CallToolResponse::Complete(error_result(
+                    &self.explain(&request.name, &arguments, &error).await,
+                    trust,
+                )))
             }
         }
     }

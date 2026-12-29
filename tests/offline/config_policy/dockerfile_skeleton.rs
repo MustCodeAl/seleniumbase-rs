@@ -20,6 +20,8 @@ use std::path::Path;
 const MANIFEST: &str = include_str!("../../../Cargo.toml");
 const CLI_MANIFEST: &str = include_str!("../../../crates/cli/Cargo.toml");
 const CLI_FOLDER: &str = "crates/cli";
+const CONVERTER_MANIFEST: &str = include_str!("../../../crates/converter/Cargo.toml");
+const CONVERTER_FOLDER: &str = "crates/converter";
 const DOCKERFILE: &str = include_str!("../../../Dockerfile");
 
 /// The sections of `Cargo.toml` that name a source file, and so need it to
@@ -80,6 +82,11 @@ fn needed_files_in(manifest: &str, folder: &str) -> Vec<Needed> {
         needed.push(Needed {
             wanted_by: "lib".to_owned(),
             file: at(path),
+        });
+    } else if !folder.is_empty() && manifest.get("bin").is_none() {
+        needed.push(Needed {
+            wanted_by: "lib".to_owned(),
+            file: at("src/lib.rs"),
         });
     }
     for section in TARGET_SECTIONS {
@@ -269,6 +276,26 @@ fn the_skeleton_step_creates_every_file_of_the_cli_manifest() {
     assert!(
         needed.iter().any(|need| need.wanted_by == "bin `sbrs`"),
         "the CLI manifest is read: {needed:?}"
+    );
+
+    let problems = missing(needed, &skeleton);
+
+    assert!(
+        problems.is_empty(),
+        "add these to the skeleton step of the Dockerfile, or the image build fails:\n{}",
+        problems.join("\n")
+    );
+}
+
+#[test]
+fn the_skeleton_step_creates_every_file_of_the_converter_manifest() {
+    let skeleton = skeleton(DOCKERFILE).expect("the Dockerfile has a skeleton step");
+    let needed = needed_files_in(CONVERTER_MANIFEST, CONVERTER_FOLDER);
+    assert!(
+        needed
+            .iter()
+            .any(|need| need.file == "crates/converter/src/lib.rs"),
+        "the converter manifest is read: {needed:?}"
     );
 
     let problems = missing(needed, &skeleton);

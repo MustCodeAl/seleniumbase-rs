@@ -3,7 +3,6 @@
 use serde_json::json;
 
 use super::Cdp;
-use crate::mcp::ctx::{Ctx, ToolDef};
 use crate::mcp::modern::{
     add_pdf_schema_props, har_start_schema, har_stop_schema, parse_pdf_options,
 };
@@ -11,6 +10,7 @@ use crate::mcp::network_watch::export_har_to_path;
 use crate::mcp::schema::{Prop, Schema};
 use crate::mcp::support::nonempty;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
+use crate::mcp::{Ctx, ToolDef};
 use crate::sb_cdp::{HarExportFormat, HarOptions, ScreenshotOptions};
 
 pub(super) fn tools() -> Vec<ToolDef<Cdp>> {

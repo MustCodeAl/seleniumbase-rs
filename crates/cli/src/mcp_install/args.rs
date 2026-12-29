@@ -81,9 +81,7 @@ pub struct AuditRequest {
 pub enum BrowserServer {
     /// Chrome over the DevTools Protocol, no WebDriver (the lightest).
     Cdp,
-    /// The `Driver()` toolset over WebDriver.
-    Driver,
-    /// The broader `SB()` toolset over WebDriver, plus the stealth tools.
+    /// The full `SB()` toolset over WebDriver, plus the stealth tools.
     Sb,
 }
 
@@ -91,7 +89,6 @@ impl BrowserServer {
     fn word(self) -> &'static str {
         match self {
             Self::Cdp => "cdp",
-            Self::Driver => "driver",
             Self::Sb => "sb",
         }
     }

@@ -21,8 +21,7 @@ pub use crate::base::downloads;
 pub use crate::base::driver_access;
 #[cfg(feature = "webdriver")]
 pub mod driver_install;
-#[cfg(feature = "webdriver")]
-pub mod driver_version;
+pub use crate::base::driver_version;
 #[cfg(feature = "webdriver")]
 pub mod element;
 

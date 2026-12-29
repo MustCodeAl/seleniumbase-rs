@@ -383,7 +383,10 @@ impl LocatorCore {
     /// Evaluates `body` with `el` bound to the first match, waiting up to
     /// `self.timeout` for the element to appear in one combined round trip on
     /// the common already-present path.
-    async fn with_element_waiting(&self, body: &str) -> Result<Value, SeleniumBaseError> {
+    pub(crate) async fn with_element_waiting(
+        &self,
+        body: &str,
+    ) -> Result<Value, SeleniumBaseError> {
         let found = std::sync::Mutex::new(None);
         let reached = self
             .tab

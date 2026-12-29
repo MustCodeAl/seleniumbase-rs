@@ -554,9 +554,26 @@ impl Emulation {
         &self,
         throttle: &NetworkThrottle,
     ) -> Result<(), SeleniumBaseError> {
-        for (method, params) in throttle.commands() {
-            self.tab.execute(method, params).await?;
+        self.tab.execute_ordered(throttle.commands().into()).await?;
+        Ok(())
+    }
+
+    /// Throttles the tab's CPU by `rate` (`1.0` restores full speed, `4.0` is 4x slowdown).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) when `rate` is
+    /// not finite or less than `1.0`, or [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver)
+    /// if the browser rejects the command.
+    pub async fn throttle_cpu(&self, rate: f64) -> Result<(), SeleniumBaseError> {
+        if !rate.is_finite() || rate < 1.0 {
+            return Err(SeleniumBaseError::invalid_config(format!(
+                "CPU throttling rate must be a finite number >= 1.0, got {rate}"
+            )));
         }
+        self.tab
+            .execute("Emulation.setCPUThrottlingRate", json!({ "rate": rate }))
+            .await?;
         Ok(())
     }
 }
@@ -684,6 +701,57 @@ impl Emulation {
             .execute("Emulation.setEmulatedMedia", options.cdp_params())
             .await?;
         Ok(())
+    }
+
+    /// Emulates a mobile, tablet, or desktop device in one call (viewport metrics, touch input,
+    /// and optional `User-Agent` / platform override), returning an
+    /// [`EmulationGuard`](crate::sb_cdp::EmulationGuard) that restores the tab to its normal
+    /// viewport when [`EmulationGuard::restore`](crate::sb_cdp::EmulationGuard::restore) is called
+    /// or when dropped.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects any
+    /// emulation override.
+    pub async fn emulate_device(
+        &self,
+        device: &super::device_emulation::DeviceEmulation,
+    ) -> Result<super::device_emulation::EmulationGuard, SeleniumBaseError> {
+        let metrics = device.metrics();
+        let touch_params = if device.has_touch() {
+            json!({ "enabled": true, "maxTouchPoints": 5 })
+        } else {
+            json!({ "enabled": false })
+        };
+        self.tab
+            .execute_ordered(vec![
+                (
+                    "Emulation.setDeviceMetricsOverride",
+                    json!({
+                        "width": metrics.width,
+                        "height": metrics.height,
+                        "deviceScaleFactor": metrics.pixel_ratio,
+                        "mobile": device.is_mobile(),
+                    }),
+                ),
+                ("Emulation.setTouchEmulationEnabled", touch_params),
+            ])
+            .await?;
+        let mut guard =
+            super::device_emulation::EmulationGuard::new(self.tab.clone(), device.touch_support());
+        if let Some(ua) = device.user_agent_str() {
+            if let Err(error) = self.user_agent(ua, device.platform_str()).await {
+                if let Err(restore_err) = guard.restore().await {
+                    tracing::debug!(
+                        %restore_err,
+                        "could not restore device emulation after user-agent override failed"
+                    );
+                }
+                return Err(error);
+            }
+            guard.mark_user_agent_applied();
+        }
+        Ok(guard)
     }
 }
 

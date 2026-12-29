@@ -107,6 +107,8 @@ mod report;
 #[path = "spec/runtime_values.rs"]
 mod runtime_values;
 mod self_upgrade;
+#[path = "commands/session/mod.rs"]
+mod session;
 #[path = "spec/strict.rs"]
 mod strict;
 #[path = "commands/trace.rs"]

@@ -582,13 +582,13 @@ mod tests {
 
     #[test]
     fn lookup_falls_back_to_global_cache_when_local_and_path_are_empty() {
-        let local = tempfile::tempdir().unwrap();
-        let empty_path = tempfile::tempdir().unwrap();
-        let cache = tempfile::tempdir().unwrap();
+        let local = tempfile::tempdir().expect("create local tempdir");
+        let empty_path = tempfile::tempdir().expect("create empty PATH tempdir");
+        let cache = tempfile::tempdir().expect("create cache tempdir");
         let old_dir = cache.path().join("chromedriver-156.0.7000.0");
         let new_dir = cache.path().join("chromedriver-159.0.8154.59");
-        std::fs::create_dir_all(&old_dir).unwrap();
-        std::fs::create_dir_all(&new_dir).unwrap();
+        std::fs::create_dir_all(&old_dir).expect("create old cached driver dir");
+        std::fs::create_dir_all(&new_dir).expect("create new cached driver dir");
         touch(&old_dir, chromedriver_file_name());
         let newest = touch(&new_dir, chromedriver_file_name());
 

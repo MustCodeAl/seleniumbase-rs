@@ -8,7 +8,7 @@
 //! launch. `BrowserConfig` and `Settings` hold the same two types, which `to_browser_config`
 //! clones.
 
-use crate::base::config::{Browser, BrowserConfig};
+use crate::base::config::BrowserConfig;
 use crate::base::options::LaunchSwitch;
 use crate::base::test_settings::TestData;
 
@@ -129,12 +129,10 @@ impl Settings {
     /// ```
     pub fn to_launch_options(&self) -> Result<LaunchOptions, SeleniumBaseError> {
         let browser = &self.browser.kind;
-        // The pure CDP engine starts Chrome, Chromium or the program `chrome_bin` names.
-        if self.browser.executable_path.is_none()
-            && !matches!(browser, Browser::Chrome | Browser::Chromium)
-        {
+        // The pure CDP engine starts any Chromium-based browser or the program `chrome_bin` names.
+        if self.browser.executable_path.is_none() && !browser.is_chromium_based() {
             return Err(SeleniumBaseError::invalid_config(format!(
-                "the pure CDP engine starts Chrome or Chromium; set chrome_bin to run {browser}"
+                "the pure CDP engine starts Chromium-based browsers; set chrome_bin to run {browser}"
             )));
         }
         #[cfg_attr(

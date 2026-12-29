@@ -9,9 +9,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime, State, command, generate_context, generate_handler};
 
 mod discovery;
+mod error;
 mod runner;
 
 use discovery::{WorkspaceSnapshot, safe_workspace_path};
+use error::DesktopError;
 use runner::{RunRequest, RunnerState};
 
 /// Resolves the best default workspace directory on launch.
@@ -26,10 +28,14 @@ fn default_workspace() -> String {
 /// Inspects a Rust / SeleniumBase project directory and returns all discovered
 /// tests, examples, Behave features, case plans, and `latest_logs/` artifacts.
 #[command]
-async fn inspect_workspace(path: String) -> Result<WorkspaceSnapshot, String> {
-    let workspace = PathBuf::from(&path);
-    let bin = find_sbrs_binary(&workspace);
-    discovery::inspect_workspace(&workspace, bin).map_err(|e| e.to_string())
+async fn inspect_workspace(path: String) -> Result<WorkspaceSnapshot, DesktopError> {
+    tokio::task::spawn_blocking(move || {
+        let workspace = PathBuf::from(&path);
+        let bin = find_sbrs_binary(&workspace);
+        discovery::inspect_workspace(&workspace, bin)
+    })
+    .await?
+    .map_err(DesktopError::from)
 }
 
 /// Launches a Cargo test/example target or `sbrs` CLI command and streams output
@@ -39,28 +45,29 @@ async fn start_run<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, Arc<RunnerState>>,
     request: RunRequest,
-) -> Result<u64, String> {
-    let bin = find_sbrs_binary(Path::new(&request.workspace));
+) -> Result<u64, DesktopError> {
+    let workspace = PathBuf::from(&request.workspace);
+    let bin = tokio::task::spawn_blocking(move || find_sbrs_binary(&workspace)).await?;
     RunnerState::start(state.inner().clone(), app, request, bin).await
 }
 
 /// Stops any active test or CLI process.
 #[command]
-async fn stop_run(state: State<'_, Arc<RunnerState>>) -> Result<bool, String> {
+async fn stop_run(state: State<'_, Arc<RunnerState>>) -> Result<bool, DesktopError> {
     state.stop().await
 }
 
 /// Reads or generates boilerplate content for a Case Plan markdown file.
 #[command]
-async fn read_case_plan(workspace: String, plan_path: String) -> Result<String, String> {
+async fn read_case_plan(workspace: String, plan_path: String) -> Result<String, DesktopError> {
     let root = Path::new(&workspace);
-    let full = safe_workspace_path(root, &plan_path).map_err(|e| e.to_string())?;
-    if full.is_file() {
-        fs::read_to_string(&full)
-            .await
-            .map_err(|e| format!("failed to read {}: {e}", full.display()))
-    } else {
-        Ok(default_case_plan_template(&plan_path))
+    let full = safe_workspace_path(root, &plan_path)?;
+    match fs::read_to_string(&full).await {
+        Ok(content) => Ok(content),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(default_case_plan_template(&plan_path))
+        }
+        Err(err) => Err(DesktopError::io("read", &full, err)),
     }
 }
 
@@ -70,20 +77,24 @@ async fn write_case_plan(
     workspace: String,
     plan_path: String,
     content: String,
-) -> Result<(), String> {
+) -> Result<(), DesktopError> {
     write_case_plan_in(Path::new(&workspace), &plan_path, &content).await
 }
 
-async fn write_case_plan_in(root: &Path, plan_path: &str, content: &str) -> Result<(), String> {
-    let full = safe_workspace_path(root, plan_path).map_err(|e| e.to_string())?;
+async fn write_case_plan_in(
+    root: &Path,
+    plan_path: &str,
+    content: &str,
+) -> Result<(), DesktopError> {
+    let full = safe_workspace_path(root, plan_path)?;
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)
             .await
-            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+            .map_err(|e| DesktopError::io("create", parent, e))?;
     }
     fs::write(&full, content)
         .await
-        .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+        .map_err(|e| DesktopError::io("write", &full, e))?;
     if let Some(parent) = full.parent() {
         regenerate_case_summary(parent).await?;
     }
@@ -208,21 +219,25 @@ fn build_case_summary_markdown(plans: &[(String, String)]) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-async fn regenerate_case_summary(plans_dir: &Path) -> Result<(), String> {
+async fn regenerate_case_summary(plans_dir: &Path) -> Result<(), DesktopError> {
     let mut entries = fs::read_dir(plans_dir)
         .await
-        .map_err(|e| format!("failed to read {}: {e}", plans_dir.display()))?;
+        .map_err(|e| DesktopError::io("read", plans_dir, e))?;
     let mut files = Vec::new();
     while let Some(entry) = entries
         .next_entry()
         .await
-        .map_err(|e| format!("failed to iterate {}: {e}", plans_dir.display()))?
+        .map_err(|e| DesktopError::io("iterate", plans_dir, e))?
     {
         let path = entry.path();
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
             continue;
         };
-        if name == SUMMARY_FILE || !name.ends_with(".md") || !path.is_file() {
+        let file_type = entry
+            .file_type()
+            .await
+            .map_err(|e| DesktopError::io("inspect", &path, e))?;
+        if name == SUMMARY_FILE || !name.ends_with(".md") || !file_type.is_file() {
             continue;
         }
         files.push((name.trim_end_matches(".md").to_owned(), path));
@@ -233,14 +248,14 @@ async fn regenerate_case_summary(plans_dir: &Path) -> Result<(), String> {
     for (id, path) in files {
         let text = fs::read_to_string(&path)
             .await
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            .map_err(|e| DesktopError::io("read", &path, e))?;
         plans.push((id, text));
     }
     if let Some(markdown) = build_case_summary_markdown(&plans) {
         let summary_path = plans_dir.join(SUMMARY_FILE);
         fs::write(&summary_path, markdown)
             .await
-            .map_err(|e| format!("failed to write {}: {e}", summary_path.display()))?;
+            .map_err(|e| DesktopError::io("write", &summary_path, e))?;
     }
     Ok(())
 }
@@ -252,23 +267,30 @@ async fn create_feature_file(
     name: String,
     title: String,
     scenarios: Vec<String>,
-) -> Result<String, String> {
+) -> Result<String, DesktopError> {
     let clean = name
         .trim()
         .trim_end_matches(".feature")
         .replace(['/', '\\', ' '], "_");
     if clean.is_empty() || clean.contains("..") {
-        return Err("invalid feature file name".to_owned());
+        return Err(DesktopError::InvalidRequest(
+            "invalid feature file name".to_owned(),
+        ));
     }
     let rel = format!("features/{clean}.feature");
-    let full = safe_workspace_path(Path::new(&workspace), &rel).map_err(|e| e.to_string())?;
-    if full.exists() {
-        return Err(format!("feature file already exists: {rel}"));
+    let full = safe_workspace_path(Path::new(&workspace), &rel)?;
+    if fs::try_exists(&full)
+        .await
+        .map_err(|e| DesktopError::io("inspect", &full, e))?
+    {
+        return Err(DesktopError::InvalidRequest(format!(
+            "feature file already exists: {rel}"
+        )));
     }
     if let Some(parent) = full.parent() {
         fs::create_dir_all(parent)
             .await
-            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+            .map_err(|e| DesktopError::io("create", parent, e))?;
     }
     let feature_title = if title.trim().is_empty() {
         clean.replace('_', " ")
@@ -294,7 +316,7 @@ async fn create_feature_file(
     }
     fs::write(&full, body)
         .await
-        .map_err(|e| format!("failed to write {}: {e}", full.display()))?;
+        .map_err(|e| DesktopError::io("write", &full, e))?;
     Ok(rel)
 }
 
@@ -312,16 +334,17 @@ pub struct LogArtifact {
 async fn read_log_artifact(
     workspace: String,
     artifact_path: String,
-) -> Result<LogArtifact, String> {
+) -> Result<LogArtifact, DesktopError> {
     if !artifact_path.starts_with("latest_logs/") {
-        return Err("artifact path must stay inside latest_logs/".to_owned());
+        return Err(DesktopError::InvalidRequest(
+            "artifact path must stay inside latest_logs/".to_owned(),
+        ));
     }
-    let full =
-        safe_workspace_path(Path::new(&workspace), &artifact_path).map_err(|e| e.to_string())?;
+    let full = safe_workspace_path(Path::new(&workspace), &artifact_path)?;
     if artifact_path.ends_with(".png") {
         let bytes = fs::read(&full)
             .await
-            .map_err(|e| format!("failed to read {}: {e}", full.display()))?;
+            .map_err(|e| DesktopError::io("read", &full, e))?;
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         Ok(LogArtifact {
             text: None,
@@ -330,7 +353,7 @@ async fn read_log_artifact(
     } else {
         let text = fs::read_to_string(&full)
             .await
-            .map_err(|e| format!("failed to read {}: {e}", full.display()))?;
+            .map_err(|e| DesktopError::io("read", &full, e))?;
         Ok(LogArtifact {
             text: Some(text),
             image_data_url: None,
@@ -406,21 +429,30 @@ mod tests {
 
     impl ScratchDir {
         fn new(label: &str) -> Self {
-            let unique = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            let path = std::env::temp_dir().join(format!(
-                "sbrs-desktop-{label}-{}-{unique}",
-                std::process::id()
-            ));
-            std::fs::create_dir_all(&path).expect("create temp workspace");
-            Self(path)
+            static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let root = std::env::temp_dir();
+            loop {
+                let seq = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let path = root.join(format!("sbrs-desktop-{label}-{}-{seq}", std::process::id()));
+                match std::fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(err) => panic!("create temp workspace {}: {err}", path.display()),
+                }
+            }
         }
     }
 
     impl Drop for ScratchDir {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            if let Err(err) = std::fs::remove_dir_all(&self.0)
+                && err.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!(
+                    "failed to remove scratch workspace {}: {err}",
+                    self.0.display()
+                );
+            }
         }
     }
 

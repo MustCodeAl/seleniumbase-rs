@@ -310,7 +310,7 @@ pub const EXTRA_VARIABLES: &[EnvVar] = &[
         read_by: "tests",
         flags: &[],
         default: "-",
-        help: "The S3 bucket that --with-s3-logging uploads the logs of each test to",
+        help: "The S3 bucket for seleniumbase-rs-plugin-cloud-logging uploads",
         refused: None,
     },
     EnvVar {
@@ -318,7 +318,7 @@ pub const EXTRA_VARIABLES: &[EnvVar] = &[
         read_by: "tests",
         flags: &[],
         default: "AWS_REGION, else us-east-1",
-        help: "The region of the S3 bucket",
+        help: "The region of the S3 bucket for seleniumbase-rs-plugin-cloud-logging",
         refused: None,
     },
     EnvVar {
@@ -326,7 +326,7 @@ pub const EXTRA_VARIABLES: &[EnvVar] = &[
         read_by: "tests",
         flags: &[],
         default: "-",
-        help: "A key prefix in the S3 bucket, such as logs/",
+        help: "A key prefix in the S3 bucket for seleniumbase-rs-plugin-cloud-logging, such as logs/",
         refused: None,
     },
     EnvVar {

@@ -43,7 +43,7 @@ SURFACES = [
     ("options_sb", "`SB()` arguments", "Keyword arguments of `SB()`"),
     ("options_driver", "`Driver()` arguments", "Keyword arguments of `Driver()`"),
     ("mcp_cdp", "MCP: CDP server", "Rust: `sbrs-mcp --server cdp`"),
-    ("mcp_driver", "MCP: Driver server", "Rust: `sbrs-mcp --server driver`"),
+    ("mcp_driver", "MCP: Driver server", "Consolidated into `sbrs-mcp --server sb`"),
     ("mcp_sb", "MCP: SB server", "Rust: `sbrs-mcp --server sb`"),
 ]
 ORDER = ["implemented", "composed", "not-applicable", "planned"]

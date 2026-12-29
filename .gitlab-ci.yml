@@ -125,7 +125,7 @@ variables:
   # The mr-boxington (mbx) release fetched for non-release Rust jobs.
   MBX_VERSION: "v2.6.1"
   # The MustCodeAl/unsloppy release tag installed and cached for the static verification job.
-  UNSLOPPY_VERSION: "v0.10.0"
+  UNSLOPPY_VERSION: "v0.10.1"
 
 # When a job is added to a pipeline. Merge requests and the default branch run it by itself; a
 # pipeline made by hand holds it as a manual job that does not block the pipeline.

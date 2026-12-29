@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use crate::base::binaries;
 use crate::base::kind::Browser;
 use crate::browser::driver_version::{
-    VersionFormat, major_without_running, version_flag_major_for,
+    VersionFormat, major_without_running, major_without_running_for, version_flag_major_for,
 };
 use crate::resources::assets::{DRIVERS_DIR, DriverLookup, driver_path_var_for, driver_stem_for};
 use crate::undetected::patcher::find_system_chrome;
@@ -87,18 +87,11 @@ pub fn locate_browser_for(
 
 /// The Safari app binary on macOS, when installed (used to read its `Info.plist`
 /// version without launching Safari).
+///
+/// Delegates to [`crate::base::binaries::safari_app_binary`].
 #[must_use]
 pub fn safari_app_binary() -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    [
-        "/System/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari",
-        "/Applications/Safari.app/Contents/MacOS/Safari",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .find(|path| path.is_file())
+    binaries::safari_app_binary()
 }
 
 /// A short display name for the browser binary (e.g. `chrome`, `chromium`,
@@ -156,21 +149,60 @@ fn shown(major: Option<u32>) -> String {
     major.map_or_else(|| "none".to_owned(), |major| major.to_string())
 }
 
-/// The major version of `program` (`what` names it in the notes): from its
-/// files, else from `cache`, else from `program --version`, which `cache` then
-/// remembers. A program that cannot be started or does not answer in time
-/// gives `None`, and that is not remembered, so the next prompt tries again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProbeTarget {
+    Browser(Browser),
+    Driver(Browser),
+}
+
+impl ProbeTarget {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Browser(_) => "browser",
+            Self::Driver(_) => "driver",
+        }
+    }
+
+    const fn browser(self) -> Browser {
+        match self {
+            Self::Browser(browser) | Self::Driver(browser) => browser,
+        }
+    }
+
+    const fn format(self) -> VersionFormat {
+        match self {
+            Self::Browser(Browser::Vivaldi | Browser::Opera) => VersionFormat::EmbeddedChromiumOnly,
+            Self::Browser(Browser::Firefox | Browser::Safari)
+            | Self::Driver(Browser::Firefox | Browser::Safari) => VersionFormat::AllowTwoPart,
+            Self::Browser(_) | Self::Driver(_) => VersionFormat::ThreePartOnly,
+        }
+    }
+
+    fn major_without_running(self, path: &Path) -> Option<u32> {
+        match self {
+            Self::Browser(browser) => major_without_running_for(path, browser),
+            Self::Driver(_) => major_without_running(path),
+        }
+    }
+}
+
+/// The major version of `program`: from its files, else from `cache`, else from
+/// `program --version`, which `cache` then remembers. Safari never runs
+/// `--version` because invoking `Safari --version` launches the GUI app on
+/// macOS. A program that cannot be started or does not answer in time gives
+/// `None`, and that is not remembered, so the next prompt tries again.
 async fn program_major(
     program: &Path,
-    what: &str,
-    format: VersionFormat,
+    target: ProbeTarget,
     cache: &mut VersionCache,
     now: SystemTime,
     notes: &mut Vec<String>,
 ) -> Option<u32> {
+    let what = target.label();
+    let format = target.format();
     let probe_path = program.to_path_buf();
     let (bundle_major, stamp) = tokio::task::spawn_blocking(move || {
-        let major = major_without_running(&probe_path);
+        let major = target.major_without_running(&probe_path);
         let stamp = if major.is_none() {
             FileStamp::of(&probe_path)
         } else {
@@ -183,6 +215,13 @@ async fn program_major(
     if let Some(major) = bundle_major {
         notes.push(format!("{what} version {major}: read from its files"));
         return Some(major);
+    }
+    if target.browser() == Browser::Safari {
+        notes.push(format!(
+            "{what}: skipping `{} --version` for Safari",
+            program.display()
+        ));
+        return None;
     }
     if let Some(major) = stamp.and_then(|stamp| cache.get(program, stamp, now)) {
         notes.push(format!("{what} version {}: from the cache", shown(major)));
@@ -282,13 +321,8 @@ pub async fn probe_browser(
             };
         }
     };
-    let version_format = if matches!(target, Browser::Firefox | Browser::Safari) {
-        VersionFormat::AllowTwoPart
-    } else {
-        VersionFormat::ThreePartOnly
-    };
     let Some(major) =
-        program_major(binary, "browser", version_format, cache, now, &mut notes).await
+        program_major(binary, ProbeTarget::Browser(target), cache, now, &mut notes).await
     else {
         notes.push("browser: its version could not be read; printing nothing".to_owned());
         return Probe {
@@ -303,7 +337,7 @@ pub async fn probe_browser(
         DriverLookup::Found(path) => {
             notes.push(format!("driver: {}", path.display()));
             let detected =
-                program_major(path, "driver", version_format, cache, now, &mut notes).await;
+                program_major(path, ProbeTarget::Driver(target), cache, now, &mut notes).await;
             if requires_matching_major(target) {
                 match detected {
                     Some(driver_major) if driver_major == major => DriverStatus::Ready,

@@ -49,12 +49,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use super::core::{BrowserCore, TabCore, TabInterceptHandle};
 #[cfg(feature = "plugins")]
 use super::intercept_types::FetchRouter;
-use super::intercept_types::{InterceptRules, InterceptScope, answer, parse_request, record_log};
+use super::intercept_types::{
+    InterceptRules, InterceptScope, MockEntry, answer, parse_request, record_log,
+};
 pub use super::intercept_types::{Outcome, Request, ResourceType, Response, Rule, Seen};
 use super::sync::locked;
 use super::types::DEFAULT_TIMEOUT;
@@ -70,6 +72,7 @@ pub(super) struct TabIntercept {
     tab: TabCore,
     include_browser: bool,
     user: Mutex<Option<InterceptRules>>,
+    mocks: Mutex<Vec<Arc<MockEntry>>>,
     generation: AtomicU64,
     task: Mutex<Option<JoinHandle<()>>>,
 }
@@ -102,41 +105,61 @@ impl TabIntercept {
             tab,
             include_browser,
             user: Mutex::new(None),
+            mocks: Mutex::new(Vec::new()),
             generation: AtomicU64::new(0),
             task: Mutex::new(None),
         });
         let weak = Arc::downgrade(&hub);
         let task = tokio::spawn(async move {
+            let mut replies = JoinSet::new();
             while let Some(event) = events.next().await {
+                while let Some(res) = replies.try_join_next() {
+                    if let Err(error) = res {
+                        tracing::debug!(%error, "intercept reply task ended abnormally");
+                    }
+                }
                 if event.method != "Fetch.requestPaused" {
                     continue;
                 }
                 let Some(hub) = weak.upgrade() else {
                     return;
                 };
-                hub.handle_paused(&event.params).await;
+                let Some(prepared) = hub.prepare_paused(&event.params) else {
+                    continue;
+                };
+                let tab = hub.tab.clone();
+                replies.spawn(dispatch_paused(tab, prepared));
             }
         });
         *locked(&hub.task) = Some(task);
         Ok(hub)
     }
 
-    async fn handle_paused(&self, params: &serde_json::Value) {
-        let Some(request_id) = params["requestId"].as_str() else {
-            return;
-        };
+    /// Resolves mock and rule matching synchronously in FIFO event order before
+    /// handing the CDP reply off to an async task tracked by the hub's `JoinSet`.
+    fn prepare_paused(&self, params: &serde_json::Value) -> Option<PreparedPause> {
+        let request_id = params["requestId"].as_str()?;
         let request = parse_request(&params["request"], &params["resourceType"]);
+        let mocks = locked(&self.mocks).clone();
+        let mut mock_rule = None;
+        for mock in &mocks {
+            if mock_rule.is_some() {
+                mock.observe(&request);
+            } else {
+                mock_rule = mock.handle(&request);
+            }
+        }
         let user = locked(&self.user).clone();
-        let (rule, browser_entry) = self.tab.data().browser.intercept_state().effective_rule(
-            user.as_ref().map(|entry| entry.rules.as_slice()),
-            self.include_browser,
-            &request,
-        );
+        let (static_rule, browser_entry) =
+            self.tab.data().browser.intercept_state().effective_rule(
+                user.as_ref().map(|entry| entry.rules.as_slice()),
+                self.include_browser,
+                &request,
+            );
+        let rule = mock_rule.or(static_rule);
         let outcome = rule.as_ref().map_or(Outcome::Continued, Rule::outcome);
         let (method, answer_params) = answer(request_id, &request, rule.as_ref(), &BTreeMap::new());
-        if let Err(error) = self.tab.execute(method, answer_params).await {
-            tracing::warn!(url = %request.url, %error, "could not answer an intercepted request");
-        }
+        let url = request.url.clone();
         match (user.as_ref(), browser_entry.as_ref()) {
             (Some(u), Some(b)) => {
                 record_log(&u.log, request.clone(), outcome);
@@ -146,12 +169,33 @@ impl TabIntercept {
             (None, Some(b)) => record_log(&b.log, request, outcome),
             (None, None) => {}
         }
+        Some(PreparedPause {
+            url,
+            method,
+            params: answer_params,
+        })
+    }
+}
+
+struct PreparedPause {
+    url: String,
+    method: &'static str,
+    params: serde_json::Value,
+}
+
+async fn dispatch_paused(tab: TabCore, prepared: PreparedPause) {
+    if let Err(error) = tab.execute(prepared.method, prepared.params).await {
+        tracing::warn!(url = %prepared.url, %error, "could not answer an intercepted request");
     }
 }
 
 impl TabInterceptHandle for TabIntercept {
     fn has_tab_rules(&self) -> bool {
         locked(&self.user).is_some()
+    }
+
+    fn has_mocks(&self) -> bool {
+        !locked(&self.mocks).is_empty()
     }
 
     fn include_browser(&self) -> bool {
@@ -176,6 +220,17 @@ impl TabInterceptHandle for TabIntercept {
         }
         *user = None;
         true
+    }
+
+    fn attach_mock(&self, entry: Arc<MockEntry>) {
+        locked(&self.mocks).push(entry);
+    }
+
+    fn detach_mock(&self, id: u64) -> bool {
+        let mut mocks = locked(&self.mocks);
+        let before = mocks.len();
+        mocks.retain(|entry| entry.id() != id);
+        mocks.len() != before
     }
 
     fn shutdown(&self) {
@@ -219,7 +274,43 @@ pub(in crate::sb_cdp) async fn detach_tab_intercept(
     if !hub.detach_tab(generation) {
         return Ok(());
     }
-    if hub.include_browser() && browser.inner().intercept.has_any_browser_wide() {
+    if hub.has_mocks()
+        || (hub.include_browser() && browser.inner().intercept.has_any_browser_wide())
+    {
+        return Ok(());
+    }
+    let removed = {
+        let mut intercepts = locked(&browser.inner().tab_intercepts);
+        if intercepts
+            .get(&*tab.data().session)
+            .is_some_and(|current| Arc::ptr_eq(current, hub))
+        {
+            intercepts.remove(&*tab.data().session)
+        } else {
+            None
+        }
+    };
+    if let Some(hub) = removed {
+        hub.shutdown();
+        tab.end_interception().await?;
+    }
+    Ok(())
+}
+
+/// Detaches the stateful network mock matching `mock_id`, tearing down the hub if idle.
+pub(in crate::sb_cdp) async fn detach_tab_mock(
+    browser: &BrowserCore,
+    tab: &TabCore,
+    hub: &Arc<dyn TabInterceptHandle>,
+    mock_id: u64,
+) -> Result<(), SeleniumBaseError> {
+    if !hub.detach_mock(mock_id) {
+        return Ok(());
+    }
+    if hub.has_tab_rules()
+        || hub.has_mocks()
+        || (hub.include_browser() && browser.inner().intercept.has_any_browser_wide())
+    {
         return Ok(());
     }
     let removed = {
@@ -264,7 +355,9 @@ pub(in crate::sb_cdp) async fn clear_browser_intercept(
             let mut intercepts = locked(&inner.tab_intercepts);
             match intercepts.get(&*session) {
                 Some(hub)
-                    if !hub.has_tab_rules() && (!hub.include_browser() || !still_browser_wide) =>
+                    if !hub.has_tab_rules()
+                        && !hub.has_mocks()
+                        && (!hub.include_browser() || !still_browser_wide) =>
                 {
                     intercepts.remove(&*session)
                 }

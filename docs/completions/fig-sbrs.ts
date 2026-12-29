@@ -4262,6 +4262,165 @@ const completionSpec: Fig.Spec = {
         },
       ],
     },
+    {
+      name: "session",
+      description: "Manage persistent named Pure CDP browser sessions (`open`, `list`, `snapshot`, `click`, `fill`, `eval`, `close`).",
+      subcommands: [
+        {
+          name: "open",
+          description: "Launch or attach a persistent named browser session and navigate to URL.",
+          options: [
+            {
+              name: "--name",
+              description: "Session name in the local registry (default: `default`).",
+              args: {
+                name: "NAME",
+              },
+            },
+            {
+              name: "--port",
+              description: "DevTools debugging port on 127.0.0.1 (0 or omitted picks a free port; an active DevTools port is attached).",
+              args: {
+                name: "PORT",
+              },
+            },
+            {
+              name: "--json",
+              description: "Print the registered session metadata as JSON.",
+            },
+          ],
+          args: {
+            name: "URL",
+            description: "URL or local file path to open in the session.",
+          },
+        },
+        {
+          name: "list",
+          description: "List registered browser sessions and check whether each endpoint is reachable.",
+          options: [
+            {
+              name: "--json",
+              description: "Print the session list and liveness status as JSON.",
+            },
+            {
+              name: "--prune",
+              description: "Remove unreachable sessions from the registry.",
+            },
+          ],
+        },
+        {
+          name: "snapshot",
+          description: "Print an accessibility and interactive-element snapshot with stable refs (`e1`, `e2`, ...).",
+          options: [
+            {
+              name: "--name",
+              description: "Registered session name (default: the active default session).",
+              args: {
+                name: "NAME",
+              },
+            },
+            {
+              name: "--find",
+              description: "Case-insensitive substring filter applied across role, name, tag, selector, and link target.",
+              args: {
+                name: "TEXT",
+              },
+            },
+            {
+              name: "--full",
+              description: "Include non-interactive landmarks, headings, and text elements in addition to controls.",
+            },
+            {
+              name: "--json",
+              description: "Print the snapshot as structured JSON.",
+            },
+          ],
+        },
+        {
+          name: "click",
+          description: "Click an element (CSS/XPath/link selector or snapshot ref like `e1` / `@e1`) in a session.",
+          options: [
+            {
+              name: "--name",
+              description: "Registered session name (default: the active default session).",
+              args: {
+                name: "NAME",
+              },
+            },
+          ],
+          args: {
+            name: "SELECTOR",
+            description: "CSS/XPath/link selector or snapshot ref (`e1`, `@e1`) to click.",
+          },
+        },
+        {
+          name: "fill",
+          description: "Fill an input or textarea in a session with VALUE.",
+          options: [
+            {
+              name: "--name",
+              description: "Registered session name (default: the active default session).",
+              args: {
+                name: "NAME",
+              },
+            },
+          ],
+          args: [
+            {
+              name: "SELECTOR",
+              description: "CSS/XPath/link selector or snapshot ref (`e1`, `@e1`) of the input or textarea.",
+            },
+            {
+              name: "VALUE",
+              description: "Text value to fill into the element.",
+            },
+          ],
+        },
+        {
+          name: "eval",
+          description: "Evaluate a JavaScript expression in a session and print the result.",
+          options: [
+            {
+              name: "--name",
+              description: "Registered session name (default: the active default session).",
+              args: {
+                name: "NAME",
+              },
+            },
+            {
+              name: "--json",
+              description: "Print the evaluated value as JSON.",
+            },
+          ],
+          args: {
+            name: "EXPR",
+            description: "JavaScript expression to evaluate in the active page.",
+          },
+        },
+        {
+          name: "close",
+          description: "Close (or detach from) one or all registered browser sessions.",
+          options: [
+            {
+              name: "--name",
+              description: "Registered session name to close (default: the active default session).",
+              exclusiveOn: ["--all"],
+              args: {
+                name: "NAME",
+              },
+            },
+            {
+              name: "--all",
+              description: "Close or detach every registered session.",
+            },
+            {
+              name: "--detach",
+              description: "Remove the session from the registry without shutting down the browser process.",
+            },
+          ],
+        },
+      ],
+    },
   ],
   options: [
     {

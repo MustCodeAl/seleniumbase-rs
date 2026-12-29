@@ -724,25 +724,12 @@ fn e_opens_like_enter() {
 
 const W: usize = 80;
 
-/// A bordered block `W` wide, with `title` in its top edge and `rows`
-/// inside.
 fn framed(title: &str, rows: &[&str]) -> Vec<String> {
-    let mut block = vec![format!(
-        "┌{title}{}┐",
-        "─".repeat(W - 2 - title.chars().count())
-    )];
-    block.extend(rows.iter().map(|row| format!("│{row:<0$}│", W - 2)));
-    block.push(format!("└{}┘", "─".repeat(W - 2)));
-    block
+    crate::common::tui_kit::framed_box(title, rows, W)
 }
 
-/// `text` centered in the inside of a block `W` wide; when the space left
-/// over is odd, ratatui gives the extra column to the left.
 fn centered_in_frame(text: &str) -> String {
-    format!(
-        "{}{text}",
-        " ".repeat((W - 2 - text.chars().count()).div_ceil(2))
-    )
+    crate::common::tui_kit::centered_in_frame(text, W)
 }
 
 fn header() -> Vec<String> {

@@ -1,12 +1,14 @@
 //! The session behind the Pure CDP server: a browser and the tab in use.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::error::SeleniumBaseError;
-use crate::mcp::ctx::Closeable;
+use crate::mcp::Closeable;
 use crate::mcp::devtools::DevSession;
 use crate::mcp::network_watch::{FailureDrain, NetworkWatch};
-use crate::sb_cdp::{Browser, HarRecorder, Page};
+use crate::sb_cdp::{Browser, EmulationGuard, HarRecorder, NetworkMock, Page};
 
 /// The session behind the Pure CDP server: a browser and the tab in use.
 #[derive(Debug)]
@@ -15,6 +17,9 @@ pub struct Cdp {
     pub(super) page: Page,
     pub(super) network: Option<NetworkWatch>,
     pub(super) har: Option<HarRecorder>,
+    pub(super) attached: bool,
+    pub(super) emulation_guard: Option<EmulationGuard>,
+    pub(super) mocks: BTreeMap<String, NetworkMock>,
 }
 
 impl DevSession for Cdp {
@@ -73,14 +78,40 @@ impl Cdp {
     ///
     /// Returns an error if the browser has no tab to start on.
     pub async fn attach(browser: Browser) -> Result<Self, SeleniumBaseError> {
+        Self::from_browser(browser, SessionOrigin::Launched).await
+    }
+
+    /// Serves an externally running Chrome connected via [`Browser::connect`], marking the
+    /// session as attached so `close_browser` detaches by default.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the browser has no tab to start on.
+    pub async fn attach_external(browser: Browser) -> Result<Self, SeleniumBaseError> {
+        Self::from_browser(browser, SessionOrigin::Attached).await
+    }
+
+    async fn from_browser(
+        browser: Browser,
+        origin: SessionOrigin,
+    ) -> Result<Self, SeleniumBaseError> {
         let page = browser.default_page().await?;
         Ok(Self {
             browser,
             page,
             network: None,
             har: None,
+            attached: origin == SessionOrigin::Attached,
+            emulation_guard: None,
+            mocks: BTreeMap::new(),
         })
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionOrigin {
+    Launched,
+    Attached,
 }
 
 impl Closeable for Cdp {

@@ -230,6 +230,17 @@ pub(super) struct Var {
     pub(super) line_index: usize,
 }
 
+/// A locator produced by raw Selenium `driver.find_element(By.<STRATEGY>, <literal>)`.
+#[derive(Clone, Debug)]
+pub(super) enum SeleniumLocator {
+    /// CSS or XPath selector accepted directly by `BaseCase`.
+    Selector(String),
+    /// Exact anchor text (`By.LINK_TEXT`).
+    LinkText(String),
+    /// Substring anchor text (`By.PARTIAL_LINK_TEXT`).
+    PartialLinkText(String),
+}
+
 /// A translated Python helper method's Rust signature.
 #[derive(Clone, Debug)]
 pub(super) struct HelperSig {
@@ -283,6 +294,10 @@ pub(super) struct Tr<'a, 'src, A: Allocator> {
     pub(super) failed: HashSet<String>,
     /// Active iframe selector in pure CDP mode (`switch_to_frame` .. `switch_to_default_content`).
     pub(super) active_frame: Option<String>,
+    /// Variables bound to a raw Selenium WebDriver constructor (`d = webdriver.Chrome()`).
+    pub(super) selenium_drivers: HashSet<String>,
+    /// Locators bound by raw Selenium `el = driver.find_element(By.*, ...)`.
+    pub(super) selenium_elements: HashMap<String, SeleniumLocator>,
     /// Dispatcher for CDP-mode browser calls, injected at construction so `expr` need not import `cdp`.
     cdp_call_handler: CdpCallHandler<'a, 'src, A>,
 }
@@ -318,6 +333,8 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
             notes: Vec::new(),
             failed: HashSet::new(),
             active_frame: None,
+            selenium_drivers: HashSet::new(),
+            selenium_elements: HashMap::new(),
             source,
             cdp_call_handler,
         }
@@ -537,7 +554,7 @@ fn comment_text(text: &str) -> String {
 }
 
 /// `text` on one line, without runs of spaces.
-pub(crate) fn one_line(text: &str) -> String {
+pub(super) fn one_line(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (idx, word) in text.split_whitespace().enumerate() {
         if idx > 0 {
