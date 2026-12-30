@@ -77,6 +77,10 @@ Build a cookie with `Cookie::new(name, value)`, then `domain`, `path`, `expires`
 | `page.emulation().touch(enabled).await?` | Enables or disables five-point touch emulation. |
 | `page.emulation().color_scheme(scheme).await?` | Emulates `prefers-color-scheme` (`ColorScheme::Light`, `Dark`, or `NoPreference`). |
 | `page.emulation().media(&options).await?` | Emulates CSS media type (`print`, `screen`) and media features (`MediaOptions`). |
+| `page.emulation().throttle_cpu(rate).await?` | Throttles the tab's CPU by `rate` (`f64`, finite and `>= 1.0`; `1.0` restores full speed). |
+| `page.emulation().emulate_device(&device).await?` | Applies a `DeviceEmulation` profile (metrics, form factor, touch, optional UA/platform) and returns an `EmulationGuard` that restores normal viewport state on `restore().await?` or drop. |
+
+`DeviceEmulation` bundles `DeviceMetrics`, `DeviceFormFactor` (`Desktop` \| `Mobile`, `#[non_exhaustive]`), `TouchSupport` (`Disabled` \| `Enabled`, `#[non_exhaustive]`), and optional `user_agent` / `platform` overrides. Construct with `DeviceEmulation::new(metrics)` (mobile + touch), `DeviceEmulation::desktop(metrics)`, or `DeviceEmulation::preset(name)` using any entry in `DeviceEmulation::PRESET_NAMES` (`"iPhone 15"`, `"iPhone 15 Pro"`, `"iPhone 14"`, `"iPad Pro"`, `"Pixel 7"`, `"Pixel 8"`, `"Galaxy S24"`, `"Desktop HD"`, `"Desktop 4K"`).
 
 `ColorScheme` is `Light`, `Dark` or `NoPreference`. `NoPreference` removes the override so the browser's own setting decides. This is not `LaunchOptionsBuilder::dark_mode`, which forces Chrome's dark theme on web pages.
 

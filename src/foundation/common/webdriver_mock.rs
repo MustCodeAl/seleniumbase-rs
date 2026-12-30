@@ -129,7 +129,11 @@ fn answer(
         ("POST", "/session") => {
             Reply::Value(json!({ "sessionId": "mock", "capabilities": capabilities }))
         }
-        ("POST", "/timeouts") | ("DELETE", "") => Reply::Value(Value::Null),
+        ("POST", "/timeouts") => Reply::Value(Value::Null),
+        ("DELETE", "") => {
+            let _ = respond(&request);
+            Reply::Value(Value::Null)
+        }
         _ => respond(&request),
     };
     seen.lock().expect("request log").push(request);

@@ -6,7 +6,7 @@ description: "API reference for seleniumbase_rs::mcp (features mcp-server and mc
 
 <Visibility for="agents">
 
-Summary for AI exports (MCP Server & Client API (mcp)): API reference for seleniumbase_rs::mcp (features mcp-server and mcp-client): Profile, serve, Host, Session&lt;S&gt;, HttpOptions, HttpServer, serve_http, FailureReport, ToolDef, ResourceDef, PromptDef, and McpClient. Badges/requirements: Feature: mcp-server, Feature: mcp-client, Feature: mcp-tokensave. Topics covered: Server profiles & stdio entrypoint; Streamable HTTP server (`mcp::http`); Server host, session & tools (`mcp::host`); MCP Client (`mcp::client`, feature `mcp-client`). Key APIs/items on this page: `seleniumbase_rs::mcp`, `mcp::client`, `tokensave_query`, `mcp::dev`, `Profile`, `Cdp`, `Driver`, `Dev`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (MCP Server & Client API (mcp)): API reference for seleniumbase_rs::mcp (features mcp-server and mcp-client): Profile, serve, Host, Session&lt;S&gt;, HttpOptions, HttpServer, serve_http, FailureReport, ToolDef, ResourceDef, PromptDef, and McpClient. Badges/requirements: Feature: mcp-server, Feature: mcp-client, Feature: mcp-tokensave. Topics covered: Server profiles & stdio entrypoint; Streamable HTTP server (`mcp::http`); Server host, session & tools (`mcp::host`); MCP Client (`mcp::client`, feature `mcp-client`). Key APIs/items on this page: `seleniumbase_rs::mcp`, `mcp::client`, `tokensave_query`, `mcp::dev`, `Profile`, `Cdp`, `Driver`, `Dev`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -27,7 +27,7 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", featu
 | `serve` | `pub async fn serve(profile: Profile) -> Result<(), SeleniumBaseError>` | Serves `profile` over stdio with `Settings::from_env()` until client disconnect or `SIGINT`/`SIGTERM`, then shuts down the browser within `timeout_from_env()`. |
 | `serve_with` | `pub async fn serve_with(profile: Profile, settings: Settings) -> Result<(), SeleniumBaseError>` | Same as `serve`, using explicit `Settings` (e.g., custom `plugin_selection` or `output_dir`). |
 
-Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp::sb`, `mcp::dev`.
+Submodules exposing each server's `host(settings)` constructor: `mcp::cdp`, `mcp::sb`, `mcp::dev`. `mcp::cdp::CdpSession::attach_external(browser)` attaches a Pure CDP MCP session to an already-launched external `Browser`.
 
 ### Developer diagnostics server (`mcp::dev`)
 
@@ -62,12 +62,12 @@ Uses `rmcp`'s built-in Streamable HTTP transport over `axum` (sharing the Tokio 
 |---|---|---|
 | `Settings` / `SettingsBuilder` | `new(output_dir)`, `from_env()`, `builder()`, `into_builder()`, `output_dir()`, `output_path(folder, file)`, `plugin_selection()`, `browser_binary()` | Server settings (`OUTPUT_DIR_VAR = "SB_MCP_OUTPUT_DIR"`). |
 | `Closeable` | `pub trait Closeable: Send + 'static` | Trait implemented by browser sessions managed inside `Host<S>`. |
-| `Host<S>` | `new(...)`, `resources(Vec<ResourceDef<S>>)`, `prompts(Vec<PromptDef>)`, `missing_prompt_tools()` | Stateful MCP server pairing a list of `ToolDef`s with one shared session slot `S`. |
+| `Host<S>` | `new(...)`, `new_with_all_tools(...)`, `available_tool_groups() -> &[&'static str]`, `enable_tool_groups(groups) -> Result<Vec<&'static str>, ToolError>`, `resources(Vec<ResourceDef<S>>)`, `prompts(Vec<PromptDef>)`, `missing_prompt_tools()` | Stateful MCP server pairing a list of `ToolDef`s (supporting lazy groups toggled at runtime or via `SBRS_MCP_TOOLS=all`) with one shared session slot `S`. |
 | `Ctx<S>` | `new(settings)`, `settings()`, `progress()`, `session() -> Result<Session<S>, ToolError>`, `try_session() -> Option<Session<S>>`, `start(create) -> Result<Started, ToolError>`, `take() -> Option<S>` | Per-call handler context guarding the shared browser lock so concurrent calls never interleave. |
 | `Session<S>` | `inner(&self) -> &S`, `inner_mut(&mut self) -> &mut S`, `AsRef<S>`, `AsMut<S>` | Locked view of the active session with explicit `inner` / `inner_mut` and `AsRef` / `AsMut` accessors. |
 | `Started` | `Created` \| `AlreadyRunning` | Result of `Ctx::start`. |
 | Untrusted content metadata | `UNTRUSTED_NOTICE`, `UNTRUSTED_META_KEY` (`"sbrs/untrusted_content"`) | Prompt-injection notice attached to page-derived tool outputs. |
-| Tool / resource / prompt types | `Args`, `Effect`, `Output`, `ToolDef`, `ToolError`, `ToolFuture`, `FailureReport`, `ResourceDef`, `ResourceBody`, `ResourceError`, `ResourceFuture`, `PromptDef`, `PromptArg`, `Render`, `Prop`, `Schema`, `Progress`, `ProgressSink`, `ProgressUpdate` | Strongly typed schema, tool result, progress streaming, and error-recovery report types. |
+| Tool / resource / prompt types | `Args`, `Effect`, `Output`, `ToolDef` (`in_group(group)`, `group()`), `ToolError`, `ToolFuture`, `FailureReport`, `ResourceDef`, `ResourceBody`, `ResourceError`, `ResourceFuture`, `PromptDef`, `PromptArg`, `Render`, `Prop` (`array_of(items, description)`), `Schema`, `Progress`, `ProgressSink`, `ProgressUpdate` | Strongly typed schema, tool result, lazy group registration, progress streaming, and error-recovery report types. |
 
 ---
 

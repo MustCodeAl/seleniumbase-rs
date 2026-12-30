@@ -59,15 +59,15 @@ faster).
 
 | Operation | Runs | Rust `sb_cdp` | Python `sb_cdp` | Python `SB` (WebDriver) | vs. Python `sb_cdp` | vs. Python `SB` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **323.2 ms** | 1,723.9 ms | 797.5 ms | **5.3x faster** | **2.5x faster** |
-| Evaluate `1 + 1` | 500 | **0.26 ms** | 0.57 ms | 3.49 ms | **2.2x faster** | **13x faster** |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 17.4 ms | 68.4 ms | **66x faster** | **258x faster** |
-| Read element text (`#para`) | 300 | **0.26 ms** | 8.72 ms | 42.5 ms | **33x faster** | **163x faster** |
-| Click a button (`#btn`) | 300 | **1.36 ms** | 495.9 ms | 64.9 ms | **364x faster** | **48x faster** |
-| Fill a field (`#field`, 11 chars) | 300 | **0.33 ms** | 59.6 ms | 106.8 ms | **179x faster** | **320x faster** |
-| Viewport screenshot (PNG) | 30 | **33.3 ms** | 283.3 ms | 50.1 ms | **8.5x faster** | **1.5x faster** |
-| `goto` a local page | 50 | **24.7 ms** | 987.8 ms | 54.4 ms | **40x faster** | **2.2x faster** |
-| Driving-process RSS (1 browser) | 1 | **9.8 MiB** | 73.3 MiB | 75.3 MiB | **7.5x less RAM** | **7.7x less RAM** |
+| Launch + first page loaded | 5 | **378.9 ms** | 1,681.6 ms | 820.9 ms | **4.4x faster** | **2.2x faster** |
+| Evaluate `1 + 1` | 500 | **0.34 ms** | 0.61 ms | 3.71 ms | **1.8x faster** | **11x faster** |
+| Locator count (`#btn`) | 500 | **0.34 ms** | 17.6 ms | 69.3 ms | **51x faster** | **201x faster** |
+| Read element text (`#para`) | 300 | **0.32 ms** | 8.84 ms | 43.4 ms | **27x faster** | **134x faster** |
+| Click a button (`#btn`) | 300 | **1.58 ms** | 496.2 ms | 68.6 ms | **313x faster** | **43x faster** |
+| Fill a field (`#field`, 11 chars) | 300 | **0.40 ms** | 60.1 ms | 117.7 ms | **150x faster** | **293x faster** |
+| Viewport screenshot (PNG) | 30 | **33.4 ms** | 283.3 ms | 50.1 ms | **8.5x faster** | **1.5x faster** |
+| `goto` a local page | 50 | **31.4 ms** | 991.2 ms | 61.9 ms | **32x faster** | **2.0x faster** |
+| Driving-process RSS (1 browser) | 1 | **9.9 MiB** | 114.4 MiB | 116.4 MiB | **12x less RAM** | **12x less RAM** |
 
 {/* bench:END:rust-vs-python */}
 
@@ -100,73 +100,73 @@ compare Rust, Python, and JavaScript implementations within one protocol family.
 
 <Tab title="SeleniumBase vs. Others">
 
-Rust `seleniumbase-rs` (`sb_cdp` and `BaseCase`) compared against Puppeteer, Playwright, and Selenium. Versions: `seleniumbase-rs 0.18.2`, `puppeteer-core 26.3.0`, `playwright-core 1.66.1`, `playwright 1.66.1`, `selenium 4.55.0`. Fastest per row is bold.
+Rust `seleniumbase-rs` (`sb_cdp` and `BaseCase`) compared against Puppeteer, Playwright, and Selenium. Versions: `seleniumbase-rs 0.19.1`, `puppeteer-core 26.3.0`, `playwright-core 1.66.1`, `playwright 1.66.1`, `selenium 4.55.0`. Fastest per row is bold.
 
 | Operation | Rust `sb_cdp` | Rust `BaseCase` | JS Puppeteer | JS Playwright | Python Playwright | Python Selenium |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | **323.2 ms** | 364.2 ms | 364.2 ms | 412.9 ms | 425.0 ms | 472.6 ms |
-| Evaluate `1 + 1` | **0.26 ms** | 2.28 ms | 0.56 ms | 1.07 ms | 1.12 ms | 2.89 ms |
-| Locator count (`#btn`) | **0.27 ms** | 3.46 ms | 5.01 ms | 0.90 ms | 1.14 ms | 3.73 ms |
-| Read element text (`#para`) | **0.26 ms** | 2.44 ms | 2.42 ms | 1.06 ms | 1.34 ms | 8.42 ms |
-| Click a button (`#btn`) | **1.36 ms** | 32.1 ms | 16.7 ms | 33.3 ms | 33.3 ms | 35.3 ms |
-| Fill a field (`#field`, 11 chars) | **0.33 ms** | 24.8 ms | 23.5 ms | 4.62 ms | 4.46 ms | 56.0 ms |
-| Viewport screenshot (PNG) | 33.3 ms | 33.3 ms | 33.8 ms | 33.3 ms | **33.1 ms** | 33.7 ms |
-| `goto` a local page | **24.7 ms** | 29.1 ms | 29.7 ms | 28.5 ms | 31.0 ms | 31.2 ms |
-| Driving-process RSS (1 browser) | **9.8 MiB** | 12.4 MiB | 165.7 MiB | 127.7 MiB | 84.8 MiB | 86.4 MiB |
+| Launch + first page loaded | **378.9 ms** | 445.9 ms | 424.1 ms | 483.6 ms | 468.4 ms | 501.4 ms |
+| Evaluate `1 + 1` | **0.34 ms** | 2.75 ms | 0.59 ms | 1.09 ms | 1.38 ms | 3.23 ms |
+| Locator count (`#btn`) | **0.34 ms** | 3.83 ms | 5.20 ms | 0.97 ms | 1.24 ms | 4.27 ms |
+| Read element text (`#para`) | **0.32 ms** | 2.91 ms | 2.53 ms | 1.15 ms | 1.42 ms | 9.20 ms |
+| Click a button (`#btn`) | **1.58 ms** | 37.8 ms | 16.7 ms | 33.3 ms | 33.3 ms | 39.8 ms |
+| Fill a field (`#field`, 11 chars) | **0.40 ms** | 29.0 ms | 26.0 ms | 4.70 ms | 4.95 ms | 63.9 ms |
+| Viewport screenshot (PNG) | 33.4 ms | 33.2 ms | 33.6 ms | 33.3 ms | **33.2 ms** | 33.6 ms |
+| `goto` a local page | **31.4 ms** | 33.3 ms | 33.5 ms | 31.8 ms | 33.2 ms | 34.3 ms |
+| Driving-process RSS (1 browser) | **9.9 MiB** | 12.5 MiB | 162.8 MiB | 127.0 MiB | 124.4 MiB | 124.8 MiB |
 
 </Tab>
 
 <Tab title="Playwright">
 
-Playwright across Rust (`rustwright`), Python, and Node.js (`playwright-core`). Versions: `seleniumbase-rs-playwright 0.18.2`, `playwright 1.66.1`, `playwright-core 1.66.1`. Fastest per row is bold.
+Playwright across Rust (`rustwright`), Python, and Node.js (`playwright-core`). Versions: `seleniumbase-rs-playwright 0.19.1`, `playwright 1.66.1`, `playwright-core 1.66.1`. Fastest per row is bold.
 
 | Operation | Runs | Rust Playwright | Python Playwright | JS Playwright |
 | --- | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **324.9 ms** | 425.0 ms | 412.9 ms |
-| Evaluate `1 + 1` | 500 | **0.30 ms** | 1.12 ms | 1.07 ms |
-| Locator count (`#btn`) | 500 | **0.29 ms** | 1.14 ms | 0.90 ms |
-| Read element text (`#para`) | 300 | **0.33 ms** | 1.34 ms | 1.06 ms |
-| Click a button (`#btn`) | 300 | **1.47 ms** | 33.3 ms | 33.3 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.37 ms** | 4.46 ms | 4.62 ms |
-| Viewport screenshot (PNG) | 30 | 33.3 ms | **33.1 ms** | 33.3 ms |
-| `goto` a local page | 50 | **25.5 ms** | 31.0 ms | 28.5 ms |
-| Driving-process RSS (1 browser) | 1 | **6.7 MiB** | 84.8 MiB | 127.7 MiB |
+| Launch + first page loaded | 5 | **366.2 ms** | 468.4 ms | 483.6 ms |
+| Evaluate `1 + 1` | 500 | **0.34 ms** | 1.38 ms | 1.09 ms |
+| Locator count (`#btn`) | 500 | **0.32 ms** | 1.24 ms | 0.97 ms |
+| Read element text (`#para`) | 300 | **0.34 ms** | 1.42 ms | 1.15 ms |
+| Click a button (`#btn`) | 300 | **1.66 ms** | 33.3 ms | 33.3 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.45 ms** | 4.95 ms | 4.70 ms |
+| Viewport screenshot (PNG) | 30 | **16.7 ms** | 33.2 ms | 33.3 ms |
+| `goto` a local page | 50 | **29.7 ms** | 33.2 ms | 31.8 ms |
+| Driving-process RSS (1 browser) | 1 | **7.1 MiB** | 124.4 MiB | 127.0 MiB |
 
 </Tab>
 
 <Tab title="Selenium & WebDriver">
 
-W3C WebDriver engines across Rust (`BaseCase`), Python (`SB` and `selenium`), and Node.js (`selenium-webdriver`). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`, `selenium 4.55.0`, `selenium-webdriver 4.55.0`. Fastest per row is bold.
+W3C WebDriver engines across Rust (`BaseCase`), Python (`SB` and `selenium`), and Node.js (`selenium-webdriver`). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`, `selenium 4.55.0`, `selenium-webdriver 4.55.0`. Fastest per row is bold.
 
 | Operation | Runs | Rust `BaseCase` | Python `SB` | Python Selenium | JS Selenium |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **364.2 ms** | 797.5 ms | 472.6 ms | 481.9 ms |
-| Evaluate `1 + 1` | 500 | **2.28 ms** | 3.49 ms | 2.89 ms | 2.65 ms |
-| Locator count (`#btn`) | 500 | **3.46 ms** | 68.4 ms | 3.73 ms | 3.52 ms |
-| Read element text (`#para`) | 300 | **2.44 ms** | 42.5 ms | 8.42 ms | 7.82 ms |
-| Click a button (`#btn`) | 300 | **32.1 ms** | 64.9 ms | 35.3 ms | 34.7 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **24.8 ms** | 106.8 ms | 56.0 ms | 54.5 ms |
-| Viewport screenshot (PNG) | 30 | **33.3 ms** | 50.1 ms | 33.7 ms | 33.7 ms |
-| `goto` a local page | 50 | 29.1 ms | 54.4 ms | 31.2 ms | **28.9 ms** |
-| Driving-process RSS (1 browser) | 1 | **12.4 MiB** | 75.3 MiB | 86.4 MiB | 173.1 MiB |
+| Launch + first page loaded | 5 | **445.9 ms** | 820.9 ms | 501.4 ms | 526.0 ms |
+| Evaluate `1 + 1` | 500 | **2.75 ms** | 3.71 ms | 3.23 ms | 3.08 ms |
+| Locator count (`#btn`) | 500 | **3.83 ms** | 69.3 ms | 4.27 ms | 4.01 ms |
+| Read element text (`#para`) | 300 | **2.91 ms** | 43.4 ms | 9.20 ms | 8.68 ms |
+| Click a button (`#btn`) | 300 | **37.8 ms** | 68.6 ms | 39.8 ms | 39.5 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **29.0 ms** | 117.7 ms | 63.9 ms | 61.7 ms |
+| Viewport screenshot (PNG) | 30 | **33.2 ms** | 50.1 ms | 33.6 ms | 33.4 ms |
+| `goto` a local page | 50 | **33.3 ms** | 61.9 ms | 34.3 ms | 34.4 ms |
+| Driving-process RSS (1 browser) | 1 | **12.5 MiB** | 116.4 MiB | 124.8 MiB | 170.3 MiB |
 
 </Tab>
 
 <Tab title="Direct CDP">
 
-Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`), and Node.js (`puppeteer-core`). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`, `puppeteer-core 26.3.0`. Fastest per row is bold.
+Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`), and Node.js (`puppeteer-core`). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`, `puppeteer-core 26.3.0`. Fastest per row is bold.
 
 | Operation | Runs | Rust `sb_cdp` | Python `sb_cdp` | JS Puppeteer |
 | --- | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **323.2 ms** | 1,723.9 ms | 364.2 ms |
-| Evaluate `1 + 1` | 500 | **0.26 ms** | 0.57 ms | 0.56 ms |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 17.4 ms | 5.01 ms |
-| Read element text (`#para`) | 300 | **0.26 ms** | 8.72 ms | 2.42 ms |
-| Click a button (`#btn`) | 300 | **1.36 ms** | 495.9 ms | 16.7 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.33 ms** | 59.6 ms | 23.5 ms |
-| Viewport screenshot (PNG) | 30 | **33.3 ms** | 283.3 ms | 33.8 ms |
-| `goto` a local page | 50 | **24.7 ms** | 987.8 ms | 29.7 ms |
-| Driving-process RSS (1 browser) | 1 | **9.8 MiB** | 73.3 MiB | 165.7 MiB |
+| Launch + first page loaded | 5 | **378.9 ms** | 1,681.6 ms | 424.1 ms |
+| Evaluate `1 + 1` | 500 | **0.34 ms** | 0.61 ms | 0.59 ms |
+| Locator count (`#btn`) | 500 | **0.34 ms** | 17.6 ms | 5.20 ms |
+| Read element text (`#para`) | 300 | **0.32 ms** | 8.84 ms | 2.53 ms |
+| Click a button (`#btn`) | 300 | **1.58 ms** | 496.2 ms | 16.7 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.40 ms** | 60.1 ms | 26.0 ms |
+| Viewport screenshot (PNG) | 30 | **33.4 ms** | 283.3 ms | 33.6 ms |
+| `goto` a local page | 50 | **31.4 ms** | 991.2 ms | 33.5 ms |
+| Driving-process RSS (1 browser) | 1 | **9.9 MiB** | 114.4 MiB | 162.8 MiB |
 
 - **Python `sb_cdp`:** Default Python sb_cdp click() and open() helpers include built-in settling sleeps.
 
@@ -174,19 +174,19 @@ Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`
 
 <Tab title="SeleniumBase">
 
-All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDriver). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`. Fastest per row is bold.
+All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDriver). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`. Fastest per row is bold.
 
 | Operation | Runs | Rust `sb_cdp` | Rust `BaseCase` | Python `sb_cdp` | Python `SB` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **323.2 ms** | 364.2 ms | 1,723.9 ms | 797.5 ms |
-| Evaluate `1 + 1` | 500 | **0.26 ms** | 2.28 ms | 0.57 ms | 3.49 ms |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 3.46 ms | 17.4 ms | 68.4 ms |
-| Read element text (`#para`) | 300 | **0.26 ms** | 2.44 ms | 8.72 ms | 42.5 ms |
-| Click a button (`#btn`) | 300 | **1.36 ms** | 32.1 ms | 495.9 ms | 64.9 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.33 ms** | 24.8 ms | 59.6 ms | 106.8 ms |
-| Viewport screenshot (PNG) | 30 | 33.3 ms | **33.3 ms** | 283.3 ms | 50.1 ms |
-| `goto` a local page | 50 | **24.7 ms** | 29.1 ms | 987.8 ms | 54.4 ms |
-| Driving-process RSS (1 browser) | 1 | **9.8 MiB** | 12.4 MiB | 73.3 MiB | 75.3 MiB |
+| Launch + first page loaded | 5 | **378.9 ms** | 445.9 ms | 1,681.6 ms | 820.9 ms |
+| Evaluate `1 + 1` | 500 | **0.34 ms** | 2.75 ms | 0.61 ms | 3.71 ms |
+| Locator count (`#btn`) | 500 | **0.34 ms** | 3.83 ms | 17.6 ms | 69.3 ms |
+| Read element text (`#para`) | 300 | **0.32 ms** | 2.91 ms | 8.84 ms | 43.4 ms |
+| Click a button (`#btn`) | 300 | **1.58 ms** | 37.8 ms | 496.2 ms | 68.6 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.40 ms** | 29.0 ms | 60.1 ms | 117.7 ms |
+| Viewport screenshot (PNG) | 30 | 33.4 ms | **33.2 ms** | 283.3 ms | 50.1 ms |
+| `goto` a local page | 50 | **31.4 ms** | 33.3 ms | 991.2 ms | 61.9 ms |
+| Driving-process RSS (1 browser) | 1 | **9.9 MiB** | 12.5 MiB | 114.4 MiB | 116.4 MiB |
 
 - **Python `sb_cdp`:** Default Python sb_cdp click() and open() helpers include built-in settling sleeps.
 
@@ -226,73 +226,73 @@ timings.
 
 <Tab title="SeleniumBase vs. Others">
 
-Rust `seleniumbase-rs` (`sb_cdp` and `BaseCase`) compared against Puppeteer, Playwright, and Selenium. Versions: `seleniumbase-rs 0.18.2`, `puppeteer-core 26.3.0`, `playwright-core 1.66.1`, `playwright 1.66.1`, `selenium 4.55.0`. Fastest per row is bold.
+Rust `seleniumbase-rs` (`sb_cdp` and `BaseCase`) compared against Puppeteer, Playwright, and Selenium. Versions: `seleniumbase-rs 0.19.1`, `puppeteer-core 26.3.0`, `playwright-core 1.66.1`, `playwright 1.66.1`, `selenium 4.55.0`. Fastest per row is bold.
 
 | Operation | Rust `sb_cdp` | Rust `BaseCase` | JS Puppeteer | JS Playwright | Python Playwright | Python Selenium |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | **397.0 ms** | 421.7 ms | 437.6 ms | 461.5 ms | 482.7 ms | 568.5 ms |
-| Evaluate `1 + 1` | **0.27 ms** | 2.21 ms | 0.54 ms | 1.10 ms | 1.18 ms | 3.09 ms |
-| Locator count (`#btn`) | **0.27 ms** | 3.22 ms | 4.63 ms | 0.95 ms | 1.16 ms | 4.02 ms |
-| Read element text (`#para`) | **0.27 ms** | 2.37 ms | 2.33 ms | 1.10 ms | 1.32 ms | 8.31 ms |
-| Click a button (`#btn`) | **1.40 ms** | 32.0 ms | 16.6 ms | 33.4 ms | 33.3 ms | 35.4 ms |
-| Fill a field (`#field`, 11 chars) | **0.34 ms** | 25.1 ms | 23.3 ms | 4.37 ms | 4.85 ms | 56.8 ms |
-| Viewport screenshot (PNG) | 33.4 ms | 33.4 ms | 33.8 ms | 33.1 ms | **32.2 ms** | 48.4 ms |
-| `goto` a local page | **26.3 ms** | 29.0 ms | 29.8 ms | 28.6 ms | 31.5 ms | 33.0 ms |
-| Driving-process RSS (1 browser) | **9.2 MiB** | 12.3 MiB | 164.2 MiB | 127.7 MiB | 90.4 MiB | 91.0 MiB |
+| Launch + first page loaded | **458.1 ms** | 514.6 ms | 541.9 ms | 537.2 ms | 561.7 ms | 648.8 ms |
+| Evaluate `1 + 1` | **0.32 ms** | 2.76 ms | 0.62 ms | 1.22 ms | 1.41 ms | 3.32 ms |
+| Locator count (`#btn`) | **0.32 ms** | 3.88 ms | 5.47 ms | 0.98 ms | 1.27 ms | 4.39 ms |
+| Read element text (`#para`) | **0.34 ms** | 2.96 ms | 2.64 ms | 1.16 ms | 1.47 ms | 9.30 ms |
+| Click a button (`#btn`) | **1.69 ms** | 38.6 ms | 16.6 ms | 33.2 ms | 33.2 ms | 40.5 ms |
+| Fill a field (`#field`, 11 chars) | **0.42 ms** | 30.5 ms | 27.8 ms | 5.04 ms | 5.18 ms | 63.4 ms |
+| Viewport screenshot (PNG) | 33.6 ms | 33.4 ms | 33.9 ms | 33.2 ms | **33.1 ms** | 49.6 ms |
+| `goto` a local page | **31.3 ms** | 34.1 ms | 37.0 ms | 34.2 ms | 36.2 ms | 37.0 ms |
+| Driving-process RSS (1 browser) | **9.6 MiB** | 12.2 MiB | 163.0 MiB | 126.8 MiB | 101.8 MiB | 103.1 MiB |
 
 </Tab>
 
 <Tab title="Playwright">
 
-Playwright across Rust (`rustwright`), Python, and Node.js (`playwright-core`). Versions: `seleniumbase-rs-playwright 0.18.2`, `playwright 1.66.1`, `playwright-core 1.66.1`. Fastest per row is bold.
+Playwright across Rust (`rustwright`), Python, and Node.js (`playwright-core`). Versions: `seleniumbase-rs-playwright 0.19.1`, `playwright 1.66.1`, `playwright-core 1.66.1`. Fastest per row is bold.
 
 | Operation | Runs | Rust Playwright | Python Playwright | JS Playwright |
 | --- | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **406.6 ms** | 482.7 ms | 461.5 ms |
-| Evaluate `1 + 1` | 500 | **0.27 ms** | 1.18 ms | 1.10 ms |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 1.16 ms | 0.95 ms |
-| Read element text (`#para`) | 300 | **0.28 ms** | 1.32 ms | 1.10 ms |
-| Click a button (`#btn`) | 300 | **1.49 ms** | 33.3 ms | 33.4 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.39 ms** | 4.85 ms | 4.37 ms |
-| Viewport screenshot (PNG) | 30 | **16.7 ms** | 32.2 ms | 33.1 ms |
-| `goto` a local page | 50 | **26.9 ms** | 31.5 ms | 28.6 ms |
-| Driving-process RSS (1 browser) | 1 | **6.5 MiB** | 90.4 MiB | 127.7 MiB |
+| Launch + first page loaded | 5 | **472.3 ms** | 561.7 ms | 537.2 ms |
+| Evaluate `1 + 1` | 500 | **0.31 ms** | 1.41 ms | 1.22 ms |
+| Locator count (`#btn`) | 500 | **0.33 ms** | 1.27 ms | 0.98 ms |
+| Read element text (`#para`) | 300 | **0.35 ms** | 1.47 ms | 1.16 ms |
+| Click a button (`#btn`) | 300 | **1.72 ms** | 33.2 ms | 33.2 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.47 ms** | 5.18 ms | 5.04 ms |
+| Viewport screenshot (PNG) | 30 | **16.7 ms** | 33.1 ms | 33.2 ms |
+| `goto` a local page | 50 | **31.4 ms** | 36.2 ms | 34.2 ms |
+| Driving-process RSS (1 browser) | 1 | **6.6 MiB** | 101.8 MiB | 126.8 MiB |
 
 </Tab>
 
 <Tab title="Selenium & WebDriver">
 
-W3C WebDriver engines across Rust (`BaseCase`), Python (`SB` and `selenium`), and Node.js (`selenium-webdriver`). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`, `selenium 4.55.0`, `selenium-webdriver 4.55.0`. Fastest per row is bold.
+W3C WebDriver engines across Rust (`BaseCase`), Python (`SB` and `selenium`), and Node.js (`selenium-webdriver`). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`, `selenium 4.55.0`, `selenium-webdriver 4.55.0`. Fastest per row is bold.
 
 | Operation | Runs | Rust `BaseCase` | Python `SB` | Python Selenium | JS Selenium |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **421.7 ms** | 667.4 ms | 568.5 ms | 566.1 ms |
-| Evaluate `1 + 1` | 500 | **2.21 ms** | 3.18 ms | 3.09 ms | 3.06 ms |
-| Locator count (`#btn`) | 500 | **3.22 ms** | 66.3 ms | 4.02 ms | 3.91 ms |
-| Read element text (`#para`) | 300 | **2.37 ms** | 39.6 ms | 8.31 ms | 7.73 ms |
-| Click a button (`#btn`) | 300 | **32.0 ms** | 59.0 ms | 35.4 ms | 34.2 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **25.1 ms** | 107.7 ms | 56.8 ms | 53.5 ms |
-| Viewport screenshot (PNG) | 30 | **33.4 ms** | 50.1 ms | 48.4 ms | 33.7 ms |
-| `goto` a local page | 50 | **29.0 ms** | 57.0 ms | 33.0 ms | 30.0 ms |
-| Driving-process RSS (1 browser) | 1 | **12.3 MiB** | 82.7 MiB | 91.0 MiB | 173.4 MiB |
+| Launch + first page loaded | 5 | **514.6 ms** | 801.3 ms | 648.8 ms | 676.3 ms |
+| Evaluate `1 + 1` | 500 | **2.76 ms** | 3.65 ms | 3.32 ms | 3.21 ms |
+| Locator count (`#btn`) | 500 | **3.88 ms** | 69.2 ms | 4.39 ms | 4.20 ms |
+| Read element text (`#para`) | 300 | **2.96 ms** | 43.1 ms | 9.30 ms | 9.07 ms |
+| Click a button (`#btn`) | 300 | **38.6 ms** | 68.6 ms | 40.5 ms | 41.5 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **30.5 ms** | 120.1 ms | 63.4 ms | 65.3 ms |
+| Viewport screenshot (PNG) | 30 | **33.4 ms** | 50.0 ms | 49.6 ms | 49.2 ms |
+| `goto` a local page | 50 | **34.1 ms** | 63.3 ms | 37.0 ms | 36.6 ms |
+| Driving-process RSS (1 browser) | 1 | **12.2 MiB** | 94.3 MiB | 103.1 MiB | 167.4 MiB |
 
 </Tab>
 
 <Tab title="Direct CDP">
 
-Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`), and Node.js (`puppeteer-core`). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`, `puppeteer-core 26.3.0`. Fastest per row is bold.
+Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`), and Node.js (`puppeteer-core`). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`, `puppeteer-core 26.3.0`. Fastest per row is bold.
 
 | Operation | Runs | Rust `sb_cdp` | Python `sb_cdp` | JS Puppeteer |
 | --- | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **397.0 ms** | 1,285.4 ms | 437.6 ms |
-| Evaluate `1 + 1` | 500 | **0.27 ms** | 0.54 ms | 0.54 ms |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 17.3 ms | 4.63 ms |
-| Read element text (`#para`) | 300 | **0.27 ms** | 8.67 ms | 2.33 ms |
-| Click a button (`#btn`) | 300 | **1.40 ms** | 496.4 ms | 16.6 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.34 ms** | 59.4 ms | 23.3 ms |
-| Viewport screenshot (PNG) | 30 | **33.4 ms** | 283.4 ms | 33.8 ms |
-| `goto` a local page | 50 | **26.3 ms** | 983.3 ms | 29.8 ms |
-| Driving-process RSS (1 browser) | 1 | **9.2 MiB** | 82.0 MiB | 164.2 MiB |
+| Launch + first page loaded | 5 | **458.1 ms** | 1,342.3 ms | 541.9 ms |
+| Evaluate `1 + 1` | 500 | **0.32 ms** | 0.62 ms | 0.62 ms |
+| Locator count (`#btn`) | 500 | **0.32 ms** | 17.7 ms | 5.47 ms |
+| Read element text (`#para`) | 300 | **0.34 ms** | 8.93 ms | 2.64 ms |
+| Click a button (`#btn`) | 300 | **1.69 ms** | 497.5 ms | 16.6 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.42 ms** | 60.9 ms | 27.8 ms |
+| Viewport screenshot (PNG) | 30 | **33.6 ms** | 283.3 ms | 33.9 ms |
+| `goto` a local page | 50 | **31.3 ms** | 991.1 ms | 37.0 ms |
+| Driving-process RSS (1 browser) | 1 | **9.6 MiB** | 93.7 MiB | 163.0 MiB |
 
 - **Python `sb_cdp`:** Default Python sb_cdp click() and open() helpers include built-in settling sleeps.
 
@@ -300,19 +300,19 @@ Direct Chrome DevTools Protocol engines across Rust (`sb_cdp`), Python (`sb_cdp`
 
 <Tab title="SeleniumBase">
 
-All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDriver). Versions: `seleniumbase-rs 0.18.2`, `seleniumbase 4.60.5`. Fastest per row is bold.
+All four SeleniumBase implementations across Rust and Python (Pure CDP and WebDriver). Versions: `seleniumbase-rs 0.19.1`, `seleniumbase 4.60.5`. Fastest per row is bold.
 
 | Operation | Runs | Rust `sb_cdp` | Rust `BaseCase` | Python `sb_cdp` | Python `SB` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Launch + first page loaded | 5 | **397.0 ms** | 421.7 ms | 1,285.4 ms | 667.4 ms |
-| Evaluate `1 + 1` | 500 | **0.27 ms** | 2.21 ms | 0.54 ms | 3.18 ms |
-| Locator count (`#btn`) | 500 | **0.27 ms** | 3.22 ms | 17.3 ms | 66.3 ms |
-| Read element text (`#para`) | 300 | **0.27 ms** | 2.37 ms | 8.67 ms | 39.6 ms |
-| Click a button (`#btn`) | 300 | **1.40 ms** | 32.0 ms | 496.4 ms | 59.0 ms |
-| Fill a field (`#field`, 11 chars) | 300 | **0.34 ms** | 25.1 ms | 59.4 ms | 107.7 ms |
-| Viewport screenshot (PNG) | 30 | 33.4 ms | **33.4 ms** | 283.4 ms | 50.1 ms |
-| `goto` a local page | 50 | **26.3 ms** | 29.0 ms | 983.3 ms | 57.0 ms |
-| Driving-process RSS (1 browser) | 1 | **9.2 MiB** | 12.3 MiB | 82.0 MiB | 82.7 MiB |
+| Launch + first page loaded | 5 | **458.1 ms** | 514.6 ms | 1,342.3 ms | 801.3 ms |
+| Evaluate `1 + 1` | 500 | **0.32 ms** | 2.76 ms | 0.62 ms | 3.65 ms |
+| Locator count (`#btn`) | 500 | **0.32 ms** | 3.88 ms | 17.7 ms | 69.2 ms |
+| Read element text (`#para`) | 300 | **0.34 ms** | 2.96 ms | 8.93 ms | 43.1 ms |
+| Click a button (`#btn`) | 300 | **1.69 ms** | 38.6 ms | 497.5 ms | 68.6 ms |
+| Fill a field (`#field`, 11 chars) | 300 | **0.42 ms** | 30.5 ms | 60.9 ms | 120.1 ms |
+| Viewport screenshot (PNG) | 30 | 33.6 ms | **33.4 ms** | 283.3 ms | 50.0 ms |
+| `goto` a local page | 50 | **31.3 ms** | 34.1 ms | 991.1 ms | 63.3 ms |
+| Driving-process RSS (1 browser) | 1 | **9.6 MiB** | 12.2 MiB | 93.7 MiB | 94.3 MiB |
 
 - **Python `sb_cdp`:** Default Python sb_cdp click() and open() helpers include built-in settling sleeps.
 
@@ -673,29 +673,29 @@ Median is the 50th percentile, p95 is the 95th percentile, and Fastest is the mi
 
 | Operation | Runs | Median | p95 | Fastest |
 | --- | ---: | ---: | ---: | ---: |
-| Evaluate `1 + 1` | 500 | 0.26 ms | 0.37 ms | 0.19 ms |
-| Locator count | 500 | 0.27 ms | 0.43 ms | 0.23 ms |
-| Read element text | 300 | 0.26 ms | 0.35 ms | 0.22 ms |
-| Click a button | 300 | 1.36 ms | 1.86 ms | 1.16 ms |
-| Fill a field (11 chars) | 300 | 0.33 ms | 0.42 ms | 0.28 ms |
-| Type key by key (11 chars) | 100 | 114.3 ms | 115.9 ms | 112.0 ms |
-| Viewport screenshot (PNG) | 30 | 33.3 ms | 34.2 ms | 32.3 ms |
-| `goto` a local page | 50 | 24.7 ms | 28.1 ms | 22.2 ms |
-| Wait notices newly visible element (extra delay) | 40 | 5.10 ms | 6.00 ms | 3.90 ms |
+| Evaluate `1 + 1` | 500 | 0.34 ms | 0.45 ms | 0.25 ms |
+| Locator count | 500 | 0.34 ms | 0.50 ms | 0.27 ms |
+| Read element text | 300 | 0.32 ms | 0.40 ms | 0.28 ms |
+| Click a button | 300 | 1.58 ms | 2.14 ms | 1.35 ms |
+| Fill a field (11 chars) | 300 | 0.40 ms | 0.51 ms | 0.35 ms |
+| Type key by key (11 chars) | 100 | 108.1 ms | 109.1 ms | 105.9 ms |
+| Viewport screenshot (PNG) | 30 | 33.4 ms | 34.6 ms | 32.0 ms |
+| `goto` a local page | 50 | 31.4 ms | 34.7 ms | 27.3 ms |
+| Wait notices newly visible element (extra delay) | 40 | 6.40 ms | 7.10 ms | 5.30 ms |
 
 ### Start-up and driving-process memory
 
 | Step | Runs | Median | p95 | Fastest |
 | --- | ---: | ---: | ---: | ---: |
-| Launch Chromium to a DevTools connection | 5 | 279.5 ms | 298.4 ms | 278.8 ms |
-| First page attached and loaded | 5 | 42.5 ms | 44.2 ms | 39.7 ms |
+| Launch Chromium to a DevTools connection | 5 | 329.9 ms | 350.9 ms | 309.5 ms |
+| First page attached and loaded | 5 | 52.1 ms | 62.7 ms | 46.1 ms |
 
 Resident memory (RSS) of the Rust driving process alone (excluding Chromium processes):
 
 | Chromium processes driven | Resident memory (RSS) |
 | ---: | ---: |
-| 0 | 9.4 MiB |
-| 1 | 9.8 MiB |
+| 0 | 9.5 MiB |
+| 1 | 9.9 MiB |
 | 4 | 11.2 MiB |
 | 8 | 13.0 MiB |
 
@@ -705,10 +705,10 @@ Each tab clicks a button 150 times concurrently inside one Chromium instance:
 
 | Tabs | Total clicks | Wall time | Clicks / second |
 | ---: | ---: | ---: | ---: |
-| 1 | 150 | 235.0 ms | 638 |
-| 2 | 300 | 362.3 ms | 828 |
-| 4 | 600 | 706.9 ms | 849 |
-| 8 | 1,200 | 1,343.9 ms | 893 |
+| 1 | 150 | 286.5 ms | 524 |
+| 2 | 300 | 465.5 ms | 644 |
+| 4 | 600 | 851.6 ms | 705 |
+| 8 | 1,200 | 1,593.6 ms | 753 |
 
 {/* bench:END:rust-cdp-linux */}
 

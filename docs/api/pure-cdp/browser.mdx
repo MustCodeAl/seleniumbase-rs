@@ -33,6 +33,8 @@ The built `LaunchOptions` keeps the settings it was made from, so one of them ca
 | `Browser::connect_with_plugins(host, port, plugins).await?` | `Browser` | Attaches and runs the given `PluginSet` (feature `plugins`). Launch-only plugins return an error; `close` detaches without killing the external process. |
 | `Browser::over_channel(transport)` *(sync)* | `(Browser, CdpInbox)` | Drives an embedded webview over an app-supplied `CdpTransport` without a debugging port. |
 | `browser.close().await?` | `()` | Shuts down a launched browser, or detaches cleanly from an attached one. |
+| `browser.detach().await?` | `()` | Detaches from the browser without sending `Browser.close` or killing the process, preserving the temporary profile directory. |
+| `browser.close_force().await?` | `()` | Always sends `Browser.close` before disconnecting, even for externally attached browsers. |
 
 With the `test-util` feature, `Browser::new_mocked()` *(sync)* returns `(Browser, MockCtrl)` and `Browser::launch_mocked(options, mock).await?` runs launch against that scripted transport without starting Chrome.
 
