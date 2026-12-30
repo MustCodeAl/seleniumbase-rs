@@ -19,6 +19,7 @@
   var MAX_NODES = 20000;
   // Attributes that tests hang their hooks on, best first (bound from selector_core.js).
   var TEST_ATTRIBUTES = SB_TESTID_ATTRIBUTES;
+  var INTERACTIVE_ROLES = SB_INTERACTIVE_ROLES;
 
   // Shared DOM/a11y helpers (bound from dom_a11y.js) and selector helpers (selector_core.js)
   var normal = sbNormal;
@@ -29,6 +30,7 @@
   var quote = sbCssQuote;
   var xpathLiteral = sbXpathLiteral;
   var looksGenerated = sbLooksGenerated;
+  var textOfIds = sbTextOfIds;
   function isVisible(el) { return sbIsVisible(el, false); }
   function roleOf(el) { return sbRoleOf(el); }
   function isInteractive(el) { return sbIsInteractive(el, false); }

@@ -270,7 +270,7 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
         }
         ("GET", "/window/handles") => Reply::Value(json!(["w1"])),
         ("DELETE", _) => {
-            closed_hook.notify_waiters();
+            closed_hook.notify_one();
             Reply::Value(Value::Null)
         }
         _ => Reply::Value(Value::Null),

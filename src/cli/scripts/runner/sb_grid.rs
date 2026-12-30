@@ -1105,7 +1105,7 @@ mod tests {
 
         /// Starts answering on `port` once `ready` signals that the Grid
         /// passed its port check and launched `java`.
-        fn serve_ready_after(port: u16, mut ready: ReadySignal) {
+        fn serve_ready_after(port: u16, mut ready: ReadySignal) -> tokio::task::JoinHandle<()> {
             tokio::spawn(async move {
                 let mut signal = [0_u8; 2];
                 if tokio::time::timeout(Duration::from_secs(10), ready.rx.read_exact(&mut signal))
@@ -1128,7 +1128,7 @@ mod tests {
                     }
                     let _ = socket.shutdown().await;
                 }
-            });
+            })
         }
 
         const WAITS: &str = "echo \"fake java: $*\"\n\
@@ -1276,18 +1276,34 @@ mod tests {
 
         #[tokio::test]
         async fn a_free_port_passes_the_check() {
-            let port = free_port().await;
-            let signal_dir = tempfile::tempdir().unwrap();
-            let (fifo, ready) = ready_fifo(signal_dir.path());
-            serve_ready_after(port, ready);
-            let mut fix = fixture(GridRole::Hub, GridAction::Start, &waits_and_signals(&fifo));
-            fix.command.port = Some(port);
-            fix.command.skip_port_check = false;
+            // Parallel tests can steal an ephemeral port between `free_port()` and `run()`.
+            for attempt in 0..5 {
+                let port = free_port().await;
+                let signal_dir = tempfile::tempdir().expect("create temp dir for ready fifo");
+                let (fifo, ready) = ready_fifo(signal_dir.path());
+                let server = serve_ready_after(port, ready);
+                let mut fix = fixture(GridRole::Hub, GridAction::Start, &waits_and_signals(&fifo));
+                fix.command.port = Some(port);
+                fix.command.skip_port_check = false;
 
-            let lines = run(&fix.command).await.unwrap();
-
-            assert!(lines[0].contains("started (process"), "{lines:?}");
-            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
+                match run(&fix.command).await {
+                    Ok(lines) => {
+                        assert!(lines[0].contains("started (process"), "{lines:?}");
+                        run(&with_action(&fix, GridAction::Stop))
+                            .await
+                            .expect("stop grid hub");
+                        server.abort();
+                        return;
+                    }
+                    Err(error) if attempt < 4 && error.to_string().contains("already in use") => {
+                        server.abort();
+                    }
+                    Err(error) => {
+                        server.abort();
+                        panic!("free port check failed unexpectedly: {error}");
+                    }
+                }
+            }
         }
 
         #[tokio::test]

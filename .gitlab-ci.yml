@@ -267,6 +267,8 @@ test:
   extends:
     - .rust
     - .mbx_cache
+  variables:
+    MISE_ENABLE_TOOLS: rust,cargo-nextest,uv
   rules:
     - !reference [.rules_automatic]
   timeout: 3h
