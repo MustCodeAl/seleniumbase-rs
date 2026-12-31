@@ -1,4 +1,5 @@
 use super::super::*;
+#[cfg(feature = "plugins")]
 use super::{load_settings, push_common_browser_options};
 
 /// The plugins a command line asks for: the `[plugins]` table of the settings file and
