@@ -16,7 +16,7 @@ edition = "2024"
 
 [dependencies]
 sebastian = "0.8"
-usage-rs = "7"
+usage-rs = "8"
 
 [workspace]
 members = ["."]

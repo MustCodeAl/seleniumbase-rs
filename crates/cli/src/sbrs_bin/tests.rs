@@ -693,13 +693,13 @@ mod strict_cli_tests {
                 for flag_meta in meta.flags() {
                     let flag = flag_meta.flag();
                     if flag_meta.builtin()
-                        || flag.action != usage::ArgAction::Set
+                        || flag.action() != usage::ArgAction::Set
                         || flag_meta.repeatable()
                         || flag_meta.count()
                     {
                         continue;
                     }
-                    let spelling = match (flag.longs.first(), flag.shorts.first()) {
+                    let spelling = match (flag.longs().first(), flag.shorts().first()) {
                         (Some(long), _) => format!("--{long}"),
                         (None, Some(short)) => format!("-{}", char::from(*short)),
                         (None, None) => continue,
@@ -707,7 +707,7 @@ mod strict_cli_tests {
                     let mut words: Vec<&str> = path.iter().map(String::as_str).collect();
                     for _ in 0..2 {
                         words.push(&spelling);
-                        if flag.takes_value {
+                        if flag.takes_value() {
                             words.push("1");
                         }
                     }
@@ -882,24 +882,27 @@ mod usage_spec_tests {
     fn every_switch_is_declared_bool_value() {
         /// A member of an `ArgGroup` (the language and syntax flags of `mkfile`) cannot be
         /// declared `bool_value` in usage 7.2, so it is not held to the rule.
-        fn group_member(flag: &usage::Flag<'_>) -> bool {
-            flag.longs.iter().any(|long| {
-                args::language::LONGS.contains(long)
-                    || args::generators::SYNTAX_LONGS.contains(long)
+        fn group_member(flag: usage::FlagRef<'_>) -> bool {
+            flag.longs().any(|long| {
+                args::language::LONGS.contains(&long)
+                    || args::generators::SYNTAX_LONGS.contains(&long)
             })
         }
 
         fn walk(command: &usage::Command<'_>, path: &str, undeclared: &mut Vec<String>) -> usize {
             let mut switches = 0;
-            for flag in command.flags {
-                if flag.takes_value || flag.action != usage::ArgAction::Set || group_member(flag) {
+            for flag in command.flags() {
+                if flag.takes_value()
+                    || flag.action() != usage::ArgAction::Set
+                    || group_member(flag)
+                {
                     continue;
                 }
                 switches += 1;
-                if !flag.bool_value {
+                if !flag.bool_value() {
                     undeclared.push(format!(
                         "{path} --{}",
-                        flag.longs.first().unwrap_or(&flag.name)
+                        flag.longs().first().unwrap_or(flag.name())
                     ));
                 }
             }

@@ -89,4 +89,7 @@ unknown-git = "deny"
 # revision, until Wave 1 of the crates.io release publishes `seleniumbase-rs-plugins`.
 allow-git = [
     "https://github.com/MustCodeAl/seleniumbase-rs-plugins",
+    # Temporary git tags while usage-rs 8.0 releases prepare for crates.io publish.
+    "https://github.com/MustCodeAl/usage-ide-completions",
+    "https://github.com/MustCodeAl/usage-mcp-bridge",
 ]

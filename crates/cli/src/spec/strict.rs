@@ -29,8 +29,8 @@
 use std::ffi::OsStr;
 use std::sync::OnceLock;
 
-use usage::spec::{CommandMeta, FlagMeta, Spec};
-use usage::{Command, Error, Event, Flag, InvalidValue, Parser};
+use usage::spec::{CommandMeta, FlagMetaRef, Spec};
+use usage::{Command, Error, Event, FlagRef, InvalidValue, Parser};
 
 /// Refuses a command line that clap would have refused for one of the three reasons above.
 ///
@@ -77,7 +77,7 @@ pub fn check<'v>(
                 if usage::is_help_flag(flag) || usage::is_version_flag(flag) {
                     return builtin_switch_value(spec, flag, argv);
                 }
-                if let Some(value) = value.filter(|_| flag.bool_value && !flag.takes_value) {
+                if let Some(value) = value.filter(|_| flag.bool_value() && !flag.takes_value()) {
                     return Err(switch_value(spec, flag, value));
                 }
                 let Some(flag_meta) = flag_meta(meta, flag) else {
@@ -88,10 +88,10 @@ pub fn check<'v>(
                             .iter()
                             .find_map(|ancestor| flag_meta(ancestor, flag))
                     {
-                        if !repeats(own) && inherited.contains(&flag.key) {
-                            return Err(Error::DuplicateFlag { name: flag.name });
+                        if !repeats(own) && inherited.contains(&flag.key()) {
+                            return Err(Error::DuplicateFlag { name: flag.name() });
                         }
-                        inherited.push(flag.key);
+                        inherited.push(flag.key());
                     }
                     continue;
                 };
@@ -100,15 +100,15 @@ pub fn check<'v>(
                 if strict
                     && meta.args_override_self()
                     && !repeats(flag_meta)
-                    && given.contains(&flag.key)
+                    && given.contains(&flag.key())
                 {
-                    return Err(Error::DuplicateFlag { name: flag.name });
+                    return Err(Error::DuplicateFlag { name: flag.name() });
                 }
-                given.push(flag.key);
+                given.push(flag.key());
                 // Written before any subcommand, it is the root's, and a repeat of it after
                 // the subcommand is caught above.
                 if ancestors.is_empty() {
-                    inherited.push(flag.key);
+                    inherited.push(flag.key());
                 }
             }
             Ok(_) => {}
@@ -142,35 +142,36 @@ fn subcommand_meta(
 
 /// The metadata of `flag`, a flag of the command `meta` describes. A flag the command does
 /// not declare itself (one of an ancestor) has none here.
-fn flag_meta<'m>(meta: &'m CommandMeta<'static>, flag: &Flag<'_>) -> Option<&'m FlagMeta<'static>> {
+fn flag_meta(
+    meta: &'static CommandMeta<'static>,
+    flag: FlagRef<'_>,
+) -> Option<FlagMetaRef<'static>> {
     meta.flags()
-        .iter()
-        .find(|candidate| candidate.flag().key == flag.key)
+        .find(|candidate| candidate.flag().key() == flag.key())
 }
 
 /// Whether the flag may be given more than once: a collection, or a counter.
-fn repeats(flag: &FlagMeta<'_>) -> bool {
+fn repeats(flag: FlagMetaRef<'_>) -> bool {
     flag.repeatable() || flag.count()
 }
 
 /// The switch of the command `meta` describes that the parser calls `name`.
-fn switch_named(meta: &'static CommandMeta<'static>, name: &str) -> Option<&'static Flag<'static>> {
+fn switch_named(meta: &'static CommandMeta<'static>, name: &str) -> Option<FlagRef<'static>> {
     meta.flags()
-        .iter()
-        .map(|candidate| candidate.flag())
-        .find(|flag| flag.name == name && flag.bool_value && !flag.takes_value)
+        .map(FlagMetaRef::flag)
+        .find(|flag| flag.name() == name && flag.bool_value() && !flag.takes_value())
 }
 
 /// What `argv` writes after `--flag=` for the first spelling of the switch it finds, or
 /// nothing when it cannot be found.
-fn written_value<'v>(flag: &Flag<'_>, argv: &[&'v OsStr]) -> &'v [u8] {
+fn written_value<'v>(flag: FlagRef<'_>, argv: &[&'v OsStr]) -> &'v [u8] {
     argv.iter()
         .find_map(|word| {
             let body = word.as_encoded_bytes().strip_prefix(b"--")?;
             let at = body.iter().position(|byte| *byte == b'=')?;
             let spelling = &body[..at];
-            flag.longs
-                .iter()
+            flag.longs()
+                .into_iter()
                 .any(|long| long.as_bytes() == spelling)
                 .then_some(&body[at + 1..])
         })
@@ -183,7 +184,7 @@ fn collect_long_flag_names(
     out: &mut Vec<(&'static str, String)>,
 ) {
     for flag_meta in meta.flags() {
-        if let Some(long) = flag_meta.flag().longs.first().copied()
+        if let Some(long) = flag_meta.flag().longs().into_iter().next()
             && !out.iter().any(|(existing, _)| *existing == long)
         {
             out.push((long, format!("--{long}")));
@@ -216,15 +217,15 @@ fn prefixed_long_flag(spec: &'static Spec<'static>, long: &'static str) -> Optio
 /// The error for `value` written after the switch `flag`: `--headless=true`.
 fn switch_value<'v>(
     spec: &'static Spec<'static>,
-    flag: &Flag<'static>,
+    flag: FlagRef<'static>,
     value: &'v [u8],
 ) -> Error<'static, 'v> {
     let name = flag
-        .longs
-        .first()
-        .copied()
+        .longs()
+        .into_iter()
+        .next()
         .and_then(|long| prefixed_long_flag(spec, long))
-        .unwrap_or(flag.name);
+        .unwrap_or_else(|| flag.name());
     Error::InvalidValue(Box::new(InvalidValue {
         name,
         value: String::from_utf8_lossy(value).into_owned(),
@@ -238,7 +239,7 @@ fn switch_value<'v>(
 /// first spelling of a help or version request is the one the parser just answered.
 fn builtin_switch_value<'v>(
     spec: &'static Spec<'static>,
-    flag: &Flag<'static>,
+    flag: FlagRef<'static>,
     argv: &[&'v OsStr],
 ) -> Result<(), Error<'static, 'v>> {
     for word in argv {
@@ -282,7 +283,7 @@ fn help_path<'v>(
         Some(word)
             if word.as_encoded_bytes() == b"help"
                 && !cmd.subcommands.is_empty()
-                && !cmd.disable_help_subcommand =>
+                && !cmd.disable_help_subcommand() =>
         {
             Ok(())
         }

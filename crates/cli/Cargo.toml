@@ -57,14 +57,13 @@ seleniumbase-rs = { workspace = true, features = ["cli"] }
 # Under its own name, because since 7.0 the derives write their code against `::usage_rs`
 # and no longer look for a renamed dependency in this manifest. The binaries' roots bring
 # it in as `usage` (`extern crate usage_rs as usage;`), the name the sources use.
-usage-rs = { version = "7", features = ["completions", "response-files"] }
-usage-ide-completions = "0.1"
-usage-mcp-bridge = "0.1"
+usage-rs = { version = "8", features = ["completions", "response-files"] }
+usage-ide-completions = { git = "https://github.com/MustCodeAl/usage-ide-completions", tag = "v0.2.0" }
+usage-mcp-bridge = { git = "https://github.com/MustCodeAl/usage-mcp-bridge", tag = "v0.2.1" }
 # The commands that exist only at run time (the task of each built-in plugin that offers one,
 # `sbrs plugin NAME`): a catalog added to the parser's tables for the help, the completion and
-# the parse of a word the declarations do not know. The same release train as `usage-rs`
-# (usage-dynamic 6 builds on usage-rs 6 and would not accept the types of 7).
-usage-dynamic = "7"
+# the parse of a word the declarations do not know. The same release train as `usage-rs`.
+usage-dynamic = "8"
 
 # `preserve_order`: `sbrs-mcp install` rewrites a client's JSON config and must keep the order
 # of its keys.
@@ -76,12 +75,9 @@ tempfile.workspace = true
 dirs.workspace = true
 # The type of the times the library hands over (`RunSummary::started_at`); the same version.
 jiff.workspace = true
-# The report of a command that failed (`src/diagnostic.rs`): the graphical handler, without its
-# terminal probes, because `rich_helper::use_color` already decides the colour and the wrapping.
-miette = { version = "7.6", default-features = false, features = ["fancy-no-syscall"] }
-# Rich CLI panic and error reports for the `sbrs`, `sbrs-mcp`, and `sbrs-dev` binaries
-# (kept strictly in `crates/cli`; the root library crate stays on typed `thiserror` errors).
-color-eyre = { version = "0.6", default-features = false }
+# Unified CLI error rendering and panic hook for `sbrs`, `sbrs-mcp`, and `sbrs-dev`
+# (replaces both `miette` and `color-eyre`; root library stays on typed `thiserror` errors).
+jdx-err = { version = "0.1", features = ["cli"] }
 
 # The warning for an invalid `SB_*` variable, written once logging works.
 tracing.workspace = true
@@ -92,7 +88,7 @@ mcp-dock-lib-rs = { version = "0.5", optional = true }
 which.workspace = true
 # `sbrs encrypt` and `sbrs decrypt` with no argument on a terminal: reads the text and the
 # passphrase without echo.
-rpassword = "7.5"
+rpassword = "8"
 secrecy.workspace = true
 anstream.workspace = true
 anstyle = "1.0.15"
@@ -146,7 +142,7 @@ tokio-console = ["seleniumbase-rs/tokio-console"]
 # test, and the man pages (man/man1/*.1) from the same spec; usage-lib is the renderer of the
 # usage tool (`usage generate markdown`, `usage generate manpage`), and the binary does not
 # link it. The same release train as `usage-rs` above.
-usage_lib = { package = "usage-lib", version = "7", default-features = false, features = ["markdown", "manpage"] }
+usage_lib = { package = "usage-lib", version = "8", default-features = false, features = ["markdown", "manpage"] }
 # The `report` module's test (feature `turso`) matches a timestamp.
 regex.workspace = true
 # `cli_scaffold` parses what `sbrs mkfile` and `sbrs mkdir` write.
