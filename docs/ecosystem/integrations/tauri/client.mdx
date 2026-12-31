@@ -230,7 +230,7 @@ left out here to keep the example short.
 
 ## A complete app
 
-The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager) (`v0.4.0`)
+The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager) (`v0.5.0`)
 is an example app built this way, backed by an `axum 0.8` + `tower-http` local API server, an encrypted Turso vault, and a unified `thiserror` `AppError`. Its UI and session runner support all 8 browsers (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Firefox`, `Safari`) with per-profile `browser_core_id` and `executable_path` overrides, driving Chromium engines over pure CDP, Firefox over WebDriver BiDi, and Safari over WebDriver. A pure CDP launch registers profile stealth and `localStorage` init scripts once via `browser.add_init_script`, applies the profile's proxy, fingerprint, locale, geolocation, screen size, saved cookies, and start URL in order, and fails with the step named if one fails. The same app opens a profile in an app-owned CEF window using the plugin's
 [stealth feature](/ecosystem/integrations/tauri/browser#give-your-shipped-webview-a-fingerprint).
 

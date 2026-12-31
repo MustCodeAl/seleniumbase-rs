@@ -476,7 +476,7 @@ repository. Pass them as secrets.
 The repository has a **`Dockerfile`** at its root, and it shows the pattern in
 practice.
 
-- **Two stages.** The first stage, `rust:1.100-bookworm`, compiles the `sbrs`
+- **Two stages.** The first stage, `rust:trixie` (installing Rust `1.101` via `rustup`), compiles the `sbrs`
   binary with `cargo build --release --locked`. It copies the manifests first and
   builds the dependencies from a skeleton, so the dependency layer is cached until
   `Cargo.toml` changes. The second stage, `debian:bookworm-slim`, receives only

@@ -134,7 +134,7 @@ other tool reads data or looks at the machine.
 | `parity_lookup` | `python_name` (`click`, `self.assert_text`, `sb.cdp.gui_click_x_y`) | Find what this library has for a Python SeleniumBase name: status (`implemented`, `composed`, `not-applicable` or `planned`), the Rust path, and any difference in behaviour. |
 | `python_to_rust` | `code` (at most 256 KiB); `source` (`auto`, `seleniumbase` or `selenium`); `test_name` | Convert a Python test, as `sbrs import-python` does. Python is read, never run, and a statement it cannot translate stays as a `// TODO`. |
 | `scaffold` | `kind` (`test` or `suite`); `name`; `url` (tests only); `basic` | Show the files `sbrs mkfile` or `sbrs mkdir` would create. It writes nothing: create the files yourself. |
-| `scaffold_plugin` | `name`; `template`; `backend`; `focus`; `dev_env`; `ai_agent` | Generate a starter plugin crate layout matching `sbrs plugin new`. |
+| `scaffold_plugin` | `name`; `template`; `backend`; `focus`; `dev_env`; `ai_agent` | Generate a starter plugin crate layout matching `sbrs-dev plugin new`. |
 | `cli_help` | `command` (such as `wait-for-text` or `plugin list`; `global` for the global flags); none for the list | Read the usage of an `sbrs` command or flag from the spec of this version. |
 | `explain_error` | `message` (the error text as printed), or `category` | Explain an error: category, likely cause and fix, the `sbrs` exit status, and what to try next. Text it does not recognize is said to be unrecognized. |
 | `check_config` | `path` (a settings file in the folder the server runs in; optional) | Check the settings file and the `SB_*` variables and report every problem at once. Secrets are redacted. |

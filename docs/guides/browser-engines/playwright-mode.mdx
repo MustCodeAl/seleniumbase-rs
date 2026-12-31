@@ -352,7 +352,7 @@ async fn main() -> seleniumbase_rs::Result<()> {
     let browser = Browser::launch(options).await?;
     let mut page = browser.default_page().await?;
     page.open("https://example.com").await?;
-    println!("{}", page.get_text("h1").await?);
+    println!("{}", page.text("h1").await?);
 
     let playwright = PlaywrightSidecar::attach(&page).await?;
     // Placeholder: any rustwright call goes in the closure. Our own title is `page.title()`.
