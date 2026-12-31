@@ -163,8 +163,8 @@ cargo run --features network --example capture_h2
 These two tests check the files against each other:
 
 ```sh
-cargo test --test wire_measurement --features "network-spec test-fixtures"
-cargo test --test impersonate_capture_h2 --features "network test-fixtures"
+cargo nextest run --test wire_measurement --features "network-spec test-fixtures"
+cargo nextest run --test impersonate_capture_h2 --features "network test-fixtures"
 ```
 
 </Step>

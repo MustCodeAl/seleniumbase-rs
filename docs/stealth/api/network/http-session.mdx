@@ -469,6 +469,7 @@ pub fn json<T: Serialize + ?Sized>(mut self, value: &T) -> Self
 pub fn form(mut self, fields: &[(&str, &str)]) -> Self
 pub fn timeout(mut self, timeout: std::time::Duration) -> Self
 pub fn protocol(mut self, protocol: WireProtocol) -> Self
+pub fn without_cookies(mut self) -> Self
 pub async fn send(self) -> Result<HttpResponse, HttpError>
 ```
 
@@ -480,6 +481,7 @@ pub async fn send(self) -> Result<HttpResponse, HttpError>
 - `form`: Sets a form body and `Content-Type: application/x-www-form-urlencoded`.
 - `timeout`: Limits this request, redirects included, to `timeout`, in place of the session's.
 - `protocol`: Pins a single request to `WireProtocol::Http1`, `WireProtocol::Http2`, or `WireProtocol::Http3` through the shared `WireClient` while keeping `CookieJar` synchronization active.
+- `without_cookies`: Omits session cookies on this request and skips absorbing `Set-Cookie` headers into the session jar.
 - `send`: Sends the request, following redirects by hand, and reads the whole reply.
 
 ### Unified HTTP/3, `Alt-Svc`, and `NetworkAccess`

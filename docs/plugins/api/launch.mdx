@@ -6,7 +6,7 @@ description: "Reference for LaunchContext, LaunchSettings, ProfileView, Engine, 
 
 <Visibility for="agents">
 
-Summary for AI exports (Launch Settings): Reference for LaunchContext, LaunchSettings, ProfileView, Engine, BrowserFamily and WebRtcPolicy: what a plugin is checked against and what before_launch may change, with what each engine fills in and applies. Badges/requirements: struct. Topics covered: LaunchContext; LaunchSettings; LaunchSettings::profile; LaunchSettings::set_profile; ProfileView; Engine. Key APIs/items on this page: `LaunchContext`, `before_launch`, `LaunchSettings`, `seleniumbase_rs_plugin`, `seleniumbase_rs_plugin::LaunchContext`, `PluginSet::check`, `check_with`, `Requirements::CHROMIUM_ONLY`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes `LaunchSettings::{family, set_family, firefox_pref, user_data_dir, set_user_data_dir}` and `seleniumbase-rs-cert-trust` SPKI pin extraction (`spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Launch Settings): Reference for LaunchContext, LaunchSettings, ProfileView, Engine, BrowserFamily and WebRtcPolicy: what a plugin is checked against and what before_launch may change, with what each engine fills in and applies. Badges/requirements: struct. Topics covered: LaunchContext; LaunchSettings; LaunchSettings::profile; LaunchSettings::set_profile; ProfileView; Engine. Key APIs/items on this page: `LaunchContext`, `before_launch`, `LaunchSettings`, `seleniumbase_rs_plugin`, `seleniumbase_rs_plugin::LaunchContext`, `PluginSet::check`, `check_with`, `Requirements::CHROMIUM_ONLY`. Crate: `seleniumbase-rs-plugins` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`, curated `prelude::*`). Includes `LaunchContext::cdp()`, `LaunchContext::webdriver(family)`, `.headless(impl Into<DisplayMode>)`, and `.connecting(impl Into<ConnectionMode>)`. Includes `LaunchSettings::{family, set_family, firefox_pref, user_data_dir, set_user_data_dir}` and `seleniumbase-rs-cert-trust` SPKI pin extraction (`spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -72,16 +72,14 @@ assert!(settings.disable_quic);
 ```
 
 ```rust Check a context
-use seleniumbase_rs_plugin::{BrowserFamily, Engine, HostInfo, LaunchContext, PluginSet};
+use seleniumbase_rs_plugin::prelude::*;
+use seleniumbase_rs_plugin::HostInfo;
 
-let context = LaunchContext {
-    engine: Engine::WebDriver,
-    family: BrowserFamily::Chromium,
-    headless: true,
-    connecting: false,
-};
-let set = PluginSet::new().with(Quiet)?;
-set.check_with(&context, &HostInfo::webdriver(context.family))?;
+let cdp = LaunchContext::cdp();
+let wd = LaunchContext::webdriver(BrowserFamily::Chromium).headless(DisplayMode::Headless);
+let set = PluginSet::builder().with(Quiet).build()?;
+set.check(&cdp)?;
+set.check_with(&wd, &HostInfo::webdriver(wd.family))?;
 ```
 
 </CodeGroup>
@@ -116,8 +114,19 @@ pub struct LaunchContext {
 ```
 
 What the set checks a plugin against before a browser starts, in
-[`PluginSet::check`](/plugins/api/plugin-set) and `check_with`. It is not
-`#[non_exhaustive]`, so a test builds one with a struct literal.
+[`PluginSet::check`](/plugins/api/plugin-set) and `check_with`. Use the
+constructors (`LaunchContext::cdp()`, `LaunchContext::webdriver(family)`) with
+`.headless(DisplayMode | bool)` and `.connecting(ConnectionMode | bool)`, or a
+struct literal directly:
+
+```rust
+impl LaunchContext {
+    pub const fn cdp() -> Self
+    pub const fn webdriver(family: BrowserFamily) -> Self
+    pub fn headless(mut self, mode: impl Into<DisplayMode>) -> Self
+    pub fn connecting(mut self, mode: impl Into<ConnectionMode>) -> Self
+}
+```
 
 <ParamField body="engine" type="Engine" required>
 

@@ -127,14 +127,14 @@ async fn tiered_demo() -> Result<(), HybridError> {
         .without_cookies()
         .send()
         .await?;
-    println!("api status={}", api.status);
+    println!("api status={}", api.status());
 
     let page = session
         .get("https://example.com/dashboard")
         .via_browser()
         .send()
         .await?;
-    println!("page bytes={}", page.body.len());
+    println!("page bytes={}", page.bytes().len());
 
     session.close().await
 }
@@ -336,7 +336,7 @@ The entire `seleniumbase-rs-stealth` crate declares `#![forbid(unsafe_code)]`, a
 
 ### TLS stack and licences
 
-The `network` feature compiles one unified BoringSSL transport stack inside `WireClient` and `MitmProxy` for HTTP/1.1, HTTP/2, HTTP/3, WebSockets, and QUIC MITM, requiring `cmake` and a C/C++ toolchain on the first build. The core crate uses `reqwest` with `rustls` and `ring` for its own HTTP (the WebDriver engine, downloads), and the CDP engine talks to Chrome over a plain WebSocket; `network::spec` and `network::tls_server` also use `ring` for hashing. `seleniumbase-rs-stealth` is licensed under `MIT OR Apache-2.0` (`Cargo.toml` and `LICENSE`); BoringSSL carries its own licences.
+The `network` feature compiles one unified BoringSSL transport stack inside `WireClient` and `MitmProxy` for HTTP/1.1, HTTP/2, HTTP/3, WebSockets, and QUIC MITM, requiring `cmake` and a C/C++ toolchain on the first build. The core crate uses `reqwest` with `rustls` and `ring` for its own HTTP (the WebDriver engine, downloads), and the CDP engine talks to Chrome over a plain WebSocket; `network::spec` and `network::tls_server` also use `ring` for hashing. `seleniumbase-rs-stealth` is licensed under MIT / Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); BoringSSL carries its own licences.
 
 <Info>
 
@@ -399,10 +399,10 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 </Tabs>
 
 ```rust
-use seleniumbase_rs_stealth::session::CdpSession;
+use seleniumbase_rs_stealth::prelude::*;
 
-async fn demo() -> Result<(), seleniumbase_rs_stealth::session::SessionError> {
-    let mut scraper = CdpSession::builder().build().await?;
+async fn demo() -> Result<(), SessionError> {
+    let mut scraper = CdpSession::start().await?;
     let page = scraper.fetch("https://example.com/").await?;
     println!("{} bytes", page.body.len());
     scraper.close().await?;
@@ -430,7 +430,7 @@ Do not add a second copy of `seleniumbase-rs` pointing at a different revision o
 | `network` (`src/network/`) | `network-spec` (zero BoringSSL); `network` (unified BoringSSL) | Pure wire `spec` tables (`ClientHello`, JA3/JA4/peetprint, Akamai H2, `H3Spec`, `HeaderSpec`, 14 measured browser tables in `src/network/spec/measured/*.json`), `proxy` pools and geo routing, wire `capture`, plus BoringSSL `WireFormat`, `WireClient` (unified HTTP/1.1, HTTP/2, HTTP/3), `MitmProxy` (`QuicMitmPolicy`, `NetworkAccess`, WebSocket relay), `EphemeralCa`, `StealthPreset`, and `http3::capture` wire parsers. |
 | `session` (`src/session/`) | `session` (default, zero BoringSSL; `StealthSession`, `HttpSession`, and `HybridSession` enable with `network`) | Stateful anti-bot sessions (`StealthSession` progressive-disclosure front door with `EscalationMode`, `CdpSession`, `HttpSession` with `NetworkAccess` and `Http3Policy`, `HybridSession`), challenge detection via `antibot-detector::challenge` and `MitigationPolicy`, RFC 6265 `CookieJar`, `Ledger`, `Identity` passport, `SessionError`, `SessionEvent`, and `io` adapters (`JsonLedger`, `TracingEventSink`, `identity_file`). |
 
-All four layers declare `#![forbid(unsafe_code)]` and are licensed under `MIT OR Apache-2.0`; BoringSSL carries its own licences. Core's own HTTP uses `reqwest` with `rustls`, and the CDP engine talks to Chrome over a plain WebSocket.
+All four layers declare `#![forbid(unsafe_code)]` and are licensed under MIT / Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`); BoringSSL carries its own licences. Core's own HTTP uses `reqwest` with `rustls`, and the CDP engine talks to Chrome over a plain WebSocket.
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-stealth" />
 

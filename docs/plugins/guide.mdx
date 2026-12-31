@@ -542,7 +542,7 @@ stop the browser from closing.
 
 A plugin cannot take the program down. A panic in any hook is caught and comes
 back as `PluginError::Panicked`, naming the plugin and the hook. A set that has
-a timer (`PluginSet::builder().timer(timer).build()` or `set.into_builder().timer(timer).build()`) cuts every hook off at its limit with
+a timer (`PluginSet::builder().timer(timer).build()?` or `set.into_builder().timer(timer).build()?`) cuts every hook off at its limit with
 `PluginError::Timeout`: `before_navigate` 5 s, `on_request` 2 s (the request is
 blocked), `before_launch` and `on_test_end` 30 s, every other hook 10 s. A
 plugin may ask for other limits by setting the fields of a `Budgets::default()`

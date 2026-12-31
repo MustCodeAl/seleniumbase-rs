@@ -247,7 +247,7 @@ A challenge page that shows no widget (an interstitial such as "Just a moment...
 | `page.set_messenger_theme(settings).await?` | Configures messenger theme and screen location (`MessengerSettings`, `MessengerTheme`, or `MessengerLocation`). |
 | `page.post_message(message, options).await?` | Displays `message` as escaped text (`MessageOptions`). |
 | `page.apply_fingerprint(&fingerprint).await?` | Extension via `seleniumbase_rs_stealth::client::apply::PageFingerprintExt`: applies a `Fingerprint` to this tab. |
-| `page.apply_stealth_layer(&layer).await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): applies a `StealthLayer` to this tab. |
+| `page.apply_stealth(stealth).await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): unified front door accepting `StealthLayer`, `&StealthLayer`, `Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`, `StealthScriptBundle`, or `StealthPreset`. |
 | `page.capture_fingerprint().await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): captures a `CapturedFingerprint` from the live tab. |
 | `page.compare_fingerprint(&expected).await?` | Extension via `PageFingerprintExt` (`seleniumbase-rs-stealth`): captures and compares against `expected` (`FingerprintComparison`). |
 | `page.shield_webrtc().await?` | Enforces relay-only WebRTC in this tab now and across future navigations. |

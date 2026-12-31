@@ -66,7 +66,7 @@ run = [
 
 [tasks.generate-gitlab-ci]
 description = "Generate GitLab CI YAML for mise tasks or `mise upgrade --pr` (pass flags after --)"
-run = "uv run --python python3 --script tools/generate_gitlab_ci.py"
+run = "uv run --python-preference only-system --python python3 --script tools/generate_gitlab_ci.py"
 
 [tasks.unsloppy-inspect]
 description = "Inspect the latest .unsloppy/receipt.json gate receipt"
@@ -334,7 +334,15 @@ run = "sh tools/release/build-binaries.sh"
 # (`mise run mdx` runs that check).
 [tasks.layout-tree]
 description = "Write the layout trees of the docs pages again, and every copy of the tree component"
-run = "uv run --python python3 --script tools/docs_layout_tree.py"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if python3 -c "import boltons, click, plumbum, typer" 2>/dev/null; then
+  exec python3 tools/docs_layout_tree.py "$@"
+else
+  exec uv run --python-preference only-system --python python3 --script tools/docs_layout_tree.py "$@"
+fi
+'''
 
 # Sync bounded metadata blocks, layout trees, and parity docs. Pass `--full` to also regenerate
 # api_index.json, CLI completions/man/reference, and `cargo rdme` (when installed).
@@ -355,10 +363,30 @@ elif [ "$#" -gt 0 ]; then
   echo "usage: mise run sync-docs [--full]" >&2
   exit 2
 fi
-uv run --python python3 --script scripts/sync_docs_metadata.py --write
-uv run --python python3 --script tools/docs_layout_tree.py
-uv run --python python3 --script tools/parity/render_docs.py
-uv run --python python3 --script tools/docs7_changelog.py
+run_py() {
+  if python3 -c "import boltons, click, plumbum, tomlkit, typer" 2>/dev/null; then
+    python3 "$@"
+  else
+    uv run --python-preference only-system --python python3 --script "$@"
+  fi
+}
+run_py scripts/sync_docs_metadata.py --write
+run_py tools/docs_layout_tree.py
+run_py tools/parity/render_docs.py
+run_py tools/docs7_changelog.py
+run_py scripts/sync_agent_versions.py
+'''
+
+[tasks.sync-agent-versions]
+description = "Sync crate versions and v0.20 Duration phrasing inside <Visibility for=\"agents\"> blocks across docs/"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if python3 -c "import boltons, click, tomlkit, typer" 2>/dev/null; then
+  exec python3 scripts/sync_agent_versions.py "$@"
+else
+  exec uv run --python-preference only-system --python python3 --script scripts/sync_agent_versions.py "$@"
+fi
 '''
 
 [tasks.check-docs]
@@ -373,15 +401,27 @@ for arg in "$@"; do
     *) echo "usage: mise run check-docs [--diagrams]" >&2; exit 2 ;;
   esac
 done
-uv run --python python3 --script scripts/sync_docs_metadata.py --check --summary
+run_py() {
+  if python3 -c "import boltons, click, plumbum, tomlkit, typer" 2>/dev/null; then
+    python3 "$@"
+  else
+    uv run --python-preference only-system --python python3 --script "$@"
+  fi
+}
+run_py scripts/sync_docs_metadata.py --check --summary
 python3 -m json.tool docs/docs.json > /dev/null
 python3 -m json.tool context7.json > /dev/null
-uv run --python python3 --script tools/docs_layout_tree.py --check
-uv run --python python3 --script tools/parity/render_docs.py --check
-uv run --python python3 --script tools/docs7_changelog.py --check
-uv run --python python3 --script scripts/update_benchmarks_doc.py --check
-uv run --python python3 --with boltons --with click --with plumbum --with tomlkit --with typer \
-  python -B -m unittest discover -s scripts -p "test_*.py"
+run_py tools/docs_layout_tree.py --check
+run_py tools/parity/render_docs.py --check
+run_py tools/docs7_changelog.py --check
+run_py scripts/sync_agent_versions.py --check
+run_py scripts/update_benchmarks_doc.py --check
+if python3 -c "import boltons, click, plumbum, tomlkit, typer" 2>/dev/null; then
+  python3 -B -m unittest discover -s scripts -p "test_*.py"
+else
+  uv run --python-preference only-system --python python3 --with boltons --with click --with plumbum --with tomlkit --with typer \
+    python -B -m unittest discover -s scripts -p "test_*.py"
+fi
 if [ "$with_diagrams" -eq 1 ]; then
   cargo run --manifest-path tools/diagrams/Cargo.toml -- --check README.md docs
 fi
@@ -446,11 +486,11 @@ usage = '''
 arg "<seleniumbase>" help="Path to the SeleniumBase checkout"
 arg "<mcp>" help="Path to the seleniumbase-mcp checkout"
 '''
-run = 'uv run --python python3 --script tools/parity/extract_api.py --seleniumbase "$usage_seleniumbase" --mcp "$usage_mcp" --out parity/upstream-api.json'
+run = 'uv run --python-preference only-system --python python3 --script tools/parity/extract_api.py --seleniumbase "$usage_seleniumbase" --mcp "$usage_mcp" --out parity/upstream-api.json'
 
 [tasks.parity-seed]
 description = "Add proposed entries to parity/api.toml for upstream names it does not list"
-run = "uv run --python python3 --script tools/parity/seed_manifest.py"
+run = "uv run --python-preference only-system --python python3 --script tools/parity/seed_manifest.py"
 
 [tasks.parity-check]
 description = "Check that parity/api.toml agrees with the upstream API and the Rust sources"
@@ -460,7 +500,7 @@ run = "cargo test -p seleniumbase-rs --features mcp-server --test offline parity
 [tasks.parity-docs]
 description = "Regenerate docs/why-rust/parity.mdx and fail if it was out of date"
 run = [
-  "uv run --python python3 --script tools/parity/render_docs.py",
+  "uv run --python-preference only-system --python python3 --script tools/parity/render_docs.py",
   "git diff --exit-code docs/why-rust/parity.mdx",
 ]
 

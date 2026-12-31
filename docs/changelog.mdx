@@ -60,7 +60,7 @@ cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.20.0 
 
 ### Changed
 
-- **Pure-Rust `pdf_oxide` extraction & `MIT OR Apache-2.0` licensing (`Cargo.toml`, `src/api/helpers/pdf.rs`)**: Replaced `pdf-extract` with `pdf_oxide 0.3` (`default-features = false`), pinned `seleniumbase-rs-plugins` to `v0.20.0`, and updated workspace manifests to `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
+- **Pure-Rust `pdf_oxide` extraction & MIT / Apache-2.0 licensing (`Cargo.toml`, `src/api/helpers/pdf.rs`)**: Replaced `pdf-extract` with `pdf_oxide 0.3` (`default-features = false`), pinned `seleniumbase-rs-plugins` to `v0.20.0`, and added `LICENSE-APACHE` alongside `LICENSE-MIT` across workspace manifests.
 
 - **Unified `std::time::Duration` APIs and ergonomic signatures (pre-1.0 breaking)**:
   - Unified all `BaseCase`, `BrowserSession`, `RunSettings`, `Playwright`, and codegen timeouts, sleeps, and time limits onto `std::time::Duration` (preserving sub-second precision, clamping `set_default_timeout` to `500ms..=60s` matching Python).

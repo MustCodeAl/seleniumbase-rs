@@ -7,7 +7,7 @@ keywords: ["tauri", "cdp", "cef", "webview2", "chromium", "debugger", "fingerpri
 
 <GitHub.Repo repo="MustCodeAl/tauri-plugin-sbrs-automation" />
 
-<Badge color="blue" shape="pill">v0.4.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="gray" shape="pill" stroke>CEF and WebView2: mock-tested only</Badge>
+<Badge color="blue" shape="pill">v0.5.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="gray" shape="pill" stroke>CEF and WebView2: mock-tested only</Badge>
 
 In this guide the browser is your app's own webview. There are two ways to
 work with it, and you can use either or both:
@@ -24,7 +24,7 @@ from your app's Rust code, read
 
 <Visibility for="agents">
 
-Summary for AI exports: `tauri-plugin-sbrs-automation` v0.4.0 (aligned with `seleniumbase-rs` v0.19.1 and `seleniumbase-rs-stealth` v0.19.0) applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the zero-`unsafe` `cdp` feature, call `CdpStealthConfig::default()` and `config.webview2_args()` or `config.webview2_args_with_existing(existing)` returning `Option<WebView2Args>` (`env_name()`, `env_value()`, `args()`, `into_args()`) plus `cdp::WEBVIEW2_ARGS_ENV`, pass `env_value()` to `WebviewWindowBuilder::additional_browser_args` on WebView2 or `config.chromium_args()` to CEF before starting windows, read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.101), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on `WebviewWindowBuilder`, send overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
+Summary for AI exports: `tauri-plugin-sbrs-automation` v0.5.0 (aligned with `seleniumbase-rs` v0.20.0 and `seleniumbase-rs-stealth` v0.20.0) applies to an app that owns a Chromium runtime, CEF (`tauri-runtime-cef`) or WebView2 on Windows. Attach from a test: enable the zero-`unsafe` `cdp` feature, call `CdpStealthConfig::default()` and `config.webview2_args()` or `config.webview2_args_with_existing(existing)` returning `Option<WebView2Args>` (`env_name()`, `env_value()`, `args()`, `into_args()`) plus `cdp::WEBVIEW2_ARGS_ENV`, pass `env_value()` to `WebviewWindowBuilder::additional_browser_args` on WebView2 or `config.chromium_args()` to CEF before starting windows, read the port from `GET /{token}/cdp`, and attach with `BrowserConfigBuilder::webdriver_url(..).cdp_discovery(true)` or `LaunchOptions::builder().cdp_url(..)` and `Browser::launch`. Fingerprint in a shipped app: enable the plugin's `stealth` feature (Rust 1.101), add `StealthPlan::new(&fingerprint)`'s init script with `.stealth_script(&plan)` on `WebviewWindowBuilder`, send overrides with `DevToolsChannel::apply`, and get a `Page` from `DevToolsChannel::page`. WKWebView and WebKitGTK speak no CDP: use the driver guide.
 
 </Visibility>
 
@@ -54,7 +54,7 @@ release build has neither. The feature adds no dependency.
 e2e = ["dep:tauri-plugin-sbrs-automation"]
 
 [dependencies]
-tauri-plugin-sbrs-automation = { version = "0.4.0", git = "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation", tag = "v0.4.0", optional = true, features = ["cdp"] }
+tauri-plugin-sbrs-automation = { version = "0.5.0", git = "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation", tag = "v0.5.0", optional = true, features = ["cdp"] }
 ```
 
 </Step>
@@ -254,7 +254,7 @@ the automation gate nor the `cdp` feature's launch flags.
 
 ```toml src-tauri/Cargo.toml
 [dependencies]
-tauri-plugin-sbrs-automation = { version = "0.4.0", git = "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation", tag = "v0.4.0", features = ["stealth"] }
+tauri-plugin-sbrs-automation = { version = "0.5.0", git = "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation", tag = "v0.5.0", features = ["stealth"] }
 ```
 
 The feature brings `seleniumbase-rs` (`v0.19.1`) and [`seleniumbase-rs-stealth`](/stealth/api/client/migration)

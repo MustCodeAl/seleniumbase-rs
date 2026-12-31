@@ -5,7 +5,7 @@ sidebarTitle: "Extensions (browser crx)"
 
 <Visibility for="agents">
 
-Summary for AI exports (Chromium Extensions in `browser`): Chromium extension loading is built directly into the `browser` plugin (`seleniumbase-rs-plugin-browser` in `seleniumbase-rs-plugins` v0.19.1, Cargo feature `crx` enabled by default; core feature `plugin-crx` aliases `plugin-browser`). Enable plugin name `browser` and configure `[plugins.browser.crx]` or flat `[plugins.browser]` keys (`extension_zip`, `crx_zip`, `extension_dir`, `crx_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`). Rust API: `seleniumbase_rs_plugin_browser::{BrowserSession, SessionConfig, CrxConfig, archive, unpack}`. Requirements: Chromium only, Launch only. Declares `host.fs.write:temp` when unpacking archives, so enable via `--plugin browser` or `SB_PLUGINS=browser` rather than project-local `sbase_config.toml` alone.
+Summary for AI exports (Chromium Extensions in `browser`): Chromium extension loading is built directly into the `browser` plugin (`seleniumbase-rs-plugin-browser` in `seleniumbase-rs-plugins` v0.20.0, Cargo feature `crx` enabled by default; core feature `plugin-crx` aliases `plugin-browser`). Enable plugin name `browser` and configure `[plugins.browser.crx]` or flat `[plugins.browser]` keys (`extension_zip`, `crx_zip`, `extension_dir`, `crx_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`). Rust API: `seleniumbase_rs_plugin_browser::{BrowserSession, SessionConfig, CrxConfig, archive, unpack}`. Requirements: Chromium only, Launch only. Declares `host.fs.write:temp` when unpacking archives, so enable via `--plugin browser` or `SB_PLUGINS=browser` rather than project-local `sbase_config.toml` alone.
 
 </Visibility>
 

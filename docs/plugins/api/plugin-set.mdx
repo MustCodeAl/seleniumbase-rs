@@ -6,7 +6,7 @@ description: "Reference for PluginSet, the plugins a program uses: building a se
 
 <Visibility for="agents">
 
-Summary for AI exports (PluginSet): Reference for PluginSet, the plugins a program uses: building a set, default grants and trust, strict sets, the check against a browser and a host, the audit, the run order, the hook runners and the errors each one returns. Badges/requirements: struct. Topics covered: PluginSet; PluginSet::builder and PluginSetBuilder; PluginSet::new; PluginSet::strict; PluginSet::with; PluginSet::with_shared. Key APIs/items on this page: `PluginSet`, `seleniumbase_rs_plugin::PluginSet`, `before_launch`, `on_browser`, `on_page_created`, `Arc`, `PluginSetBuilder`, `into_builder()`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (PluginSet): Reference for PluginSet, the plugins a program uses: building a set, default grants and trust, strict sets, the check against a browser and a host, the audit, the run order, the hook runners and the errors each one returns. Badges/requirements: struct. Topics covered: PluginSet; PluginSet::builder and PluginSetBuilder; PluginSet::new; PluginSet::strict; PluginSet::with; PluginSet::with_shared. Key APIs/items on this page: `PluginSet`, `seleniumbase_rs_plugin::PluginSet`, `before_launch`, `on_browser`, `on_page_created`, `Arc`, `PluginSetBuilder`, `into_builder()`. Crate: `seleniumbase-rs-plugins` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`, curated `prelude::*`). `PluginSetBuilder` chains `.strict()`, `.timer(...)`, `.with(...)`, `.shared(...)`, `.trusted(...)`, `.grants(...)` and finishes with fallible `.build()?`; `with_grants` and `with_trusted` accept `impl Into<CapabilitySet>`. Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -25,15 +25,13 @@ builds one and hands it to a launch builder ([Host](/plugins/api/host)). It is
 <CodeGroup>
 
 ```rust Build and check
-use seleniumbase_rs_plugin::{BrowserFamily, Engine, LaunchContext, PluginSet};
+use seleniumbase_rs_plugin::prelude::*;
 
-let set = PluginSet::new().with(Berlin::default())?.with(NoImages)?;
-set.check(&LaunchContext {
-    engine: Engine::Cdp,
-    family: BrowserFamily::Chromium,
-    headless: true,
-    connecting: false,
-})?;
+let set = PluginSet::builder()
+    .with(Berlin::default())
+    .with(NoImages)
+    .build()?;
+set.check(&LaunchContext::cdp())?;
 // Berlin is an Environment plugin, so it runs first.
 assert_eq!(set.names(), ["berlin", "no-images"]);
 ```
@@ -42,16 +40,13 @@ assert_eq!(set.names(), ["berlin", "no-images"]);
 use seleniumbase_rs_plugin::{Capability, PluginSet, RawKind};
 
 // A plugin that requires raw:cdp fails the check when added with `with`.
-let set = PluginSet::new().with_trusted(Inspector, &[Capability::Raw(RawKind::Cdp)])?;
+let set = PluginSet::new().with_trusted(Inspector, [Capability::Raw(RawKind::Cdp)])?;
 ```
 
 ```rust Exact grants
-use seleniumbase_rs_plugin::{Capability, CapabilitySet, PluginSet};
+use seleniumbase_rs_plugin::prelude::*;
 
-let grants: CapabilitySet = ["launch.args", "cdp:Network"]
-    .into_iter()
-    .map(str::parse::<Capability>)
-    .collect::<Result<_, _>>()?;
+let grants = CapabilitySet::parse_all(["launch.args", "cdp:Network"])?;
 let set = PluginSet::strict().with_grants(NoImages, grants)?;
 ```
 
@@ -154,20 +149,22 @@ Cloning a set clones `Arc`s: the plugins themselves are shared.
 pub fn builder() -> PluginSetBuilder
 ```
 
-`PluginSetBuilder` configures global environment bindings such as custom execution timers:
+`PluginSetBuilder` chains plugin registration and timer configuration without intermediate `?` calls, surfacing duplicate-name errors from `.build()?`:
 
 ```rust
-use std::sync::Arc;
-use seleniumbase_rs_plugin::{PluginSet, PluginSetBuilder, Timer};
+use seleniumbase_rs_plugin::prelude::*;
 
 let set = PluginSet::builder()
+    .strict()
     .timer(my_timer)
-    .build();
+    .with(Berlin::default())
+    .with(NoImages)
+    .build()?;
 
 assert!(set.clock().is_some());
 ```
 
-`into_builder(self)` consumes the `PluginSet` to resume building with modified timer or plugin options.
+`into_builder(self)` consumes an existing `PluginSet` to resume building with additional plugins or timer settings. Both `with_grants` and `with_trusted` (on `PluginSet` and `PluginSetBuilder`) accept any `impl Into<CapabilitySet>` (including `[Capability; N]`, `&[Capability]`, and `CapabilitySet`).
 
 ## PluginSet::new
 

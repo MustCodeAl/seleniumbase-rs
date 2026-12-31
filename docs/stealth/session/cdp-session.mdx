@@ -29,12 +29,16 @@ around it.
 </Note>
 
 ```rust
-use seleniumbase_rs_stealth::network::proxy::geo::CountryCode;
-use seleniumbase_rs_stealth::session::cdp_session::CdpSession;
+use seleniumbase_rs_stealth::prelude::*;
 
-async fn demo() -> Result<(), seleniumbase_rs_stealth::session::error::SessionError> {
+async fn demo() -> Result<(), SessionError> {
+    // Zero-config direct launch:
+    // let mut scraper = CdpSession::start().await?;
+
+    // Single geo-tagged proxy (two-letter ISO code or CountryCode) + headless toggle:
     let mut scraper = CdpSession::builder()
-        .geo_proxies([("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)])?
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")?
+        .headless(true)
         .max_challenge_attempts(4)
         .build()
         .await?;

@@ -48,7 +48,7 @@ async fn run_stealth() -> Result<(), Box<dyn std::error::Error>> {
 
     // Tier 2 + Tier 3 per-request override
     let mut session = StealthSession::balanced()
-        .geo_proxy("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)?
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")
         .http3(Http3Policy::Auto)
         .quic_mitm(QuicMitmPolicy::Auto)
         .escalation(EscalationMode::Auto)
@@ -69,14 +69,14 @@ async fn run_stealth() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```rust CdpSession behind a German proxy (default features, zero BoringSSL)
-use seleniumbase_rs_stealth::network::CountryCode;
-use seleniumbase_rs_stealth::session::{CdpSession, SessionError};
+use seleniumbase_rs_stealth::prelude::*;
 use seleniumbase_rs_stealth::tokio;
 
 #[tokio::main]
 async fn main() -> Result<(), SessionError> {
+    // Zero-config direct launch: `let mut session = CdpSession::start().await?;`
     let mut session = CdpSession::builder()
-        .geo_proxies([("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)])?
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")?
         .max_challenge_attempts(4)
         .build()
         .await?;
@@ -107,7 +107,7 @@ The default feature set is `default = ["session", "webdriver"]` (`session` turns
 
 | Module | What it holds | Page |
 |---|---|---|
-| `session::stealth` *(feature `network`)* | `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`. | [Session overview](/stealth/session/overview) |
+| `session::stealth` *(feature `network`)* | `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`, `IntoCountryCode`. | [StealthSession](/stealth/api/session/stealth-session) |
 | `session::cdp_session` | `CdpSession`, `CdpSessionBuilder`, `CdpFetch`, `Launcher`. | [CdpSession](/stealth/api/session/cdp-session) |
 | `session::http` *(feature `network`)* | `HttpSession`, `HttpSessionOptions`, `HttpRequest`, `HttpResponse`. | [HttpSession](/stealth/api/network/http-session) |
 | `session::hybrid` *(feature `network`)* | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError`. | [HybridSession](/stealth/api/network/hybrid-session) |
@@ -134,7 +134,7 @@ The default feature set is `default = ["session", "webdriver"]` (`session` turns
 | `CdpFetch`, `CdpSession`, `CdpSessionBuilder`, `Launcher` | `session::cdp_session` |
 | `JsonLedger` | `session::io::json_store` |
 | `TracingEventSink` | `session::io::tracing_sink` |
-| `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts` *(feature `network`)* | `session::stealth` |
+| `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`, `IntoCountryCode` *(feature `network`)* | `session::stealth` |
 | `HttpSession`, `HttpSessionOptions`, `HttpRequest`, `HttpResponse`, `HttpError`, `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `Method`, `ResponseHeaders` *(feature `network`)* | `session::http` |
 | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError` *(feature `network`)* | `session::hybrid` |
 
