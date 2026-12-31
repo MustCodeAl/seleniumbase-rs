@@ -132,8 +132,8 @@ where
 }
 
 /// Installs the global subscriber, ignoring a second call.
+/// `tracing-subscriber`'s `tracing-log` feature initializes `LogTracer` inside `try_init`.
 fn install((filter, detail): (EnvFilter, Detail), format: &LogFormat) {
-    let _ = tracing_log::LogTracer::init();
     let registry = tracing_subscriber::registry();
     match format {
         LogFormat::Json => {

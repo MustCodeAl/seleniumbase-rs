@@ -15,12 +15,18 @@ use crate::base::kind::Browser;
 /// What both engines start: the browser, its window, its proxy, its profile and its
 /// switches. See the [module documentation](super).
 ///
+/// Default headless mode shared across [`BrowserSettings`], [`BrowserConfig`](crate::BrowserConfig),
+/// `LaunchOptions`, and `FirefoxBidiOptions`: headed locally on macOS and Windows, headless on Linux.
+#[must_use]
+pub(crate) const fn default_headless() -> bool {
+    cfg!(target_os = "linux")
+}
+
 /// `Settings` and [`BrowserConfig`](crate::BrowserConfig) both hold one,
 /// and the pure CDP engine reads it whole (`LaunchOptionsBuilder::browser_config`). Every
-/// field has a default that changes nothing, so a default value is the browser as it would
-/// start without these options: the default [`Browser`] and headed (Python's default). A
-/// default [`BrowserConfig`](crate::BrowserConfig) is headless.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+/// field starts at a consistent default across all browser entry points: the default [`Browser`]
+/// and `headless = cfg!(target_os = "linux")` (headed on macOS/Windows, headless on Linux).
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BrowserSettings {
     /// Which browser to start (`--browser`, `SB_BROWSER`).
@@ -32,6 +38,7 @@ pub struct BrowserSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub executable_path: Option<PathBuf>,
     /// Runs the browser without a window (`--headless`, `SB_HEADLESS`).
+    /// Defaults to `cfg!(target_os = "linux")` (headed on macOS/Windows, headless on Linux).
     pub headless: bool,
     /// A page the browser opens as soon as it starts (`--start-page`, `SB_START_PAGE`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,6 +130,37 @@ pub struct BrowserSettings {
     /// when it is busy.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub debugging_any_port: bool,
+}
+
+impl Default for BrowserSettings {
+    fn default() -> Self {
+        Self {
+            kind: Browser::default(),
+            executable_path: None,
+            headless: default_headless(),
+            url: None,
+            user_agent: None,
+            lang: None,
+            timezone: None,
+            geolocation: None,
+            platform: None,
+            mobile: false,
+            device_metrics: None,
+            window_size: None,
+            window_position: None,
+            proxy: ProxySettings::default(),
+            tls: TlsSettings::default(),
+            user_data_dir: None,
+            extensions: Vec::new(),
+            ad_block: false,
+            ad_block_list: None,
+            switches: BTreeMap::new(),
+            chromium: ChromiumSettings::default(),
+            virtual_display: None,
+            debugging_port: None,
+            debugging_any_port: false,
+        }
+    }
 }
 
 impl BrowserSettings {

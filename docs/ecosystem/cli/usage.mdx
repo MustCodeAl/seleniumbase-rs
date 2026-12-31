@@ -556,7 +556,7 @@ warning: 0.0.0.0:18899 accepts connections from other machines; this is an open 
 
 ```bash
 sbrs download server                      # the version this build pins
-sbrs download server --version 4.60.2     # another release
+sbrs download server --version 4.51.0     # pin a specific Selenium Server 4 release
 sbrs grid-hub start                       # uses the newest jar in downloaded_drivers/
 sbrs grid-node start --hub 127.0.0.1      # registers with that hub
 sbrs grid-node status
@@ -825,7 +825,7 @@ decrypt; encrypt the text again to move it to Argon2id.
 
 ## Read a results database
 
-With the `turso` feature (`cargo build --features turso`), `sbrs report history` reads
+With the `turso` feature (`cargo build -p seleniumbase-rs-cli --features turso`), `sbrs report history` reads
 the database a `ResultStore` writes. See
 [Results Database and Encrypted Profiles](/guides/results-and-reports/results-and-profiles).
 

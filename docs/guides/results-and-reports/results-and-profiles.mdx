@@ -13,7 +13,7 @@ nothing is sent over the network.
 
 <Note>
 
-A Turso dependency needs Rust 1.90, which the crate's `rust-version` (1.100)
+A Turso dependency needs Rust 1.90, which the crate's `rust-version` (1.101)
 already covers.
 
 </Note>
@@ -103,7 +103,7 @@ secret, redact it before recording.
 Build the CLI with the feature, and read a database without writing any code:
 
 ```bash Terminal
-cargo build --features turso
+cargo build -p seleniumbase-rs-cli --features turso
 sbrs report history --db reports/results.db            # the latest runs, newest first
 sbrs report history --db reports/results.db --run 12   # one run, with failure messages
 sbrs report history --db reports/results.db --flaky
@@ -115,8 +115,9 @@ sbrs report history --db reports/results.db --json
 A browser profile holds cookies, saved logins and proxy passwords, so a
 `profiles.json` is a file anyone who can read the disk can read. A
 `ProfileVault` stores the same documents in a Turso database with each one
-sealed by AES-256-GCM under a key derived from a passphrase (PBKDF2-HMAC-SHA256,
-600,000 iterations):
+sealed by AES-256-GCM under a key derived from a passphrase with Argon2id
+(19 MiB memory, 2 passes, 1 lane; legacy PBKDF2-HMAC-SHA256 vaults still open
+and upgrade to Argon2id on `change_passphrase`):
 
 ```rust,no_run
 use serde::{Deserialize, Serialize};

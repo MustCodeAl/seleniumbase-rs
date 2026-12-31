@@ -72,7 +72,7 @@ fn a_failure_is_reported_as_a_diagnostic_and_a_failing_exit_code() {
 
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).starts_with("sbrs::error\n\n  x Choose either --cdp or --uc, not both.\n"),
+        stderr(&output).starts_with("error[sbrs::error]: Choose either --cdp or --uc, not both.\n"),
         "{}",
         stderr(&output)
     );
@@ -109,7 +109,7 @@ fn a_crate_error_says_what_to_do_and_exits_with_its_category() {
     );
     assert!(
         stderr.starts_with(
-            "sbrs::invalid_config\n\n  x invalid configuration: failed to read settings:"
+            "error[sbrs::invalid_config]: invalid configuration: failed to read settings:"
         ),
         "{stderr}"
     );

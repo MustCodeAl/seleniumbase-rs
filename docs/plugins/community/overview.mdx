@@ -1,12 +1,12 @@
 ---
 title: "Community plugins"
 sidebarTitle: "Overview"
-description: "Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs plugin new or scaffold_plugin, and how capability security applies."
+description: "Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs-dev plugin new or scaffold_plugin, and how capability security applies."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Community plugins): Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs plugin new or scaffold_plugin, and how capability security applies. Badges/requirements: Feature: plugins. Topics covered: Featured community plugins; Scaffold a new community plugin; Capability security and version alignment. Key APIs/items on this page: `PluginSet`, `CheckoutFlow`, `CheckoutProfile`, `wait_for_email`, `SiteExplorer`, `GcsUploader`, `AzureBlobUploader`, `on_close`. Crate: `seleniumbase-rs-plugins` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Community plugins): Community and standalone plugins in the seleniumbase-rs ecosystem, how to scaffold and publish your own plugin with sbrs-dev plugin new or scaffold_plugin, and how capability security applies. Badges/requirements: Feature: plugins. Topics covered: Featured community plugins; Scaffold a new community plugin; Capability security and version alignment. Key APIs/items on this page: `PluginSet`, `CheckoutFlow`, `CheckoutProfile`, `wait_for_email`, `SiteExplorer`, `GcsUploader`, `AzureBlobUploader`, `on_close`. Crate: `seleniumbase-rs-plugins` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -36,10 +36,10 @@ Community plugins can be distributed as independent crates (discovered on GitHub
 
 ## Scaffold a new community plugin
 
-`sbrs` ships a project generator (`sbrs plugin new`, also exposed on the `dev` MCP server as `scaffold_plugin`) that creates a ready-to-build plugin crate with `Plugin`, `Configurable`, tests against `seleniumbase-rs-plugin-testing`, optional CI configs, and AI assistant rules:
+`sbrs-dev` ships a project generator (`sbrs-dev plugin new`, also exposed on the `dev` MCP server as `scaffold_plugin`) that creates a ready-to-build plugin crate with `Plugin`, `Configurable`, tests against `seleniumbase-rs-plugin-testing`, optional CI configs, and AI assistant rules:
 
 ```sh Terminal
-sbrs plugin new my-custom-plugin \
+sbrs-dev plugin new my-custom-plugin \
   --template library \
   --backend cdp \
   --focus scraping \
@@ -47,7 +47,7 @@ sbrs plugin new my-custom-plugin \
   --ai-agent antigravity
 ```
 
-Key flags on `sbrs plugin new`:
+Key flags on `sbrs-dev plugin new`:
 
 - `--template` (`library` or `cli`): Generate a standalone plugin library or pair it with a CLI harness.
 - `--backend` (`cdp`, `webdriver`, or `both`): Configure capability requirements and examples for your target engine.

@@ -864,13 +864,14 @@ fn finding_4_to_launch_options_passes_what_the_browser_config_passes() {
     // where the options keep it.
 }
 
-/// Finding 5: `headless` has three defaults, one for each entry point.
+/// Finding 5 (resolved): `headless` shares one platform default across every entry point.
 #[test]
 fn finding_5_headless_has_one_default_for_each_entry_point() {
-    assert!(!Settings::default().browser.headless);
-    assert!(BrowserConfig::default().browser.headless);
+    let expected = cfg!(target_os = "linux");
+    assert_eq!(Settings::default().browser.headless, expected);
+    assert_eq!(BrowserConfig::default().browser.headless, expected);
     let options = LaunchOptions::builder().build().expect("launch options");
-    assert_eq!(options.is_headless(), cfg!(target_os = "linux"));
+    assert_eq!(options.is_headless(), expected);
 }
 
 /// Finding 7: `RuntimeConfig` read `SB_CHROME_BIN` without the blank rule of the table.

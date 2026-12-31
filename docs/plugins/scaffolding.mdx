@@ -167,7 +167,7 @@ sbrs-dev plugin new <NAME> [OPTIONS]
 Generate a library plugin focused on scraping with headless execution enabled by default:
 
 ```bash Terminal
-sbrs plugin new price-monitor \
+sbrs-dev plugin new price-monitor \
   --template library \
   --focus scraping \
   --headless \
@@ -181,7 +181,7 @@ sbrs plugin new price-monitor \
 Generate an executable plugin crate (`src/lib.rs` + `src/main.rs`) in a custom workspace folder:
 
 ```bash Terminal
-sbrs plugin new link-auditor \
+sbrs-dev plugin new link-auditor \
   --template cli \
   --focus cli \
   --headless \
@@ -197,15 +197,15 @@ Include GitHub Actions, GitLab CI, Docker Compose, or `mise` task runners at cre
 
 ```bash Terminal
 # GitHub Actions (.github/workflows/ci.yml with Rust 1.101.0, rustfmt, clippy, cargo test)
-sbrs plugin new session-guard --dev-env github-actions
+sbrs-dev plugin new session-guard --dev-env github-actions
 
-# GitLab CI (.gitlab-ci.yml using rust:1.100-bookworm)
-sbrs plugin new header-check --dev-env gitlab-ci
+# GitLab CI (.gitlab-ci.yml using rust:1.101-bookworm)
+sbrs-dev plugin new header-check --dev-env gitlab-ci
 
 # Docker + Compose (Dockerfile + docker-compose.yml with SB_HEADLESS=true)
 sbrs-dev plugin new batch-runner --template cli --dev-env docker --target-env docker
 
-# mise (.mise.toml with rust = "1.100.1", sbrs alias, and fmt/lint/build/test/check tasks)
+# mise (.mise.toml with rust = "1.101", sbrs alias, and fmt/lint/build/test/check tasks)
 sbrs-dev plugin new dom-snapshot --dev-env mise
 ```
 
@@ -266,13 +266,13 @@ sbrs-dev plugin new table-parser --ai-agent codex --ide vscode
 - **`src/main.rs`** (CLI mode only): Initializes `tracing_subscriber`, constructs the plugin controller, launches a `sb_cdp::Browser`, opens a `Page`, runs `plugin.execute(&page).await?`, and closes the browser cleanly.
 - **`tests/plugin_test.rs`**: Async `#[tokio::test]` verifying constructor and `Debug` invariants.
 - **Dev environment files**:
-  - `mise`: `.mise.toml` pinning `rust = "1.100.1"`, `[tool_alias] sbrs`, `fmt`, `lint`, `build`, `test`, `check`, and `run`/`verify` tasks.
-  - `docker`: `Dockerfile` (`rust:1.100-bookworm`) and `docker-compose.yml` (`SB_HEADLESS=true`).
+  - `mise`: `.mise.toml` pinning `rust = "1.101"`, `[tool_alias] sbrs`, `fmt`, `lint`, `build`, `test`, `check`, and `run`/`verify` tasks.
+  - `docker`: `Dockerfile` (`rust:1.101-bookworm`) and `docker-compose.yml` (`SB_HEADLESS=true`).
   - `gitlab-ci`: `.gitlab-ci.yml` running `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.
-  - `github-actions`: `.github/workflows/ci.yml` running the same three checks on `ubuntu-latest` with `1.100.0`.
+  - `github-actions`: `.github/workflows/ci.yml` running the same three checks on `ubuntu-latest` with `1.101.0`.
 - **AI agent rule files**: `.cursorrules` (`cursor`), `CLAUDE.md` (`claude-code`), `AGENTS.md` (`gemini` or `antigravity`), or `COPILOT.md` (`codex`).
 
-When `sbrs plugin new` completes, it prints quick-start terminal commands (`cd`, IDE launch command, environment test command, and a ready-to-paste system prompt) to standard output.
+When `sbrs-dev plugin new` completes, it prints quick-start terminal commands (`cd`, IDE launch command, environment test command, and a ready-to-paste system prompt) to standard output.
 
 ## Programmatic Rust API
 
@@ -354,7 +354,7 @@ fn main() -> Result<(), seleniumbase_rs::cli::plugin_scaffold::PluginScaffoldErr
 
 ## MCP `dev` server tool (`scaffold_plugin`)
 
-When an AI coding assistant is connected to the browserless [DevTools MCP server](/ecosystem/mcp/devtools) (`sbrs-mcp --server dev`), it can call the `scaffold_plugin` tool to preview every file `sbrs plugin new` would produce.
+When an AI coding assistant is connected to the browserless [DevTools MCP server](/ecosystem/mcp/devtools) (`sbrs-mcp --server dev`), it can call the `scaffold_plugin` tool to preview every file `sbrs-dev plugin new` would produce.
 
 Because `scaffold_plugin` has `Effect::Inspect`, it calls `render_plugin_files` in memory and **writes nothing to disk**. The response contains each file framed under `=== <path> ===` followed by the quick-start instructions, allowing the agent to inspect, tailor, and write the files using its own workspace tools.
 

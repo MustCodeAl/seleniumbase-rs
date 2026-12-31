@@ -248,7 +248,7 @@ pub(in crate::sb_cdp) async fn ensure_target_auto_attach(
                     AttachScope::ChildSession
                 };
                 let core = BrowserCore::from_inner(inner);
-                handle_attached_target(&core, &event.params, scope).await;
+                handle_attached_target(&core, &event.params, scope);
             }
         }
     });
@@ -348,7 +348,7 @@ fn spawn_worker_attach(browser: &BrowserCore, session: &str, resume: ResumeMode)
     });
 }
 
-async fn handle_attached_target(browser: &BrowserCore, params: &Value, scope: AttachScope) {
+fn handle_attached_target(browser: &BrowserCore, params: &Value, scope: AttachScope) {
     let inner = browser.inner();
     let Some(session) = params["sessionId"].as_str() else {
         return;
@@ -415,26 +415,32 @@ async fn handle_attached_target(browser: &BrowserCore, params: &Value, scope: At
     }
 
     #[cfg(any(feature = "webdriver", test))]
-    if target_type == "page"
+    let enable_proxy = target_type == "page"
         && inner.auth.has_launch_credentials()
         && info["targetId"]
             .as_str()
-            .is_some_and(|target| inner.auth.claim_target(target))
-        && let Err(error) = BrowserCore::enable_proxy_login(&inner.client, session).await
-    {
-        tracing::event!(
-            name: "cdp.browser.proxy_login.tab",
-            tracing::Level::WARN,
-            error = %error,
-            "a tab's proxy login could not be turned on: {error}",
-        );
-    }
+            .is_some_and(|target| inner.auth.claim_target(target));
+    #[cfg(not(any(feature = "webdriver", test)))]
+    let enable_proxy = false;
 
-    if waiting {
+    if enable_proxy || waiting {
         let client = Arc::clone(&inner.client);
         let session_owned = session.to_owned();
         tokio::spawn(async move {
-            resume_waiting_target(&client, &session_owned).await;
+            #[cfg(any(feature = "webdriver", test))]
+            if enable_proxy
+                && let Err(error) = BrowserCore::enable_proxy_login(&client, &session_owned).await
+            {
+                tracing::event!(
+                    name: "cdp.browser.proxy_login.tab",
+                    tracing::Level::WARN,
+                    error = %error,
+                    "a tab's proxy login could not be turned on: {error}",
+                );
+            }
+            if waiting {
+                resume_waiting_target(&client, &session_owned).await;
+            }
         });
     }
 }

@@ -26,7 +26,6 @@ use std::fmt;
 
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Subscriber};
-use tracing_log::NormalizeEvent;
 use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::time::FormatTime;
 use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields, FormattedFields};
@@ -99,9 +98,9 @@ where
         event: &Event<'_>,
     ) -> fmt::Result {
         let color = writer.has_ansi_escapes();
-        // A record of the `log` crate keeps its own target and level.
-        let normalized = event.normalized_metadata();
-        let meta = normalized.as_ref().unwrap_or_else(|| event.metadata());
+        let meta = event.metadata();
+        let mut collected = Collected::default();
+        event.record(&mut collected);
 
         let mut stamp = String::new();
         self.timer.format_time(&mut Writer::new(&mut stamp))?;
@@ -114,14 +113,14 @@ where
         if self.detail == Detail::Full {
             write_spans(ctx, &mut writer, color)?;
         }
+        // Records bridged by `tracing-subscriber`'s `tracing-log` feature carry their
+        // original `log` target in the `log.target` field.
+        let raw_target = collected.log_target.as_deref().unwrap_or(meta.target());
         let target = match self.detail {
-            Detail::Compact => compact_target(meta.target()),
-            Detail::Full => meta.target(),
+            Detail::Compact => compact_target(raw_target),
+            Detail::Full => raw_target,
         };
         palette::DIM.write(&mut writer, format_args!("{target}:"), color)?;
-
-        let mut collected = Collected::default();
-        event.record(&mut collected);
         if let Some(message) = &collected.message {
             writer.write_char(' ')?;
             writer.write_str(&sanitize(message))?;
@@ -271,6 +270,7 @@ fn is_numeric_value(value: &str) -> bool {
 /// An event's message and the rest of its fields, as text, in order.
 #[derive(Default)]
 struct Collected {
+    log_target: Option<String>,
     message: Option<String>,
     fields: Vec<(String, String)>,
 }
@@ -278,7 +278,10 @@ struct Collected {
 impl Collected {
     fn push(&mut self, field: &Field, value: String) {
         let name = field.name();
-        // The `log` crate's own metadata, already shown as target and level.
+        if name == "log.target" {
+            self.log_target = Some(value.trim_matches('"').to_owned());
+            return;
+        }
         if name.starts_with("log.") {
             return;
         }
@@ -297,7 +300,7 @@ impl Visit for Collected {
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        if field.name() == "message" {
+        if matches!(field.name(), "message" | "log.target") {
             self.push(field, value.to_owned());
         } else {
             self.push(field, bare_or_quoted(value));
@@ -547,12 +550,17 @@ mod tests {
     #[test]
     fn a_record_of_the_log_crate_keeps_its_own_target_and_hides_the_log_fields() {
         let line = render(false, Detail::Compact, || {
-            let record = tracing_log::log::Record::builder()
-                .args(format_args!("reading"))
-                .target("hyper::proto")
-                .level(tracing_log::log::Level::Warn)
-                .build();
-            tracing_log::log::Log::log(&tracing_log::LogTracer::new(), &record);
+            tracing::event!(
+                target: "log",
+                Level::WARN,
+                {
+                    "log.target" = "hyper::proto",
+                    "log.module_path" = "hyper::proto",
+                    "log.file" = "proto.rs",
+                    "log.line" = 42_u32,
+                },
+                "reading"
+            );
         });
         assert_eq!(line, "12:34:56  WARN hyper::proto: reading\n");
     }

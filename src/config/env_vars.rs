@@ -35,13 +35,10 @@ use std::str::FromStr;
 
 use crate::base::plugins::{PLUGINS_ENV, PluginSelection};
 use crate::config::browser_options::flag_cell;
-use crate::config::layers::{Layer, Refused, SettingsProblem, no_items, put};
-use crate::config::settings::Settings;
+use crate::config::layers::{Layer, Refused, SettingsProblem, SourceMeta, no_items, put, value_at};
 use crate::config::test_options::{OptionKind, OptionSpec, TEST_OPTIONS};
 use crate::config::test_options::{Variables, read_variables};
 use crate::error::SeleniumBaseError;
-use figment::value::{Dict, Map, Value};
-use figment::{Metadata, Profile, Provider};
 
 /// A variable that is not a row of the option table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -441,7 +438,8 @@ fn flags_of(row: &OptionSpec) -> String {
 /// ```
 #[must_use]
 pub fn variables() -> Vec<Variable> {
-    let settings = serde_json::to_value(Settings::default()).unwrap_or_default();
+    let settings =
+        serde_json::to_value(crate::config::settings::Settings::default()).unwrap_or_default();
     let mut all: Vec<Variable> = TEST_OPTIONS
         .iter()
         .filter(|row| is_variable(row))
@@ -613,13 +611,10 @@ type Lookup<'a> = Box<dyn Fn(&str) -> Option<String> + 'a>;
 ///
 /// The source is the process environment ([`process`](Self::process)), the variables a program
 /// hands to `Settings::check_with`, or the
-/// pairs a command line asked for ([`pairs`](Self::pairs)). `EnvVars` is a figment provider:
-/// laid over the settings file, each variable it gives wins over the file's value for the same
-/// setting, and the settings it does not give are the file's. Every variable of the option
-/// table is read here and nowhere else; so are the few that other code reads
-/// ([`text`], [`switch`], [`parse`]).
-///
-/// The type is crate-private: no figment type is part of the API of the crate.
+/// pairs a command line asked for ([`pairs`](Self::pairs)). Laid over the settings file,
+/// each variable it gives wins over the file's value for the same setting, and the settings
+/// it does not give are the file's. Every variable of the option table is read here and
+/// nowhere else; so are the few that other code reads ([`text`], [`switch`], [`parse`]).
 pub(crate) struct EnvVars<'a> {
     /// What an error calls the source: "environment variable" or "command line".
     name: &'static str,
@@ -715,9 +710,9 @@ impl<'a> EnvVars<'a> {
             Some(list) => {
                 let mut selection = PluginSelection::new();
                 selection.set_enabled_from_list(&list);
-                let names = Value::serialize(&selection)
+                let names = serde_json::to_value(&selection)
                     .ok()
-                    .and_then(|value| value.find_ref("enable").cloned())
+                    .and_then(|value| value_at(&value, "enable").cloned())
                     .unwrap_or_else(no_items);
                 put(&mut dict, "plugins.enable", names);
                 true
@@ -742,6 +737,10 @@ impl<'a> EnvVars<'a> {
             settings_file,
         }
     }
+
+    fn metadata(&self) -> SourceMeta {
+        SourceMeta::named(self.name).with_interpolater(|keys| variable_of(&keys.join(".")))
+    }
 }
 
 /// The error of `problem`, saying which variable (and which flag) it came from when its text
@@ -759,21 +758,6 @@ pub(crate) fn named(problem: SettingsProblem) -> SeleniumBaseError {
         .find(|row| row.env == source && row.kind.is_flag() && row.kind.reads_env())
         .map_or_else(String::new, |row| format!(" (--{})", row.long));
     SeleniumBaseError::invalid_config(format!("{source}{flag}: {text}"))
-}
-
-impl Provider for EnvVars<'_> {
-    fn metadata(&self) -> Metadata {
-        Metadata::named(self.name)
-            .interpolater(|_profile: &Profile, keys: &[&str]| variable_of(&keys.join(".")))
-    }
-
-    fn data(&self) -> Result<Map<Profile, Dict>, figment::Error> {
-        let read = self.read();
-        match read.refused.first() {
-            Some(refused) => Err(figment::Error::from(refused.problem.error.to_string())),
-            None => read.layer.data(),
-        }
-    }
 }
 
 /// The index of the row of the option table that reads `variable`; the rows run in this order.
@@ -941,13 +925,14 @@ mod tests {
     }
 
     #[test]
-    fn a_figment_made_of_a_source_with_a_refused_variable_fails_naming_it() {
-        let source = gives("SB_HEADLESS", "maybe");
-        let error = figment::Figment::new()
-            .merge(source)
-            .extract::<Settings>()
-            .expect_err("extract should fail");
-        assert!(error.to_string().contains("SB_HEADLESS"), "{error}");
+    fn a_source_with_a_refused_variable_fails_naming_it() {
+        let read = gives("SB_HEADLESS", "maybe").read();
+        let refused = read.refused.first().expect("refused variable recorded");
+        assert!(
+            refused.problem.error.to_string().contains("SB_HEADLESS"),
+            "{}",
+            refused.problem.error
+        );
     }
 
     #[test]

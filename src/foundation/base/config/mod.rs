@@ -17,13 +17,10 @@ pub(crate) fn split_extension_dirs(text: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The browser settings of a default [`BrowserConfig`]: the defaults of
-/// [`BrowserSettings`], and headless.
+/// The browser settings of a default [`BrowserConfig`]: matches [`BrowserSettings::default`]
+/// (`headless = cfg!(target_os = "linux")`, aligned with `LaunchOptions` and `FirefoxBidiOptions`).
 fn default_browser_settings() -> BrowserSettings {
-    BrowserSettings {
-        headless: true,
-        ..BrowserSettings::default()
-    }
+    BrowserSettings::default()
 }
 
 use crate::error::SeleniumBaseError;
@@ -36,7 +33,8 @@ pub use crate::base::kind::{Browser, DriverMode};
 #[serde(deny_unknown_fields)]
 pub struct BrowserConfig {
     /// What both engines start: the browser and its window, proxy, profile and switches.
-    /// Set it with the [`BrowserConfigBuilder`] setters; a default configuration is headless.
+    /// Set it with the [`BrowserConfigBuilder`] setters; a default configuration is headed on
+    /// macOS/Windows and headless on Linux (`cfg!(target_os = "linux")`).
     #[serde(default = "default_browser_settings")]
     pub browser: BrowserSettings,
     /// What only a WebDriver session reads: the driver mode, the WebDriver server, reuse,
@@ -112,8 +110,9 @@ impl Default for BrowserConfig {
 }
 
 impl BrowserConfig {
-    /// A builder that starts from the default configuration (headless, every other setting at
-    /// its default); [`BrowserConfigBuilder::build`] returns the configuration.
+    /// A builder that starts from the default configuration (headed on macOS/Windows, headless on
+    /// Linux, every other setting at its default); [`BrowserConfigBuilder::build`] returns the
+    /// configuration.
     ///
     /// ```
     /// use seleniumbase_rs::BrowserConfig;
