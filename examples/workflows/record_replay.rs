@@ -34,7 +34,7 @@ async fn main() -> Result<()> {
     let url = Site::serve_demo()?.url(DEMO_PATH);
     let config = BrowserConfig::default();
 
-    // ----- Record -----
+    // Record a short session.
     let mut sb = BaseCase::new(config.clone()).await?;
     let recorded = record(&mut sb, &url).await;
     let closed = sb.quit().await;
@@ -50,7 +50,7 @@ async fn main() -> Result<()> {
         "the open, type, click and assert were all recorded",
     )?;
 
-    // ----- Save and load -----
+    // Save the recording and replay it.
     let file = std::env::temp_dir().join("record_replay_example.json");
     session.save(&file)?;
     let loaded = RecorderSession::load(&file);

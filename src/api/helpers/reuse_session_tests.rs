@@ -323,11 +323,13 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
 async fn a_case_that_is_dropped_gives_its_browser_back() {
     let driver = mock_with_windows(&["w1"]);
     let config = reusing(&driver);
-    drop(
-        BaseCase::new(config.clone())
+    {
+        let case = BaseCase::new(config.clone())
             .await
-            .expect("construct instance"),
-    );
+            .expect("construct instance");
+        assert_eq!(new_session_requests(&driver), 1);
+        assert!(case.timeout() > Duration::ZERO);
+    }
     BaseCase::new(config)
         .await
         .expect("construct instance")

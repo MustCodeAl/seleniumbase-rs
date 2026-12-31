@@ -58,7 +58,10 @@ use seleniumbase_rs::config::plugins::PluginSelection;
 let mut selection = PluginSelection::from_list("shield");
 selection.apply_flags(&["crx"], &[r#"shield.level="strict""#])?;
 assert_eq!(selection.enabled(), ["shield", "crx"]);
-assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+assert_eq!(
+    selection.options_of("shield").and_then(|o| o["level"].as_str()),
+    Some("strict")
+);
 ```
 
 ```rust A command-line program

@@ -764,7 +764,7 @@ diagrams:
 
 
 # Builds `sbrs` and `sbrs-mcp` for Linux x86_64 and Linux arm64 and stages release `.tgz` archives
-# with completions, man pages, Warp workflows, README.md, LICENSE and SHA256SUMS-linux, matching
+# with completions, man pages, Warp workflows, README.md, LICENSE-MIT, LICENSE-APACHE and SHA256SUMS-linux, matching
 # the archive layout of `.github/workflows/release.yml` and `[package.metadata.binstall]`.
 # Kept off shared compiler caches so published release artifacts are always compiled cleanly.
 release:binaries:
@@ -776,6 +776,8 @@ release:binaries:
       when: manual
       allow_failure: true
   timeout: 2h
+  variables:
+    CARGO_BUILD_JOBS: "2"
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
@@ -809,7 +811,7 @@ release:binaries:
         cp comp_tmp/* "$stage/completions/"
         cp man/man1/*.1 "$stage/man/man1/"
         cp .warp/workflows/*.yaml "$stage/warp/workflows/"
-        cp README.md LICENSE "$stage/"
+        cp README.md LICENSE-MIT LICENSE-APACHE "$stage/"
         tar -C "$stage" -czf "dist/${name}.tgz" .
         tar -tzf "dist/${name}.tgz"
       }
@@ -891,7 +893,7 @@ release:macos:
         cp comp_tmp/* "$stage/completions/"
         cp man/man1/*.1 "$stage/man/man1/"
         cp .warp/workflows/*.yaml "$stage/warp/workflows/"
-        cp README.md LICENSE "$stage/"
+        cp README.md LICENSE-MIT LICENSE-APACHE "$stage/"
         tar -C "$stage" -czf "dist/${name}.tgz" .
         tar -tzf "dist/${name}.tgz"
       done
@@ -918,6 +920,8 @@ release:windows:
       when: manual
       allow_failure: true
   timeout: 2h
+  variables:
+    CARGO_BUILD_JOBS: "2"
   before_script:
     - Invoke-WebRequest -Uri https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe -OutFile rustup-init.exe
     - .\rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-msvc --default-toolchain $env:RUST_VERSION
@@ -943,7 +947,7 @@ release:windows:
       Copy-Item comp_tmp/* "$stage/completions/"
       Copy-Item man/man1/*.1 "$stage/man/man1/"
       Copy-Item .warp/workflows/*.yaml "$stage/warp/workflows/"
-      Copy-Item README.md, LICENSE "$stage/"
+      Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "$stage/"
       Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
       $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
       [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS-windows", "$hash  $name.zip`n")

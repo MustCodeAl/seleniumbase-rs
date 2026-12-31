@@ -18,7 +18,7 @@
 //! store.save("alice", Session::new(vec![Cookie::new("sid", "s3cret")]));
 //!
 //! let shared = store.clone(); // another worker's handle to the same store
-//! assert_eq!(shared.load("alice").unwrap().cookies().len(), 1);
+//! assert_eq!(shared.load("alice").map(|s| s.cookies().len()), Some(1));
 //! assert!(!format!("{store:?}").contains("s3cret"));
 //! ```
 

@@ -7,6 +7,18 @@ use serde::{Deserialize, Serialize};
 use crate::base::proxy_parse::{format_proxy_spec, parse_lenient_proxy};
 use crate::error::SeleniumBaseError;
 
+/// Whether the browser's network connection is online or offline.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum NetworkState {
+    /// Normal network connectivity.
+    #[default]
+    Online,
+    /// Simulated offline mode.
+    Offline,
+}
+
 /// An HTTP or SOCKS proxy, with optional credentials.
 ///
 /// Parsed from `SERVER:PORT` or `USER:PASS@SERVER:PORT`, optionally prefixed

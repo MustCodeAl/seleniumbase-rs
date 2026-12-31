@@ -65,7 +65,7 @@
     return end > 0 ? end : 1;
   }
 
-  // ---- header and notes ----------------------------------------------------
+  // Header and notes.
 
   function header() {
     var box = el('header', 'top');
@@ -153,7 +153,7 @@
     return list;
   }
 
-  // ---- panels ---------------------------------------------------------------
+  // Detail panels.
 
   function current() {
     return selected >= 0 ? actions[selected] : null;
@@ -326,7 +326,7 @@
     return bar;
   }
 
-  // ---- the page -------------------------------------------------------------
+  // Assemble the page layout.
 
   app.appendChild(header());
   app.appendChild(timeline());

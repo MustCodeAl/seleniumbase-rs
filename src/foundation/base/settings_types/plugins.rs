@@ -56,7 +56,10 @@ pub const PLUGINS_ENV: &str = "SB_PLUGINS";
 ///     "#,
 /// )?;
 /// assert_eq!(selection.enabled(), ["shield"]);
-/// assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+/// assert_eq!(
+///     selection.options_of("shield").and_then(|o| o.get("level")).and_then(|v| v.as_str()),
+///     Some("strict"),
+/// );
 /// # Ok::<(), toml::de::Error>(())
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +212,10 @@ impl PluginSelection {
     /// let mut selection = PluginSelection::from_list("shield");
     /// selection.apply_flags(&["crx"], &[r#"shield.level="strict""#])?;
     /// assert_eq!(selection.enabled(), ["shield", "crx"]);
-    /// assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+    /// assert_eq!(
+    ///     selection.options_of("shield").and_then(|o| o.get("level")).and_then(|v| v.as_str()),
+    ///     Some("strict"),
+    /// );
     /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
     /// ```
     ///

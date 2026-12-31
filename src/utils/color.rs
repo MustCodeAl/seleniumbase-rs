@@ -12,13 +12,14 @@ use crate::error::{ErrorKind, SeleniumBaseError};
 /// ```
 /// use seleniumbase_rs::Color;
 ///
-/// let color = Color::from_string("#ff0000").unwrap();
+/// let color = Color::from_string("#ff0000")?;
 /// assert_eq!(color.hex(), "#ff0000");
 /// assert_eq!(color.rgb(), "rgb(255, 0, 0)");
 /// assert_eq!(color.rgba(), "rgba(255, 0, 0, 1)");
 ///
-/// let from_named = Color::from_string("blue").unwrap();
+/// let from_named = Color::from_string("blue")?;
 /// assert_eq!(from_named.hex(), "#0000ff");
+/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color {

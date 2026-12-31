@@ -47,10 +47,11 @@
 //! last_year.add_data_point("Q2", 90.0); // no Q1 figure for last year
 //! chart.add_series(last_year);
 //!
-//! let json: serde_json::Value = serde_json::from_str(&chart.to_json()).unwrap();
+//! let json: serde_json::Value = serde_json::from_str(&chart.to_json())?;
 //! assert_eq!(json["labels"], serde_json::json!(["Q1", "Q2"]));
 //! assert_eq!(json["datasets"][0]["data"], serde_json::json!([100, 140.5]));
 //! assert_eq!(json["datasets"][1]["data"], serde_json::json!([null, 90]));
+//! # Ok::<(), serde_json::Error>(())
 //! ```
 
 const DEFAULT_NAME: &str = "default";

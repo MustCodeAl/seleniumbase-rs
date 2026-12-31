@@ -162,256 +162,180 @@ impl RecordedCommand {
         })
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "single-target dispatch table stays clearest as one match"
-    )]
     fn parse_target_only(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
+        if let Some(cmd) = Self::parse_target_actions(w)? {
+            return Ok(Some(cmd));
+        }
+        Self::parse_target_waits_and_asserts(w)
+    }
+
+    fn parse_target_actions(w: &Wire<'_>) -> Result<Option<RecordedCommand>, CommandError> {
         Ok(Some(match w.action {
-            "open" => {
-                let url = w.target()?;
-                RecordedCommand::Open { url }
-            }
-            "goto" => {
-                let url = w.target()?;
-                RecordedCommand::Goto { url }
-            }
-            "goto_if_not_url" => {
-                let url = w.target()?;
-                RecordedCommand::GotoIfNotUrl { url }
-            }
-            "click" => {
-                let selector = w.target()?;
-                RecordedCommand::Click { selector }
-            }
-            "clear" => {
-                let selector = w.target()?;
-                RecordedCommand::Clear { selector }
-            }
-            "click_link_text" => {
-                let link_text = w.target()?;
-                RecordedCommand::ClickLinkText { link_text }
-            }
-            "click_link" => {
-                let link_text = w.target()?;
-                RecordedCommand::ClickLink { link_text }
-            }
-            "click_partial_link" => {
-                let link_text = w.target()?;
-                RecordedCommand::ClickPartialLink { link_text }
-            }
-            "click_partial_link_text" => {
-                let link_text = w.target()?;
-                RecordedCommand::ClickPartialLinkText { link_text }
-            }
-            "submit" => {
-                let selector = w.target()?;
-                RecordedCommand::Submit { selector }
-            }
-            "hover" => {
-                let selector = w.target()?;
-                RecordedCommand::Hover { selector }
-            }
-            "select_all" => {
-                let selector = w.target()?;
-                RecordedCommand::SelectAll { selector }
-            }
-            "unselect_all" => {
-                let selector = w.target()?;
-                RecordedCommand::UnselectAll { selector }
-            }
-            "switch_to_frame" => {
-                let frame = w.target()?;
-                RecordedCommand::SwitchToFrame { frame }
-            }
-            "cdp_click" => {
-                let selector = w.target()?;
-                RecordedCommand::CdpClick { selector }
-            }
-            "wait_for_element_visible" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElementVisible { selector }
-            }
-            "wait_for_element_absent" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElementAbsent { selector }
-            }
-            "wait_for_element_not_visible" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElementNotVisible { selector }
-            }
-            "wait_for_element_present" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElementPresent { selector }
-            }
-            "wait_for_element_clickable" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElementClickable { selector }
-            }
-            "assert_title" => {
-                let title = w.target()?;
-                RecordedCommand::AssertTitle { title }
-            }
-            "assert_title_contains" => {
-                let title = w.target()?;
-                RecordedCommand::AssertTitleContains { title }
-            }
-            "assert_link_text" => {
-                let link_text = w.target()?;
-                RecordedCommand::AssertLinkText { link_text }
-            }
-            "switch_to_window" => {
-                let window = w.target()?;
-                RecordedCommand::SwitchToWindow { window }
-            }
-            "delete_cookie" => {
-                let name = w.target()?;
-                RecordedCommand::DeleteCookie { name }
-            }
-            "double_click" => {
-                let selector = w.target()?;
-                RecordedCommand::DoubleClick { selector }
-            }
-            "context_click" => {
-                let selector = w.target()?;
-                RecordedCommand::ContextClick { selector }
-            }
-            "scroll_to" => {
-                let selector = w.target()?;
-                RecordedCommand::ScrollTo { selector }
-            }
-            "scroll_into_view" => {
-                let selector = w.target()?;
-                RecordedCommand::ScrollIntoView { selector }
-            }
-            "smooth_scroll_to" => {
-                let selector = w.target()?;
-                RecordedCommand::SmoothScrollTo { selector }
-            }
-            "slow_scroll_to" => {
-                let selector = w.target()?;
-                RecordedCommand::SlowScrollTo { selector }
-            }
-            "check_if_unchecked" => {
-                let selector = w.target()?;
-                RecordedCommand::CheckIfUnchecked { selector }
-            }
-            "uncheck_if_checked" => {
-                let selector = w.target()?;
-                RecordedCommand::UncheckIfChecked { selector }
-            }
-            "js_click" => {
-                let selector = w.target()?;
-                RecordedCommand::JsClick { selector }
-            }
-            "js_click_if_present" => {
-                let selector = w.target()?;
-                RecordedCommand::JsClickIfPresent { selector }
-            }
-            "js_click_all" => {
-                let selector = w.target()?;
-                RecordedCommand::JsClickAll { selector }
-            }
-            "jquery_click" => {
-                let selector = w.target()?;
-                RecordedCommand::JqueryClick { selector }
-            }
-            "jquery_click_all" => {
-                let selector = w.target()?;
-                RecordedCommand::JqueryClickAll { selector }
-            }
-            "type_alert_text" => {
-                let text = w.target()?;
-                RecordedCommand::TypeAlertText { text }
-            }
+            "open" => RecordedCommand::Open { url: w.target()? },
+            "goto" => RecordedCommand::Goto { url: w.target()? },
+            "goto_if_not_url" => RecordedCommand::GotoIfNotUrl { url: w.target()? },
+            "click" => RecordedCommand::Click {
+                selector: w.target()?,
+            },
+            "clear" => RecordedCommand::Clear {
+                selector: w.target()?,
+            },
+            "click_link_text" => RecordedCommand::ClickLinkText {
+                link_text: w.target()?,
+            },
+            "click_link" => RecordedCommand::ClickLink {
+                link_text: w.target()?,
+            },
+            "click_partial_link" => RecordedCommand::ClickPartialLink {
+                link_text: w.target()?,
+            },
+            "click_partial_link_text" => RecordedCommand::ClickPartialLinkText {
+                link_text: w.target()?,
+            },
+            "submit" => RecordedCommand::Submit {
+                selector: w.target()?,
+            },
+            "hover" => RecordedCommand::Hover {
+                selector: w.target()?,
+            },
+            "select_all" => RecordedCommand::SelectAll {
+                selector: w.target()?,
+            },
+            "unselect_all" => RecordedCommand::UnselectAll {
+                selector: w.target()?,
+            },
+            "switch_to_frame" => RecordedCommand::SwitchToFrame { frame: w.target()? },
+            "cdp_click" => RecordedCommand::CdpClick {
+                selector: w.target()?,
+            },
+            "switch_to_window" => RecordedCommand::SwitchToWindow {
+                window: w.target()?,
+            },
+            "delete_cookie" => RecordedCommand::DeleteCookie { name: w.target()? },
+            "double_click" => RecordedCommand::DoubleClick {
+                selector: w.target()?,
+            },
+            "context_click" => RecordedCommand::ContextClick {
+                selector: w.target()?,
+            },
+            "scroll_to" => RecordedCommand::ScrollTo {
+                selector: w.target()?,
+            },
+            "scroll_into_view" => RecordedCommand::ScrollIntoView {
+                selector: w.target()?,
+            },
+            "smooth_scroll_to" => RecordedCommand::SmoothScrollTo {
+                selector: w.target()?,
+            },
+            "slow_scroll_to" => RecordedCommand::SlowScrollTo {
+                selector: w.target()?,
+            },
+            "check_if_unchecked" => RecordedCommand::CheckIfUnchecked {
+                selector: w.target()?,
+            },
+            "uncheck_if_checked" => RecordedCommand::UncheckIfChecked {
+                selector: w.target()?,
+            },
+            "js_click" => RecordedCommand::JsClick {
+                selector: w.target()?,
+            },
+            "js_click_if_present" => RecordedCommand::JsClickIfPresent {
+                selector: w.target()?,
+            },
+            "js_click_all" => RecordedCommand::JsClickAll {
+                selector: w.target()?,
+            },
+            "jquery_click" => RecordedCommand::JqueryClick {
+                selector: w.target()?,
+            },
+            "jquery_click_all" => RecordedCommand::JqueryClickAll {
+                selector: w.target()?,
+            },
+            "type_alert_text" => RecordedCommand::TypeAlertText { text: w.target()? },
             "remove_local_storage_item" => {
-                let key = w.target()?;
-                RecordedCommand::RemoveLocalStorageItem { key }
+                RecordedCommand::RemoveLocalStorageItem { key: w.target()? }
             }
-            "highlight_click" => {
-                let selector = w.target()?;
-                RecordedCommand::HighlightClick { selector }
-            }
-            "click_visible_elements" => {
-                let selector = w.target()?;
-                RecordedCommand::ClickVisibleElements { selector }
-            }
-            "find_element" => {
-                let selector = w.target()?;
-                RecordedCommand::FindElement { selector }
-            }
-            "find_elements" => {
-                let selector = w.target()?;
-                RecordedCommand::FindElements { selector }
-            }
-            "slow_click" => {
-                let selector = w.target()?;
-                RecordedCommand::SlowClick { selector }
-            }
-            "human_click" => {
-                let selector = w.target()?;
-                RecordedCommand::HumanClick { selector }
-            }
-            "uc_click" => {
-                let selector = w.target()?;
-                RecordedCommand::UcClick { selector }
-            }
-            "click_xpath" => {
-                let xpath = w.target()?;
-                RecordedCommand::ClickXpath { xpath }
-            }
-            "highlight" => {
-                let selector = w.target()?;
-                RecordedCommand::Highlight { selector }
-            }
-            "set_content_to_frame" => {
-                let frame = w.target()?;
-                RecordedCommand::SetContentToFrame { frame }
-            }
-            "wait_for_element" => {
-                let selector = w.target()?;
-                RecordedCommand::WaitForElement { selector }
-            }
-            "assert_element" => {
-                let selector = w.target()?;
-                RecordedCommand::AssertElement { selector }
-            }
-            "assert_element_present" => {
-                let selector = w.target()?;
-                RecordedCommand::AssertElementPresent { selector }
-            }
-            "assert_element_not_visible" => {
-                let selector = w.target()?;
-                RecordedCommand::AssertElementNotVisible { selector }
-            }
-            "assert_non_empty_text" => {
-                let selector = w.target()?;
-                RecordedCommand::AssertNonEmptyText { selector }
-            }
-            "deferred_assert_element" => {
-                let selector = w.target()?;
-                RecordedCommand::DeferredAssertElement { selector }
-            }
-            "deferred_assert_element_present" => {
-                let selector = w.target()?;
-                RecordedCommand::DeferredAssertElementPresent { selector }
-            }
-            "deferred_assert_non_empty_text" => {
-                let selector = w.target()?;
-                RecordedCommand::DeferredAssertNonEmptyText { selector }
-            }
-            "assert_url" => {
-                let url = w.target()?;
-                RecordedCommand::AssertUrl { url }
-            }
-            "assert_url_contains" => {
-                let url = w.target()?;
-                RecordedCommand::AssertUrlContains { url }
-            }
-            "assert_downloaded_file" => {
-                let name = w.target()?;
-                RecordedCommand::AssertDownloadedFile { name }
-            }
+            "highlight_click" => RecordedCommand::HighlightClick {
+                selector: w.target()?,
+            },
+            "click_visible_elements" => RecordedCommand::ClickVisibleElements {
+                selector: w.target()?,
+            },
+            "find_element" => RecordedCommand::FindElement {
+                selector: w.target()?,
+            },
+            "find_elements" => RecordedCommand::FindElements {
+                selector: w.target()?,
+            },
+            "slow_click" => RecordedCommand::SlowClick {
+                selector: w.target()?,
+            },
+            "human_click" => RecordedCommand::HumanClick {
+                selector: w.target()?,
+            },
+            "uc_click" => RecordedCommand::UcClick {
+                selector: w.target()?,
+            },
+            "click_xpath" => RecordedCommand::ClickXpath { xpath: w.target()? },
+            "highlight" => RecordedCommand::Highlight {
+                selector: w.target()?,
+            },
+            "set_content_to_frame" => RecordedCommand::SetContentToFrame { frame: w.target()? },
+            _ => return Ok(None),
+        }))
+    }
+
+    fn parse_target_waits_and_asserts(
+        w: &Wire<'_>,
+    ) -> Result<Option<RecordedCommand>, CommandError> {
+        Ok(Some(match w.action {
+            "wait_for_element_visible" => RecordedCommand::WaitForElementVisible {
+                selector: w.target()?,
+            },
+            "wait_for_element_absent" => RecordedCommand::WaitForElementAbsent {
+                selector: w.target()?,
+            },
+            "wait_for_element_not_visible" => RecordedCommand::WaitForElementNotVisible {
+                selector: w.target()?,
+            },
+            "wait_for_element_present" => RecordedCommand::WaitForElementPresent {
+                selector: w.target()?,
+            },
+            "wait_for_element_clickable" => RecordedCommand::WaitForElementClickable {
+                selector: w.target()?,
+            },
+            "wait_for_element" => RecordedCommand::WaitForElement {
+                selector: w.target()?,
+            },
+            "assert_title" => RecordedCommand::AssertTitle { title: w.target()? },
+            "assert_title_contains" => RecordedCommand::AssertTitleContains { title: w.target()? },
+            "assert_link_text" => RecordedCommand::AssertLinkText {
+                link_text: w.target()?,
+            },
+            "assert_element" => RecordedCommand::AssertElement {
+                selector: w.target()?,
+            },
+            "assert_element_present" => RecordedCommand::AssertElementPresent {
+                selector: w.target()?,
+            },
+            "assert_element_not_visible" => RecordedCommand::AssertElementNotVisible {
+                selector: w.target()?,
+            },
+            "assert_non_empty_text" => RecordedCommand::AssertNonEmptyText {
+                selector: w.target()?,
+            },
+            "deferred_assert_element" => RecordedCommand::DeferredAssertElement {
+                selector: w.target()?,
+            },
+            "deferred_assert_element_present" => RecordedCommand::DeferredAssertElementPresent {
+                selector: w.target()?,
+            },
+            "deferred_assert_non_empty_text" => RecordedCommand::DeferredAssertNonEmptyText {
+                selector: w.target()?,
+            },
+            "assert_url" => RecordedCommand::AssertUrl { url: w.target()? },
+            "assert_url_contains" => RecordedCommand::AssertUrlContains { url: w.target()? },
+            "assert_downloaded_file" => RecordedCommand::AssertDownloadedFile { name: w.target()? },
             _ => return Ok(None),
         }))
     }

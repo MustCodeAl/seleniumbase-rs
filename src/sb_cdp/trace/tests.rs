@@ -244,11 +244,15 @@ async fn a_stopped_trace_leaves_nothing_behind() {
 #[tokio::test]
 async fn dropping_the_recorder_ends_the_trace() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page
-        .start_trace(&dir)
-        .await
-        .expect("start trace should succeed");
-    drop(recorder);
+    let start_and_drop = async {
+        let recorder = page
+            .start_trace(&dir)
+            .await
+            .expect("start trace should succeed");
+        assert!(std::mem::size_of_val(&recorder) > 0);
+        assert!(page.core().running_trace().is_some());
+    };
+    start_and_drop.await;
 
     page.locator("#go").click().await.expect("click element");
 
@@ -259,7 +263,7 @@ async fn dropping_the_recorder_ends_the_trace() {
 #[tokio::test]
 async fn a_second_trace_on_the_tab_is_refused() {
     let (page, _mock, temp, dir) = traced_tab(json!([]));
-    let _first = page
+    let first = page
         .start_trace(&dir)
         .await
         .expect("start trace should succeed");
@@ -271,6 +275,7 @@ async fn a_second_trace_on_the_tab_is_refused() {
         Err(ErrorKind::InvalidConfig(_))
     ));
     assert!(!temp.path().join("other").exists());
+    assert!(std::mem::size_of_val(&first) > 0);
 }
 
 #[tokio::test]

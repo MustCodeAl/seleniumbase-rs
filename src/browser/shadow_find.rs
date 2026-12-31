@@ -3,7 +3,7 @@
 //! A selector such as `my-app::shadow .form::shadow input` names an element
 //! that sits inside two shadow roots. WebDriver's find commands never cross a
 //! shadow boundary, so [`find`] and [`find_all`] cut the selector at each
-//! `::shadow` (see [`shadow_chain`](crate::utils::shadow::shadow_chain)),
+//! `::shadow` (see [`shadow_chain`](crate::base::shadow::shadow_chain)),
 //! look for the first piece in the document, and look for each of the others
 //! in the shadow root of the element the piece before it found. That is what
 //! Python SeleniumBase does (`element.shadow_root`, then

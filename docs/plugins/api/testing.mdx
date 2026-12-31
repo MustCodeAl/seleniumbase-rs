@@ -31,10 +31,10 @@ use seleniumbase_rs_plugin_testing::{block_on, Call, RecordingPage};
 use serde_json::json;
 
 #[test]
-fn a_new_tab_gets_the_network_domain_and_the_patterns() {
+fn a_new_tab_gets_the_network_domain_and_the_patterns() -> Result<(), Box<dyn std::error::Error>> {
     let page = RecordingPage::new();
-    let set = PluginSet::new().with(BlockResources::patterns(["*.png"])).unwrap();
-    block_on(set.on_page_created(&page)).unwrap();
+    let set = PluginSet::new().with(BlockResources::patterns(["*.png"]))?;
+    block_on(set.on_page_created(&page))?;
     assert_eq!(
         page.calls(),
         [
@@ -42,16 +42,20 @@ fn a_new_tab_gets_the_network_domain_and_the_patterns() {
             Call::Send("Network.setBlockedURLs".into(), json!({ "urls": ["*.png"] })),
         ]
     );
+    Ok(())
 }
 ```
 
 ```rust Make a command fail
 #[test]
-fn a_failed_command_stops_the_tab_and_names_the_plugin() {
+fn a_failed_command_stops_the_tab_and_names_the_plugin() -> Result<(), Box<dyn std::error::Error>> {
     let page = RecordingPage::new().failing("Network.setBlockedURLs");
-    let set = PluginSet::new().with(BlockResources::media()).unwrap();
-    let error = block_on(set.on_page_created(&page)).unwrap_err().to_string();
+    let set = PluginSet::new().with(BlockResources::media())?;
+    let error = block_on(set.on_page_created(&page))
+        .expect_err("failing command should return an error")
+        .to_string();
     assert!(error.contains("block-resources") && error.contains("on_page_created"));
+    Ok(())
 }
 ```
 
@@ -61,7 +65,7 @@ use seleniumbase_rs_plugin_testing::{block_on, Call, RecordingPage};
 use serde_json::json;
 
 let page = RecordingPage::new().replying("evaluate", json!("Mozilla/5.0 HeadlessChrome/159.0"));
-let agent = block_on(page.evaluate("navigator.userAgent")).unwrap();
+let agent = block_on(page.evaluate("navigator.userAgent"))?;
 assert_eq!(agent, json!("Mozilla/5.0 HeadlessChrome/159.0"));
 assert_eq!(page.calls(), [Call::Evaluate("navigator.userAgent".into())]);
 ```
@@ -72,9 +76,9 @@ use seleniumbase_rs_plugin_testing::{block_on, RecordingBrowser, RecordingPage};
 
 let page = RecordingPage::on(Engine::WebDriver);
 let browser = RecordingBrowser::of(Engine::WebDriver, BrowserFamily::Firefox);
-let set = PluginSet::new().with(Hello).unwrap();
-block_on(set.on_browser(&browser)).unwrap();
-block_on(set.on_page_created(&page)).unwrap();
+let set = PluginSet::new().with(Hello)?;
+block_on(set.on_browser(&browser))?;
+block_on(set.on_page_created(&page))?;
 assert!(browser.calls().is_empty());
 ```
 

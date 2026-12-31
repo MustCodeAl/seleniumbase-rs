@@ -174,7 +174,7 @@ impl Locator {
     /// Moves to the immediately following element sibling of each match.
     #[must_use]
     pub fn next_sibling(&self) -> Self {
-        self.locator(crate::utils::selectors::Selector::xpath(
+        self.locator(crate::base::selectors::Selector::xpath(
             "following-sibling::*[1]",
         ))
     }
@@ -182,7 +182,7 @@ impl Locator {
     /// Moves to the immediately preceding element sibling of each match.
     #[must_use]
     pub fn previous_sibling(&self) -> Self {
-        self.locator(crate::utils::selectors::Selector::xpath(
+        self.locator(crate::base::selectors::Selector::xpath(
             "preceding-sibling::*[1]",
         ))
     }

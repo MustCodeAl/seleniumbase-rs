@@ -238,25 +238,30 @@ fn terminal_width() -> usize {
 
 /// Builds a [`color_eyre::eyre::Report`] carrying the sanitized error code, message chain,
 /// and any [`SeleniumBaseError::hint`] suggestion section.
+impl Failure {
+    fn into_eyre_report(self, error: &(dyn Error + 'static)) -> Report {
+        let mut chain = Vec::new();
+        let mut current: Option<&Self> = Some(&self);
+        while let Some(link) = current {
+            chain.push(link.message.clone());
+            current = link.cause.as_deref();
+        }
+        let code = self.code.as_deref().unwrap_or(GENERIC_CODE);
+        let mut iter = chain.into_iter().rev();
+        let base = iter.next().unwrap_or_else(|| sanitize(&error.to_string()));
+        let mut report = eyre!("{code}: {base}");
+        for outer in iter {
+            report = report.wrap_err(outer);
+        }
+        if let Some(help) = self.help {
+            report = report.suggestion(help);
+        }
+        report
+    }
+}
+
 pub(crate) fn eyre_report(program: &str, error: &(dyn Error + 'static)) -> Report {
-    let failure = Failure::of(program, error);
-    let mut chain = Vec::new();
-    let mut current: Option<&Failure> = Some(&failure);
-    while let Some(link) = current {
-        chain.push(link.message.clone());
-        current = link.cause.as_deref();
-    }
-    let code = failure.code.as_deref().unwrap_or(GENERIC_CODE);
-    let mut iter = chain.into_iter().rev();
-    let base = iter.next().unwrap_or_else(|| sanitize(&error.to_string()));
-    let mut report = eyre!("{code}: {base}");
-    for outer in iter {
-        report = report.wrap_err(outer);
-    }
-    if let Some(help) = failure.help {
-        report = report.suggestion(help);
-    }
-    report
+    Failure::of(program, error).into_eyre_report(error)
 }
 
 /// `failure` drawn as a report: with colour and box-drawing characters when [`ColorMode::Colored`],

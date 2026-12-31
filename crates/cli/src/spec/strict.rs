@@ -27,6 +27,7 @@
 //! and every help or version request, is left to the real parse.
 
 use std::ffi::OsStr;
+use std::sync::OnceLock;
 
 use usage::spec::{CommandMeta, FlagMeta, Spec};
 use usage::{Command, Error, Event, Flag, InvalidValue, Parser};
@@ -74,10 +75,10 @@ pub fn check<'v>(
                 // what follows it is never read, but a value written after it is a
                 // mistake (`--help=1`), as it is after any other switch.
                 if usage::is_help_flag(flag) || usage::is_version_flag(flag) {
-                    return builtin_switch_value(flag, argv);
+                    return builtin_switch_value(spec, flag, argv);
                 }
                 if let Some(value) = value.filter(|_| flag.bool_value && !flag.takes_value) {
-                    return Err(switch_value(flag, value));
+                    return Err(switch_value(spec, flag, value));
                 }
                 let Some(flag_meta) = flag_meta(meta, flag) else {
                     // A flag of an ancestor, written after the subcommand (a `global` one): the root says
@@ -115,7 +116,7 @@ pub fn check<'v>(
             // `bool_value` switch (`--uc=1`): the same mistake, said the same way.
             Err(Error::InvalidChoice { name, .. }) => {
                 return match switch_named(meta, name) {
-                    Some(flag) => Err(switch_value(flag, written_value(flag, argv))),
+                    Some(flag) => Err(switch_value(spec, flag, written_value(flag, argv))),
                     None => Ok(()),
                 };
             }
@@ -176,13 +177,54 @@ fn written_value<'v>(flag: &Flag<'_>, argv: &[&'v OsStr]) -> &'v [u8] {
         .unwrap_or_default()
 }
 
+/// Bounded process-lifetime lookup from bare long flag name (`"headless"`) to `"--headless"`.
+fn collect_long_flag_names(
+    meta: &'static CommandMeta<'static>,
+    out: &mut Vec<(&'static str, String)>,
+) {
+    for flag_meta in meta.flags() {
+        if let Some(long) = flag_meta.flag().longs.first().copied()
+            && !out.iter().any(|(existing, _)| *existing == long)
+        {
+            out.push((long, format!("--{long}")));
+        }
+    }
+    for sub in meta.subcommands() {
+        collect_long_flag_names(sub, out);
+    }
+}
+
+fn prefixed_long_flag(spec: &'static Spec<'static>, long: &'static str) -> Option<&'static str> {
+    if long == "help" {
+        return Some("--help");
+    }
+    if long == "version" {
+        return Some("--version");
+    }
+    static TABLE: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut names = Vec::new();
+        collect_long_flag_names(spec.root, &mut names);
+        names
+    });
+    table
+        .iter()
+        .find(|(key, _)| *key == long)
+        .map(|(_, prefixed)| prefixed.as_str())
+}
+
 /// The error for `value` written after the switch `flag`: `--headless=true`.
-fn switch_value<'v>(flag: &Flag<'static>, value: &'v [u8]) -> Error<'static, 'v> {
-    // The name is what the message calls the flag, and a name with no flag of that name
-    // in the command is printed as it is. Leaked: the process is about to exit with the
-    // message, and the error type wants a `'static` name.
-    let long = flag.longs.first().copied().unwrap_or(flag.name);
-    let name: &'static str = Box::leak(format!("--{long}").into_boxed_str());
+fn switch_value<'v>(
+    spec: &'static Spec<'static>,
+    flag: &Flag<'static>,
+    value: &'v [u8],
+) -> Error<'static, 'v> {
+    let name = flag
+        .longs
+        .first()
+        .copied()
+        .and_then(|long| prefixed_long_flag(spec, long))
+        .unwrap_or(flag.name);
     Error::InvalidValue(Box::new(InvalidValue {
         name,
         value: String::from_utf8_lossy(value).into_owned(),
@@ -195,6 +237,7 @@ fn switch_value<'v>(flag: &Flag<'static>, value: &'v [u8]) -> Error<'static, 'v>
 /// The parser drops it and answers the request, so the word has to be found in `argv`: the
 /// first spelling of a help or version request is the one the parser just answered.
 fn builtin_switch_value<'v>(
+    spec: &'static Spec<'static>,
     flag: &Flag<'static>,
     argv: &[&'v OsStr],
 ) -> Result<(), Error<'static, 'v>> {
@@ -211,7 +254,7 @@ fn builtin_switch_value<'v>(
             None => (body, None),
         };
         if matches!(spelling, b"help" | b"version") {
-            return value.map_or(Ok(()), |value| Err(switch_value(flag, value)));
+            return value.map_or(Ok(()), |value| Err(switch_value(spec, flag, value)));
         }
     }
     Ok(())

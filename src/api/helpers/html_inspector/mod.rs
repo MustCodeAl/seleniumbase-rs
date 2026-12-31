@@ -35,14 +35,19 @@
 //!
 //! let html = r#"<html><head><title>Shop</title></head>
 //!     <body><main><h1>Shop</h1><img src="logo.png"></main></body></html>"#;
-//! let result = HtmlInspector::inspect(html).unwrap();
+//! let result = HtmlInspector::inspect(html)?;
 //!
 //! assert!(result.has_errors());
-//! let issue = result.issues.iter().find(|i| i.rule == "image-alt").unwrap();
+//! let issue = result
+//!     .issues
+//!     .iter()
+//!     .find(|i| i.rule == "image-alt")
+//!     .ok_or("expected image-alt issue")?;
 //! assert_eq!(
 //!     issue.selector.as_deref(),
 //!     Some("html:nth-of-type(1) > body:nth-of-type(1) > main:nth-of-type(1) > img:nth-of-type(1)")
 //! );
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 mod rules;

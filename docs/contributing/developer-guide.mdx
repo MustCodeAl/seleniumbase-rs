@@ -600,63 +600,71 @@ capability trait.
 <LayoutTree>
 <LayoutDir name="api" note="BaseCase (base_case.rs, base_case_impls/, base_case_parts/), builders, engines, recording, scenario">
 <LayoutFile name="base_case.rs" note="the BaseCase struct and its constructors" />
-<LayoutDir name="base_case_impls" open note="BaseCase helpers, one file per domain">
+<LayoutDir name="base_case_impls" open note="BaseCase helpers grouped by domain">
+<LayoutDir name="dom" open note="DOM, navigation, input, and storage helpers">
 <LayoutFile name="base_case_impl_actions.rs" note="action chains and input helpers" />
-<LayoutFile name="base_case_impl_addon.rs" note="add-on helpers" />
 <LayoutFile name="base_case_impl_alerts.rs" note="alerts" />
+<LayoutFile name="base_case_impl_common.rs" note="helpers shared by the domain files" />
+<LayoutFile name="base_case_impl_dom.rs" note="DOM helpers" />
+<LayoutFile name="base_case_impl_downloads.rs" note="downloads" />
+<LayoutFile name="base_case_impl_highlight.rs" note="highlighting elements" />
+<LayoutFile name="base_case_impl_links.rs" note="links" />
+<LayoutFile name="base_case_impl_media.rs" note="media helpers" />
+<LayoutFile name="base_case_impl_mouse.rs" note="mouse helpers" />
+<LayoutFile name="base_case_impl_nav.rs" note="navigation helpers" />
+<LayoutFile name="base_case_impl_shadow.rs" note="shadow DOM helpers" />
+<LayoutFile name="base_case_impl_storage.rs" note="cookies and storage" />
+<LayoutFile name="base_case_impl_switching.rs" note="window and frame switching" />
+<LayoutFile name="base_case_impl_window.rs" note="window helpers" />
+</LayoutDir>
+<LayoutDir name="engines" open note="Browser, CDP, BiDi, driver, and recorder helpers">
+<LayoutFile name="base_case_impl_addon.rs" note="add-on helpers" />
 <LayoutFile name="base_case_impl_bidi.rs" note="WebDriver BiDi event streaming" />
 <LayoutFile name="base_case_impl_browser.rs" note="browser helpers" />
 <LayoutFile name="base_case_impl_builders.rs" note="builder helpers" />
 <LayoutFile name="base_case_impl_cdp_page.rs" note="CDP page helpers" />
-<LayoutFile name="base_case_impl_cdp_tests.rs" note="tests of the CDP helpers" />
-<LayoutFile name="base_case_impl_charts.rs" note="charts" />
-<LayoutFile name="base_case_impl_common.rs" note="helpers shared by the domain files" />
-<LayoutFile name="base_case_impl_cookie_tests.rs" note="tests of the cookie helpers" />
 <LayoutFile name="base_case_impl_debug.rs" note="debug helpers" />
-<LayoutFile name="base_case_impl_demo_tests.rs" note="tests of the demo helpers" />
-<LayoutFile name="base_case_impl_dialog_inspector.rs" note="the dialog inspector" />
-<LayoutFile name="base_case_impl_dom.rs" note="DOM helpers" />
-<LayoutFile name="base_case_impl_downloads.rs" note="downloads" />
-<LayoutFile name="base_case_impl_driver_tests.rs" note="tests of the driver helpers" />
 <LayoutFile name="base_case_impl_drivers.rs" note="driver helpers" />
-<LayoutFile name="base_case_impl_element_tests.rs" note="tests of the element helpers" />
 <LayoutFile name="base_case_impl_esc.rs" note="ending a test when ESC is pressed" />
 <LayoutFile name="base_case_impl_evidence.rs" note="evidence capture helpers" />
-<LayoutFile name="base_case_impl_extra.rs" note="extra helpers" />
-<LayoutFile name="base_case_impl_extra_ops.rs" note="extra operations" />
-<LayoutFile name="base_case_impl_extra_tests.rs" note="tests of the extra helpers" />
-<LayoutFile name="base_case_impl_form_tests.rs" note="tests of the form helpers" />
-<LayoutFile name="base_case_impl_frame_tests.rs" note="tests of the frame helpers" />
-<LayoutFile name="base_case_impl_gui.rs" note="GUI helpers" />
-<LayoutFile name="base_case_impl_highlight.rs" note="highlighting elements" />
-<LayoutFile name="base_case_impl_highlight_tests.rs" note="tests of highlighting" />
-<LayoutFile name="base_case_impl_jslibs.rs" note="JavaScript libraries injected into the page" />
-<LayoutFile name="base_case_impl_links.rs" note="links" />
-<LayoutFile name="base_case_impl_logs_tests.rs" note="tests of the log helpers" />
-<LayoutFile name="base_case_impl_masterqa.rs" note="MasterQA helpers" />
-<LayoutFile name="base_case_impl_media.rs" note="media helpers" />
-<LayoutFile name="base_case_impl_misc.rs" note="miscellaneous helpers" />
-<LayoutFile name="base_case_impl_misc_calls_tests.rs" note="tests of the miscellaneous calls" />
-<LayoutFile name="base_case_impl_mouse.rs" note="mouse helpers" />
-<LayoutFile name="base_case_impl_mouse_tests.rs" note="tests of the mouse helpers" />
-<LayoutFile name="base_case_impl_nav.rs" note="navigation helpers" />
-<LayoutFile name="base_case_impl_parity.rs" note="parity helpers" />
-<LayoutFile name="base_case_impl_pdf_html.rs" note="PDF and HTML helpers" />
-<LayoutFile name="base_case_impl_presentations.rs" note="presentations" />
-<LayoutFile name="base_case_impl_pure_cdp_tests.rs" note="tests of BaseCase on a direct CDP attachment" />
 <LayoutFile name="base_case_impl_rec_cdp.rs" note="recorder helpers for CDP" />
 <LayoutFile name="base_case_impl_recorder.rs" note="recorder helpers" />
 <LayoutFile name="base_case_impl_replay.rs" note="replay helpers" />
 <LayoutFile name="base_case_impl_runtime.rs" note="runtime, HAR, and screencast helpers" />
-<LayoutFile name="base_case_impl_shadow.rs" note="shadow DOM helpers" />
-<LayoutFile name="base_case_impl_storage.rs" note="cookies and storage" />
-<LayoutFile name="base_case_impl_switch_tests.rs" note="tests of window and frame switching" />
-<LayoutFile name="base_case_impl_switching.rs" note="window and frame switching" />
+</LayoutDir>
+<LayoutDir name="features" open note="Charts, tours, presentations, GUI, and parity helpers">
+<LayoutFile name="base_case_impl_charts.rs" note="charts" />
+<LayoutFile name="base_case_impl_dialog_inspector.rs" note="the dialog inspector" />
+<LayoutFile name="base_case_impl_extra.rs" note="extra helpers" />
+<LayoutFile name="base_case_impl_extra_ops.rs" note="extra operations" />
+<LayoutFile name="base_case_impl_gui.rs" note="GUI helpers" />
+<LayoutFile name="base_case_impl_jslibs.rs" note="JavaScript libraries injected into the page" />
+<LayoutFile name="base_case_impl_masterqa.rs" note="MasterQA helpers" />
+<LayoutFile name="base_case_impl_misc.rs" note="miscellaneous helpers" />
+<LayoutFile name="base_case_impl_parity.rs" note="parity helpers" />
+<LayoutFile name="base_case_impl_pdf_html.rs" note="PDF and HTML helpers" />
+<LayoutFile name="base_case_impl_presentations.rs" note="presentations" />
 <LayoutFile name="base_case_impl_test_data.rs" note="test data helpers" />
-<LayoutFile name="base_case_impl_text_tests.rs" note="tests of the text helpers" />
 <LayoutFile name="base_case_impl_tours.rs" note="tours" />
+</LayoutDir>
+<LayoutDir name="tests" open note="Unit tests of the BaseCase helpers">
+<LayoutFile name="base_case_impl_cdp_tests.rs" note="tests of the CDP helpers" />
+<LayoutFile name="base_case_impl_cookie_tests.rs" note="tests of the cookie helpers" />
+<LayoutFile name="base_case_impl_demo_tests.rs" note="tests of the demo helpers" />
+<LayoutFile name="base_case_impl_driver_tests.rs" note="tests of the driver helpers" />
+<LayoutFile name="base_case_impl_element_tests.rs" note="tests of the element helpers" />
+<LayoutFile name="base_case_impl_extra_tests.rs" note="tests of the extra helpers" />
+<LayoutFile name="base_case_impl_form_tests.rs" note="tests of the form helpers" />
+<LayoutFile name="base_case_impl_frame_tests.rs" note="tests of the frame helpers" />
+<LayoutFile name="base_case_impl_highlight_tests.rs" note="tests of highlighting" />
+<LayoutFile name="base_case_impl_logs_tests.rs" note="tests of the log helpers" />
+<LayoutFile name="base_case_impl_misc_calls_tests.rs" note="tests of the miscellaneous calls" />
+<LayoutFile name="base_case_impl_mouse_tests.rs" note="tests of the mouse helpers" />
+<LayoutFile name="base_case_impl_pure_cdp_tests.rs" note="tests of BaseCase on a direct CDP attachment" />
+<LayoutFile name="base_case_impl_switch_tests.rs" note="tests of window and frame switching" />
+<LayoutFile name="base_case_impl_text_tests.rs" note="tests of the text helpers" />
 <LayoutFile name="base_case_impl_traffic_tests.rs" note="tests of the traffic helpers" />
-<LayoutFile name="base_case_impl_window.rs" note="window helpers" />
+</LayoutDir>
 </LayoutDir>
 <LayoutDir name="base_case_parts" open note="BaseCase action, check, alias, and wait parts">
 <LayoutFile name="actions.rs" note="action part helpers" />
@@ -781,6 +789,7 @@ Launch and session plumbing:
 <LayoutFile name="reuse.rs" note="reused sessions and --crumbs" />
 <LayoutDir name="session" open note="BrowserSession, the WebDriver wrapper and the CDP session cache">
 <LayoutFile name="bidi.rs" note="BiDi WebSocket event streaming" />
+<LayoutFile name="bidi_tests.rs" note="unit tests for BiDi event streaming" />
 <LayoutFile name="browser_session.rs" note="core BrowserSession implementation and state" />
 <LayoutFile name="capabilities.rs" note="the capabilities each browser is asked for" />
 <LayoutFile name="cdp.rs" note="DevTools commands of the session" />

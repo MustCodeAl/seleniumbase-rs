@@ -172,7 +172,7 @@ jobs:
           cp completions-out/* "$stage/completions/"
           cp man/man1/*.1 "$stage/man/man1/"
           cp .warp/workflows/*.yaml "$stage/warp/workflows/"
-          cp README.md LICENSE "$stage/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "$stage/"
           # The binaries sit at the archive's root, as bin-dir in crates/cli/Cargo.toml says.
           tar -C "$stage" -czf "dist/$name.tgz" .
           tar -tzf "dist/$name.tgz"
@@ -188,7 +188,7 @@ jobs:
           Copy-Item completions-out/* "$stage/completions/"
           Copy-Item man/man1/*.1 "$stage/man/man1/"
           Copy-Item .warp/workflows/*.yaml "$stage/warp/workflows/"
-          Copy-Item README.md, LICENSE "$stage/"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "$stage/"
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
           Get-ChildItem dist
 

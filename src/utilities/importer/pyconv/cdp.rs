@@ -794,6 +794,22 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     Ty::Unknown,
                 )
             }
+            _ => {
+                if let Some(rendered) = self.cdp_emulation_and_ui_call(method, args)? {
+                    return Ok(Some(rendered));
+                }
+                return self.cdp_selector_call(method, args);
+            }
+        };
+        Ok(Some(rendered))
+    }
+
+    fn cdp_emulation_and_ui_call(
+        &mut self,
+        method: &str,
+        args: &[Arg<'src, A>],
+    ) -> TResult<Option<Rendered>> {
+        let rendered = match method {
             "emulate_color_scheme" => {
                 let variant = match args.first() {
                     Some(Arg::Pos(Expr::Str(scheme))) => map_color_scheme_variant(scheme.as_ref())?,
@@ -921,7 +937,7 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     Ty::Unit,
                 )
             }
-            _ => return self.cdp_selector_call(method, args),
+            _ => return Ok(None),
         };
         Ok(Some(rendered))
     }

@@ -537,10 +537,10 @@ impl Emulation {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn set_network_state(
         &self,
-        state: crate::api::traits::NetworkState,
+        state: crate::base::net::NetworkState,
     ) -> Result<(), SeleniumBaseError> {
         self.network_throttle(&NetworkThrottle {
-            offline: matches!(state, crate::api::traits::NetworkState::Offline),
+            offline: matches!(state, crate::base::net::NetworkState::Offline),
             ..NetworkThrottle::default()
         })
         .await
@@ -552,7 +552,7 @@ impl Emulation {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn go_offline(&self) -> Result<(), SeleniumBaseError> {
-        self.set_network_state(crate::api::traits::NetworkState::Offline)
+        self.set_network_state(crate::base::net::NetworkState::Offline)
             .await
     }
 
@@ -562,7 +562,7 @@ impl Emulation {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
     pub async fn go_online(&self) -> Result<(), SeleniumBaseError> {
-        self.set_network_state(crate::api::traits::NetworkState::Online)
+        self.set_network_state(crate::base::net::NetworkState::Online)
             .await
     }
 

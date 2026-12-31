@@ -236,10 +236,11 @@ mod tests {
             json!({ "identifier": "id-1" }),
         );
         mock.reply("Runtime.evaluate", Value::Object(serde_json::Map::new()));
-        let _page = browser
+        let page = browser
             .default_page()
             .await
             .expect("default page should succeed");
+        assert_eq!(page.id(), "T1");
 
         let policy = BrowserPolicy::new()
             .intercept_rule(Rule::modify().remove_header_prefix("sec-ch-"))

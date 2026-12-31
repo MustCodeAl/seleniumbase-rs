@@ -69,7 +69,7 @@ fn packages() -> Vec<Package> {
 use seleniumbase_rs_plugin::Package;
 
 let script = Package::style("body { zoom: 0.9 }").everywhere().init_script();
-assert!(script.unwrap().contains("zoom: 0.9"));
+assert!(script.is_some_and(|s| s.contains("zoom: 0.9")));
 // A package that does not say where it loads has no init script.
 assert!(Package::script("window.x = 1").init_script().is_none());
 ```

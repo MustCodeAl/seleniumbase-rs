@@ -66,14 +66,15 @@ use seleniumbase_rs_plugin::PluginSet;
 use seleniumbase_rs_plugin_testing::{block_on, Call, RecordingPage};
 
 #[test]
-fn every_page_says_hello() {
+fn every_page_says_hello() -> Result<(), Box<dyn std::error::Error>> {
     let page = RecordingPage::new();
-    let set = PluginSet::strict().with(Hello).unwrap();
-    block_on(set.on_page_created(&page)).unwrap();
+    let set = PluginSet::strict().with(Hello)?;
+    block_on(set.on_page_created(&page))?;
     assert_eq!(
         page.calls(),
         [Call::InitScript("console.log('hello from a plugin')".into())]
     );
+    Ok(())
 }
 ```
 

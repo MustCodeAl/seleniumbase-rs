@@ -664,8 +664,11 @@ impl SeleniumBaseError {
     /// ```
     /// use seleniumbase_rs::SeleniumBaseError;
     ///
-    /// let hint = SeleniumBaseError::element_not_found("lnk=Home").hint().unwrap();
+    /// let hint = SeleniumBaseError::element_not_found("lnk=Home")
+    ///     .hint()
+    ///     .ok_or("expected remediation hint")?;
     /// assert!(hint.contains("link="), "{hint}");
+    /// # Ok::<(), &'static str>(())
     /// ```
     #[must_use]
     pub fn hint(&self) -> Option<String> {

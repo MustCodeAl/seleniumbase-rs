@@ -450,6 +450,163 @@ fn parse_release_info(val: &Value) -> Result<ReleaseInfo, String> {
     Ok(ReleaseInfo { tag_name, assets })
 }
 
+#[derive(Debug)]
+enum UpgradeFetchError {
+    FetchRelease {
+        url: String,
+        source: reqwest::Error,
+    },
+    ReleaseStatus {
+        url: String,
+        status: reqwest::StatusCode,
+    },
+    ReleaseJson(reqwest::Error),
+    ReleaseMetadata(String),
+    DownloadSums(reqwest::Error),
+    SumsStatus(reqwest::StatusCode),
+    ReadSums(reqwest::Error),
+    MissingChecksum {
+        archive: String,
+        sums: String,
+    },
+    DownloadArchive(reqwest::Error),
+    ArchiveStatus(reqwest::StatusCode),
+    ReadArchive(reqwest::Error),
+    ChecksumMismatch {
+        archive: String,
+        expected: String,
+        actual: String,
+    },
+}
+
+impl std::fmt::Display for UpgradeFetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::FetchRelease { url, source } => write!(f, "failed to fetch {url}: {source}"),
+            Self::ReleaseStatus { url, status } => {
+                write!(f, "release lookup {url} returned HTTP {status}")
+            }
+            Self::ReleaseJson(err) => write!(f, "invalid release metadata JSON: {err}"),
+            Self::ReleaseMetadata(msg) => write!(f, "invalid release metadata: {msg}"),
+            Self::DownloadSums(err) => write!(f, "failed to download SHA256SUMS: {err}"),
+            Self::SumsStatus(status) => {
+                write!(f, "SHA256SUMS download returned HTTP {status}")
+            }
+            Self::ReadSums(err) => write!(f, "failed to read SHA256SUMS: {err}"),
+            Self::MissingChecksum { archive, sums } => {
+                write!(f, "no SHA-256 entry for {archive} in {sums}")
+            }
+            Self::DownloadArchive(err) => write!(f, "failed to download archive: {err}"),
+            Self::ArchiveStatus(status) => write!(f, "archive download returned HTTP {status}"),
+            Self::ReadArchive(err) => write!(f, "failed to read archive bytes: {err}"),
+            Self::ChecksumMismatch {
+                archive,
+                expected,
+                actual,
+            } => write!(
+                f,
+                "SHA-256 checksum mismatch for {archive} (expected {expected}, got {actual})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for UpgradeFetchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::FetchRelease { source, .. }
+            | Self::ReleaseJson(source)
+            | Self::DownloadSums(source)
+            | Self::ReadSums(source)
+            | Self::DownloadArchive(source)
+            | Self::ReadArchive(source) => Some(source),
+            Self::ReleaseStatus { .. }
+            | Self::ReleaseMetadata(_)
+            | Self::SumsStatus(_)
+            | Self::MissingChecksum { .. }
+            | Self::ArchiveStatus(_)
+            | Self::ChecksumMismatch { .. } => None,
+        }
+    }
+}
+
+async fn fetch_release_info(
+    client: &reqwest::Client,
+    opts: &SelfUpgradeOptions,
+) -> Result<ReleaseInfo, UpgradeFetchError> {
+    let base = opts.api_base.trim_end_matches('/');
+    let url = match &opts.version {
+        Some(tag) => format!("{base}/tags/{}", normalize_tag(tag)),
+        None => format!("{base}/latest"),
+    };
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|source| UpgradeFetchError::FetchRelease {
+            url: url.clone(),
+            source,
+        })?;
+    if !resp.status().is_success() {
+        return Err(UpgradeFetchError::ReleaseStatus {
+            url,
+            status: resp.status(),
+        });
+    }
+    let val = resp
+        .json::<Value>()
+        .await
+        .map_err(UpgradeFetchError::ReleaseJson)?;
+    parse_release_info(&val).map_err(UpgradeFetchError::ReleaseMetadata)
+}
+
+async fn download_verified_archive(
+    client: &reqwest::Client,
+    archive_asset: &ReleaseAsset,
+    sums_asset: &ReleaseAsset,
+) -> Result<Vec<u8>, UpgradeFetchError> {
+    let sums_resp = client
+        .get(&sums_asset.browser_download_url)
+        .send()
+        .await
+        .map_err(UpgradeFetchError::DownloadSums)?;
+    if !sums_resp.status().is_success() {
+        return Err(UpgradeFetchError::SumsStatus(sums_resp.status()));
+    }
+    let sums_text = sums_resp
+        .text()
+        .await
+        .map_err(UpgradeFetchError::ReadSums)?;
+    let expected_hash = parse_sha256_sums(&sums_text, &archive_asset.name).ok_or_else(|| {
+        UpgradeFetchError::MissingChecksum {
+            archive: archive_asset.name.clone(),
+            sums: sums_asset.name.clone(),
+        }
+    })?;
+
+    let archive_resp = client
+        .get(&archive_asset.browser_download_url)
+        .send()
+        .await
+        .map_err(UpgradeFetchError::DownloadArchive)?;
+    if !archive_resp.status().is_success() {
+        return Err(UpgradeFetchError::ArchiveStatus(archive_resp.status()));
+    }
+    let archive_bytes = archive_resp
+        .bytes()
+        .await
+        .map_err(UpgradeFetchError::ReadArchive)?;
+    let actual_hash = sha256_hex(&archive_bytes);
+    if actual_hash != expected_hash {
+        return Err(UpgradeFetchError::ChecksumMismatch {
+            archive: archive_asset.name.clone(),
+            expected: expected_hash,
+            actual: actual_hash,
+        });
+    }
+    Ok(archive_bytes.to_vec())
+}
+
 async fn run_archive_upgrade(
     opts: &SelfUpgradeOptions,
     exe: &Path,
@@ -469,35 +626,10 @@ async fn run_archive_upgrade(
             return 1;
         }
     };
-    let base = opts.api_base.trim_end_matches('/');
-    let url = match &opts.version {
-        Some(tag) => format!("{base}/tags/{}", normalize_tag(tag)),
-        None => format!("{base}/latest"),
-    };
-    let release: ReleaseInfo = match client.get(&url).send().await {
-        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
-            Ok(val) => match parse_release_info(&val) {
-                Ok(parsed) => parsed,
-                Err(e) => {
-                    let _ = writeln!(err, "sbrs upgrade: invalid release metadata: {e}");
-                    return 1;
-                }
-            },
-            Err(e) => {
-                let _ = writeln!(err, "sbrs upgrade: invalid release metadata JSON: {e}");
-                return 1;
-            }
-        },
-        Ok(resp) => {
-            let _ = writeln!(
-                err,
-                "sbrs upgrade: release lookup {url} returned HTTP {}",
-                resp.status()
-            );
-            return 1;
-        }
-        Err(e) => {
-            let _ = writeln!(err, "sbrs upgrade: failed to fetch {url}: {e}");
+    let release = match fetch_release_info(&client, opts).await {
+        Ok(info) => info,
+        Err(msg) => {
+            let _ = writeln!(err, "sbrs upgrade: {msg}");
             return 1;
         }
     };
@@ -577,67 +709,13 @@ async fn run_archive_upgrade(
         return 0;
     }
 
-    let sums_text = match client.get(&sums_asset.browser_download_url).send().await {
-        Ok(r) if r.status().is_success() => match r.text().await {
-            Ok(t) => t,
-            Err(e) => {
-                let _ = writeln!(err, "sbrs upgrade: failed to read SHA256SUMS: {e}");
-                return 1;
-            }
-        },
-        Ok(r) => {
-            let _ = writeln!(
-                err,
-                "sbrs upgrade: SHA256SUMS download returned HTTP {}",
-                r.status()
-            );
-            return 1;
-        }
-        Err(e) => {
-            let _ = writeln!(err, "sbrs upgrade: failed to download SHA256SUMS: {e}");
+    let archive_bytes = match download_verified_archive(&client, archive_asset, sums_asset).await {
+        Ok(bytes) => bytes,
+        Err(msg) => {
+            let _ = writeln!(err, "sbrs upgrade: {msg}");
             return 1;
         }
     };
-    let Some(expected_hash) = parse_sha256_sums(&sums_text, &archive_asset.name) else {
-        let _ = writeln!(
-            err,
-            "sbrs upgrade: no SHA-256 entry for {} in {}",
-            archive_asset.name, sums_asset.name
-        );
-        return 1;
-    };
-
-    let archive_bytes = match client.get(&archive_asset.browser_download_url).send().await {
-        Ok(r) if r.status().is_success() => match r.bytes().await {
-            Ok(b) => b,
-            Err(e) => {
-                let _ = writeln!(err, "sbrs upgrade: failed to read archive bytes: {e}");
-                return 1;
-            }
-        },
-        Ok(r) => {
-            let _ = writeln!(
-                err,
-                "sbrs upgrade: archive download returned HTTP {}",
-                r.status()
-            );
-            return 1;
-        }
-        Err(e) => {
-            let _ = writeln!(err, "sbrs upgrade: failed to download archive: {e}");
-            return 1;
-        }
-    };
-
-    let actual_hash = sha256_hex(&archive_bytes);
-    if actual_hash != expected_hash {
-        let _ = writeln!(
-            err,
-            "sbrs upgrade: SHA-256 checksum mismatch for {} (expected {expected_hash}, got {actual_hash})",
-            archive_asset.name
-        );
-        return 1;
-    }
 
     let archive_name = archive_asset.name.clone();
     let exe_owned = exe.to_path_buf();
