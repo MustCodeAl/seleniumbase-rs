@@ -69,7 +69,9 @@ mod blocked_tests {
     fn blocklists_add_up_without_repeats() {
         let mut blocked = Vec::new();
         add_blocked(&mut blocked, &json!({ "urls": ["a", "b"] }));
-        add_blocked(&mut blocked, &json!({ "urls": ["b", "c", 3] }));
+        let mixed_urls: serde_json::Value =
+            serde_json::from_str(r#"{"urls":["b","c",3]}"#).expect("valid JSON fixture");
+        add_blocked(&mut blocked, &mixed_urls);
         add_blocked(&mut blocked, &json!({}));
         assert_eq!(blocked, ["a", "b", "c"]);
     }

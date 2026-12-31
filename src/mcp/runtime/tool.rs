@@ -662,7 +662,8 @@ mod tests {
 
     #[test]
     fn renaming_moves_a_value_and_leaves_other_arguments_alone() {
-        let mut a = args(json!({ "dropdown_selector": "#c", "option": "x" }));
+        let selector = "#c";
+        let mut a = args(json!({ "dropdown_selector": selector, "option": "x" }));
         a.rename("dropdown_selector", "selector");
         assert_eq!(a.str("selector").expect("str should succeed"), "#c");
         assert!(

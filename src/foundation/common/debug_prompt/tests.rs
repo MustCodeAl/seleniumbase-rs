@@ -66,7 +66,7 @@ impl PromptPage for FakePage {
         match expression {
             "1 + 1" => Ok(serde_json::json!(2)),
             "document.title" => Ok(serde_json::json!("Login")),
-            "obj" => Ok(serde_json::json!({ "a": 1, "b": [1, 2] })),
+            "obj" => Ok(serde_json::from_str(r#"{"a":1,"b":[1,2]}"#).expect("valid JSON fixture")),
 
             other => Err(browser_error(&format!("ReferenceError: {other}"))),
         }

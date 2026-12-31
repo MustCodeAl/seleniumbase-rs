@@ -788,10 +788,11 @@ async fn failures_are_reports(mcp: &mut Client, engine: Engine, base: &str) {
     );
     assert!(gone.text.contains("next steps:"), "{}", gone.text);
 
+    let bad_selector = "div[";
     let bad = mcp
         .call(
             "click_element",
-            json!({ "selector": "div[", "timeout": 0.5 }),
+            json!({ "selector": bad_selector, "timeout": 0.5 }),
         )
         .await
         .failed();

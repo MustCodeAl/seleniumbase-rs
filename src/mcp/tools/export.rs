@@ -473,14 +473,15 @@ mod tests {
 
     #[test]
     fn the_two_servers_spellings_of_a_call_give_the_same_step() {
+        let selector = "#c";
         let cdp = replay(&call(
             "select_option",
-            json!({ "dropdown_selector": "#c", "value": "2", "by": "index" }),
+            json!({ "dropdown_selector": selector, "value": "2", "by": "index" }),
             true,
         ));
         let sb = replay(&call(
             "select_option_by_index",
-            json!({ "dropdown_selector": "#c", "option": 2 }),
+            json!({ "dropdown_selector": selector, "option": 2 }),
             true,
         ));
         assert_eq!(cdp, sb);

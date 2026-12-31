@@ -208,7 +208,8 @@ mod tests {
             json!({}),
             json!({ "urls": "a" }),
             json!({ "urls": ["b", 3] }),
-            json!({ "urlPatterns": [{ "urlPattern": "b", "block": true }] }),
+            serde_json::from_str(r#"{"urlPatterns":[{"urlPattern":"b","block":true}]}"#)
+                .expect("valid JSON fixture"),
             Value::Null,
         ] {
             let error = merge_blocked_urls(&mut known, &params)

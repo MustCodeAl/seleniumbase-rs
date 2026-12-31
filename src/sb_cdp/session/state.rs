@@ -748,17 +748,15 @@ impl Emulation {
         } else {
             json!({ "enabled": false })
         };
+        let metrics_params = json!({
+            "width": metrics.width,
+            "height": metrics.height,
+            "deviceScaleFactor": metrics.pixel_ratio,
+            "mobile": device.is_mobile(),
+        });
         self.tab
             .execute_ordered(vec![
-                (
-                    "Emulation.setDeviceMetricsOverride",
-                    json!({
-                        "width": metrics.width,
-                        "height": metrics.height,
-                        "deviceScaleFactor": metrics.pixel_ratio,
-                        "mobile": device.is_mobile(),
-                    }),
-                ),
+                ("Emulation.setDeviceMetricsOverride", metrics_params),
                 ("Emulation.setTouchEmulationEnabled", touch_params),
             ])
             .await?;

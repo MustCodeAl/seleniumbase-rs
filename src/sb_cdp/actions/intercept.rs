@@ -87,11 +87,12 @@ impl TabIntercept {
         let mut events = tab.events();
         let auth = tab.data().browser.proxy_auth();
         auth.mark_intercepted(&tab.data().session);
+        let all_urls = "*";
         let enabled = tab
             .execute(
                 "Fetch.enable",
                 json!({
-                    "patterns": [{ "urlPattern": "*" }],
+                    "patterns": [{ "urlPattern": all_urls }],
                     "handleAuthRequests": auth.handles_auth(&tab.data().session),
                 }),
             )
