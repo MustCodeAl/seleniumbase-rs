@@ -276,11 +276,11 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// The figment error of the first value that is not a setting of its type; it carries the
+    /// The layer error of the first value that is not a setting of its type; it carries the
     /// metadata of the layer the value came from and the path of the key.
     pub(crate) fn extract(
         layers: &[&crate::config::layers::Layer],
-    ) -> Result<Self, Box<figment::Error>> {
+    ) -> Result<Self, Box<crate::config::layers::LayerError>> {
         crate::config::layers::extract_with(layers, |settings: &mut Self, inputs| {
             settings.browser.switches.retain(|_, on| *on);
             settings.replay(inputs)
@@ -344,7 +344,7 @@ pub struct SettingsCheck {
 pub use crate::config::layers::SettingsProblem;
 
 /// The value that is the default of the setting at `path` of the serialized settings.
-pub(crate) fn empty_at(path: &str) -> Option<figment::value::Value> {
+pub(crate) fn empty_at(path: &str) -> Option<crate::config::layers::Value> {
     use crate::config::layers::{flag, no_items, nothing, probe_layer};
 
     [nothing(), no_items(), flag(/* on = */ false)]
@@ -1206,35 +1206,32 @@ impl Settings {
 
 #[cfg(test)]
 mod extract_tests {
-    use figment::Metadata;
-    use figment::value::{Dict, Empty, Tag, Value};
-
     use super::*;
-    use crate::config::layers::{Layer, nothing, put};
+    use crate::config::layers::{Dict, Layer, SourceMeta, Value, nothing, put};
 
     fn text(value: &str) -> Value {
-        Value::String(Tag::Default, value.to_owned())
+        Value::String(value.to_owned())
     }
 
     #[test]
     fn the_default_of_a_setting_the_serializer_leaves_out_is_the_value_its_type_accepts() {
         assert!(matches!(
             empty_at("browser.debugging_port"),
-            Some(Value::Empty(_, Empty::None))
+            Some(Value::Null)
         ));
         assert!(matches!(
             empty_at("browser.extensions"),
-            Some(Value::Array(_, items)) if items.is_empty()
+            Some(Value::Array(items)) if items.is_empty()
         ));
         assert!(matches!(
             empty_at("report.dashboard"),
-            Some(Value::Bool(_, false))
+            Some(Value::Bool(false))
         ));
         assert!(matches!(
             empty_at("run.timeout_multiplier"),
-            Some(Value::Empty(_, Empty::None))
+            Some(Value::Null)
         ));
-        assert!(matches!(empty_at("test.runner"), Some(Value::Empty(..))));
+        assert!(matches!(empty_at("test.runner"), Some(Value::Null)));
         assert!(empty_at("run.no_such_field").is_none());
     }
 
@@ -1246,8 +1243,8 @@ mod extract_tests {
         let mut high = Dict::new();
         put(&mut high, "run.timeout_multiplier", nothing());
         put(&mut high, "test.runner", nothing());
-        let low = Layer::new(Metadata::named("low"), low);
-        let high = Layer::new(Metadata::named("high"), high);
+        let low = Layer::new(SourceMeta::named("low"), low);
+        let high = Layer::new(SourceMeta::named("high"), high);
         let over = Settings::extract(&[&low, &high]).expect("the layers are settings");
         let lone = Settings::extract(&[&low]).expect("the layer is settings");
         let seen = |settings: &Settings| {

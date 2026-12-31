@@ -1,4 +1,4 @@
-//! The settings file as a figment provider.
+//! Settings file reader producing a provenance-tracked [`Layer`].
 //!
 //! [`SettingsFile`] reads the file (TOML for a `.toml` name, JSON otherwise) into a [`Layer`]:
 //! the settings it gives, as a dictionary at the paths of the serialized
@@ -13,8 +13,7 @@
 //!   "800,600"`) are read as the text of their variable, by the same readers as the `SB_*`
 //!   variables, so that a value is refused in one place;
 //! * the tables and the settings of the other groups (`[run]`, `[test]`, `[report]`,
-//!   `[plugins]`, `[fingerprint]`) are handed on as written, and figment's extraction reads
-//!   them with serde;
+//!   `[plugins]`, `[fingerprint]`) are handed on as written, and extraction reads them with serde;
 //! * the nested tables `[browser]` and `[session]`, with the tables and maps inside them, are the
 //!   settings as `Settings` serializes them: they are handed on as written, beside the flat
 //!   keys, and a setting that a flat key and a nested table both give is written twice.
@@ -22,19 +21,16 @@
 //! A value that is refused names the file and the key as the file wrote it
 //! (`sbase_config.toml: headless: cannot parse bool: …`), and never repeats the value, which may
 //! be a secret.
-//!
-//! The type is crate-private: no figment type is part of the API of the crate.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use figment::value::{Dict, Map, Value};
-use figment::{Metadata, Profile, Provider};
-
 use crate::config::browser_options::{ArgList, FileEntries, canonical_entries};
 use crate::config::env_vars::row_of;
-use crate::config::layers::{Layer, Refused, SettingsProblem, describe, merge_into};
+use crate::config::layers::{
+    Layer, LayerError, Refused, SettingsProblem, SourceMeta, describe, merge_into,
+};
 use crate::config::test_options::{OptionSpec, TEST_OPTIONS, Variables, read_variables};
 use crate::config::text::{Given, text_of};
 use crate::error::SeleniumBaseError;
@@ -113,15 +109,9 @@ impl SettingsFile {
             });
         };
 
-        // The tables and the settings of a group are the file's own values; figment's
-        // extraction reads them with serde, as `check` finds out value by value.
-        let mut dict =
-            match Value::serialize(serde_json::Value::Object(groups)).map_err(|error| {
-                SeleniumBaseError::invalid_config(format!("{what}: {error:#}")).with_source(error)
-            })? {
-                Value::Dict(_, dict) => dict,
-                _ => Dict::new(),
-            };
+        // The tables and the settings of a group are the file's own values; extraction
+        // reads them with serde, as `check` finds out value by value.
+        let mut dict = groups;
 
         // The flat keys of the browser and the session are the text of their variable.
         let mut texts: BTreeMap<&'static str, String> = BTreeMap::new();
@@ -179,7 +169,7 @@ impl SettingsFile {
             inputs.give("SB_CHROMIUM_ARG", Given::Items(items.items().to_vec()));
         }
 
-        let metadata = Metadata::named(name).interpolater(move |_: &Profile, keys: &[&str]| {
+        let metadata = SourceMeta::named(name).with_interpolater(move |keys: &[String]| {
             let path = keys.join(".");
             written.get(&path).cloned().unwrap_or(path)
         });
@@ -199,7 +189,7 @@ impl SettingsFile {
     /// [`ErrorKind::InvalidConfig`](crate::ErrorKind::InvalidConfig) for the first value that is refused.
     pub(crate) fn extract_with<T>(
         &self,
-        extract: impl FnOnce(&Layer) -> Result<T, Box<figment::Error>>,
+        extract: impl FnOnce(&Layer) -> Result<T, Box<LayerError>>,
     ) -> Result<T, SeleniumBaseError> {
         if let Some(first) = self.refused.first() {
             return Err(SeleniumBaseError::invalid_config(inner_message(
@@ -217,7 +207,7 @@ impl SettingsFile {
     /// problem is found, and not only the first.
     pub(crate) fn check_with(
         &mut self,
-        mut probe: impl FnMut(&Layer) -> Result<(), Box<figment::Error>>,
+        mut probe: impl FnMut(&Layer) -> Result<(), Box<LayerError>>,
     ) -> Vec<Refused> {
         let mut problems = std::mem::take(&mut self.refused);
         // A value in each table of the file is the most that can be refused, so the loop ends;
@@ -249,10 +239,8 @@ impl SettingsFile {
         problems
     }
 
-    /// What a figment error says of a value of the file that serde refused (the file, the key as
-    /// the file wrote it, what is wrong), without the value itself when it is a string: it may be
-    /// a secret, and serde's own text quotes it (`invalid type: string "…", expected a boolean`).
-    fn refusal(&self, error: &figment::Error) -> String {
+    /// Formats a serde refusal from the file without repeating string values that may be secrets.
+    fn refusal(&self, error: &LayerError) -> String {
         let text = describe(error);
         match self.layer.text_at(&error.path) {
             Some(value) if !value.is_empty() => without_value(&text, value),
@@ -263,19 +251,6 @@ impl SettingsFile {
     /// The layer of the settings the file gives.
     pub(crate) fn into_layer(self) -> Layer {
         self.layer
-    }
-}
-
-impl Provider for SettingsFile {
-    fn metadata(&self) -> Metadata {
-        self.layer.metadata()
-    }
-
-    fn data(&self) -> Result<Map<Profile, Dict>, figment::Error> {
-        match self.refused.first() {
-            Some(refused) => Err(figment::Error::from(inner_message(&refused.problem.error))),
-            None => self.layer.data(),
-        }
     }
 }
 

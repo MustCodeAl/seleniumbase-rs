@@ -36,10 +36,9 @@
 //! ```
 
 use crate::base::options::{LaunchSwitch, WindowSize};
-use crate::config::layers::{flag, no_items, nothing, put};
+use crate::config::layers::{Dict, Value, flag, no_items, nothing, put, value_at};
 use crate::config::settings::empty_at;
 use crate::config::text::{self, Given, Inputs, OptionValue};
-use figment::value::{Dict, Value};
 use std::path::PathBuf;
 
 use crate::base::test_settings::TestData;
@@ -557,7 +556,7 @@ pub(crate) fn read_variables(raw: &dyn Fn(&str) -> Option<String>) -> Variables 
     // text it gave, and the setting is worked out when the sources are merged.
     let mut dict = Dict::new();
     let mut inputs = Inputs::default();
-    match Value::serialize(&scratch) {
+    match serde_json::to_value(&scratch) {
         Ok(whole) => {
             let size_given = var("SB_WINDOW_SIZE").is_some();
             for row in TEST_OPTIONS {
@@ -573,7 +572,7 @@ pub(crate) fn read_variables(raw: &dyn Fn(&str) -> Option<String>) -> Variables 
                     continue;
                 }
                 for (path, absent) in written_by(row) {
-                    match whole.find_ref(&path) {
+                    match value_at(&whole, &path) {
                         Some(value) => put(&mut dict, &path, value.clone()),
                         None => {
                             if let Some(value) = absent.value(&path) {
@@ -931,8 +930,11 @@ mod tests {
             problems,
             ..
         } = read_variables(&var);
-        let layer = crate::config::layers::Layer::new(figment::Metadata::named("test"), dict)
-            .with_inputs(inputs);
+        let layer = crate::config::layers::Layer::new(
+            crate::config::layers::SourceMeta::named("test"),
+            dict,
+        )
+        .with_inputs(inputs);
         let settings = Settings::extract(&[&layer]).expect("the variables extract");
         (settings, problems)
     }
@@ -1173,7 +1175,7 @@ mod tests {
         // there and `empty_at` finds nothing either, the source silently loses the value (a
         // later `skip_serializing_if` on a number or a text would do it). No row may be in that
         // state, so that such a change fails here and not as a lower source winning.
-        let whole = Value::serialize(Settings::default()).expect("the settings serialize");
+        let whole = serde_json::to_value(Settings::default()).expect("the settings serialize");
         for row in TEST_OPTIONS
             .iter()
             .filter(|row| row.kind.reads_env() && !row.env.is_empty())
@@ -1182,8 +1184,9 @@ mod tests {
                 if !matches!(absent, Absent::Default) {
                     continue;
                 }
+                let pointer = format!("/{}", path.replace('.', "/"));
                 assert!(
-                    whole.find_ref(&path).is_some() || empty_at(&path).is_some(),
+                    whole.pointer(&pointer).is_some() || empty_at(&path).is_some(),
                     "{}: {path} is left out of the serialized settings and no value stands for \
                      its default",
                     row.env

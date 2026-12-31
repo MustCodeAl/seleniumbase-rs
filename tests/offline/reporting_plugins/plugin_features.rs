@@ -12,18 +12,17 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-/// The commit of the plugins repository the manifest pins its dependencies to.
-/// Read from the manifest, so moving the pin is an edit of the two dependency
-/// lines and of the lockfile (`cargo update -p seleniumbase-rs-plugin`) only.
-fn pinned_rev(manifest: &Table) -> String {
-    let rev = source_spec(&manifest["dependencies"][PLUGINS_REPO_DEPS[0]])[3]
+/// The release tag of the plugins repository the manifest pins its dependencies to.
+/// Read from the manifest so moving the pin updates one tag across all plugin crates.
+fn pinned_tag(manifest: &Table) -> String {
+    let tag = source_spec(&manifest["dependencies"][PLUGINS_REPO_DEPS[0]])[2]
         .clone()
-        .expect("the plugin API dependency is pinned to a `rev`");
+        .expect("the plugin API dependency is pinned to a `tag`");
     assert!(
-        rev.len() == 40 && rev.bytes().all(|byte| byte.is_ascii_hexdigit()),
-        "`rev` is a full commit hash, not a branch or a short hash: {rev}"
+        tag.starts_with('v') && tag.len() >= 2,
+        "`tag` is a version tag like `v0.20.0`: {tag}"
     );
-    rev
+    tag
 }
 
 /// All dependencies on the plugins repository.
@@ -107,12 +106,13 @@ fn the_plugins_repo_dependencies_use_one_source_spec() {
 
     one_source(&manifest, &PLUGINS_REPO_DEPS).expect("one source should succeed");
 
+    let expected_tag = pinned_tag(&manifest);
     for name in PLUGINS_REPO_DEPS {
         let dependency = &manifest["dependencies"][name];
         assert_eq!(
-            source_spec(dependency)[3].as_deref(),
-            Some(pinned_rev(&manifest).as_str()),
-            "`{name}` is pinned to the same commit of the plugins repository"
+            source_spec(dependency)[2].as_deref(),
+            Some(expected_tag.as_str()),
+            "`{name}` is pinned to the same tag of the plugins repository"
         );
     }
     for name in OPTIONAL_PLUGINS_REPO_DEPS {
@@ -164,7 +164,7 @@ b = { version = "0.1", git = "https://example.test/repo", rev = "abc" }
 
 #[test]
 fn the_lockfile_resolves_both_to_one_package_source() {
-    let rev = pinned_rev(&read_table("Cargo.toml"));
+    let tag = pinned_tag(&read_table("Cargo.toml"));
     let lock = read_table("Cargo.lock");
     let packages = lock["package"].as_array().expect("[[package]] entries");
     let sources = |name: &str| -> Vec<String> {
@@ -178,8 +178,8 @@ fn the_lockfile_resolves_both_to_one_package_source() {
     let api = sources("seleniumbase-rs-plugin");
     assert_eq!(api.len(), 1, "one plugin API crate in the tree: {api:?}");
     assert!(
-        api[0].ends_with(&format!("#{rev}")),
-        "the lockfile pins {rev}: {}",
+        api[0].contains(&format!("?tag={tag}#")),
+        "the lockfile pins tag {tag}: {}",
         api[0]
     );
     let builtin = sources("seleniumbase-rs-plugins-builtin");
