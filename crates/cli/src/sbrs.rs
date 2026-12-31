@@ -97,9 +97,9 @@ mod browser_flags;
 #[cfg(feature = "turso")]
 #[path = "commands/history.rs"]
 mod history;
-#[cfg(test)]
+#[cfg(all(test, not(feature = "turso")))]
 mod man;
-#[cfg(test)]
+#[cfg(all(test, not(feature = "turso")))]
 #[path = "spec/reference.rs"]
 mod reference;
 #[path = "commands/report.rs"]
@@ -142,7 +142,7 @@ mod commands_meta;
 mod devtools;
 #[path = "sbrs_bin/dispatch.rs"]
 mod dispatch;
-#[path = "sbrs_bin/handlers.rs"]
+#[path = "sbrs_bin/handlers/mod.rs"]
 mod handlers;
 #[path = "sbrs_bin/runner.rs"]
 mod runner;

@@ -398,9 +398,13 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] if the element does not
     /// become visible, and [`ErrorKind::Gui`] if the native click
     /// fails.
-    pub async fn uc_gui_handle_captcha(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    pub async fn uc_gui_handle_captcha(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        self.wait_for_element_visible(css, self.timeout_secs).await?;
+        self.wait_for_element_visible(css, self.default_timeout)
+            .await?;
         self.gui_click_element(css).await
     }
 }

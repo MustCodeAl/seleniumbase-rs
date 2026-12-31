@@ -406,7 +406,7 @@ mod tests {
         } else if cfg!(target_os = "linux") {
             assert_eq!(programs, ["zenity", "kdialog"]);
         } else {
-            assert!(programs.is_empty());
+            assert_eq!(programs, [] as [&str; 0]);
         }
     }
 

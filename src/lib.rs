@@ -1,7 +1,7 @@
 //! # SeleniumBaseRust
 //!
 //! Async browser automation and end-to-end testing in Rust, tracking Python
-//! SeleniumBase 4.60.4.
+//! SeleniumBase 4.60.5.
 //!
 //! `seleniumbase-rs` ships two engines in one crate:
 //!

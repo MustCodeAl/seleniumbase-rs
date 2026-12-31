@@ -44,7 +44,10 @@ use turso::{Connection, Database};
 use zeroize::Zeroizing;
 
 use super::db;
-use crate::common::encryption::{NONCE_LEN, PBKDF2_ITERATIONS, SALT_LEN, TAG_LEN, derive_key};
+use crate::common::encryption::{
+    ARGON2ID_MEMORY_KIB, ARGON2ID_PASSES, NONCE_LEN, SALT_LEN, TAG_LEN, derive_argon2id_key,
+    derive_key,
+};
 use crate::error::{Result, SeleniumBaseError};
 
 const KIND: &str = "vault";
@@ -74,6 +77,38 @@ impl fmt::Debug for VaultKey {
     }
 }
 
+/// Key derivation parameters recorded in the vault header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VaultKdf {
+    /// Memory-hard Argon2id (used by all new vaults and passphrase rotations).
+    Argon2id { memory_kib: u32, passes: u32 },
+    /// Legacy PBKDF2-HMAC-SHA256 (read-only compatibility for existing v1 vaults).
+    Pbkdf2 { iterations: u32 },
+}
+
+impl VaultKdf {
+    const DEFAULT: Self = Self::Argon2id {
+        memory_kib: ARGON2ID_MEMORY_KIB,
+        passes: ARGON2ID_PASSES,
+    };
+
+    fn derive(self, passphrase: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
+        match self {
+            Self::Argon2id { memory_kib, passes } => {
+                derive_argon2id_key(passphrase, salt, memory_kib, passes)
+            }
+            Self::Pbkdf2 { iterations } => derive_key(passphrase, salt, iterations),
+        }
+    }
+
+    const fn upgraded(self) -> Self {
+        match self {
+            Self::Argon2id { .. } => self,
+            Self::Pbkdf2 { .. } => Self::DEFAULT,
+        }
+    }
+}
+
 /// An encrypted document store for browser profiles.
 ///
 /// Documents live in named collections (`profiles`, `tags`, ...) under string
@@ -84,7 +119,7 @@ pub struct ProfileVault {
     // Keeps the database open for as long as the vault lives.
     _db: Database,
     key: VaultKey,
-    iterations: u32,
+    kdf: VaultKdf,
 }
 
 impl ProfileVault {
@@ -92,7 +127,8 @@ impl ProfileVault {
     /// exist.
     ///
     /// Deriving the key takes a fraction of a second on purpose: it is what
-    /// makes guessing a passphrase slow.
+    /// makes guessing a passphrase slow. New vaults derive their key with
+    /// Argon2id while transparently opening older PBKDF2 vaults.
     ///
     /// # Errors
     ///
@@ -104,7 +140,7 @@ impl ProfileVault {
         Self::on(
             db::open_file(path.as_ref()).await?,
             passphrase,
-            PBKDF2_ITERATIONS,
+            VaultKdf::DEFAULT,
         )
         .await
     }
@@ -115,10 +151,10 @@ impl ProfileVault {
     ///
     /// As [`open`](Self::open), except that it never finds an existing vault.
     pub async fn in_memory(passphrase: &str) -> Result<Self> {
-        Self::on(db::open_memory().await?, passphrase, PBKDF2_ITERATIONS).await
+        Self::on(db::open_memory().await?, passphrase, VaultKdf::DEFAULT).await
     }
 
-    async fn on(database: Database, passphrase: &str, new_iterations: u32) -> Result<Self> {
+    async fn on(database: Database, passphrase: &str, new_kdf: VaultKdf) -> Result<Self> {
         if passphrase.is_empty() {
             return Err(SeleniumBaseError::invalid_config(
                 "the vault passphrase must not be empty".to_owned(),
@@ -127,15 +163,15 @@ impl ProfileVault {
         let conn = database.connect()?;
         db::prepare(&conn, KIND, VAULT_SCHEMA_VERSION, SCHEMA).await?;
 
-        let (salt, iterations, check) = match read_header(&conn).await? {
+        let (salt, kdf, check) = match read_header(&conn).await? {
             Some(header) => header,
             None => {
                 let salt = random_salt()?;
-                write_header(&conn, &salt, new_iterations).await?;
-                (salt.to_vec(), new_iterations, None)
+                write_header(&conn, &salt, new_kdf).await?;
+                (salt.to_vec(), new_kdf, None)
             }
         };
-        let key = VaultKey(derive_key(passphrase, &salt, iterations)?);
+        let key = VaultKey(kdf.derive(passphrase, &salt)?);
         match check {
             Some(sealed) => {
                 let opened = open_sealed(&key, CHECK_AAD, &sealed).map_err(|error| {
@@ -163,7 +199,7 @@ impl ProfileVault {
             conn,
             _db: database,
             key,
-            iterations,
+            kdf,
         })
     }
 
@@ -284,8 +320,9 @@ impl ProfileVault {
         }
         drop(rows);
 
+        let next_kdf = self.kdf.upgraded();
         let salt = random_salt()?;
-        let key = VaultKey(derive_key(new_passphrase, &salt, self.iterations)?);
+        let key = VaultKey(next_kdf.derive(new_passphrase, &salt)?);
         let tx = self.conn.unchecked_transaction().await?;
         for (collection, id, plain) in &docs {
             let sealed = seal(&key, &doc_aad(collection, id), plain)?;
@@ -300,6 +337,25 @@ impl ProfileVault {
             [b64(&salt)],
         )
         .await?;
+        if let VaultKdf::Argon2id { memory_kib, passes } = next_kdf {
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('kdf', 'argon2id')",
+                (),
+            )
+            .await?;
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('argon2_memory_kib', ?1)",
+                [memory_kib.to_string()],
+            )
+            .await?;
+            tx.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('argon2_passes', ?1)",
+                [passes.to_string()],
+            )
+            .await?;
+            tx.execute("DELETE FROM meta WHERE key = 'iterations'", ())
+                .await?;
+        }
         tx.execute(
             "UPDATE meta SET value = ?1 WHERE key = 'check'",
             [b64(&seal(&key, CHECK_AAD, CHECK_PLAINTEXT)?)],
@@ -307,6 +363,7 @@ impl ProfileVault {
         .await?;
         tx.commit().await?;
         self.key = key;
+        self.kdf = next_kdf;
         Ok(())
     }
 
@@ -444,53 +501,107 @@ fn blob(row: &turso::Row, idx: usize) -> Result<Vec<u8>> {
     }
 }
 
-type Header = (Vec<u8>, u32, Option<Vec<u8>>);
+type Header = (Vec<u8>, VaultKdf, Option<Vec<u8>>);
 
-/// Reads the salt, work factor and passphrase check of an existing vault.
+/// Reads the salt, KDF parameters, and passphrase check of an existing vault.
 async fn read_header(conn: &Connection) -> Result<Option<Header>> {
     let mut rows = conn
         .query(
-            "SELECT key, value FROM meta WHERE key IN ('salt', 'iterations', 'check')",
+            "SELECT key, value FROM meta WHERE key IN \
+             ('salt', 'kdf', 'argon2_memory_kib', 'argon2_passes', 'iterations', 'check')",
             (),
         )
         .await?;
-    let (mut salt, mut iterations, mut check) = (None, None, None);
+    let (mut salt, mut kdf_name, mut memory_kib, mut passes, mut iterations, mut check) =
+        (None, None, None, None, None, None);
     while let Some(row) = rows.next().await? {
         let value = db::text(&row, 1)?;
         match db::text(&row, 0)?.as_str() {
             "salt" => salt = Some(unb64(&value)?),
+            "kdf" => kdf_name = Some(value),
+            "argon2_memory_kib" => memory_kib = value.parse::<u32>().ok(),
+            "argon2_passes" => passes = value.parse::<u32>().ok(),
             "iterations" => iterations = value.parse::<u32>().ok(),
             "check" => check = Some(unb64(&value)?),
             _ => {}
         }
     }
-    match (salt, iterations) {
-        (Some(salt), Some(iterations)) => {
+    let Some(salt) = salt else {
+        return if kdf_name.is_none()
+            && memory_kib.is_none()
+            && passes.is_none()
+            && iterations.is_none()
+        {
+            Ok(None)
+        } else {
+            Err(SeleniumBaseError::database(
+                "the vault header is incomplete".to_owned(),
+            ))
+        };
+    };
+    let kdf = match kdf_name.as_deref() {
+        Some("argon2id") => match (memory_kib, passes) {
+            (Some(memory_kib), Some(passes)) => VaultKdf::Argon2id { memory_kib, passes },
+            _ => {
+                return Err(SeleniumBaseError::database(
+                    "the vault header is incomplete".to_owned(),
+                ));
+            }
+        },
+        None | Some("pbkdf2") => {
+            let Some(iterations) = iterations else {
+                return Err(SeleniumBaseError::database(
+                    "the vault header is incomplete".to_owned(),
+                ));
+            };
             if !(1..=10_000_000).contains(&iterations) {
                 return Err(SeleniumBaseError::database(
                     "the vault's work factor is out of range".to_owned(),
                 ));
             }
-            Ok(Some((salt, iterations, check)))
+            VaultKdf::Pbkdf2 { iterations }
         }
-        (None, None) => Ok(None),
-        _ => Err(SeleniumBaseError::database(
-            "the vault header is incomplete".to_owned(),
-        )),
-    }
+        Some(other) => {
+            return Err(SeleniumBaseError::database(format!(
+                "the vault uses an unsupported key derivation algorithm: {other}"
+            )));
+        }
+    };
+    Ok(Some((salt, kdf, check)))
 }
 
-async fn write_header(conn: &Connection, salt: &[u8], iterations: u32) -> Result<()> {
+async fn write_header(conn: &Connection, salt: &[u8], kdf: VaultKdf) -> Result<()> {
     conn.execute(
         "INSERT INTO meta (key, value) VALUES ('salt', ?1)",
         [b64(salt)],
     )
     .await?;
-    conn.execute(
-        "INSERT INTO meta (key, value) VALUES ('iterations', ?1)",
-        [iterations.to_string()],
-    )
-    .await?;
+    match kdf {
+        VaultKdf::Argon2id { memory_kib, passes } => {
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('kdf', 'argon2id')",
+                (),
+            )
+            .await?;
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('argon2_memory_kib', ?1)",
+                [memory_kib.to_string()],
+            )
+            .await?;
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('argon2_passes', ?1)",
+                [passes.to_string()],
+            )
+            .await?;
+        }
+        VaultKdf::Pbkdf2 { iterations } => {
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('iterations', ?1)",
+                [iterations.to_string()],
+            )
+            .await?;
+        }
+    }
     Ok(())
 }
 
@@ -501,8 +612,11 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
 
-    /// Few enough PBKDF2 rounds that tests do not wait on the key derivation.
-    const FAST: u32 = 1_000;
+    /// Low-cost Argon2id settings so tests do not spend time in key derivation.
+    const FAST: VaultKdf = VaultKdf::Argon2id {
+        memory_kib: 64,
+        passes: 1,
+    };
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     struct Profile {
@@ -985,5 +1099,56 @@ mod tests {
 
         assert!(shown.contains("VaultKey(..)"), "{shown}");
         assert!(!shown.contains("pw"));
+    }
+
+    #[tokio::test]
+    async fn new_vault_uses_argon2id_and_upgrades_legacy_pbkdf2_on_rotation() {
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let path = dir.path().join("legacy.db");
+        {
+            let legacy = ProfileVault::on(
+                db::open_file(&path).await.expect("open legacy db"),
+                "old-pw",
+                VaultKdf::Pbkdf2 { iterations: 1_000 },
+            )
+            .await
+            .expect("create legacy PBKDF2 vault");
+            assert_eq!(legacy.kdf, VaultKdf::Pbkdf2 { iterations: 1_000 });
+            legacy
+                .put("profiles", "p1", &profile("legacy-profile"))
+                .await
+                .expect("store profile");
+        }
+
+        let mut reopened = ProfileVault::open(&path, "old-pw")
+            .await
+            .expect("open legacy PBKDF2 vault transparently");
+        assert_eq!(reopened.kdf, VaultKdf::Pbkdf2 { iterations: 1_000 });
+        assert_eq!(
+            reopened
+                .get::<Profile>("profiles", "p1")
+                .await
+                .expect("read profile"),
+            Some(profile("legacy-profile"))
+        );
+
+        reopened
+            .change_passphrase("new-pw")
+            .await
+            .expect("upgrade legacy vault to Argon2id");
+        assert_eq!(reopened.kdf, VaultKdf::DEFAULT);
+        drop(reopened);
+
+        let upgraded = ProfileVault::open(&path, "new-pw")
+            .await
+            .expect("reopen upgraded Argon2id vault");
+        assert_eq!(upgraded.kdf, VaultKdf::DEFAULT);
+        assert_eq!(
+            upgraded
+                .get::<Profile>("profiles", "p1")
+                .await
+                .expect("read profile after Argon2id upgrade"),
+            Some(profile("legacy-profile"))
+        );
     }
 }

@@ -1,5 +1,20 @@
 // Included in `base_case.rs` (timeouts, multi-element waits, keyboard, and aliases).
 
+#[derive(Clone, Copy, Debug)]
+enum WebStorageArea {
+    Local,
+    Session,
+}
+
+impl WebStorageArea {
+    const fn js_object(self) -> &'static str {
+        match self {
+            Self::Local => "window.localStorage",
+            Self::Session => "window.sessionStorage",
+        }
+    }
+}
+
 impl BaseCase {
     /// Convert a simple XPath expression to an approximate CSS selector.
     ///
@@ -438,7 +453,78 @@ impl BaseCase {
         Ok(())
     }
 
-    // --- Session storage helpers ---
+    // --- Storage helpers (shared across localStorage and sessionStorage) ---
+
+    async fn set_web_storage_item(
+        &self,
+        area: WebStorageArea,
+        key: &str,
+        value: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let storage = area.js_object();
+        let script = format!("{storage}.setItem({}, {});", quote(key), quote(value));
+        self.execute_script(&script).await?;
+        Ok(())
+    }
+
+    async fn web_storage_item(
+        &self,
+        area: WebStorageArea,
+        key: &str,
+    ) -> Result<Value, SeleniumBaseError> {
+        let storage = area.js_object();
+        let script = format!("return {storage}.getItem({});", quote(key));
+        self.execute_script(&script).await
+    }
+
+    async fn remove_web_storage_item(
+        &self,
+        area: WebStorageArea,
+        key: &str,
+    ) -> Result<(), SeleniumBaseError> {
+        let storage = area.js_object();
+        let script = format!("{storage}.removeItem({});", quote(key));
+        self.execute_script(&script).await?;
+        Ok(())
+    }
+
+    async fn clear_web_storage(&self, area: WebStorageArea) -> Result<(), SeleniumBaseError> {
+        let storage = area.js_object();
+        self.execute_script(&format!("{storage}.clear();")).await?;
+        Ok(())
+    }
+
+    async fn web_storage_keys(&self, area: WebStorageArea) -> Result<Vec<String>, SeleniumBaseError> {
+        let storage = area.js_object();
+        match self
+            .execute_script(&format!("return Object.keys({storage});"))
+            .await?
+        {
+            Value::Array(arr) => Ok(arr
+                .into_iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_owned()))
+                .collect()),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    async fn web_storage_items(
+        &self,
+        area: WebStorageArea,
+    ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
+        let storage = area.js_object();
+        let script = format!(
+            "const items = {{}}; for (let i = 0; i < {storage}.length; i++) {{ \
+             const k = {storage}.key(i); items[k] = {storage}.getItem(k); }} return items;"
+        );
+        match self.execute_script(&script).await? {
+            Value::Object(map) => Ok(map
+                .into_iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned())))
+                .collect()),
+            _ => Ok(std::collections::BTreeMap::new()),
+        }
+    }
 
     /// Stores `value` under `key` in the page's `sessionStorage`.
     ///
@@ -450,13 +536,8 @@ impl BaseCase {
         key: &str,
         value: &str,
     ) -> Result<(), SeleniumBaseError> {
-        let script = format!(
-            "window.sessionStorage.setItem({}, {});",
-            quote(key),
-            quote(value)
-        );
-        self.execute_script(&script).await?;
-        Ok(())
+        self.set_web_storage_item(WebStorageArea::Session, key, value)
+            .await
     }
 
     /// The value stored under `key` in the page's `sessionStorage` (`null` when it is missing).
@@ -465,8 +546,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_item(&self, key: &str) -> Result<Value, SeleniumBaseError> {
-        let script = format!("return window.sessionStorage.getItem({});", quote(key));
-        self.execute_script(&script).await
+        self.web_storage_item(WebStorageArea::Session, key).await
     }
 
     /// Removes `key` from the page's `sessionStorage`.
@@ -475,9 +555,8 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn remove_session_storage_item(&self, key: &str) -> Result<(), SeleniumBaseError> {
-        let script = format!("window.sessionStorage.removeItem({});", quote(key));
-        self.execute_script(&script).await?;
-        Ok(())
+        self.remove_web_storage_item(WebStorageArea::Session, key)
+            .await
     }
 
     /// Removes every item from the page's `sessionStorage`.
@@ -486,9 +565,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn clear_session_storage(&self) -> Result<(), SeleniumBaseError> {
-        self.execute_script("window.sessionStorage.clear();")
-            .await?;
-        Ok(())
+        self.clear_web_storage(WebStorageArea::Session).await
     }
 
     /// The keys in the page's `sessionStorage`.
@@ -497,16 +574,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_keys(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        match self
-            .execute_script("return Object.keys(window.sessionStorage);")
-            .await?
-        {
-            Value::Array(arr) => Ok(arr
-                .into_iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_owned()))
-                .collect()),
-            _ => Ok(Vec::new()),
-        }
+        self.web_storage_keys(WebStorageArea::Session).await
     }
 
     /// Every key of the page's `sessionStorage` with its value, ordered by key.
@@ -517,21 +585,7 @@ impl BaseCase {
     pub async fn session_storage_items(
         &self,
     ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
-        let script = r#"
-            const items = {};
-            for (let i = 0; i < window.sessionStorage.length; i++) {
-                const k = window.sessionStorage.key(i);
-                items[k] = window.sessionStorage.getItem(k);
-            }
-            return items;
-        "#;
-        match self.execute_script(script).await? {
-            Value::Object(map) => Ok(map
-                .into_iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned())))
-                .collect()),
-            _ => Ok(std::collections::BTreeMap::new()),
-        }
+        self.web_storage_items(WebStorageArea::Session).await
     }
 
     /// The keys in the page's `localStorage`.
@@ -540,16 +594,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn local_storage_keys(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        match self
-            .execute_script("return Object.keys(window.localStorage);")
-            .await?
-        {
-            Value::Array(arr) => Ok(arr
-                .into_iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_owned()))
-                .collect()),
-            _ => Ok(Vec::new()),
-        }
+        self.web_storage_keys(WebStorageArea::Local).await
     }
 
     /// Every key of the page's `localStorage` with its value, ordered by key.
@@ -560,21 +605,7 @@ impl BaseCase {
     pub async fn local_storage_items(
         &self,
     ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
-        let script = r#"
-            const items = {};
-            for (let i = 0; i < window.localStorage.length; i++) {
-                const k = window.localStorage.key(i);
-                items[k] = window.localStorage.getItem(k);
-            }
-            return items;
-        "#;
-        match self.execute_script(script).await? {
-            Value::Object(map) => Ok(map
-                .into_iter()
-                .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned())))
-                .collect()),
-            _ => Ok(std::collections::BTreeMap::new()),
-        }
+        self.web_storage_items(WebStorageArea::Local).await
     }
 
     // --- Navigation aliases ---

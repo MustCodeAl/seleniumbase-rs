@@ -157,7 +157,7 @@ Code style, testing rules and how to open a pull request.
 
 <Visibility for="agents">
 
-Summary for AI exports: `BaseCase` is defined in `src/api/base_case.rs`, and its methods are split by domain across `src/api/base_case_impls/*.rs`. The capability traits are in `src/api/traits.rs`. Fallible calls return `crate::Result<T>` with `SeleniumBaseError`. The library uses `default = ["webdriver"]` (disable defaults or use `crates/cdp` for Pure CDP only); the `sbrs`, `sbrs-mcp`, and `sbrs-dev` binaries live in `seleniumbase-rs-cli` (`crates/cli`) with lean `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 from 459; `pdf` and `plugins-builtin` are opt-in for source installs and pre-enabled in release binaries). Browser tests use `run_browser_test` so cleanup is awaited after success or failure.
+Summary for AI exports: `BaseCase` is defined in `src/api/base_case.rs`, and its methods are split by domain across `src/api/base_case_impls/{dom,engines,features,tests}/*.rs`. The five sealed capability traits (`BrowserApi`, `ElementApi`, `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) live in `src/api/engines/traits.rs`. Fallible calls return `crate::Result<T>` with `SeleniumBaseError`. The library uses `default = ["webdriver"]` (disable defaults or use `crates/cdp` for Pure CDP only); the `sbrs`, `sbrs-mcp`, and `sbrs-dev` binaries live in `seleniumbase-rs-cli` (`crates/cli`) with lean `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 from 459; `pdf` and `plugins-builtin` are opt-in for source installs and pre-enabled in release binaries). Browser tests use `run_browser_test` (`src/api/engines/runner.rs`) so cleanup is awaited after success or failure.
 
 </Visibility>
 
@@ -175,7 +175,7 @@ presentations, and optional stealth/CDP integrations.
 
 <LayoutTree>
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
-<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
+<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.101, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
 <LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
@@ -335,50 +335,88 @@ pub struct BaseCase {
     session: BrowserSession,
     config: BrowserConfig,
     recorder: Arc<Mutex<ActionRecorder>>,
-    tour: Option<Tour>,
+    recording_start: Option<usize>,
+    tours: BTreeMap<String, Tour>,
     deferred: DeferredAsserts,
-    presentation: Option<Presentation>,
-    chart: Option<Chart>,
+    introjs_colors: IntroJsColors,
+    presentations: BTreeMap<String, Presentation>,
+    charts: BTreeMap<String, Chart>,
     qa_session: Option<MasterQaSession>,
     time_limit: Option<Duration>,
-    started: Instant,
-    timeout_secs: u64,
+    #[cfg(feature = "testing")]
+    deadline: Option<Arc<Deadline>>,
+    started: tokio::time::Instant,
+    default_timeout: Duration,
+    default_timeout_before: Option<Duration>,
+    #[cfg(feature = "gui")]
     gui_held: Option<(i32, i32)>,
+    drivers: DriverTable<BrowserSession>,
+    test_name: Option<String>,
+    run_settings: RunSettings,
+    jqc: JqcDefaults,
+    swapped_pages: Vec<SwappedPage>,
+    recording: RecorderState,
+    skip_reason: Mutex<Option<String>>,
 }
 ```
 
 The inherent implementation is split across `src/api/base_case.rs` (core
-constructors and commonly used methods) and `src/api/base_case_impls/*.rs`
-(domain-specific helpers). Each included file is an `impl BaseCase { ... }`
-block; they rely on the imports declared at the top of `base_case.rs`.
+constructors and commonly used methods) and four subdirectories under
+`src/api/base_case_impls/` (`dom/`, `engines/`, `features/`, and `tests/`).
+Each included file defines an `impl BaseCase { ... }` block or unit test
+module relying on the imports at the top of `base_case.rs`.
 
-Domain files:
+Domain subdirectories:
 
 <LayoutTree>
 <LayoutDir name="src/api/base_case_impls" open>
-<LayoutFile name="base_case_impl_common.rs" highlight note="constructors, lifecycle, and widely-shared helpers" />
+<LayoutDir name="dom" open note="DOM, navigation, input, and storage helpers">
+<LayoutFile name="base_case_impl_common.rs" highlight note="constructors, lifecycle, MockWebDriver, and shared helpers" />
+<LayoutFile name="base_case_impl_actions.rs" note="action chains and input helpers" />
 <LayoutFile name="base_case_impl_alerts.rs" note="alert and prompt handling" />
-<LayoutFile name="base_case_impl_browser.rs" note="browser introspection and state" />
-<LayoutFile name="base_case_impl_charts.rs" note="chart generation helpers" />
 <LayoutFile name="base_case_impl_dom.rs" note="DOM querying and manipulation" />
 <LayoutFile name="base_case_impl_downloads.rs" note="file download helpers" />
+<LayoutFile name="base_case_impl_highlight.rs" note="element highlighting helpers" />
 <LayoutFile name="base_case_impl_links.rs" note="link and anchor helpers" />
-<LayoutFile name="base_case_impl_storage.rs" note="cookies and web-storage helpers" />
-<LayoutFile name="base_case_impl_window.rs" note="windows, frames, and tabs" />
+<LayoutFile name="base_case_impl_media.rs" note="media and screenshot helpers" />
 <LayoutFile name="base_case_impl_mouse.rs" note="mouse and hover actions" />
 <LayoutFile name="base_case_impl_nav.rs" note="navigation and URL helpers" />
-<LayoutFile name="base_case_impl_media.rs" note="media and screenshot helpers" />
-<LayoutFile name="base_case_impl_tours.rs" note="guided tour helpers" />
-<LayoutFile name="base_case_impl_presentations.rs" note="presentation helpers" />
-<LayoutFile name="base_case_impl_jslibs.rs" note="third-party JS library injection" />
-<LayoutFile name="base_case_impl_misc.rs" note="test-control and message-overload helpers" />
-<LayoutFile name="base_case_impl_pdf_html.rs" note="PDF and HTML parsing helpers" />
-<LayoutFile name="base_case_impl_extra.rs" note="extra assertion and wait helpers" />
-<LayoutFile name="base_case_impl_cdp_page.rs" note="CDP-page helpers" />
-<LayoutFile name="base_case_impl_dialog_inspector.rs" note="dialog inspection helpers" />
 <LayoutFile name="base_case_impl_shadow.rs" note="shadow-DOM helpers" />
-<LayoutFile name="base_case_impl_gui.rs" note="GUI automation helpers; compiled only with the gui feature, so lint and test it with --features gui" />
+<LayoutFile name="base_case_impl_storage.rs" note="cookies and web-storage helpers" />
+<LayoutFile name="base_case_impl_switching.rs" note="window and frame switching" />
+<LayoutFile name="base_case_impl_window.rs" note="window helpers" />
+</LayoutDir>
+<LayoutDir name="engines" open note="Browser, CDP, BiDi, driver, and recorder helpers">
+<LayoutFile name="base_case_impl_addon.rs" note="browser add-on helpers" />
+<LayoutFile name="base_case_impl_bidi.rs" note="WebDriver BiDi event streaming" />
+<LayoutFile name="base_case_impl_browser.rs" note="browser introspection and state" />
+<LayoutFile name="base_case_impl_builders.rs" note="fluent builder helpers" />
+<LayoutFile name="base_case_impl_cdp_page.rs" note="CDP-page helpers" />
+<LayoutFile name="base_case_impl_debug.rs" note="debug helpers" />
+<LayoutFile name="base_case_impl_drivers.rs" note="multi-driver helpers" />
+<LayoutFile name="base_case_impl_esc.rs" note="ESC-key termination helpers" />
+<LayoutFile name="base_case_impl_evidence.rs" note="failure evidence capture helpers" />
+<LayoutFile name="base_case_impl_rec_cdp.rs" note="CDP recorder helpers" />
+<LayoutFile name="base_case_impl_recorder.rs" note="action recorder helpers" />
+<LayoutFile name="base_case_impl_replay.rs" note="recording replay helpers" />
+<LayoutFile name="base_case_impl_runtime.rs" note="runtime, HAR, and screencast helpers" />
+</LayoutDir>
+<LayoutDir name="features" open note="Charts, tours, presentations, GUI, and parity helpers">
+<LayoutFile name="base_case_impl_charts.rs" note="chart generation helpers" />
+<LayoutFile name="base_case_impl_dialog_inspector.rs" note="dialog inspection helpers" />
+<LayoutFile name="base_case_impl_extra.rs" note="extra assertion and wait helpers" />
+<LayoutFile name="base_case_impl_extra_ops.rs" note="extra operations" />
+<LayoutFile name="base_case_impl_gui.rs" note="GUI automation helpers (feature = gui)" />
+<LayoutFile name="base_case_impl_jslibs.rs" note="third-party JS library injection" />
 <LayoutFile name="base_case_impl_masterqa.rs" note="MasterQA helpers" />
+<LayoutFile name="base_case_impl_misc.rs" note="test-control and message-overload helpers" />
+<LayoutFile name="base_case_impl_parity.rs" note="Python parity helpers" />
+<LayoutFile name="base_case_impl_pdf_html.rs" note="PDF and HTML parsing helpers" />
+<LayoutFile name="base_case_impl_presentations.rs" note="presentation helpers" />
+<LayoutFile name="base_case_impl_test_data.rs" note="test data helpers" />
+<LayoutFile name="base_case_impl_tours.rs" note="guided tour helpers" />
+</LayoutDir>
+<LayoutDir name="tests" note="unit test suites (`base_case_impl_*_tests.rs`) covering DOM, CDP, cookies, drivers, forms, frames, and traffic" />
 </LayoutDir>
 </LayoutTree>
 
@@ -416,14 +454,15 @@ test step.
 
 Add a unit test when the helper does not require a live browser. A test that
 needs a `BaseCase` with a WebDriver session can start a `MockWebDriver` (in
-`base_case_impl_common.rs`): it answers the WebDriver commands you choose and
-records what the `BaseCase` sent.
+`src/api/base_case_impls/dom/base_case_impl_common.rs`): it answers the
+WebDriver commands you choose and records what the `BaseCase` sent.
 
 </Step>
 
 <Step title="Lint and run" icon="circle-check">
 
-Run `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+Run `mise run lint-matrix` and `mise run nextest-gate` (or narrow tests with
+`cargo nextest run -p seleniumbase-rs --lib`).
 
 </Step>
 
@@ -455,17 +494,19 @@ impl BaseCase {
 
 ## Capability traits
 
-The public API is also exposed through capability traits in
-`src/api/traits.rs`:
+The public API is also exposed through five sealed capability traits in
+`src/api/engines/traits.rs`:
 
 - `BrowserApi` - navigation and lifecycle
 - `ElementApi` - element finding and interaction
 - `AssertionApi` - test assertions
 - `ScreenshotApi` - screenshot capture
+- `CaptchaApi` - captcha detection and handling helpers
 
-These traits are implemented for `BaseCase`. Prefer them when writing helpers
-that should work with any type exposing the same capability, and use them as a
-blueprint when adding new cross-cutting concerns.
+Both browser engines (`BaseCase` over WebDriver and `sb_cdp` over Pure CDP)
+implement these sealed traits where applicable. Prefer them when writing
+helpers that should work across both engines, and use them as a blueprint when
+adding new cross-cutting concerns.
 
 ## Error handling
 
@@ -537,8 +578,7 @@ contained:
 | `bdd` | off | Gherkin `.feature` scenarios via `rstest-bdd`. Enables `testing`. |
 | `tui` | off | Terminal apps (`sbrs commander`, `sbrs caseplans`, `sbrs bdd`) and split-pane `sbdb` debug TUI. Pulls `ratatui`/`crossterm` and enables `cli`. |
 | `gui` | off | Native OS dialogs and GUI automation. Pulls `rfd`/`enigo`; on Linux it needs GTK and X11 development packages. |
-| `s3` | off | Enables AWS S3 artifact uploads (GCS and Azure live in `seleniumbase-rs-plugin-cloud-logging`). |
-| `mcp-server` | off | Enables `mcp::{cdp, driver, sb, dev}` servers using `rmcp`, `axum`, and `rmcp-router`. Enables `webdriver` and `cli`. |
+| `mcp-server` | off | Enables `mcp::{cdp, sb, dev}` servers using `rmcp`, `axum`, and `rmcp-router`. Enables `webdriver` and `cli`. |
 | `mcp-client` | off | Enables `mcp::client` (`McpClient`). Enables `mcp-server`. |
 | `plugins` / `plugins-builtin` | off | Browser plugin hooks (`plugin_api`, `plugin_host`) and built-in plugins (`plugin-*`). |
 | `visual` | off | Structural-similarity screenshot comparison (`visual::VisualBaseline`). |
@@ -591,7 +631,8 @@ over `#[cfg(not(feature = "..."))]` so the default build is the simpler path.
 ### `src/api/`
 
 The public test API. `base_case.rs` defines the struct and core constructors;
-`base_case_impls/*.rs` split hundreds of helpers by domain. New helpers should
+`base_case_impls/{dom,engines,features,tests}/` split hundreds of helpers and
+unit tests by domain. New helpers should
 land in the smallest domain file first, then be surfaced through `BaseCase` or a
 capability trait.
 
@@ -691,7 +732,7 @@ capability trait.
 <LayoutFile name="cdp_page.rs" note="CdpPage, one page of that client" />
 <LayoutFile name="chrome_support.rs" note="Chrome support helpers" />
 <LayoutFile name="runner.rs" note="run_browser_test" />
-<LayoutFile name="traits.rs" note="BrowserApi, ElementApi, AssertionApi and ScreenshotApi" />
+<LayoutFile name="traits.rs" note="BrowserApi, ElementApi, AssertionApi, ScreenshotApi, and CaptchaApi" />
 </LayoutDir>
 <LayoutDir name="helpers" open note="BaseCase domain helpers: charts, dialogs, HTML, PDF, tours">
 <LayoutFile name="chart.rs" note="charts" />
@@ -923,8 +964,9 @@ tests share it. It has no command-line parser.
 
 ### `crates/cli/`
 
-The workspace package `seleniumbase-rs-cli`, which builds the two binaries and
-owns the dependencies only they use (the `usage` command-line parser).
+The workspace package `seleniumbase-rs-cli`, which builds the three binaries
+(`sbrs`, `sbrs-mcp`, and `sbrs-dev`) and owns the dependencies only they use
+(the `usage` command-line parser).
 
 {/* layout-tree:start crates/cli */}
 
@@ -1030,7 +1072,15 @@ owns the dependencies only they use (the `usage` command-line parser).
 <LayoutFile name="commands_meta.rs" note="command metadata" />
 <LayoutFile name="devtools.rs" note="sbrs devtools browser launcher" />
 <LayoutFile name="dispatch.rs" note="top-level subcommand dispatch" />
-<LayoutFile name="handlers.rs" note="command handlers" />
+<LayoutDir name="handlers" open note="command handlers split by domain">
+<LayoutFile name="mod.rs" note="handler re-exports" />
+<LayoutFile name="browser_run.rs" note="browser preparation and replay/scenario handlers" />
+<LayoutFile name="commands_misc.rs" note="patch, test, PDF, file chooser, and TUI handlers" />
+<LayoutFile name="completions.rs" note="shell, IDE, and MCP completion targets" />
+<LayoutFile name="offline.rs" note="scaffold, import, and offline command handlers" />
+<LayoutFile name="page_actions.rs" note="live page navigation, element, state, and assert handlers" />
+<LayoutFile name="plugins.rs" note="plugin management and task execution handlers" />
+</LayoutDir>
 <LayoutFile name="output.rs" note="CLI output formatting helpers" />
 <LayoutFile name="runner.rs" note="test and script runner dispatch" />
 <LayoutFile name="tests.rs" note="tests of sbrs binary dispatch" />
@@ -1132,62 +1182,71 @@ Chrome DevTools Protocol client.
 
 ## Stealth architecture
 
-The stealth system has four independent axes:
+Stealth is split across Layer 0 in this repository and Layers 1 through 4 in
+the sibling [`seleniumbase-rs-stealth`](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+crate:
 
-1. **Launch configuration**: `StealthOptions` emits Chromium args and prefs.
-2. **Runtime JavaScript**: `EvasionProvider`s generate a bootstrap script.
-3. **CDP-level overrides**: `evasions::safe_cdp_overrides()` sends
-   `Network.setUserAgentOverride`, `Emulation.setDeviceMetricsOverride`,
-   `Emulation.setTimezoneOverride`, `Emulation.setLocaleOverride`,
-   `Emulation.setGeolocationOverride`, and related commands. When
-   `StealthPolicy::native_spoofing` is enabled, providers skip JS patches for
-   dimensions the browser can spoof natively, making the spoof invisible to
-   page-side `toString()` / descriptor inspection.
-4. **Network interception**: `StealthReactor` uses CDP `Fetch` to override
-   headers and responses.
-5. **Binary patching**: `ChromedriverPatcher` edits driver markers.
+- **Layer 0 (in `seleniumbase-rs` core)**:
+  - **Binary patching and UC launch**: `src/ext/undetected/` (`ChromedriverPatcher`
+    removes `cdc_` markers and `UC_STEALTH_SCRIPT` applies minimal driverless
+    defaults).
+  - **Humanized input and WebRTC shield**: `sb_cdp::human` (minimum-jerk mouse
+    trajectories and typing plans) and `sb_cdp::webrtc`.
+- **Layers 1 through 4 (in sibling `seleniumbase-rs-stealth`)**:
+  1. **Identity (`src/identity/`)**: `Fingerprint` (one `Spoof<T>` per setting),
+     `StealthPolicy`, and persona synthesis.
+  2. **Client masking (`src/client/`)**: `StealthLayer`, `EvasionProvider` /
+     `EvasionRegistry` (`StealthScriptBundle` pre-document JS), and
+     `StealthPlan` native CDP overrides (`Network.setUserAgentOverride`,
+     `Emulation.setDeviceMetricsOverride`, `Emulation.setTimezoneOverride`,
+     `Emulation.setLocaleOverride`, `Emulation.setGeolocationOverride`). When
+     `StealthPolicy::native_spoofing` is enabled, providers skip JS patches for
+     dimensions the browser spoofs natively, avoiding page-side `toString()` or
+     descriptor tells.
+  3. **Network (`src/network/`)**: wire TLS/JA3/JA4/H2/H3/header specs, proxy
+     pools, and opt-in `WireClient`, `WireFormat`, and `MitmProxy` over a
+     unified BoringSSL transport.
+  4. **Session (`src/session/`)**: `StealthSession`, `CdpSession`,
+     `HttpSession`, and `HybridSession` with challenge detection, cookie jar,
+     ledger, and passport.
 
 ```mermaid
 %%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 36, "rankSpacing": 46, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart TD
-    BC("`CONFIG ROOT
-**BrowserConfig**
-Unified launch settings`")
-    SO("`EVASION FLAGS
-**StealthOptions**
-Runtime policies`")
-    FP("`IDENTITY
-**Fingerprint**
-Hardware + locale specimen`")
-    CP("`BINARY PATCHER
-**ChromedriverPatcher**
-Removes cdc_ markers`")
-    LA("`CLI FLAGS
-**launch args**
-Chrome switches`")
+    BC("`CORE CONFIG
+**BrowserConfig / LaunchOptions**
+Layer 0 launch settings`")
+    CP("`LAYER 0 CORE
+**ChromedriverPatcher + human**
+Binary patch + WebRTC shield`")
+    FP("`LAYER 1 IDENTITY
+**Fingerprint + StealthPolicy**
+seleniumbase-rs-stealth`")
+    SL("`LAYER 2 CLIENT
+**StealthLayer + StealthPlan**
+EvasionRegistry + CDP overrides`")
+    NW("`LAYER 3 NETWORK
+**WireClient + MitmProxy**
+BoringSSL transport + proxy pool`")
     BS("`PRE-DOCUMENT JS
-**bootstrap script**
-Page-level overrides`")
-    PB("`EXECUTABLE
-**patched binary**
-Clean driver binary`")
-    SES("`SESSION
-**BrowserSession**
+**StealthScriptBundle**
+Page-level evasions`")
+    SES("`ENGINE HANDLE
+**BrowserSession / sb_cdp::Page**
 Active browser handle`")
-    SR("`INTERCEPTOR
-**StealthReactor**
-CDP Fetch hook`")
+    SS("`LAYER 4 SESSION
+**StealthSession**
+CdpSession / HttpSession / Hybrid`")
 
-    BC --> SO
-    BC --> FP
     BC --> CP
-    SO --> LA
-    FP --> BS
-    CP --> PB
-    LA --> SES
+    FP --> SL
+    SL --> BS
+    SL --> NW
+    CP --> SES
+    BC --> SES
     BS --> SES
-    PB --> SES
-    SES --> SR
+    SES --> SS
+    NW --> SS
 
     classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
     classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
@@ -1197,17 +1256,19 @@ CDP Fetch hook`")
     classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
     classDef emerald fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.75px,rx:12px,ry:12px,text-align:left
     class BC hero
-    class SO blue
+    class SL,NW blue
     class FP violet
     class CP amber
-    class LA,BS,PB slate
+    class BS slate
     class SES teal
-    class SR emerald
-    linkStyle 9 stroke:#059669,stroke-width:2px
+    class SS emerald
+    linkStyle 7 stroke:#059669,stroke-width:2px
+    linkStyle 8 stroke:#059669,stroke-width:2px
 ```
 
-Use these through `BaseCase::activate_cdp_mode(url)` or by setting
-`DriverMode::Uc` in `BrowserConfig`.
+Use Layer 0 through `BaseCase::activate_cdp_mode(url)`, `DriverMode::Uc`, or
+`sb_cdp::human`; add `seleniumbase-rs-stealth` for `StealthLayer`, `MitmProxy`,
+and `StealthSession`.
 
 ### Fingerprint, settings and policy
 
@@ -1278,16 +1339,17 @@ whenever a patch targets a new driver version.
 
 <Step title="A new JavaScript evasion" icon="code">
 
-If the change is a new JavaScript evasion, add a provider in
-`seleniumbase-rs-stealth`'s `src/client/providers/builtin.rs` and register it in `all()`.
+If the change is a new JavaScript evasion, add a provider under
+`seleniumbase-rs-stealth`'s `src/client/providers/builtin/` directory and
+register it in `all()` (`src/client/providers/builtin/mod.rs`).
 
 </Step>
 
 <Step title="Launch arguments" icon="terminal">
 
-If it changes launch arguments, update `StealthOptions::apply_to` in
-`seleniumbase-rs-stealth`'s `src/client/options.rs` or add a helper such as `engine_spoofing_args()` in
-`src/ext/undetected/patcher/`.
+If it changes launch arguments, update the launch hooks under
+`seleniumbase-rs-stealth`'s `src/client/apply/` directory or add a helper such
+as `engine_spoofing_args()` in `src/ext/undetected/patcher/`.
 
 </Step>
 
@@ -1314,14 +1376,14 @@ Add a unit test that exercises the new logic without requiring a live browser.
 
 ## Adding a macro
 
-Macros are defined in `src/macros.rs` and re-exported at the crate root via
-`#[macro_export]`:
+Macros are defined in `src/foundation/macros.rs` and re-exported at the crate
+root via `#[macro_export]`:
 
 <Steps>
 
 <Step title="Define it" icon="code">
 
-Add the macro definition in `src/macros.rs` using `$crate::` for any path.
+Add the macro definition in `src/foundation/macros.rs` using `$crate::` for any path.
 
 </Step>
 
@@ -1348,9 +1410,9 @@ Update [Utilities](/guides/write-tests/utilities) (`docs/guides/write-tests/util
 
 ## Adding an MCP tool
 
-The `sbrs-mcp` binary (`--server cdp|driver|sb|dev`) is a thin wrapper over
-the `mcp` module, built with the `mcp-server` feature. A server is a
-`Host<S>`: a list of `ToolDef`s and the browser session `S` they share.
+The `sbrs-mcp` binary (`--server cdp|sb|dev`) is a thin wrapper over the `mcp`
+module, built with the `mcp-server` feature. A server is a `Host<S>`: a list of
+`ToolDef`s and the browser session `S` they share.
 
 <Steps>
 
@@ -1358,8 +1420,8 @@ the `mcp` module, built with the `mcp-server` feature. A server is a
 
 Pick the server folder: `src/mcp/cdp/` (the Pure CDP engine),
 `src/mcp/sb/` (WebDriver, using the handlers in
-`src/mcp/webdriver.rs`), or, for a tool that needs no browser, the `dev` server in
-`src/mcp/dev/` (`api.rs`, `author.rs`, `help.rs`, `cli.rs`, `diagnose.rs`). Every tool costs
+`src/mcp/tools/webdriver/`), or, for a tool that needs no browser, the `dev` server in
+`src/mcp/dev/` (`api.rs`, `author.rs`, `help.rs`, `cli.rs`, `diagnose/`). Every tool costs
 context in every session that loads its server, so a tool for the library or the
 command line goes to `dev`, not to a browser server. Tools shared by servers are
 defined once in `src/mcp/devtools.rs` and registered by name.
@@ -1405,10 +1467,10 @@ browser; `tests/offline/mcp_webdriver.rs` covers the catalogues.
 schemas, annotations) with the insta snapshots in `tests/offline/snapshots/`
 (`offline__mcp_tool_lists__<server>.snap`). A new or changed tool fails the test
 until you review the snapshot: run
-`cargo test -p seleniumbase-rs --features mcp-server --test offline mcp_tool_lists`,
+`cargo nextest run -p seleniumbase-rs --features mcp-server --test offline mcp_tool_lists`,
 then `cargo insta review` (or `cargo insta accept`; install it with
 `cargo install cargo-insta`), or write them without it with
-`INSTA_UPDATE=always cargo test -p seleniumbase-rs --features mcp-server --test offline mcp_tool_lists`,
+`INSTA_UPDATE=always cargo nextest run -p seleniumbase-rs --features mcp-server --test offline mcp_tool_lists`,
 read `git diff` and commit it. Generated files that the crate compiles stay on
 their own checks, not insta. A `dev` tool is tested in
 its own file with `Host::call`, and `install_driver` through
@@ -1419,14 +1481,14 @@ generates from the public methods of `BaseCase` and of the pure CDP `Browser`,
 `Page`, `Locator` and `BrowserContext`. After you add, remove or change the
 signature or the first doc paragraph of such a method, a test fails until you
 write the index again with
-`SB_UPDATE_API_INDEX=1 cargo test -p seleniumbase-rs --features mcp-server api_index`
+`SB_UPDATE_API_INDEX=1 cargo nextest run -p seleniumbase-rs --features mcp-server -E 'test(api_index)'`
 and commit it.
 
 The `dev` tool `cli_help` reads `completions/sbrs.usage.kdl`, the usage spec of the
 command line, with the small KDL reader in `src/mcp/dev/spec.rs` (the library may
 not depend on a command-line crate, so it cannot use `usage-lib`). A new command or
 flag shows up in `cli_help` as soon as the spec is written again, with
-`SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`.
+`SB_UPDATE_COMPLETIONS=1 cargo nextest run -p seleniumbase-rs-cli --bin sbrs -E 'test(usage_spec)'`.
 The reader has its own tests, and one of them reads the real spec and counts its
 commands and flags against the text.
 
@@ -1434,8 +1496,9 @@ commands and flags against the text.
 
 <Step title="Check the parity" icon="scale-balanced">
 
-If the tool exists upstream, `tests/parity.rs` checks it against
-`parity/api.toml`; see [Syncing with upstream](/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase).
+If the tool exists upstream, `tests/offline/config_policy/parity.rs` checks it
+against `parity/api.toml`; see
+[Syncing with upstream](/contributing/releasing-and-ci#syncing-with-upstream-seleniumbase).
 
 </Step>
 
@@ -1457,14 +1520,13 @@ If the tool exists upstream, `tests/parity.rs` checks it against
 - Run the full verification matrix before pushing:
 
 ```bash Terminal
-cargo build
-cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt --all -- --check
-cargo build --features "mcp-server test-util testing bdd s3"
-cargo test --features "mcp-server test-util testing bdd"
-cargo clippy --all-targets --features "mcp-server test-util testing bdd allure tui plugins turso" -- -D warnings
+mise run fmt
+mise run lint-matrix
+mise run nextest-gate
+mise run unsloppy-gate
 cargo deny --workspace check
+# Full release gate (includes doc-check, no-default, cdp, diagrams, check-docs):
+mise run gate-release
 ```
 
 The checks CI runs today, the low-memory build settings and the tests that need
@@ -1497,7 +1559,8 @@ For JSON output, for ingestion by log analytics, set `SB_LOG_FORMAT=json` or cal
 
 ## Profile payload mapping
 
-External profile payloads are normalized in `src/profile_payloads/profile.rs`.
+External profile payloads are normalized in
+`seleniumbase-rs-stealth/src/identity/profile_payloads/`.
 The flow is:
 
 ```mermaid
@@ -1591,7 +1654,7 @@ async fn a_value_turns_its_dimension_on() -> Result<(), FingerprintError> {
 
 ### Browser lifecycle tests
 
-Use `run_browser_test` from `src/api/runner.rs`:
+Use `run_browser_test` from `src/api/engines/runner.rs`:
 
 ```rust Browser lifecycle test
 use seleniumbase_rs::{run_browser_test, tokio, BrowserConfig};
@@ -1631,18 +1694,19 @@ parallel test threads do not race to bind chromedriver's port.
 
 ```bash Local
 # Locally, with Chrome and chromedriver installed:
-cargo test --test browser_smoke -- --ignored
+cargo nextest run -p seleniumbase-rs --test browser_smoke --run-ignored only
 ```
 
 ```bash Remote grid
 # Against a remote grid instead of the auto-started local chromedriver:
-SB_WEBDRIVER_URL=http://grid:4444 cargo test --test browser_smoke -- --ignored
+SB_WEBDRIVER_URL=http://grid:4444 cargo nextest run -p seleniumbase-rs --test browser_smoke --run-ignored only
 ```
 
 </CodeGroup>
 
-The `browser-smoke` job in `.github/workflows/ci.yml` runs this suite on every
-push using the Chrome/chromedriver preinstalled on GitHub-hosted runners.
+The `chrome` job in `.gitlab-ci.yml` runs this suite automatically alongside
+`tests/chrome` and `crates/cli/tests/chrome` using Chromium and chromedriver on
+GitLab Linux runners.
 
 ## Performance considerations
 
@@ -1676,7 +1740,7 @@ How to run the harnesses in `benches/`, and compare a change fairly, is in
 - Set `RUST_LOG=seleniumbase_rs=debug` to see driver launch args and CDP traffic.
 - Use `RUST_BACKTRACE=1` for the backtrace of a panic.
 - Run `sbrs doctor` to print environment diagnostics: the `SB_*` settings, the Chrome it found, and the chromedriver it found with its version next to Chrome's.
-- Inspect generated bootstrap with `sbrs stealth-bootstrap --fingerprint ...`.
+- Load a saved profile payload in a run with `sbrs --fingerprint <FILE>` (and inspect browser/driver setup with `sbrs doctor`).
 - For CI-only failures, reproduce with `--features "mcp-server test-util testing bdd"`
   or `--features "mcp-server test-util testing bdd allure tui plugins turso"`
   because feature gates change code paths.
@@ -1705,7 +1769,7 @@ The Python methods and their Rust calls are one table, `table.rs`, made of the
 hand-written entries and `generated.rs`, which `pyconv::tests` writes from the
 signatures of `BaseCase`, the `implemented` rows of `parity/api.toml` and the
 Python parameters of `parity/upstream-api.json`
-(`SB_UPDATE_GENERATED=1 cargo test -p seleniumbase-rs --lib the_generated_table`
+(`SB_UPDATE_GENERATED=1 cargo nextest run -p seleniumbase-rs --lib the_generated_table`
 writes it again). A test checks every entry against the real signature (argument
 count and kinds, `async`, `Result`, call builders and their methods) and against
 the parity row, so a `BaseCase` change that breaks a mapping fails a test. The
@@ -1793,4 +1857,4 @@ This repository is designed to be agent-friendly:
 - When extending stealth, providers are the preferred plugin point.
 - When adding docs, mirror the existing structure in `docs/SUMMARY.md`.
 - Run the verification matrix after any non-trivial change.
-- `COPILOT.md` contains additional guidance for autonomous work.
+- `GEMINI.md` holds the module map, verification gates, and rules for autonomous work.

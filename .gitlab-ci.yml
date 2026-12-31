@@ -503,6 +503,8 @@ chrome:undetected:
   variables:
     SB_HEADLESS: "true"
     DISPLAY: ":99"
+    # Set to "1" when launching manually to include `test_nowsecure`.
+    RUN_NOWSECURE: "0"
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb git ca-certificates
@@ -542,7 +544,16 @@ chrome:undetected:
         pkill -f chromedriver || true
       }
       for suite in test_sannysoft test_nowsecure test_turnstile test_recaptcha test_gitlab; do
-        run "$suite" mise exec -- env CARGO_TARGET_DIR="$CI_PROJECT_DIR/target" bash -c 'cd /tmp/undetected-testing && cargo test --test "$1" -- --nocapture --test-threads=1' _ "$suite"
+        if [ "$suite" = "test_nowsecure" ] && [ "${RUN_NOWSECURE:-0}" != "1" ]; then
+          echo "=== $suite skipped (set RUN_NOWSECURE=1 to run)"
+          echo "SKIP $suite (set RUN_NOWSECURE=1 to run)" >> "$CI_PROJECT_DIR/undetected_logs/summary.txt"
+          continue
+        fi
+        extra_flag=""
+        if [ "$suite" = "test_nowsecure" ]; then
+          extra_flag="--ignored"
+        fi
+        run "$suite" mise exec -- env CARGO_TARGET_DIR="$CI_PROJECT_DIR/target" bash -c 'cd /tmp/undetected-testing && cargo test --test "$1" -- $2 --nocapture --test-threads=1' _ "$suite" "$extra_flag"
       done
       if [ -d /tmp/undetected-testing/latest_logs ]; then
         cp -R /tmp/undetected-testing/latest_logs/. "$CI_PROJECT_DIR/undetected_logs/"

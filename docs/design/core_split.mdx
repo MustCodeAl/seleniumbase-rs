@@ -3,49 +3,82 @@ title: "Design: a lean core, closer to Python SeleniumBase"
 sidebarTitle: "Core split"
 ---
 
-Status: **implemented and evolved through v0.19.1** (originally decided
+Status: **implemented and evolved through v0.20.0** (originally decided
 2026-11-06; initial split shipped in v0.9.0 and unified in v0.10.0). The
 original proposal and inventory from `lane/design-split` (`4c81bf21`) remain
 below as design history.
 
-## Outcome in v0.19.1
+## Outcome in v0.20.0
 
 The core split landed and matured into the current multi-repository layout:
 
-- **6-crate core workspace (`Cargo.toml`) plus WASM converter**: `seleniumbase-rs`
-  (root library, `v0.19.1`), `crates/cdp` (`seleniumbase-rs-cdp`, lean Pure CDP
-  facade with zero `thirtyfour` or driver downloaders), `crates/cli`
-  (`seleniumbase-rs-cli`: `sbrs`, `sbrs-mcp`, `sbrs-dev`), `crates/converter`
-  (`seleniumbase-rs-converter`, shared script converter and codegen engine) plus
-  standalone `crates/converter-wasm` (powering `seleniumbase-rs-companion`
-  `v0.2.0`), `crates/own-imports` (re-export proof tests), and
-  `crates/playwright` (`seleniumbase-rs-playwright`, `rustwright` CDP bridge).
-  Streamable HTTP MCP runs on `axum 0.8` + `rmcp` + `rmcp-router`.
+- **6-crate core workspace (`Cargo.toml`) plus WASM converter and desktop app**:
+  `seleniumbase-rs` (root library, `v0.20.0`), `crates/cdp`
+  (`seleniumbase-rs-cdp`, lean Pure CDP facade with zero `thirtyfour` or driver
+  downloaders), `crates/cli` (`seleniumbase-rs-cli`: `sbrs`, `sbrs-mcp`,
+  `sbrs-dev`), `crates/converter` (`seleniumbase-rs-converter`, shared script
+  converter and codegen engine) plus standalone `crates/converter-wasm`
+  (powering `seleniumbase-rs-companion` `v0.2.1`), `crates/own-imports`
+  (re-export proof tests), `crates/playwright` (`seleniumbase-rs-playwright`,
+  `rustwright` CDP bridge), and standalone `apps/sbrs-desktop/src-tauri`
+  (`v0.20.0`). Streamable HTTP MCP runs on `axum 0.8` + `rmcp` + `rmcp-router`.
 - **Default feature boundary (`default = ["webdriver"]`)**: default builds ship
   both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) alongside Layer 0
   stealth (`undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`).
   Disabling defaults (`default-features = false`) or depending on
   `seleniumbase-rs-cdp` strips `thirtyfour`, `http`, `bytes`, `flate2`, `tar`,
   and `indicatif` completely.
-- **Unified 4-layer `seleniumbase-rs-stealth` (`v0.19.0`)**: consolidated into a
+- **Unified 4-layer `seleniumbase-rs-stealth` (`v0.20.0`)**: consolidated into a
   single 4-layer library crate (`identity`, `client`, `network`, `session`) with
   feature-gated layers (`default = ["session", "webdriver"]`, zero BoringSSL by
-  default; opt-in `network` and `http3`) running unified in-process HTTP/1.1,
-  HTTP/2, and HTTP/3 on `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"`.
-- **Plugins repository (`seleniumbase-rs-plugins` `v0.19.1`)**: absorbed GCP and
-  Azure uploaders (`cloud-logging`), OCR (`ocr`), structured extraction
-  (`extractor`), crawling (`crawler`), persistent sessions (`browser`), privacy
-  hardening and Tor (`shield`), extension loading (`crx`), request/response
-  tools (`fetcher`, `batcher`, `block-resources`, `imap`), anti-bot challenge
-  detection (`antibot-detector::challenge`), security/AI helpers (`owasp`,
-  `langchain`, `behavior-dataset`), and a `wasmi` WebAssembly host.
+  default; opt-in `network-spec` with zero BoringSSL and opt-in `network` with
+  unified in-process BoringSSL transport covering HTTP/1.1, HTTP/2, WebSocket,
+  and HTTP/3/QUIC MITM across `WireClient`, `WireFormat`, and `MitmProxy`). The
+  former `http3` feature folded into `network`, and `phantom-http` and
+  `phantom-btls` were removed.
+- **Plugins repository (`seleniumbase-rs-plugins` `v0.20.0`, 27 crates)**:
+  absorbed S3, GCP, and Azure uploaders (`cloud-logging`), OCR (`ocr`),
+  structured extraction (`extractor`), crawling (`crawler`), persistent sessions
+  and extension loading (`browser`, absorbing the former `crx` crate), privacy
+  hardening and Tor (`shield`), request/response tools (`fetcher`, `batcher`,
+  `block-resources`, `imap`), anti-bot challenge detection
+  (`antibot-detector::challenge`), security and AI helpers (`owasp`,
+  `langchain`, `behavior-dataset`), HTTP rendering (`renderer`), and a `wasmi`
+  WebAssembly host.
+- **Companion, Web Studio, and Tauri integration**: `seleniumbase-rs-companion`
+  (`v0.2.1`), `seleniumbase-rs-web` (`v0.20.0`), and
+  `tauri-plugin-sbrs-automation` (`v0.5.0`) build directly on the split crates.
 - **Multi-browser and WebDriver BiDi in core**: `Browser::Vivaldi` joined
   Chrome, Chromium, Edge, Firefox, Safari, Brave, Comet, Opera, Chrome for
   Testing, and `chrome-headless-shell`. Core gained W3C WebDriver BiDi support
   (`src/browser/session/bidi.rs`: `script.addPreloadScript`, `emulation.*`,
   `network.continueWithAuth`, and Firefox BiDi preload/proxy hooks in
-  `src/browser/plugin_hooks/mod.rs`), unlocking native Firefox stealth preloads
+  `src/browser/plugin_hooks/mod.rs`), supporting native Firefox stealth preloads
   and MITM proxy auth without Chromium-only flags.
+
+### Historical proposal status at v0.20.0
+
+Comparing the original 2026-11-06 proposal below against `v0.20.0`:
+
+- **Done**: core/stealth/plugins split; Python CDP `timezone`, `geolocation`,
+  and `platform` settings on `BrowserConfig` and `LaunchOptionsBuilder` (OQ7);
+  UC script trimmed to `cdc_` cleanup and `navigator.webdriver` (OQ4); core
+  `evasion` split into `undetected`, `browser::devtools`, `sb_cdp::human`, and
+  `WebRtcPolicy`; cloud uploaders and OCR moved to `seleniumbase-rs-plugins`
+  (OQ10); Hook 4 Firefox BiDi `script.addPreloadScript`; converter IR extracted
+  to `crates/converter`.
+- **Superseded**: crate named `seleniumbase-rs-stealth` rather than
+  `seleniumbase-rs-fingerprint`; `CdpReactor` and `StealthReactor` removed in
+  `v0.19.0`; `ChromeBinaryPatcher` / `sbrs patch-chrome` and `ProfileVault` kept
+  in core; `s3` removed from core in favor of
+  `seleniumbase-rs-plugin-cloud-logging`.
+- **Still open**: Plugin API Hooks 1, 2, 3, and 5 (`LaunchSettings` typed
+  identity fields, `Requirements::RUN_FIRST`, WebDriver
+  `PageHandle::block_urls`, and a `Plugin` worker hook; worker init scripts are
+  currently wired via core `WorkerOverrides`); OQ5 UC auto-patching
+  `chromedriver` at launch; OQ6 UC Edge refusal and `msedgedriver` patching;
+  OQ11 `visual.rs` in core; OQ13 `src/utilities/importer/` and `src/mcp/` in the
+  root crate.
 
 ## Historical proposal (2026-11-06)
 

@@ -6,35 +6,37 @@ description: "Lockfile inventory, security audit status, and per-library archite
 
 <Visibility for="agents">
 
-Summary for AI exports (Dependency review of the six repositories): Complete `v0.19.1` lockfile counts, `cargo deny` security status, consolidation outcomes (`axum 0.8`, unified in-process `phantom-http 0.8.1` + `phantom-btls`, `seleniumbase-rs-cert-trust`, `seleniumbase-rs-converter` / `converter-wasm`, `seleniumbase-rs-plugin-renderer`, lean `crates/cli` default features cutting source installs from 459 to 379 crates, removal of `actix-web`, `wreq`, standalone `btls`, `sbrs-h3d`, `printpdf`, `tracing-timing`, `object_store`, `ocrs`), and an explicit justification for every direct dependency across all six repositories (`seleniumbase-rs`, `seleniumbase-rs-stealth`, `seleniumbase-rs-plugins`, `seleniumbase-rs-web`, `tauri-plugin-sbrs-automation`, `seleniumbase-rs-companion`).
+Summary for AI exports (Dependency review of the six repositories): Complete `v0.20.0` repository versions, `cargo deny` security status, consolidation outcomes (`axum 0.8` across all HTTP servers including `tauri-plugin-sbrs-automation`, unified in-process BoringSSL transport under `network` in `seleniumbase-rs-stealth`, `pdf_oxide 0.3` replacing `pdf-extract`, `specta 2.0.0-rc.29` replacing `tsync`, `seleniumbase-rs-cert-trust`, `seleniumbase-rs-converter` / `converter-wasm`, `apps/sbrs-desktop/src-tauri`, `seleniumbase-rs-plugin-renderer`, lean `crates/cli` default features cutting source installs from 459 to 379 crates, removal of `actix-web`, `tiny_http`, `tsync`, `pdf-extract`, `phantom-http`, `phantom-btls`, `wreq`, standalone `btls`, `sbrs-h3d`, `printpdf`, `tracing-timing`, `object_store`, `ocrs`), and an explicit justification for every direct dependency across all six repositories (`seleniumbase-rs`, `seleniumbase-rs-stealth`, `seleniumbase-rs-plugins`, `seleniumbase-rs-web`, `tauri-plugin-sbrs-automation`, `seleniumbase-rs-companion`).
 
 </Visibility>
 
-Status: **refreshed for v0.19.1 (2026-12-30)**. The original pre-change review
+Status: **refreshed for v0.20.0**. The original pre-change review
 from `lane/deps-review` (`404208aa`, 2026-11-06) is preserved below as the
-historical baseline; this top section records current `Cargo.lock` / `package.json`
+historical baseline; this top section records current `v0.20.0` repository
 versions, resolved consolidation actions, and an explicit justification for every
 direct library across all six repositories and their nested workspaces.
 
-## v0.19.1 lockfile, consolidation, and audit status
+## v0.20.0 lockfile, consolidation, and audit status
 
-### Workspace summary (`Cargo.lock` / `package.json`, v0.19.1)
+### Workspace summary (`v0.20.0`)
 
-| Workspace | Total locked packages | Direct dependencies | Multi-version crates | Security / audit status |
-| --- | ---: | ---: | ---: | --- |
-| Core: `seleniumbase-rs` (`v0.19.1`, 6 workspace crates, Rust `1.101`) | 832 | 82 | 60 | `cargo deny --workspace check` clean (`0` vulnerabilities; 5 documented unmaintained-transitive ignores in `deny.toml`) |
-| Core WASM bridge: `crates/converter-wasm` (`v0.19.0`, standalone workspace) | 22 | 3 external (`wasm-bindgen`, `serde`, `serde_json`) | 0 | Clean; isolated in its own workspace so native builds never pull `wasm-bindgen` |
-| Stealth: `seleniumbase-rs-stealth` (`v0.19.0`, Rust `1.101`) | 368 | 30 | 8 | `cargo deny --all-features check` clean (`0` vulnerabilities; unified in-process `phantom-http 0.8.1` + `phantom-btls`, `h3d/` / `wreq` / standalone `btls` removed) |
-| Plugins: `seleniumbase-rs-plugins` (`v0.19.1`, 27 workspace crates, Rust `1.101`) | 375 | 25 | 11 | Clean (`wasmi 2.0.6`, `axum 0.8.9` in `renderer`, `reqwest 0.13.5`, `rustls 0.23.49`, zero-dep `seleniumbase-rs-cert-trust`, `zip 9.9.0`) |
-| Web Studio: `seleniumbase-rs-web` (`v0.19.0`, Rust `1.101` + Bun TS) | 362 | 14 Rust + 1 JS dev | 17 | Clean (`axum 0.8.9` + `tower-http`, `tsync 3.1.0`, `actix-web` and direct `scraper` removed) |
-| Tauri plugin: `tauri-plugin-sbrs-automation` (`v0.4.0`, Rust `1.101`) | 448 | 15 | 49 | Clean (`tauri 3.0.0-alpha.6`, `seleniumbase-rs v0.19.1`, `seleniumbase-rs-stealth v0.19.0`) |
-| Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` (`v0.4.0`) | 798 | 21 Rust + 1 JS dev | 77 | Clean (`axum 0.8.9`, `reqwest 0.13.6`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`; `actix-web` removed) |
-| Companion: `seleniumbase-rs-companion` (`v0.2.0`, Bun TS + `e2e/`) | 301 (`e2e/`) | 5 JS dev + 5 Rust (`e2e/`) | 4 (`e2e/`) | Clean (`0` runtime npm deps; `happy-dom 21.0.4` resolves GHSA-834v-8h66-3h79; embeds `converter-wasm` binary) |
+| Workspace | Version / layout | Security, stack, and audit status |
+| --- | --- | --- |
+| Core: `seleniumbase-rs` | `v0.20.0` (6 workspace crates, Rust `1.101`) | `cargo deny --workspace check` clean (`0` vulnerabilities; 5 documented unmaintained-transitive ignores in `deny.toml`; `pdf_oxide 0.3` replaced `pdf-extract`) |
+| Core WASM bridge: `crates/converter-wasm` | `v0.20.0` (standalone workspace) | 3 external deps (`wasm-bindgen`, `serde`, `serde_json`); isolated in its own workspace so native builds never pull `wasm-bindgen` |
+| Core desktop app: `apps/sbrs-desktop/src-tauri` | `v0.20.0` (standalone workspace) | `tauri 3.0.0-alpha.6`, `rquickjs 0.15`, `oxc_* 0.165`; isolated so core library and CLI builds never pull desktop or JS-engine crates |
+| Stealth: `seleniumbase-rs-stealth` | `v0.20.0` (Rust `1.101`) | `cargo deny --all-features check` clean (`0` vulnerabilities; unified in-process BoringSSL transport under `network` with `arc-swap 1.9`, `bytes 1.12`, `subtle 2.6`; `phantom-http`, `phantom-btls`, `h3d/`, `wreq`, standalone `btls`, and separate `http3` feature removed) |
+| Plugins: `seleniumbase-rs-plugins` | `v0.20.0` (27 workspace crates, Rust `1.101`) | Clean (`wasmi 2.0.6`, `axum 0.8.9` in `renderer`, `reqwest 0.13.5`, `rustls 0.23.49`, zero-dep `seleniumbase-rs-cert-trust`, `zip 9.9.0`; `crx` folded into `browser`) |
+| Web Studio: `seleniumbase-rs-web` | `v0.20.0` (Rust `1.101` + Bun TS) | Clean (`axum 0.8.9` + `tower-http` `compression-gzip, cors, fs`, `specta 2.0.0-rc.29` replacing `tsync`, `actix-web` and direct `scraper` removed) |
+| Tauri plugin: `tauri-plugin-sbrs-automation` | `v0.5.0` (Rust `1.101`) | Clean (`tauri 3.0.0-alpha.6`, `axum 0.8` + `tokio 1.54` replacing `tiny_http`, `seleniumbase-rs v0.20.0`, `seleniumbase-rs-stealth v0.20.0`) |
+| Tauri Profile Manager: `examples/tauri-profile-manager/src-tauri` | `v0.4.0` (standalone example workspace) | Clean (`axum 0.8.9`, `reqwest 0.13.6`, `specta 2.0.0-rc.29`, `tauri 3.0.0-alpha.6`, `tauri-runtime-cef 3.0.0-alpha.7`, `keyring 4.2.0`; `actix-web` removed) |
+| Companion: `seleniumbase-rs-companion` | `v0.2.1` (Bun TS + `e2e/`) | Clean (`0` runtime npm deps; `happy-dom 21.0.4` resolves GHSA-834v-8h66-3h79; embeds `converter-wasm` binary) |
 
-### Ecosystem-wide consolidation milestones (`v0.19.0`–`v0.19.1`)
+### Ecosystem-wide consolidation milestones (`v0.19.0` to `v0.20.0`)
 
-- **One HTTP server stack (`axum 0.8.9`)**: Removed `actix-web`, `actix-files`, `actix-cors`, and `rmcp-actix-web` across `seleniumbase-rs` (MCP Streamable HTTP), `seleniumbase-rs-web`, `examples/tauri-profile-manager`, and `seleniumbase-rs-plugin-renderer`. Every HTTP service in the family now shares Tokio + Hyper 1 + Axum 0.8.
-- **One BoringSSL wire & HTTP/3 stack (`phantom-http 0.8.1`)**: Removed `wreq`, standalone `btls` / `tokio-btls`, and the separate out-of-process `h3d/` (`sbrs-h3d`, `h3`, `h3-quinn`, `quinn`, `rcgen`) workspace from `seleniumbase-rs-stealth`. TLS/HTTP2/HTTP3 wire impersonation and MITM now run in-process on `phantom-http = "=0.8.1"`, `phantom-net = "=0.8.1"`, `phantom-btls = "=0.5.6-phantom.19"`, and `phantom-tokio-btls = "=0.5.6-phantom.19"`.
+- **One HTTP server stack (`axum 0.8`)**: Removed `actix-web`, `actix-files`, `actix-cors`, `rmcp-actix-web`, and `tiny_http` across `seleniumbase-rs` (MCP Streamable HTTP), `seleniumbase-rs-web`, `tauri-plugin-sbrs-automation` (`v0.5.0`), `examples/tauri-profile-manager`, and `seleniumbase-rs-plugin-renderer`. Every HTTP service in the family now shares Tokio + Hyper 1 + Axum 0.8.
+- **One unified BoringSSL transport stack under `network`**: Removed `wreq`, standalone `btls` / `tokio-btls`, `phantom-http` / `phantom-net` / `phantom-btls` / `phantom-tokio-btls`, direct `hyper`/`hyper-util`/`http-body-util`, the out-of-process `h3d/` (`sbrs-h3d`, `h3`, `h3-quinn`, `quinn`, `rcgen`) workspace, and the separate `http3` feature from `seleniumbase-rs-stealth`. TLS, HTTP/1.1, HTTP/2, WebSocket, and optional HTTP/3/QUIC MITM now run in-process through `seleniumbase-rs-stealth`'s unified BoringSSL transport (`WireClient`, `WireFormat`, `MitmProxy`) alongside `arc-swap 1.9`, `bytes 1.12`, and `subtle 2.6`.
+- **PDF extraction and TypeScript schema generation (`v0.20.0`)**: Replaced `pdf-extract 0.12.1` (`lopdf 0.42`) in core with `pdf_oxide 0.3` (`default-features = false`). Standardized Rust-to-TypeScript schema generation on `specta 2.0.0-rc.29` in `seleniumbase-rs-web` (replacing `tsync 3.1.0`) and `examples/tauri-profile-manager`, and trimmed `tower-http` in `seleniumbase-rs-web` to `compression-gzip, cors, fs`.
 - **Zero-dependency & shared crates eliminating duplicate implementations**:
   - `seleniumbase-rs-cert-trust` (`crates/cert-trust`, zero external crates, `#![forbid(unsafe_code)]`, WASM-safe) replaced duplicate X.509 SPKI SHA-256 extractors in core and plugins.
   - `seleniumbase-rs-converter` (`crates/converter`, 3 deps: `serde`, `serde_json`, `thiserror`) + `crates/converter-wasm` replaced 10 duplicate TypeScript script parser/codegen modules in `seleniumbase-rs-companion`.
@@ -42,22 +44,22 @@ direct library across all six repositories and their nested workspaces.
   - `seleniumbase-rs-plugin-crawler` and `seleniumbase-rs-plugin-extractor` replaced duplicated crawler queue, sitemap, snapshot, and HTML table parsing in `seleniumbase-rs-web` (dropping direct `scraper` from `web`).
   - `seleniumbase-rs-plugin-cloud-logging` added a pure-Rust `ring`-only AWS SigV4 `S3Uploader`, allowing core to drop `object_store` (226 transitive crates).
   - `seleniumbase-rs-plugin-ocr` holds `ocrs`/`rten` outside core.
-- **Lean `crates/cli` default features (`seleniumbase-rs-cli`)**: Default `cargo install --path crates/cli` now enables `default = ["mcp-server", "mcp-client"]` (**379 crates total**, down **80 crates** from 459). Heavy features `pdf` (+40 crates) and `plugins-builtin` (+45 crates, which now also includes `plugin-renderer`) are opt-in for source installs via `--features pdf,plugins-builtin` (or `--features mcp-server,pdf,plugins-builtin`). Prebuilt release binaries (GitHub Releases, Homebrew, `cargo-binstall`) continue shipping with `--features mcp-server,pdf,plugins-builtin` out of the box.
+- **Lean `crates/cli` default features (`seleniumbase-rs-cli`)**: Default `cargo install --path crates/cli` now enables `default = ["mcp-server", "mcp-client"]` (**379 crates total**, down **80 crates** from 459). Heavy features `pdf` and `plugins-builtin` (which includes `plugin-renderer`) are opt-in for source installs via `--features pdf,plugins-builtin` (or `--features mcp-server,pdf,plugins-builtin`). Prebuilt release binaries (GitHub Releases, Homebrew, `cargo-binstall`) continue shipping with `--features mcp-server,pdf,plugins-builtin` out of the box.
 - **Eliminated dev/optional advisories**: Removed `printpdf` (dropping `bincode 1.x` / `RUSTSEC-2025-0141` and duplicate `lopdf 0.44`), removed `tracing-timing` (dropping `fxhash` / `RUSTSEC-2025-0057`), and removed direct `chrono` in favor of `jiff 1.1.1` across core and stealth.
 - **Remaining unmaintained-transitive ignores in `seleniumbase-rs/deny.toml` (`0` vulnerabilities)**:
   1. `RUSTSEC-2026-0542` (`humantime 2.4.0`): reached only via optional `console-subscriber` (`tokio-console`).
   2. `RUSTSEC-2026-0543` (`chrono`): reached only transitively via `rmcp`/`schemars` (opt-in `mcp-server`) and `async-imap` (`plugins`). Core and stealth use `jiff`.
   3. `RUSTSEC-2026-0374` (`basic-toml`): build-time proc-macro via `rstest-bdd` -> `i18n-config` (opt-in `bdd`, never ships in runtime code).
-  4. `RUSTSEC-2026-0192` (`ttf-parser`): reached only via `pdf-extract` -> `lopdf 0.42` (opt-in `pdf`).
+  4. `RUSTSEC-2026-0192` (`ttf-parser`): reached transitively via `pdf_oxide 0.3` (opt-in `pdf`); still tracked in `deny.toml`.
   5. `RUSTSEC-2026-0441` (`pin-utils`): one-line macro via `async-imap 0.12.0` (opt-in `plugins`).
 
 ---
 
-## Direct dependency justifications across all six repositories (`v0.19.1`)
+## Direct dependency justifications across all six repositories (`v0.20.0`)
 
 Every direct dependency below exists because either the Rust standard library does not provide the capability, security/protocol correctness forbids a hand-rolled substitute, or an ecosystem boundary (Tauri, MCP, WebDriver, Playwright, WASM) requires the crate. Optional features keep heavy or specialized crates out of default builds.
 
-### 1. Core workspace: `seleniumbase-rs` (`v0.19.1`) + `crates/converter-wasm`
+### 1. Core workspace: `seleniumbase-rs` (`v0.20.0`) + `crates/converter-wasm` + `apps/sbrs-desktop/src-tauri`
 
 #### Runtime, networking, browser engines, and protocols
 
@@ -87,7 +89,7 @@ Every direct dependency below exists because either the Rust standard library do
 | `secrecy` | `seleniumbase-rs`, `cli` | normal | `0.10.3` | `SecretString` / `SecretBox` wrappers that redact secrets in `Debug`/`Display` and zeroize on drop, preventing credentials from leaking into logs or error reports. |
 | `zeroize` | `seleniumbase-rs` | normal (`no-def`, `alloc`) | `1.9.2` | Volatile memory wiping for key material, TOTP seeds, and decrypted profile secrets that compiler optimizations cannot elide. |
 | `subtle` | `seleniumbase-rs` | opt (`mcp-server`) | `2.6.1` | Constant-time equality comparisons (`ConstantTimeEq`) for MCP bearer tokens and auth secrets to prevent timing side channels. |
-| `seleniumbase-rs-cert-trust` | `seleniumbase-rs` | normal (workspace-family git dep) | `0.19.1` | Zero-dependency, `#![forbid(unsafe_code)]`, WASM-safe pure-Rust PEM/DER X.509 ASN.1 SPKI SHA-256 pin extractor shared with `seleniumbase-rs-plugins` for Chromium `--ignore-certificate-errors-spki-list`. |
+| `seleniumbase-rs-cert-trust` | `seleniumbase-rs` | normal (workspace-family git dep) | `0.20.0` | Zero-dependency, `#![forbid(unsafe_code)]`, WASM-safe pure-Rust PEM/DER X.509 ASN.1 SPKI SHA-256 pin extractor shared with `seleniumbase-rs-plugins` for Chromium `--ignore-certificate-errors-spki-list`. |
 
 #### Parsing, serialization, storage, and archives
 
@@ -105,14 +107,14 @@ Every direct dependency below exists because either the Rust standard library do
 | `tar` | `seleniumbase-rs` | opt (`webdriver`; `no-def`) | `0.4.47` | Extracts `.tar.gz` driver archives (`geckodriver` on Linux/macOS) with path-traversal checks. |
 | `zip` | `seleniumbase-rs` | normal (`no-def`, `deflate-flate2-zlib-rs`) | `9.10.1` | Extracts Chrome for Testing / `chromedriver` / `msedgedriver` `.zip` archives and packages trace bundles / browser extensions using pure-Rust `zlib-rs`. |
 | `turso` | `seleniumbase-rs` | opt (`turso`; `no-def`) | `0.8.4` | Embedded SQLite-compatible database backing `ResultStore` and encrypted `ProfileVault`; strictly opt-in behind feature `turso` so default builds avoid its `bindgen` build graph. |
-| `pdf-extract` | `seleniumbase-rs` | opt (`pdf`) | `0.12.1` | Extracts text from PDF bytes/files/URLs for `BaseCase::assert_pdf_text` and `PdfReader`; gated behind opt-in `pdf` feature. |
+| `pdf_oxide` | `seleniumbase-rs` | opt (`pdf`; `no-def`) | `0.3` | Extracts text from PDF bytes, files, and URLs for `BaseCase::assert_pdf_text` and `PdfReader`; replaced `pdf-extract 0.12.1` / `lopdf 0.42` behind opt-in `pdf` (transitive `ttf-parser` / `RUSTSEC-2026-0192` remains tracked in `deny.toml`). |
 
 #### Errors, diagnostics, concurrency helpers, and observability
 
 | Crate | Used by | Kind / feature gate | Locked | Why we use it (justification) |
 | --- | --- | --- | --- | --- |
 | `thiserror` | `seleniumbase-rs`, `converter` | normal | `2.0.27` | Zero-boilerplate `std::error::Error` derives preserving `#[source]` chains for `SeleniumBaseError` and `ConverterError` (`1.0.69` appears transitively). |
-| `tracing` | `seleniumbase-rs`, `cli` | normal | `0.1.45` | Structured, span-aware diagnostic logging across async tasks (replaces `println!` in library code per R-series API guidelines). |
+| `tracing` | `seleniumbase-rs`, `cli` | normal | `0.1.45` | Structured, span-aware diagnostic logging across async tasks (replaces `println!` in library code per library logging conventions (BeautifulRust / rust-best-practices)). |
 | `tracing-log` | `seleniumbase-rs` | normal | `0.2.0` | Bridges legacy `log` crate records emitted by transitive crates into our `tracing` subscriber so no diagnostic output is lost. |
 | `tracing-subscriber` | `seleniumbase-rs` | normal (`env-filter`, `fmt`, `json`) | `0.3.24` | Formats pretty or JSON structured logs and `RUST_LOG` filtering for `RuntimeConfig` and CLI runs. |
 | `console-subscriber` | `seleniumbase-rs` | opt (`tokio-console`) | `0.5.0` | Opt-in live Tokio task/resource inspector for diagnosing deadlocks or stalled CDP tasks during development. |
@@ -140,10 +142,10 @@ Every direct dependency below exists because either the Rust standard library do
 | `rstest` | `seleniumbase-rs` | opt (`testing`; `no-def`) | `0.29.1` | Fixture injection and parameterized `#[case]` tables powering `sb: Sb` and `sb_cdp: SbCdp` test ergonomics (Rust's equivalent of pytest fixtures). |
 | `rstest-bdd` | `seleniumbase-rs`, `own-imports` | opt (`bdd`) + dev | `0.6.1` | Gherkin `.feature` runner integrating `#[given]`/`#[when]`/`#[then]` steps directly with `rstest` fixtures (Python Behave parity). |
 | `rstest-bdd-macros` | `seleniumbase-rs` | opt (`bdd`) | `0.6.1` | Re-exported proc-macro crate so users enabling `features = ["bdd"]` never need a second direct dependency. |
-| `seleniumbase-rs-plugin` | `seleniumbase-rs` | opt (`plugins`) | `0.19.1` | Plugin trait, capability guard, `PluginSet`, and WASM host types integrated into `BrowserConfig::plugins` and `sb_cdp::LaunchOptions::plugins`. |
-| `seleniumbase-rs-plugins-builtin` | `seleniumbase-rs` | opt (`plugins`) | `0.19.1` | Registry of built-in plugins (`browser`, `shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `renderer`, `json-capture`, `proxy-health`, `response-cache`) selectable by name in `sbrs.toml`. |
-| `seleniumbase-rs-plugin-block-resources` | `seleniumbase-rs` | opt (`plugins`) | `0.19.1` | Built-in resource/host blocking plugin wired into core plugin presets. |
-| `seleniumbase-rs-plugin-imap` | `seleniumbase-rs` | opt (`plugins`) | `0.19.1` | Built-in IMAP verification-code email helper wired into core plugin presets. |
+| `seleniumbase-rs-plugin` | `seleniumbase-rs` | opt (`plugins`) | `0.20.0` | Plugin trait, capability guard, `PluginSet`, and WASM host types integrated into `BrowserConfig::plugins` and `sb_cdp::LaunchOptions::plugins`. |
+| `seleniumbase-rs-plugins-builtin` | `seleniumbase-rs` | opt (`plugins`) | `0.20.0` | Registry of built-in plugins (`browser`, `shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `renderer`, `json-capture`, `proxy-health`, `response-cache`) selectable by name in `sbrs.toml`. |
+| `seleniumbase-rs-plugin-block-resources` | `seleniumbase-rs` | opt (`plugins`) | `0.20.0` | Built-in resource/host blocking plugin wired into core plugin presets. |
+| `seleniumbase-rs-plugin-imap` | `seleniumbase-rs` | opt (`plugins`) | `0.20.0` | Built-in IMAP verification-code email helper wired into core plugin presets. |
 
 #### CLI binary-only crates (`crates/cli`, never linked into library consumers)
 
@@ -178,33 +180,37 @@ Default `cargo install --path crates/cli` builds use `default = ["mcp-server", "
 | `divan` | `seleniumbase-rs` | dev | `0.1.21` | Microbenchmark harness measuring latency and allocation budgets in `benches/`. |
 | `dhat` | `seleniumbase-rs` | dev | `0.3.3` | Exact heap-allocation profiling (`benches/alloc_sites.rs`) tracking bytes and block counts per call site. |
 
-#### Standalone WASM bridge: `crates/converter-wasm` (`v0.19.0`)
+#### Standalone WASM bridge: `crates/converter-wasm` (`v0.20.0`)
 
 | Crate | Used by | Kind | Locked | Why we use it (justification) |
 | --- | --- | --- | --- | --- |
 | `wasm-bindgen` | `seleniumbase-rs-converter-wasm` | normal (pinned `=0.2.131`) | `0.2.131` | Generates typed JS/WASM glue (`converter_wasm.js`, `.d.ts`) so `seleniumbase-rs-companion` runs the exact Rust `seleniumbase-rs-converter` parser/codegen in Chrome/Firefox MV3 extensions; exact-pinned to match the `wasm-bindgen-cli` build version and isolated in its own workspace so native builds never pull WASM crates. |
 | `serde` / `serde_json` | `seleniumbase-rs-converter-wasm` | normal | `1.0.230` / `1.0.157` | Decodes option JSON payloads and serializes `ConvertResult` / `ExportedFile` across the JS-WASM boundary cleanly. |
 
+#### Standalone desktop app: `apps/sbrs-desktop/src-tauri` (`v0.20.0`)
+
+| Crate | Used by | Kind | Locked | Why we use it (justification) |
+| --- | --- | --- | --- | --- |
+| `tauri` | `sbrs-desktop` | normal | `3.0.0-alpha.6` | Desktop application shell and IPC host for the standalone SeleniumBaseRust desktop workspace; isolated outside the root Cargo workspace so library and CLI builds never pull desktop dependencies. |
+| `rquickjs` | `sbrs-desktop` | normal | `0.15` | Embedded QuickJS runtime for sandboxed local script and automation preview evaluation inside the desktop app. |
+| `oxc_*` | `sbrs-desktop` | normal | `0.165` | Fast Rust JavaScript/TypeScript parser and AST toolkit backing script inspection and transforms in the desktop workspace. |
+
 ---
 
-### 2. Stealth repository: `seleniumbase-rs-stealth` (`v0.19.0`)
+### 2. Stealth repository: `seleniumbase-rs-stealth` (`v0.20.0`)
 
-All wire-level TLS/HTTP2/HTTP3 impersonation and MITM crates are strictly opt-in behind the `network` / `http3` features so users needing only JS/fingerprint stealth (`identity` + `client`) compile zero BoringSSL code.
+All wire-level TLS, HTTP/2, WebSocket, and HTTP/3/QUIC impersonation and MITM dependencies are strictly opt-in behind the `network` feature (the former separate `http3` feature folded into `network`), so `identity`, `client`, `network-spec`, and `session` compile zero BoringSSL code.
 
-| Crate | Kind / feature gate | Locked | Why we use it (justification) |
+| Crate / Stack | Kind / feature gate | Locked | Why we use it (justification) |
 | --- | --- | --- | --- |
-| `seleniumbase-rs` | normal + dev (`no-def`, `plugins`) | `0.19.1` | Core Pure CDP / WebDriver types, traits, errors, and plugin hooks that stealth layers onto. |
-| `phantom-http` (alias `phantom`) | opt (`network`, pinned `=0.8.1`) | `0.8.1` | Unified in-process browser-impersonating HTTP/1.1, HTTP/2, and HTTP/3 client built on BoringSSL; replaced both `wreq` and the external `h3d/` subprocess helper (`sbrs-h3d`) in `v0.19.0` while eliminating BoringSSL symbol collisions. |
-| `phantom-net` | opt (`network`, pinned `=0.8.1`) | `0.8.1` | Companion transport/socket primitives (`Alt-Svc`, QUIC, custom TLS/H2 presets) required by `phantom-http 0.8.1`. |
-| `phantom-btls` (alias `btls`) | opt (`network`, pinned `=0.5.6-phantom.19`) | `0.5.6-phantom.19` | BoringSSL TLS bindings matching `phantom-http`'s exact BoringSSL ABI for server/client JA3/JA4 control and MITM handshakes without duplicate C symbols. |
-| `phantom-tokio-btls` (alias `tokio-btls`) | opt (`network`, pinned `=0.5.6-phantom.19`) | `0.5.6-phantom.19` | Async Tokio stream adapter for `phantom-btls` TLS connections inside `MitmProxy` and `TlsServer`. |
-| `antibot-detector` | opt (`session`, `no-def`) | `0.19.1` | Shared zero-allocation Aho-Corasick WAF/CAPTCHA/challenge detector (`antibot_detector::challenge`), eliminating duplicated vendor marker tables previously maintained in `src/session/challenge/markers.rs`. |
+| `seleniumbase-rs` | normal + dev (`no-def`, `plugins`) | `0.20.0` | Core Pure CDP / WebDriver types, traits, errors, and plugin hooks that stealth layers onto. |
+| Unified BoringSSL transport (`network` internals) | opt (`network`) | `v0.20.0` | Single in-process BoringSSL transport backing `WireClient`, `WireFormat`, `MitmProxy` (HTTP/1.1, HTTP/2, WebSocket, and optional QUIC/HTTP/3 MITM via `QuicMitmPolicy`), `HttpSession`, `HybridSession`, and `StealthSession` (`Http3Policy`); replaced `phantom-http`, `phantom-net`, `phantom-btls`, `phantom-tokio-btls`, direct `hyper`/`hyper-util`/`http-body-util`, and the former `http3` feature with zero third-party transport types exposed in `pub` APIs. |
+| `arc-swap` | opt (`network`) | `1.9` | Lock-free atomic swaps for shared transport state, proxy rotation, and live profile handles across concurrent requests. |
+| `bytes` | opt (`network`) | `1.12` | Zero-copy byte buffers for wire-frame assembly, HTTP/2 frame parsing, and MITM bodies. |
+| `subtle` | opt (`network`) | `2.6` | Constant-time credential and proxy-auth token comparisons (`ConstantTimeEq`) in `MitmProxy`. |
+| `antibot-detector` | opt (`session`, `no-def`) | `0.20.0` | Shared zero-allocation Aho-Corasick WAF/CAPTCHA/challenge detector (`antibot_detector::challenge`), eliminating duplicated vendor marker tables previously maintained in `src/session/challenge/markers.rs`. |
 | `psl` | opt (`session`) | `2.1.284` | Mozilla Public Suffix List for RFC 6265bis Schemeful Same-Site cookie partitioning and registrable-domain matching (`eTLD+1`); cannot be approximated with string splitting. |
-| `hyper` | opt (`network`; `no-def`, `http1`, `server`) | `1.13.1` | Low-level HTTP/1.1 server core powering the local `MitmProxy` CONNECT/HTTP tunnel without full web-framework overhead. |
-| `hyper-util` | opt (`network`; `no-def`, `tokio`) | `0.1.23` | Bridges `hyper 1` I/O traits to `tokio::io::AsyncRead`/`AsyncWrite` for `MitmProxy`. |
-| `http` | opt (`network`/`session`) | `1.6.0` | Shared HTTP types (`HeaderMap`, `HeaderName`, `Uri`, `StatusCode`) between `phantom-http`, `hyper`, and `HttpSession`. |
-| `http-body-util` | opt (`network`) | `0.1.5` | Body collection and streaming combinators required by `hyper 1` in `MitmProxy`. |
-| `bytes` | opt (`network`) | `1.12.2` | Zero-copy byte buffers for wire-frame assembly, HTTP/2 frame parsing, and MITM bodies. |
+| `http` | opt (`network`/`session`) | `1.6.0` | Shared HTTP types (`HeaderMap`, `HeaderName`, `Uri`, `StatusCode`) across `WireClient`, `MitmProxy`, and `HttpSession`. |
 | `ring` | opt (`network`/`session`) | `0.17.14` | Ephemeral MITM CA signing, certificate digests, and JA3/JA4 hashing. |
 | `serde` / `serde_json` | normal (`derive`) | `1.0.230` / `1.0.157` | Serializes `Fingerprint`, `StealthPolicy`, profile payloads, capture files, and wire specs. |
 | `thiserror` | normal | `2.0.27` | Typed `SessionError`, `NetworkError`, and `FingerprintError` hierarchies preserving `#[source]` causes. |
@@ -214,7 +220,7 @@ All wire-level TLS/HTTP2/HTTP3 impersonation and MITM crates are strictly opt-in
 | `tempfile` | normal | `3.27.0` | Ephemeral directories for isolated stealth browser profiles and MITM trust material (`policies.json`). |
 | `tracing` | normal | `0.1.45` | Structured logging across evasion providers, MITM tunnels, and session rotation. |
 | `tracing-subscriber` | opt (`session`) | `0.3.24` | Optional subscriber wiring for stealth CLI examples and session diagnostics. |
-| `tokio` | opt (`session`/`network`) + dev | `1.55.1` | Async runtime for `CdpSession`, `HttpSession`, `HybridSession`, `MitmProxy`, and `Http3Client`. |
+| `tokio` | opt (`session`/`network`) + dev | `1.55.1` | Async runtime for `StealthSession`, `CdpSession`, `HttpSession`, `HybridSession`, and `MitmProxy`. |
 | `async-trait` | opt (`session`) + dev | `0.1.95` | Object-safe async traits for `SessionDriver`, launchers, and mock transport backends. |
 | `futures-util` | opt (`session`/`network`) + dev | `0.3.34` | Stream/sink combinators for WebSocket MITM forwarding and async session loops. |
 | `brotli` | dev (`no-def`, `std`) | `9.1.6` | Test-only verification of Brotli-compressed HTTP responses in wire/MITM tests. |
@@ -225,7 +231,7 @@ All wire-level TLS/HTTP2/HTTP3 impersonation and MITM crates are strictly opt-in
 
 ---
 
-### 3. Plugins workspace: `seleniumbase-rs-plugins` (`v0.19.1`, 27 crates)
+### 3. Plugins workspace: `seleniumbase-rs-plugins` (`v0.20.0`, 27 crates)
 
 Note: `crates/cert-trust` (`seleniumbase-rs-cert-trust`) has **0 external dependencies** (`#![forbid(unsafe_code)]`, pure Rust, WASM-safe). Every other direct dependency is scoped to the specific plugin crate(s) that require it.
 
@@ -252,22 +258,22 @@ Note: `crates/cert-trust` (`seleniumbase-rs-cert-trust`) has **0 external depend
 | `mail-parser` | `imap` | normal | `1.0.5` | RFC 5322 / MIME email parser handling multipart bodies, charsets, and quoted-printable/Base64 decoding when extracting OTPs and verification links. |
 | `wasmi` | `seleniumbase-rs-plugin` | opt (`wasm`; `no-def`, `auto-dispatch`, `stable`, `std`, `validate`) | `2.0.6` | Lightweight pure-Rust WebAssembly interpreter executing sandboxed `.wasm` third-party plugins with fuel metering and zero JIT/Cranelift codegen bloat. |
 | `wat` | `seleniumbase-rs-plugin` | dev | `1.264.0` | Compiles inline WebAssembly Text (`.wat`) fixtures during `wasm` host tests. |
-| `zip` | `browser` | opt (`crx`; `no-def`, `deflate-flate2-zlib-rs`) | `9.9.0` | Unpacks Chrome `.crx` / `.zip` browser extensions folded into `seleniumbase-rs-plugin-browser`. |
+| `zip` | `browser` | opt (`crx`; `no-def`, `deflate-flate2-zlib-rs`) | `9.9.0` | Unpacks Chrome `.crx` / `.zip` browser extensions in `seleniumbase-rs-plugin-browser` (the former `crx` crate folded into `browser`). |
 | `dirs` | `ocr` | normal | `7.0.0` | Resolves the user cache directory for downloaded OCR neural-network model weights. |
-| `seleniumbase-rs` | `behavior-dataset`, `langchain` | normal (community only) | `0.18.3` | Community integrations that explicitly bridge `BaseCase`/`sb_cdp` live exploration and LangChain document loaders; all built-in plugins remain 100% decoupled from core to avoid dependency cycles. |
+| `seleniumbase-rs` | `behavior-dataset`, `langchain` | normal (community only) | `0.20.0` | Community integrations that explicitly bridge `BaseCase`/`sb_cdp` live exploration and LangChain document loaders; all built-in plugins remain 100% decoupled from core to avoid dependency cycles. |
 
 ---
 
-### 4. Web Studio repository: `seleniumbase-rs-web` (`v0.19.0`)
+### 4. Web Studio repository: `seleniumbase-rs-web` (`v0.20.0`)
 
 | Crate / Package | Kind | Locked | Why we use it (justification) |
 | --- | --- | --- | --- |
-| `seleniumbase-rs` | normal (`cli`) | `0.19.0` | Drives live Pure CDP browser sessions (`sb_cdp`), SSRF helpers (`is_loopback_host`, `is_public_ip`), and `pyconv` Python-to-Rust importer. |
-| `seleniumbase-rs-plugin-crawler` | normal | `0.19.1` | Supplies `RequestQueue`, `parse_sitemap_urls`, and `page_snapshot_script` (eliminating duplicate web crawler code). |
-| `seleniumbase-rs-plugin-extractor` | normal | `0.19.1` | Supplies `extract_tables`, Markdown, and metadata extraction (eliminating direct `scraper` in `web`). |
+| `seleniumbase-rs` | normal (`cli`) | `0.20.0` | Drives live Pure CDP browser sessions (`sb_cdp`), SSRF helpers (`is_loopback_host`, `is_public_ip`), and `pyconv` Python-to-Rust importer. |
+| `seleniumbase-rs-plugin-crawler` | normal | `0.20.0` | Supplies `RequestQueue`, `parse_sitemap_urls`, and `page_snapshot_script` (eliminating duplicate web crawler code). |
+| `seleniumbase-rs-plugin-extractor` | normal | `0.20.0` | Supplies `extract_tables`, Markdown, and metadata extraction (eliminating direct `scraper` in `web`). |
 | `axum` | normal (`no-def`, `http1`, `json`, `query`, `tokio`, `tracing`) | `0.8.9` | HTTP API and SPA server for Web Studio (replaced `actix-web` in `v0.19.0`). |
-| `tower-http` | normal (`compression-{br,gzip,zstd}`, `cors`, `fs`) | `0.6.11` | Serves bundled static studio assets (`ServeDir`), CORS headers, and compressed responses (`0.7.1` appears transitively). |
-| `tsync` | normal | `3.1.0` | Generates TypeScript type definitions directly from Rust API request/response structs so frontend and backend schemas never drift. |
+| `tower-http` | normal (`compression-gzip`, `cors`, `fs`) | `0.6.11` | Serves bundled static studio assets (`ServeDir`), CORS headers, and gzip-compressed responses (`0.7.1` appears transitively). |
+| `specta` | normal | `2.0.0-rc.29` | Generates TypeScript type definitions directly from Rust API request/response structs so frontend and backend schemas stay synchronized (replaced `tsync 3.1.0`). |
 | `serde` / `serde_json` | normal | `1.0.230` / `1.0.157` | JSON API serialization for sessions, actions, network logs, HAR exports, and crawler results. |
 | `base64` | normal | `0.23.1` | Encodes live screenshot PNG frames for studio preview responses. |
 | `url` | normal | `2.5.9` | Parses and validates user-supplied target URLs before DNS/SSRF policy checks. |
@@ -277,21 +283,21 @@ Note: `crates/cert-trust` (`seleniumbase-rs-cert-trust`) has **0 external depend
 
 ---
 
-### 5. Tauri automation plugin & Profile Manager example: `tauri-plugin-sbrs-automation` (`v0.4.0`)
+### 5. Tauri automation plugin (`v0.5.0`) & Profile Manager example (`v0.4.0`): `tauri-plugin-sbrs-automation`
 
-#### Plugin crate (`tauri-plugin-sbrs-automation`)
+#### Plugin crate (`tauri-plugin-sbrs-automation`, `v0.5.0`)
 
 | Crate | Kind / target or feature | Locked | Why we use it (justification) |
 | --- | --- | --- | --- |
 | `tauri` | normal (`no-def`) | `3.0.0-alpha.6` | Host framework API (`Plugin`, `WebviewWindow`, IPC channels) that this Tauri plugin extends. |
 | `tauri-plugin` | build (`build`) | `3.0.0-alpha.4` | Generates Tauri permission manifests and plugin build metadata at compile time. |
-| `tiny_http` | normal | `0.12.2` | Minimal, synchronous, zero-Tokio-overhead HTTP/1.1 server implementing the local W3C WebDriver server inside any Tauri app without forcing an extra async runtime. |
+| `axum` | normal (`no-def`, `http1`, `json`, `tokio`) | `0.8` | Implements the authenticated loopback W3C WebDriver HTTP/1.1 server inside Tauri apps on the unified ecosystem web stack (replaced `tiny_http 0.12.2` in `v0.5.0`). |
+| `tokio` | normal + dev | `1.54` | Async runtime driving the loopback `axum` W3C WebDriver endpoint and offline CDP/WebDriver integration tests. |
 | `serde_json` | normal | `1.0.157` | Encodes/decodes W3C WebDriver JSON commands, responses, and JS bridge payloads. |
 | `base64` | normal | `0.23.1` | Encodes captured native webview PNG screenshots into W3C WebDriver Base64 responses (`0.21.7` enters transitively via `tauri`). |
 | `objc2`, `block2`, `objc2-foundation`, `objc2-core-foundation`, `objc2-app-kit`, `objc2-web-kit` | normal (macOS target only, trimmed features) | `0.6.5` / `0.6.2` / `0.3.2` | Memory-safe Objective-C/Cocoa/WKWebView bindings required on macOS to capture native `WKWebView` snapshots (`takeSnapshotWithConfiguration`) for WebDriver screenshots. |
-| `seleniumbase-rs` | opt (`stealth` / client) | `0.19.1` | Optional client/automation integration for driving external browsers from a Tauri app. |
-| `seleniumbase-rs-stealth` | opt (`stealth`; `no-def`, `client`) | `0.19.0` | Optional fingerprint/evasion layer backing `CdpStealthConfig::webview2_args` and stealth browser launches. |
-| `tokio` | dev (`macros`, `rt`, `sync`, `time`) | `1.55.1` | Async harness for offline CDP and WebDriver integration tests. |
+| `seleniumbase-rs` | opt (`stealth` / client) | `0.20.0` | Optional client/automation integration for driving external browsers from a Tauri app. |
+| `seleniumbase-rs-stealth` | opt (`stealth`; `no-def`, `client`) | `0.20.0` | Optional fingerprint/evasion layer backing `CdpStealthConfig::webview2_args` and stealth browser launches. |
 | `sha2` | dev | `0.11.3` | Verifies screenshot/bridge fixture hashes in tests (`0.10.9` enters transitively). |
 
 #### Example app (`examples/tauri-profile-manager`, `v0.4.0`)
@@ -299,9 +305,10 @@ Note: `crates/cert-trust` (`seleniumbase-rs-cert-trust`) has **0 external depend
 | Crate / Package | Kind | Locked | Why we use it (justification) |
 | --- | --- | --- | --- |
 | `tauri` / `tauri-build` / `tauri-plugin-opener` / `tauri-runtime-cef` | normal + build | `3.0.0-alpha.{6,4,3,7}` | Desktop app shell, build script, OS URL opener, and Chromium Embedded Framework (CEF) runtime support for the Profile Manager desktop example. |
-| `tauri-plugin-sbrs-automation` | normal (`stealth`) | `0.4.0` | Wires WebDriver/CDP automation and stealth WebView2 args directly into the Profile Manager example. |
-| `seleniumbase-rs` / `seleniumbase-rs-stealth` | normal (`turso`, `client`) + dev (`test-util`) | `0.19.1` / `0.19.0` | Drives all 8 browsers (Pure CDP + Firefox BiDi + Safari), manages encrypted Turso profile vaults, browser core discovery, and per-profile fingerprint isolation. |
+| `tauri-plugin-sbrs-automation` | normal (`stealth`) | `0.5.0` | Wires WebDriver/CDP automation and stealth WebView2 args directly into the Profile Manager example. |
+| `seleniumbase-rs` / `seleniumbase-rs-stealth` | normal (`turso`, `client`) + dev (`test-util`) | `0.20.0` / `0.20.0` | Drives all 8 browsers (Pure CDP + Firefox BiDi + Safari), manages encrypted Turso profile vaults, browser core discovery, and per-profile fingerprint isolation. |
 | `axum` / `tower-http` | normal (`cors`) | `0.8.9` / `0.6.11` | Local REST API server powering profile/session/multi-login/bookmark management (migrated from `actix-web` in `v0.4.0`). |
+| `specta` | normal | `2.0.0-rc.29` | Exports TypeScript type bindings directly from the Profile Manager's Rust command and payload types. |
 | `reqwest` | normal (`no-def`, `json`, `rustls-no-provider`) | `0.13.6` | Downloads managed browser cores and checks local/remote service endpoints in the example app. |
 | `keyring` | normal (`no-def`, `v1`) | `4.2.0` | Stores the Profile Manager's vault master key securely in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service). |
 | `ring` / `getrandom` | normal | `0.17.14` / `0.4.4` | Local PBKDF2-HMAC-SHA256 auth credentials, per-run HMAC-SHA256 session tokens, TOTP 2FA, and OS CSPRNG salts (`getrandom` 0.1–0.3 appear transitively). |
@@ -312,7 +319,7 @@ Note: `crates/cert-trust` (`seleniumbase-rs-cert-trust`) has **0 external depend
 
 ---
 
-### 6. Browser companion & IDE integrations: `seleniumbase-rs-companion` (`v0.2.0`)
+### 6. Browser companion & IDE integrations: `seleniumbase-rs-companion` (`v0.2.1`)
 
 The shipped Manifest V3 Chrome/Firefox extension has **zero runtime npm dependencies**: its in-browser script converter and Rust code generator run the compiled Rust `seleniumbase-rs-converter-wasm` binary (`converter_wasm_bg.wasm`) directly via `initSync`.
 
@@ -323,8 +330,8 @@ The shipped Manifest V3 Chrome/Firefox extension has **zero runtime npm dependen
 | `@types/chrome` | MV3 extension | JS devDependency | `0.3.5` | Type definitions for `chrome.storage`, `chrome.runtime`, `chrome.devtools`, and `nativeMessaging` APIs. |
 | `@types/firefox-webext-browser` | Firefox extension | JS devDependency | `143.0.1` | Type definitions for Firefox WebExtension MV3 compatibility. |
 | `happy-dom` | DOM unit tests | JS devDependency | `21.0.4` | Lightweight DOM implementation for offline Bun unit tests of the Inspector, Recorder, and Selector engine (upgraded past GHSA-834v-8h66-3h79; never bundled into shipped extensions). |
-| `seleniumbase-rs` | `e2e/` harness | Rust normal (`test-util`) | `0.19.1` | Drives real Chrome/Firefox browsers in end-to-end extension verification tests. |
-| `seleniumbase-rs-stealth` | `e2e/` harness | Rust dev | `0.19.0` | Verifies Fingerprint API v2 probe/file round-trips between the extension and stealth crate. |
+| `seleniumbase-rs` | `e2e/` harness | Rust normal (`test-util`) | `0.20.0` | Drives real Chrome/Firefox browsers in end-to-end extension verification tests. |
+| `seleniumbase-rs-stealth` | `e2e/` harness | Rust dev | `0.20.0` | Verifies Fingerprint API v2 probe/file round-trips between the extension and stealth crate. |
 | `tokio`, `serde_json`, `tempfile` | `e2e/` harness | Rust normal | `1.55.1` / `1.0.157` / `3.27.0` | Async test runtime, JSON bridge fixture payloads, and temporary extension profile directories for `e2e/`. |
 
 ---
@@ -337,11 +344,11 @@ The shipped Manifest V3 Chrome/Firefox extension has **zero runtime npm dependen
   3. All six repository lockfiles refreshed (`tokio 1.55.1`, `rmcp 3.17.1`, `usage-rs 7.8.0`, `thiserror 2.0.27`, `jiff 1.1.1`, `zip 9.10.1`, Rust `1.101`, edition `2024`).
   4. Direct `chrono` removed from core and stealth in favor of `jiff 1.1.1`.
   5. `printpdf` dev dependency removed from core (closing `bincode` `RUSTSEC-2025-0141` and duplicate `lopdf 0.44`).
-  6. Unused and duplicated dependencies pruned (`cargo shear` / `cargo machete` gated in CI; `object_store`, `ocrs`/`rten`, `actix-web`, `rmcp-actix-web`, `wreq`, standalone `btls`, and `h3d/` removed).
+  6. Unused and duplicated dependencies pruned (`cargo shear` / `cargo machete` gated in CI; `object_store`, `ocrs`/`rten`, `actix-web`, `rmcp-actix-web`, `tiny_http`, `tsync`, `pdf-extract`, `phantom-http`, `phantom-btls`, `wreq`, standalone `btls`, and `h3d/` removed).
   7. `tracing-timing` removed from core (closing `fxhash` `RUSTSEC-2025-0057`).
-  8. Exact version pins added on internal workspace path dependencies across `seleniumbase-rs-plugins`, `seleniumbase-rs-stealth`, and `tauri-plugin-sbrs-automation` with `bans.wildcards = "deny"`.
-  9. All cross-repository pins synchronized to `seleniumbase-rs v0.19.1`, `seleniumbase-rs-plugins v0.19.1`, `seleniumbase-rs-stealth v0.19.0`, `seleniumbase-rs-web v0.19.0`, `tauri-plugin-sbrs-automation v0.4.0`, and `seleniumbase-rs-companion v0.2.0`.
-- **Ongoing watch list**: `pdf-extract 0.12.1` (`lopdf 0.42` / `ttf-parser`), `rustwright 0.3.2` (holds transitive `reqwest 0.12` / `tokio-tungstenite 0.29`), `turso 0.8.4` (`bindgen 0.69`), `async-imap 0.12.0` (`pin-utils` / `chrono`), `rstest-bdd 0.6.1` (`i18n-config` / `basic-toml`), `console-subscriber 0.5.0` (`humantime`), and `tauri 3.0.0-alpha.*` pre-release pins. Crates.io publishing remains deferred.
+  8. Exact version pins added on internal workspace path dependencies across `seleniumbase-rs-plugins`, `seleniumbase-rs-stealth`, and `tauri-plugin-sbrs-automation` with `bans.wildcards = "deny"` (crates.io publishing from Action 8 remains deferred).
+  9. All cross-repository pins synchronized to `seleniumbase-rs v0.20.0`, `seleniumbase-rs-plugins v0.20.0`, `seleniumbase-rs-stealth v0.20.0`, `seleniumbase-rs-web v0.20.0`, `tauri-plugin-sbrs-automation v0.5.0` (example `v0.4.0`), `seleniumbase-rs-companion v0.2.1`, and `apps/sbrs-desktop/src-tauri v0.20.0`.
+- **Ongoing watch list (Action 10)**: `rustwright 0.3.2` (holds transitive `reqwest 0.12` / `tokio-tungstenite 0.29`), `turso 0.8.4` (`bindgen 0.69`), `async-imap 0.12.0` (`pin-utils` / `chrono`), `rstest-bdd 0.6.1` (`i18n-config` / `basic-toml`), `console-subscriber 0.5.0` (`humantime`), `tauri 3.0.0-alpha.*` pre-release pins, and transitive `ttf-parser` (`RUSTSEC-2026-0192`) via `pdf_oxide 0.3`. Crates.io publishing (Action 8) remains deferred.
 ## Historical baseline review (2026-11-06)
 
 Written before any change, on branch `lane/deps-review` (from `404208aa`, 2026-11-06). Nothing was compiled: the facts come from `cargo metadata`, `cargo tree -d`, `cargo outdated -R`, `cargo update --dry-run`, `cargo audit`, `cargo deny check`, the crates.io API, `bun outdated` and `bun audit`, and from the manifests' own comments. What could not be checked says "to verify". The note covers core and the repositories that depend on it: stealth, the plugins, the Tauri plugin and the browser companion. Two workspaces that sit inside them and have their own lockfiles are covered too: the HTTP/3 helper `crates/h3d` of stealth and the Tauri example app.
@@ -469,7 +476,7 @@ Use and verdict:
 | Crate | Used by | Features | Why we use it | Verdict |
 |---|---|---|---|---|
 | `async-trait` | library | defaults | Object-safe async methods (the capability traits, plugin and launcher traits). | keep. Keep while the traits are used as `dyn`; check native async fn in traits against Rust 1.99 before dropping it (to verify). |
-| `axum` *(removed in v0.18.0)* | library | no defaults, `http1`, `tokio` | *(Historical baseline)* `mcp::http`: replaced in `v0.18.0` by `actix-web 4` + `rmcp-actix-web 0.13.7` + `rmcp-router 0.13.1`. | *(Replaced in v0.18.0; see top summary.)* |
+| `axum` *(removed in v0.18.0; restored in v0.19.0)* | library | no defaults, `http1`, `tokio` | *(Historical baseline)* `mcp::http`: replaced in `v0.18.0` by `actix-web 4` + `rmcp-actix-web 0.13.7` + `rmcp-router 0.13.1`; `axum 0.8` returned in `v0.19.0`, replacing `actix-web 4`. | *(Restored in v0.19.0; see top summary.)* |
 | `base64` | library | defaults | Base64 for CDP payloads (screenshots, PDFs) and HTTP headers. | keep |
 | `bytes` | library | defaults | Names the types of thirtyfour's `HttpClient` trait, which `browser::reuse` implements. | keep. Already in the graph through thirtyfour. |
 | `chrono` | library | defaults | Only `mcp::devtools` still uses it; the manifest says so. | replace. Move the one file that still uses it (`mcp::devtools`) to jiff, the crate's clock, and drop chrono. |

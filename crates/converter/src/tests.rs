@@ -724,3 +724,43 @@ fn replay_json_and_program_exports_round_trip() {
         .expect_err("unknown export format must error");
     assert!(matches!(bad_fmt, ConverterError::UnknownExportFormat(_)));
 }
+
+#[test]
+fn parse_string_and_number_literals_cover_quotes_escapes_and_rejections() {
+    use crate::parsers::common::{parse_number_literal, parse_string_literal};
+
+    assert_eq!(
+        parse_string_literal(r#""hello\nworld""#).as_deref(),
+        Some("hello\nworld")
+    );
+    assert_eq!(
+        parse_string_literal(r"'it\'s\tgood'").as_deref(),
+        Some("it's\tgood")
+    );
+    assert_eq!(
+        parse_string_literal(r#"r"C:\new\tab""#).as_deref(),
+        Some(r"C:\new\tab")
+    );
+    assert_eq!(
+        parse_string_literal("'''multi\nline'''").as_deref(),
+        Some("multi\nline")
+    );
+    assert_eq!(
+        parse_string_literal("`plain template`").as_deref(),
+        Some("plain template")
+    );
+    assert_eq!(
+        parse_string_literal("f\"static\"").as_deref(),
+        Some("static")
+    );
+    assert_eq!(parse_string_literal("f\"hello {name}\""), None);
+    assert_eq!(parse_string_literal("`hello ${name}`"), None);
+    assert_eq!(parse_string_literal("not_a_literal"), None);
+
+    assert_eq!(parse_number_literal("42"), Some(42.0));
+    assert_eq!(parse_number_literal(" -3.25 "), Some(-3.25));
+    assert_eq!(parse_number_literal(""), None);
+    assert_eq!(parse_number_literal("12."), None);
+    assert_eq!(parse_number_literal(".5"), None);
+    assert_eq!(parse_number_literal("12px"), None);
+}

@@ -137,7 +137,7 @@ Neither is needed to build, test or contribute.
 
 ```text
 seleniumbase-rs/               # the workspace root
-├── Cargo.toml                 # the workspace and the library package: version, rust-version 1.100, features
+├── Cargo.toml                 # the workspace and the library package: version, rust-version 1.101, features
 ├── Cargo.lock                 # the locked dependency versions
 ├── rust-toolchain.toml        # pins Rust 1.101 with clippy and rustfmt
 ├── src/                       # the library (no binary): both engines, the MCP tools, the library half of the command line

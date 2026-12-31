@@ -131,7 +131,7 @@ feature needs, see [Building and installing](/guides/get-started/building).
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.20.0): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.101 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`. The checks are `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"`, `cargo test --features "mcp-server test-util testing bdd"`, and `cargo deny check`. Tests that need a real Chrome are the `#[ignore]`d `tests/chrome` and `browser_smoke` binaries: run them one binary at a time with `-- --ignored`. The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` defaults to `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 from 459); `pdf` (+40 crates) and `plugins-builtin` (+45 crates, including `plugin-renderer`) are opt-in for source installs via `--features pdf,plugins-builtin` and enabled in prebuilt release binaries.
+Summary for AI exports (v0.20.0): clone https://github.com/MustCodeAl/seleniumbase-rs. You need Rust 1.101 (`rust-toolchain.toml` pins it, with clippy and rustfmt) and a C compiler. Set `CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0` and leave `CARGO_INCREMENTAL` unset so `mbx` manages incremental state via `learned_incremental`. The checks are `mise run fmt`, `mise run lint-matrix`, `mise run doc-check`, `mise run nextest-gate` (`cargo nextest run` plus `cargo test --doc` for doctests), `cargo deny --workspace check`, and `mise run unsloppy-changed` / `mise run unsloppy-gate`. Tests that need a real Chrome live under `tests/chrome/`, `crates/cli/tests/chrome/`, and `tests/browser_smoke.rs` (`#[ignore]`d): run them via `cargo nextest run --run-ignored only` (serialized by `.config/nextest.toml`). The library has `default = ["webdriver"]` (disable default features or use `crates/cdp` for Pure CDP with zero WebDriver dependencies); `crates/cli` defaults to `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 from 459); `pdf` (+40 crates) and `plugins-builtin` (+45 crates, including `plugin-renderer`) are opt-in for source installs via `--features pdf,plugins-builtin` and enabled in prebuilt release binaries.
 
 </Visibility>
 
@@ -216,7 +216,6 @@ Most features need nothing more. These do:
 
 | Feature | Debian and Ubuntu | macOS and Windows |
 |---|---|---|
-| `s3` | `libssl-dev pkg-config` | nothing |
 | `gui` | `libgtk-3-dev libx11-dev libxdo-dev libxkbcommon-dev libxtst-dev libssl-dev pkg-config` | nothing to build; on macOS allow the program under Accessibility at run time |
 | The Tauri example | `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libssl-dev libx11-dev libxdo-dev`, and Node LTS | Node LTS (Windows also uses WebView2, which comes with Windows 10 and 11) |
 
@@ -258,9 +257,9 @@ cd seleniumbase-rs
 rustc --version
 ```
 
-Inside the checkout it should print version 1.100, which `rust-toolchain.toml`
+Inside the checkout it should print version 1.101, which `rust-toolchain.toml`
 selects. If rustup says that toolchain is not installed, run
-`rustup toolchain install 1.100`.
+`rustup toolchain install 1.101`.
 
 </Step>
 
@@ -289,16 +288,17 @@ it found with its major version next to Chrome's.
 
 ## Workspace layout
 
-The repository is a Cargo workspace of five packages (`seleniumbase-rs`,
-`seleniumbase-rs-cdp`, `seleniumbase-rs-cli`, `seleniumbase-rs-playwright`, and
-`seleniumbase-rs-own-imports`). `default-members` includes the core library and
-CLI, so a plain `cargo build` or `cargo test` at the root covers both.
+The repository is a Cargo workspace of six packages (`seleniumbase-rs`,
+`seleniumbase-rs-cdp`, `seleniumbase-rs-cli`, `seleniumbase-rs-converter`,
+`seleniumbase-rs-playwright`, and `seleniumbase-rs-own-imports`).
+`default-members` includes the core library and CLI, so a plain `cargo build`
+or `cargo nextest run` at the root covers both.
 
 {/* layout-tree:start */}
 
 <LayoutTree>
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
-<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
+<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.101, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
 <LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
@@ -449,13 +449,13 @@ CLI, so a plain `cargo build` or `cargo test` at the root covers both.
 
 {/* layout-tree:end */}
 
-The module map of `src/` is in `CLAUDE.md` and in the
+The module map of `src/` is in `GEMINI.md` and in the
 [Developer guide](/contributing/developer-guide#repository-layout).
 
 ## Build
 
 Plain `cargo` is all the build needs. mise (tool versions and the repository's
-tasks, see [Make and mise](#make-and-mise)) and mr-boxington (a build
+tasks, see [Task runner (`mise`)](#task-runner-mise)) and mr-boxington (a build
 cache, see [Keep builds small](#keep-builds-small)) are optional.
 
 <CodeGroup>
@@ -483,15 +483,16 @@ cargo build --release --locked --bin sbrs-mcp
 
 | Package | On by default | Notes |
 |---|---|---|
-| `seleniumbase-rs` (the library) | `webdriver` | `BaseCase` and `sb_cdp` both work out of the box; set `default-features = false` (or use `seleniumbase-rs-cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. Opt-in features: `cli`, `gui`, `tui`, `turso`, `plugins`, `plugins-builtin`, `visual`, `pdf`, `mcp-server`, `mcp-client`, `s3`, `testing`, `bdd`, `allure`, `profiling`, `test-util`, `full-tracing`, `tokio-console`, `error-backtrace`. |
-| `seleniumbase-rs-cli` (`sbrs`, `sbrs-mcp`, `sbrs-dev`) | `pdf`, `mcp-server`, `mcp-client`, `plugins-builtin` | Forwards `tui`, `gui`, `turso`, `plugins`, `plugin-*`, `test-util`, `full-tracing`, and `tokio-console` to the library. |
+| `seleniumbase-rs` (the library) | `webdriver` | `BaseCase` and `sb_cdp` both work out of the box; set `default-features = false` (or use `seleniumbase-rs-cdp`) for Pure CDP with zero `thirtyfour` or driver downloaders. Opt-in features: `cli`, `gui`, `tui`, `turso`, `plugins`, `plugins-builtin`, `visual`, `pdf`, `mcp-server`, `mcp-client`, `testing`, `bdd`, `allure`, `profiling`, `test-util`, `full-tracing`, `tokio-console`, `error-backtrace`. |
+| `seleniumbase-rs-cli` (`sbrs`, `sbrs-mcp`, `sbrs-dev`) | `mcp-server`, `mcp-client` | `pdf` and `plugins-builtin` are opt-in for source installs (pre-enabled in release binaries). Also forwards `tui`, `gui`, `turso`, `plugins`, `plugin-*`, `test-util`, `full-tracing`, and `tokio-console` to the library. |
 
 <Note>
 
-A build of both packages unifies their features, so the command line's `pdf`
-and `mcp-server` reach the library too. Use `-p seleniumbase-rs` to build and
-test the library with its own defaults, as a project that depends on it would.
-The `library` job in `.github/workflows/ci.yml` does exactly that.
+A build of both packages unifies their features, so the command line's
+`mcp-server` and `mcp-client` features reach the library too. Use
+`-p seleniumbase-rs` (or `mise run test-library`) to build and test the library
+with its own defaults, as a downstream crate would. `.gitlab-ci.yml` exercises
+the library-only feature matrices in its `gate` and `test` jobs.
 
 </Note>
 
@@ -515,7 +516,7 @@ cargo install --path crates/cli --features tui                  # add the termin
 
 ## Keep builds small
 
-A cold build compiles a large dependency tree. Three environment variables keep
+A cold build compiles a large dependency tree. Two environment variables keep
 it within a small machine's memory:
 
 <Tabs>
@@ -523,7 +524,7 @@ it within a small machine's memory:
 <Tab title="macOS and Linux" icon="terminal">
 
 ```bash Terminal
-export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0
 ```
 
 </Tab>
@@ -531,7 +532,7 @@ export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 <Tab title="Windows" icon="windows">
 
 ```powershell PowerShell
-$env:CARGO_BUILD_JOBS = "2"; $env:CARGO_INCREMENTAL = "0"; $env:CARGO_PROFILE_DEV_DEBUG = "0"
+$env:CARGO_BUILD_JOBS = "2"; $env:CARGO_PROFILE_DEV_DEBUG = "0"
 ```
 
 </Tab>
@@ -540,14 +541,16 @@ $env:CARGO_BUILD_JOBS = "2"; $env:CARGO_INCREMENTAL = "0"; $env:CARGO_PROFILE_DE
 
 <ParamField path="CARGO_BUILD_JOBS" type="number" default="every core">
 
-How many compiler processes run at once. `2` keeps memory low.
+How many compiler processes run at once. `2` keeps memory low (or `4` for a single build on machines with more RAM).
 
 </ParamField>
 
-<ParamField path="CARGO_INCREMENTAL" type="0 or 1">
+<ParamField path="CARGO_INCREMENTAL" type="unset (recommended with mbx)">
 
-`0` turns off the incremental cache in `target/`, which keeps it smaller.
-mr-boxington (below) manages incremental state itself.
+Leave `CARGO_INCREMENTAL` unset so `mr-boxington` (`mbx`, below) manages
+incremental compilation state automatically via `learned_incremental`. Set
+`CARGO_INCREMENTAL=0` only when building without `mbx` on a disk-constrained
+machine or ephemeral CI runner.
 
 </ParamField>
 
@@ -615,11 +618,22 @@ cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D w
 <Step title="Test" icon="flask">
 
 ```bash Terminal
-cargo test --features "mcp-server test-util testing bdd"
+cargo nextest run --features "mcp-server test-util testing bdd"
+cargo test --doc --features "mcp-server test-util testing bdd"
 ```
 
-Count failures from the exit code and the `test result:` lines, never from a
-filtered search of the output.
+`cargo-nextest` runs unit and integration tests; reserve `cargo test --doc`
+strictly for doctests. Count failures from the exit code and summary lines,
+never from a filtered search of the output.
+
+</Step>
+
+<Step title="Static hygiene with unsloppy" icon="broom">
+
+```bash Terminal
+mise run unsloppy-changed   # fast check on uncommitted changes
+mise run unsloppy-gate      # full static + compiler gate before a PR
+```
 
 </Step>
 
@@ -653,10 +667,9 @@ To see which lines the tests reach, with and without a browser, read
 
 <Tip>
 
-With cargo-nextest, `cargo nextest run --features "mcp-server test-util testing bdd"`
-replaces the test step, but it does not run doctests: add
-`cargo test --doc --features "mcp-server test-util testing bdd"`. Code that only builds with
-the results database is checked by `cargo check --features turso --all-targets`.
+`mise run nextest-gate` runs `cargo nextest run`, `cargo test --doc`, and the
+stealth contract tests in one step. Code that only builds with the results
+database is checked by `cargo check --features turso --all-targets`.
 
 </Tip>
 
@@ -693,23 +706,24 @@ are the two to run before a tag.
 
 <Badge color="orange" icon="globe">Needs Chrome</Badge>
 
-Tests that start a real browser live in files named `*_chrome.rs`, plus
-`browser_smoke.rs`; `edge_msedgedriver.rs` and `firefox_geckodriver.rs` drive
-Edge and Firefox. They are `#[ignore]`d, so the default run skips them. Run them
-one test binary at a time: a Chrome that is starved of CPU and memory misses its
-20 second DevTools deadline.
+Tests that start a real browser live under `tests/chrome/` and
+`crates/cli/tests/chrome/`, plus `tests/browser_smoke.rs`;
+`edge_msedgedriver.rs` and `firefox_geckodriver.rs` drive Edge and Firefox.
+They are `#[ignore]`d, so the default run skips them. Run them through
+`cargo nextest run`: a Chrome that is starved of CPU and memory misses its
+20-second DevTools deadline.
 
 <CodeGroup>
 
 ```bash Library
-cargo test -p seleniumbase-rs --features "mcp-server test-util testing bdd" --test chrome sb_cdp_chrome -- --ignored --test-threads=1
+cargo nextest run -p seleniumbase-rs --features "mcp-server test-util testing bdd" --test chrome sb_cdp_chrome --run-ignored only
 ```
 
 ```bash Command line
-cargo test -p seleniumbase-rs-cli --test chrome cli_e2e_chrome -- --ignored
+cargo nextest run -p seleniumbase-rs-cli --test chrome cli_e2e_chrome --run-ignored only
 ```
 
-```bash nextest
+```bash Workspace
 cargo nextest run --features "mcp-server test-util testing bdd" --run-ignored only
 ```
 
@@ -719,18 +733,18 @@ mise run chrome
 
 </CodeGroup>
 
-- Every one of these tests carries `#[serial_test::serial(chrome)]` (the
-  [serial_test](https://docs.rs/serial_test) crate), so a test binary never runs two browsers at
-  once, whatever `--test-threads` says; `-- --test-threads=1` stays valid. The tests that set or
-  read `SB_*` variables of the process (`SB_REPORT_ROOT`, `SB_DASHBOARD`) are in the group `env`,
-  also when no browser is involved, because the environment is shared by every thread. A new test
-  of either kind gets the attribute under `#[ignore]` (or under `#[tokio::test]`).
-
-- `.config/nextest.toml` puts these binaries in a `chrome` test group with one
-  thread, and reports a test as slow after 60 seconds (it is ended after three
-  such periods). `--run-ignored only` runs the Edge and Firefox tests too.
-- `mise run chrome` runs `tests/*_chrome.rs`, `tests/browser_smoke.rs` and
-  `crates/cli/tests/*_chrome.rs` one binary at a time, and skips
+- Every real-Chrome test carries `#[serial_test::serial(chrome)]` (the
+  [serial_test](https://docs.rs/serial_test) crate), and `.config/nextest.toml`
+  places the real-Chrome binaries in the single-thread `chrome` test group
+  (`max-threads = 1`), so do not pass `--test-threads=1`. Tests that set or
+  read process-wide `SB_*` variables (`SB_REPORT_ROOT`, `SB_DASHBOARD`) belong
+  to the `env` serial group even when no browser runs. Place the attribute
+  under `#[ignore]` (or under `#[tokio::test]`).
+- `.config/nextest.toml` also reports a real-Chrome test as slow after 60
+  seconds and terminates it after three periods. `--run-ignored only` runs the
+  Edge and Firefox tests too.
+- `mise run chrome` runs `tests/chrome/**`, `tests/browser_smoke.rs`, and
+  `crates/cli/tests/chrome/**` one binary at a time, and skips
   `playwright_chrome`.
 - The WebDriver tests need a chromedriver that matches Chrome: `sbrs install chromedriver`
   downloads it into `downloaded_drivers/`. The pure CDP tests need none.
@@ -744,8 +758,8 @@ Some files are generated. Edit their source, then write them again:
 
 | File | Made from | Command |
 |---|---|---|
-| `completions/sbrs.usage.kdl` and `docs/ecosystem/cli/reference.mdx` | the declarations in `crates/cli/src/sbrs.rs` | `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec` |
-| `man/man1/sbrs.1` and `man/man1/sbrs-mcp.1` | the declarations of `crates/cli/src/sbrs.rs` and `mcp_server.rs`, rendered by usage | `SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp man_page` |
+| `completions/sbrs.usage.kdl` and `docs/ecosystem/cli/reference.mdx` | the declarations in `crates/cli/src/sbrs.rs` | `SB_UPDATE_COMPLETIONS=1 cargo nextest run -p seleniumbase-rs-cli --bin sbrs -E 'test(usage_spec)'` |
+| `man/man1/sbrs.1` and `man/man1/sbrs-mcp.1` | the declarations of `crates/cli/src/sbrs.rs` and `mcp_server.rs`, rendered by usage | `SB_UPDATE_COMPLETIONS=1 cargo nextest run -p seleniumbase-rs-cli --bin sbrs --bin sbrs-mcp -E 'test(man_page)'` |
 | `docs/why-rust/parity.mdx` | `parity/api.toml` | `mise run parity-docs` |
 | `docs/completions/fig-sbrs.ts` | `sbrs completions fig`, checked by `the_committed_fig_spec_matches_the_cli` | see [Fig completion spec](/contributing/releasing-and-ci#fig-completion-spec) |
 
@@ -766,34 +780,39 @@ extra like `mbx`; every task wraps a plain `cargo`, `python3`, or `bun` command.
 name goes to the task (`mise run contracts --check-build`); mise's own flags go
 before it (`mise run --quiet NAME`).
 
-| Task | mise |
+| Task | Command |
 |---|---|
 | Format check | `mise run fmt` |
-| Tests | `mise run test` |
+| Lint (default + plugins/visual) | `mise run lint` |
+| Full feature-matrix Clippy | `mise run lint-matrix` |
+| Tests (`cargo-nextest` + doctests) | `mise run test` |
+| Workspace nextest gate (+ doctests + stealth contract) | `mise run nextest-gate` |
 | The library alone | `mise run test-library` |
-| Tests with the optional features | `mise run test-all` |
-| Lint | `mise run lint` |
+| Tests with optional features | `mise run test-all` |
+| Static hygiene on changed files | `mise run unsloppy-changed` |
+| Full unsloppy verification gate | `mise run unsloppy-gate` |
 | Build everything | `mise run build` |
 | Every check in a row | `mise run gate` |
+| Full release gate | `mise run gate-release` |
 | Real-Chrome tests | `mise run chrome` |
-| The book | `mise run docs` |
-| Every docs page as Docs7 builds it (needs Bun) | - | `mise run mdx` |
-| The layout trees on the docs pages, written again from `tools/docs_layout_tree.py` | - | `mise run layout-tree` (`--check` changes nothing) |
-| `sbrs --help`, `--version` and `doctor` | `make smoke` | `mise run smoke` |
-| Shell completions into `target/completions` (or a folder you name) | `make completions` | `mise run completions [DIR]` |
-| Format, lint, tests, book and a dry-run publish | `make release-check` | `mise run release-check` |
+| Docs drift and metadata checks | `mise run check-docs` |
+| The mdBook build | `mise run docs` |
+| Every docs page as Docs7 builds it (needs Bun) | `mise run mdx` |
+| Regenerate `<LayoutTree>` blocks from `tools/docs_layout_tree.py` | `mise run layout-tree` (`--check` changes nothing) |
+| `sbrs --help`, `--version`, and `doctor` | `mise run smoke` |
+| Shell completions into `target/completions` (or a folder you name) | `mise run completions [DIR]` |
+| Coverage via `cargo-llvm-cov` + `cargo-nextest` | `mise run coverage` |
 
-Both also have `serve-docs` and `clean`. Only mise has `deny`, the parity tasks
-(`parity-extract`, `parity-seed`, `parity-check`, `parity-docs`), the consumer
-contracts (`contracts`, `contracts-sync`) and the release checks (`semver`,
-`features`, `unused-deps`).
+`mise.toml` also defines `serve-docs`, `clean`, `audit`, `deny`, the parity
+tasks (`parity-extract`, `parity-seed`, `parity-check`, `parity-docs`),
+consumer contracts (`contracts`, `contracts-sync`), and release checks
+(`semver`, `features`, `unused-deps`).
 
 <Warning>
 
-`make lint`, `make test-all`, `make build`, `mise run test-all`, and
-`mise run build` turn on `s3,mcp-server,full-tracing,gui,tui,pdf`, so they need
-the `gui` and `s3` system packages on Linux. They are not the CI checks above;
-`mise run gate-release` and `mise run gate` match the CI checks.
+`mise run test-all` and `mise run build` enable desktop features including
+`gui`, so they need the `gui` system packages on Linux. They are broader than
+the standard CI checks; `mise run gate-release` and `mise run gate` match CI.
 
 </Warning>
 
@@ -816,9 +835,10 @@ docker run --rm seleniumbase-rs doctor
 
 </CodeGroup>
 
-The `Dockerfile` builds `sbrs` with Rust 1.101, without the command line's
-default features, and copies it into a `debian:bookworm-slim` image with
-Chromium and its driver. It runs as the non-root user `sbrs`. More is under
+The `Dockerfile` builds `sbrs`, `sbrs-mcp`, and `sbrs-dev` on `rust:trixie`
+(Rust 1.101) with the `mcp-server`, `mcp-client`, and `plugins-builtin`
+features, and copies all three into a `debian:trixie-slim` image with Chromium
+and its driver. It runs as the non-root user `sbrs`. More is under
 [Container](/guides/get-started/building#container) and [Deployment](/guides/production/deployment).
 
 <Warning>
@@ -832,11 +852,10 @@ the image build fails. `tests/offline/config_policy/dockerfile_skeleton.rs` chec
 
 ## Working with an AI assistant
 
-The repository is set up for coding assistants: `CLAUDE.md` is the module map,
-the commands and the things that have bitten before, `AGENTS.md` is a short rule
-sheet, `llms.txt` indexes the docs, and `rust-analyzer.toml` makes analysis cover
-the `mcp-server` and `test-util` features. Two optional tools make an assistant
-read far less:
+The repository is set up for coding assistants: `GEMINI.md` holds the module
+map, commands, verification gates, and known traps, `llms.txt` indexes the
+docs, and `rust-analyzer.toml` makes analysis cover the `mcp-server` and
+`test-util` features. Two optional tools make an assistant read far less:
 
 <Columns cols={2}>
 
@@ -851,8 +870,8 @@ files by symbol instead of searching and reading whole files.
 <Card color="#199f43" title="RTK" icon="compress" href="https://www.rtk-ai.app/">
 
 A command proxy that condenses the output of `cargo`, `git` and test runners
-before it reaches the assistant: `rtk cargo test`, `rtk git log`. Exit codes
-are unchanged.
+before it reaches the assistant: `rtk cargo nextest run`, `rtk git log`. Exit
+codes are unchanged.
 
 </Card>
 
@@ -866,7 +885,7 @@ request owns the result; see
 
 <Prompt description="Paste into an AI coding assistant that can run commands in this checkout" actions={["copy"]}>
 
-Check this seleniumbase-rs checkout. Read CLAUDE.md first. Export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 and run one cargo command at a time: cargo fmt --all -- --check, then cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings, then cargo test --features "mcp-server test-util testing bdd". Do not edit any code. Report the exit code of each command, and the passed and failed counts from the "test result" lines, not from a filtered search of the output.
+Check this seleniumbase-rs checkout. Read GEMINI.md first. Export CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0 (leave CARGO_INCREMENTAL unset when using mbx) and run one command at a time: mise run fmt, then mise run lint-matrix, then mise run nextest-gate, then mise run unsloppy-changed. Do not edit any code. Report the exit code of each command and the passed and failed counts from the test summary lines, not from a filtered search of the output.
 
 </Prompt>
 
@@ -883,20 +902,20 @@ Build Tools with the C++ workload on Windows. Open a new terminal afterwards.
 
 </Accordion>
 
-<Accordion title="Rust is too old, or 1.100 is missing" icon="code-compare">
+<Accordion title="Rust is too old, or 1.101 is missing" icon="code-compare">
 
-Cargo refuses a package that needs a newer `rustc`, or rustup says the 1.100
-toolchain is not installed. Run `rustup toolchain install 1.100` and check
+Cargo refuses a package that needs a newer `rustc`, or rustup says the 1.101
+toolchain is not installed. Run `rustup toolchain install 1.101` and check
 `rustc --version` inside the checkout. Every package of the workspace needs
-1.100.
+1.101.
 
 </Accordion>
 
 <Accordion title="The build runs out of memory" icon="memory">
 
-The linker is killed, or the machine stops responding. Set the three variables
-from [Keep builds small](#keep-builds-small), lower `CARGO_BUILD_JOBS` further,
-and stop other builds. In a 4 GB container the doctests also need
+The linker is killed, or the machine stops responding. Set the variables from
+[Keep builds small](#keep-builds-small), lower `CARGO_BUILD_JOBS` further, and
+stop other builds. In a 4 GB container the doctests also need
 `-- --test-threads=2`.
 
 </Accordion>
@@ -917,10 +936,10 @@ target directory that another build is using.
 
 </Accordion>
 
-<Accordion title="The gui or s3 feature fails on Linux" icon="linux">
+<Accordion title="The gui feature fails on Linux" icon="linux">
 
-A missing system library: `gui` links GTK and X11, and `s3` needs OpenSSL. Install
-the packages from [Extra packages for some features](#extra-packages-for-some-features).
+A missing system library: `gui` links GTK and X11. Install the packages from
+[Extra packages for some features](#extra-packages-for-some-features).
 
 </Accordion>
 
@@ -956,66 +975,50 @@ More system-specific notes are in [Operating systems](/guides/get-started/buildi
 
 ## Faster BoringSSL builds in the stealth repository
 
-This section is for contributors to the
-[stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
-`seleniumbase-rs` itself does not build BoringSSL: only `seleniumbase-rs-stealth`
-(`network` and `session` layers) does, through `btls` (`=0.5.6`). Its
-build script, `btls-sys`, compiles BoringSSL with cmake (about 280 C and C++
-files). A checkout or worktree with a fresh `target` compiles all of them again.
-The script that builds them once is `scripts/boringssl-prebuilt.sh` in that
-repository.
+This section is for contributors to the single-crate
+[stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
+(`v0.20.0`, Rust `1.101`). `seleniumbase-rs` itself builds zero BoringSSL, and
+neither do `seleniumbase-rs-stealth`'s `--no-default-features` (`identity`),
+`--features client`, or `--features session` (`CdpSession`) builds. Only the
+opt-in `network` feature (which enables `WireClient`, `WireFormat`,
+`MitmProxy`, and the unified BoringSSL transport for `HttpSession` and
+`HybridSession`) compiles BoringSSL with `cmake` and a C/C++ toolchain.
 
-### What was measured
+### Why fresh worktrees rebuild BoringSSL
 
-On an 8 GB Apple M1, macOS, Rust 1.100, `CARGO_BUILD_JOBS=2`, each run was a
-fresh crate depending on `btls-sys = "=0.5.6"` alone, built with plain
-`cargo build` (through `mbx`, with cmake using Ninja through rninja):
+`mbx` caches the surrounding Rust crates as usual, but bypasses BoringSSL's C
+and C++ compilations because `cmake` passes compiler flags that `mbx`'s C cache
+marks as `cc-unknown-flag`. A fresh checkout or worktree therefore compiles
+BoringSSL from source unless you link a local prebuilt folder.
 
-| Build of btls-sys from a fresh target | Seconds | What `mbx explain --last` said |
-|---|---|---|
-| From source, as cargo builds it | 54 | 290 compilations bypassed the cache: 280 `cc-unknown-flag`, 8 `cc-compiler-query`, 4 `cc-missing-output`; 21 Rust crates missed (cold) |
-| From source, writing the result to a folder (`BORING_BSSL_INSTALL_DIR`) | 42 | 283 bypassed (279 `cc-unknown-flag`); the btls-sys build script missed |
-| Linking that folder (`BORING_BSSL_PATH`), first build | 6 | 28 hits, no misses |
-| The same, built again | 1 | nothing to do |
+### Using a prebuilt BoringSSL locally
 
-- **BoringSSL's C files are not cache hits.** `mbx` bypasses them because its C cache
-  does not accept the flags cmake passes (`cc-unknown-flag`). The Rust crates
-  around them are cached as usual.
-- `btls-sys` `0.5.6` reads no compiler-launcher setting (`BORING_BSSL_COMPILER_LAUNCHER`
-  is only on btls's main branch, after 0.5.6).
-- Linking a prebuilt BoringSSL takes the build of `btls-sys` from 42-54 s to
-  6 s, and the folder is 29 MB.
-
-### Using a prebuilt BoringSSL
-
-`btls-sys` 0.5.6 reads:
+The BoringSSL build script honors two environment variables:
 
 - `BORING_BSSL_INSTALL_DIR`: after building BoringSSL from source, copy
-  `lib/libcrypto.a`, `lib/libssl.a` and `include/openssl/` into this folder,
-  which must be empty.
-- `BORING_BSSL_PATH`: link the BoringSSL in this folder instead of building it,
-  with cmake and the patches skipped. Its headers come from `<path>/include`
-  (or `BORING_BSSL_INCLUDE_PATH`).
+  `lib/libcrypto.a`, `lib/libssl.a`, and `include/openssl/` into this empty
+  folder.
+- `BORING_BSSL_PATH`: link the prebuilt BoringSSL in this folder instead of
+  running `cmake` (headers are read from `<path>/include` or
+  `BORING_BSSL_INCLUDE_PATH`).
 
-`scripts/boringssl-prebuilt.sh` does both steps. It reads the `btls-sys` version
-from `Cargo.lock` and builds once into
-`~/.cache/seleniumbase-rs-stealth/boringssl-btls-sys-<version>` (or under
-`$XDG_CACHE_HOME`), then prints the command to use. From the stealth
-repository's root:
+See `docs/contributing/boringssl.md` in `seleniumbase-rs-stealth` for full
+setup details. From the stealth repository root, run `scripts/boringssl-prebuilt.sh`
+once and pass the printed `BORING_BSSL_PATH` to `cargo nextest run`:
 
 ```bash
 sh scripts/boringssl-prebuilt.sh
-BORING_BSSL_PATH="$HOME/.cache/seleniumbase-rs-stealth/boringssl-btls-sys-0.5.6" \
-    cargo test --workspace --features network
+BORING_BSSL_PATH="<path-printed-by-script>" \
+    cargo nextest run --features "network test-fixtures"
 ```
 
 <Warning>
 
 - **Set `BORING_BSSL_PATH` for one command, not in a shell profile or
-  `.cargo/config.toml`.** The name is shared with `boring-sys` and its forks,
-  which may read it and must not link this build.
-- **One folder per `btls-sys` version.** Nothing checks the revision, so when
-  `Cargo.lock` moves `btls-sys`, run the script again.
+  `.cargo/config.toml`.** Other BoringSSL-backed crates read the same variable
+  and must not link an incompatible build.
+- **Rebuild when `Cargo.lock` updates the BoringSSL build dependency.** The
+  cached directory is not checked against the lockfile revision automatically.
 - **Local speed-up only.** CI and releases build BoringSSL from source.
 
 </Warning>

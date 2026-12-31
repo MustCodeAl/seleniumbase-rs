@@ -96,18 +96,13 @@ pub fn aes_decrypt(ciphertext: &str, key: &[u8]) -> Result<String, SeleniumBaseE
 /// can change later without old tokens becoming ambiguous.
 const TOKEN_PREFIX: &str = "sbenc2:";
 
-/// PBKDF2-HMAC-SHA256 work factor of a new profile vault (OWASP's 2023 recommendation).
-/// Tokens that are written now use argon2id.
-#[cfg(feature = "turso")]
-pub(crate) const PBKDF2_ITERATIONS: u32 = 600_000;
-
 /// Bytes of the random salt of a token and of the profile vault.
 pub(crate) const SALT_LEN: usize = 16;
 
-/// The profile vault's key, and the key of a token of the first format: PBKDF2-HMAC-SHA256 over
-/// `passphrase` and `salt` with `iterations` rounds. It is wiped when it is dropped.
+/// Key derivation for legacy v1 tokens and vaults: PBKDF2-HMAC-SHA256 over `passphrase` and
+/// `salt` with `iterations` rounds. It is wiped when it is dropped.
 ///
-/// Tokens that are written now use argon2id instead (see [`encrypt_with_passphrase`]).
+/// New tokens and profile vaults use argon2id instead.
 pub(crate) fn derive_key(
     passphrase: &str,
     salt: &[u8],
@@ -154,16 +149,16 @@ const COSTS_AND_SALT_LEN: usize = 8 + SALT_LEN;
 /// Bytes of a token's header, before the ciphertext: the costs, the salt and the nonce.
 const HEADER_LEN: usize = COSTS_AND_SALT_LEN + NONCE_LEN;
 
-/// The argon2id memory cost of a new token, in KiB: 19 MiB.
+/// The argon2id memory cost of a new token or profile vault, in KiB: 19 MiB.
 ///
 /// The three argon2id costs are OWASP's minimum configuration: "Use Argon2id with a minimum
 /// configuration of 19 MiB of memory, an iteration count of 2, and 1 degree of parallelism."
 /// (Password Storage Cheat Sheet,
 /// <https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id>)
-const ARGON2ID_MEMORY_KIB: u32 = 19 * 1024;
+pub(crate) const ARGON2ID_MEMORY_KIB: u32 = 19 * 1024;
 
-/// The argon2id passes (the time cost) of a new token; the source is [`ARGON2ID_MEMORY_KIB`]'s.
-const ARGON2ID_PASSES: u32 = 2;
+/// The argon2id passes (the time cost) of a new token or profile vault; the source is [`ARGON2ID_MEMORY_KIB`]'s.
+pub(crate) const ARGON2ID_PASSES: u32 = 2;
 
 /// The argon2id lanes (the parallelism) of every token; the source is [`ARGON2ID_MEMORY_KIB`]'s.
 const ARGON2ID_LANES: u32 = 1;
@@ -220,6 +215,23 @@ fn refusal_of(token: &str) -> SeleniumBaseError {
     } else {
         not_a_token()
     }
+}
+
+/// Derives a 32-byte key with bounded Argon2id parameters, wiped when it is dropped.
+#[cfg(feature = "turso")]
+pub(crate) fn derive_argon2id_key(
+    passphrase: &str,
+    salt: &[u8],
+    memory_kib: u32,
+    passes: u32,
+) -> Result<Zeroizing<[u8; 32]>, SeleniumBaseError> {
+    let cost = TokenCost { memory_kib, passes };
+    if !cost.is_allowed() {
+        return Err(SeleniumBaseError::database(
+            "the vault's argon2id work factor is out of range".to_owned(),
+        ));
+    }
+    token_key(passphrase, salt, cost)
 }
 
 /// The token key: argon2id over `passphrase` and `salt` at `cost`, wiped when it is dropped.

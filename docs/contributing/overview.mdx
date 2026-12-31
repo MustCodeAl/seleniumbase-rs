@@ -110,7 +110,7 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 {/* layout-tree-component:end */}
 
-Thank you for helping make `seleniumbase-rs` a powerful, idiomatic Rust
+Thank you for helping make `seleniumbase-rs` an idiomatic Rust
 browser-automation framework. Whether you are fixing a bug, adding a new stealth
 evasion, writing a tutorial, or improving the MCP server, this guide will get
 you oriented quickly.
@@ -145,7 +145,7 @@ Features, binaries, the Dockerfile and build-time tips.
 
 <Visibility for="agents">
 
-Summary for AI exports: every change must pass `cargo fmt --all -- --check`, `cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings` and `cargo test --features "mcp-server test-util testing bdd"`; `cargo deny check` and `cargo audit` when `Cargo.lock` changed, and `mdbook build` when docs changed. Tests that need a real Chrome are `*_chrome.rs` (plus `browser_smoke`), `#[ignore]`d, run one binary at a time. A bug fix gets a test that fails without it. Commits carry no co-author or tool trailers; never force-push.
+Summary for AI exports: every change must pass `mise run fmt`, `mise run lint-matrix`, `mise run nextest-gate` (`cargo nextest run` for tests and `cargo test --doc` for doctests), and `mise run unsloppy-changed`; run `mise run deny`, `mise run audit`, and `mise run unsloppy-gate` before opening a PR, and `mise run check-docs` plus `mise run docs` when docs change. Tests that need a real Chrome live in `tests/chrome/` and `crates/cli/tests/chrome/` (plus `browser_smoke`), `#[ignore]`d, run one binary at a time. A bug fix gets a test that fails without it. Commits carry no co-author or tool trailers; never force-push or push `main` directly.
 
 </Visibility>
 
@@ -192,31 +192,33 @@ git clone https://github.com/MustCodeAl/seleniumbase-rs.git
 cd seleniumbase-rs
 
 # The checks every change must pass (the same ones CI runs)
-cargo fmt --all -- --check
-cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
-cargo test --features "mcp-server test-util testing bdd"
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"
+mise run fmt
+mise run lint-matrix
+mise run nextest-gate
+mise run doc-check
+mise run unsloppy-changed
 
-# Build the mdBook
-mdbook build
+# Verify and build the documentation
+mise run check-docs
+mise run docs
 ```
 
 Features, binaries, the Dockerfile and build-time tips are in
-[docs/building.md](/guides/get-started/building). Every step from a fresh machine to a passing
+[Building and installing](/guides/get-started/building). Every step from a fresh machine to a passing
 check is in [Build from source](/contributing/from-source).
 
 <Tip>
 
-Read `CLAUDE.md` once even if you are not using an AI assistant: it is a short map
+Read `GEMINI.md` once even if you are not using an AI assistant: it is a short map
 of the modules, the commands and the things that have bitten before.
 
 </Tip>
 
-Three environment flags keep builds cheap on a small machine, and they let
-several checkouts share compiled dependencies:
+Two environment flags keep builds low-memory on an 8 GB machine while letting
+`mbx` manage incremental state automatically (leave `CARGO_INCREMENTAL` unset):
 
 ```bash Terminal
-export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_BUILD_JOBS=2 CARGO_PROFILE_DEV_DEBUG=0
 ```
 
 <Warning>
@@ -245,7 +247,7 @@ the repository's task runner; there is no `justfile`.
 
 ### Required
 
-- [Rust](https://rustup.rs/) 1.100 or newer (stable channel); `rust-version` in
+- [Rust](https://rustup.rs/) 1.101 or newer (stable channel); `rust-version` in
   `Cargo.toml` is the newest stable release and the <Tooltip tip="Minimum supported Rust version: the CI job that checks the crate with exactly the declared rust-version.">`msrv`</Tooltip> CI job enforces it.
 - `cargo`, `rustfmt` and `clippy`.
 - Python 3.10+ only for the scripts in `tools/` (the parity tables). The crate
@@ -310,7 +312,7 @@ prompt that runs the checks, is in
 
 <LayoutTree>
 <LayoutDir name="seleniumbase-rs" open note="the workspace root">
-<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.100, features" />
+<LayoutFile name="Cargo.toml" highlight note="the workspace and the library package: version, rust-version 1.101, features" />
 <LayoutFile name="Cargo.lock" note="the locked dependency versions" />
 <LayoutFile name="rust-toolchain.toml" note="pins Rust 1.101 with clippy and rustfmt" />
 <LayoutDir name="src" open note="the library (no binary): both engines, the MCP tools, the library half of the command line">
@@ -469,14 +471,16 @@ prompt that runs the checks, is in
    and the `BaseCase` state machine over `thirtyfour`) and the pure CDP engine
    (`sb_cdp`), which talks to Chrome directly with no driver. They share the
    capability traits where it makes sense, not a common base class.
-2. **API layer**: Capability traits (`BrowserApi`, `ElementApi`,
-   `AssertionApi`, `ScreenshotApi`) and the `base_case_impls` modules. New
+2. **API layer**: Five sealed capability traits (`BrowserApi`, `ElementApi`,
+   `AssertionApi`, `ScreenshotApi`, `CaptchaApi`) in `src/api/engines/traits.rs`
+   and the `src/api/base_case_impls/{dom,engines,features,tests}/` modules. New
    helpers should be added to the smallest applicable module and then exposed
    through the trait or `BaseCase` impl.
-3. **Stealth layer**: `Fingerprint` (one `Spoof` per setting) + `StealthPolicy` describe what to spoof;
-   `EvasionProvider`s generate the JavaScript bootstrap; `ChromedriverPatcher`
-   mutates the local driver binary; `StealthReactor` intercepts network requests
-   via CDP.
+3. **Stealth layers**: Layer 0 lives in core (`undetected` binary patchers,
+   `sb_cdp::human`, WebRTC shield). Layers 1 to 4 (`identity` `Fingerprint` +
+   `StealthPolicy`, `client` `StealthLayer` + `EvasionProvider` registry,
+   `network` wire profiles + `MitmProxy`, and `session` `StealthSession` /
+   `HybridSession`) live in sibling `seleniumbase-rs-stealth`.
 4. **Tooling layer**: `sbrs` CLI, the MCP server, the test fixtures and Gherkin scenarios, and the
    Python importer.
 
@@ -487,11 +491,13 @@ should not contain browser logic directly.
 ## Code Style
 
 - Follow the Rust style enforced by `cargo fmt`.
-- Keep Clippy clean with `-D warnings` (command in [Quick Start](#quick-start)).
-  `src/mcp` and `src/sb_cdp` are held to the stricter pedantic lint set. An
-  `#[allow(...)]` needs a `reason = "..."`, and a function over 100 lines fails
-  the lint, so split it.
-- Prefer explicit types on public APIs; this helps Copilot and other agents infer intent.
+- Keep Clippy clean with `-D warnings` and `mise run unsloppy-changed` clean
+  (BeautifulRust + `unsloppy` are the workspace standard). `src/mcp` and
+  `src/sb_cdp` are held to the stricter pedantic lint set. Fix lints instead of
+  suppressing them: do not add `#[allow(...)]` or shortcut `#[expect(...)]`,
+  reserve `#[expect(lint, reason = "...")]` strictly for compiler-forced or
+  external-API invariants, and split functions over 100 lines.
+- Prefer explicit types on public APIs so humans and tools can infer intent directly.
 - Use `tracing` for logs instead of `println!` in library code.
 - Avoid `unsafe` unless absolutely necessary and clearly documented.
 - Keep functions small and focused. If a `BaseCase` helper grows beyond ~50
@@ -502,7 +508,7 @@ should not contain browser logic directly.
 
 ## Error Handling
 
-`seleniumbase-rs` uses a single `SeleniumBaseError` enum in `src/error.rs`.
+`seleniumbase-rs` uses a single `SeleniumBaseError` type in `src/foundation/error/mod.rs`.
 
 - Add a new variant when a failure mode needs special handling, a unique hint,
   or stable down-stream matching.
@@ -565,13 +571,13 @@ turn the logs on, and the other ways to find out why a run fails, are in
   providers, JSON parsing.
 - Use `#[tokio::test]` for async helpers that do not require a browser. The pure
   CDP engine has a mock browser (`Browser::new_mocked`, `MockCtrl`), so waits,
-  retries and error paths can be tested without Chrome (see `tests/sb_cdp_*.rs`).
+  retries and error paths can be tested without Chrome (see `tests/offline/sb_cdp/`).
 - Real-Chrome tests are modules of `tests/chrome` (still `#[ignore]`d), plus the
   separate `browser_smoke`, `edge_msedgedriver` and `firefox_geckodriver` binaries.
   Run one module with
-  `cargo test -p seleniumbase-rs --test chrome mcp_cdp_chrome -- --ignored`.
+  `cargo nextest run -p seleniumbase-rs --test chrome --run-ignored only -E 'test(mcp_cdp_chrome)'`.
   The tests that run the `sbrs` binaries are in `crates/cli/tests`; name the package:
-  `cargo test -p seleniumbase-rs-cli --test chrome cli_e2e_chrome -- --ignored`.
+  `cargo nextest run -p seleniumbase-rs-cli --test chrome --run-ignored only -E 'test(cli_e2e_chrome)'`.
   Both packages have a binary named `offline` and one named `chrome`, so pass `-p`.
 - A test that fakes `java` or another executable must run the script once
   (`--warm`) before timing it: macOS can take seconds to run a freshly written
@@ -592,26 +598,28 @@ turn the logs on, and the other ways to find out why a run fails, are in
 ### Verification matrix (run before every PR)
 
 ```bash Terminal
-cargo fmt --all -- --check
-cargo clippy --all-targets --features "mcp-server test-util testing bdd" -- -D warnings
-cargo test --features "mcp-server test-util testing bdd"
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --features "mcp-server test-util testing bdd"   # no broken doc links
+mise run fmt
+mise run lint-matrix
+mise run nextest-gate
+mise run doc-check
 cargo check --features turso --all-targets            # code that only builds with turso
-cargo deny --workspace check && cargo audit            # when Cargo.lock changed
-mdbook build                                           # when docs changed
+mise run deny && mise run audit                       # when Cargo.lock changed
+mise run unsloppy-gate                                # static + build hygiene receipt
+mise run check-docs && mise run docs                  # when docs changed
 ```
 
-Count failures from the exit code and the `test result:` lines, not from a
-filtered search of the output. The workspace holds five packages
-(`seleniumbase-rs`, `seleniumbase-rs-cdp`, `seleniumbase-rs-cli`,
+Count failures from the exit code and summary lines, not from a filtered search
+of the output. The workspace holds six packages (`seleniumbase-rs`,
+`seleniumbase-rs-cdp`, `seleniumbase-rs-cli`, `seleniumbase-rs-converter`,
 `seleniumbase-rs-playwright`, and `seleniumbase-rs-own-imports`), and
 `default-members` covers the core library and CLI together. Use
 `-p seleniumbase-rs` for the library alone, with its own default features: the
-command line turns `pdf` and `mcp-server` on, and a build of both unifies them.
+CLI turns `mcp-server` and `mcp-client` on by default (`pdf` and
+`plugins-builtin` are opt-in), and a build of both unifies them.
 A change that touches a `Cargo.toml` must keep the `Dockerfile` skeleton step in
 step: a new `[[bin]]`, `[[bench]]`, `[[example]]` or `[[test]]`, in either
 manifest, must be listed there, and `tests/offline/config_policy/dockerfile_skeleton.rs` fails if it
-is not. `tests/library_manifest.rs` fails if a binary or a command-line crate
+is not. `tests/offline/config_policy/library_manifest.rs` fails if a binary or a command-line crate
 (`usage`, or the clap crates it replaced) comes back into the library package.
 
 `cargo deny check` gates advisories, licenses, banned crates, and dependency
@@ -631,75 +639,47 @@ floor is a choice to track current stable, not something the crate's own source
 needs, so when it moves, bump `rust-version`, the `msrv` job, and the
 `Dockerfile` base image together.
 
-<Tip>
-
-On macOS, if a test binary cannot load `libpython`, prefix the test commands with:
-
-```bash
-DYLD_LIBRARY_PATH="$HOME/.local/share/mise/installs/python/3.15.3/lib" cargo test --features "mcp-server test-util testing bdd"
-```
-
-</Tip>
-
 ### CI on GitLab
 
 CI runs on GitLab.com, on its shared Linux runners. The repository is mirrored there after
-each gated publish, and the definition is `.gitlab-ci.yml`. The workflows in
-`.github/workflows` are still in the repository; the release and Docker ones run only on
-GitHub.
+each release or PR merge, and the definition is `.gitlab-ci.yml`. Release tags also run the
+cross-platform binary jobs on GitLab (`release:binaries`, `release:macos`, `release:windows`,
+`release:github`), while Docker publishing runs on GitHub Actions.
 
-GitLab creates a pipeline for a merge request, for `main`, and for a `lane/` or `batch/`
-branch that has no merge request yet (a branch that has one is gated by its merge request
-pipeline only, so a push does not run the test suite twice). A new push cancels a pipeline that
-is still running. Four jobs gate a commit:
+GitLab creates a pipeline for a merge request, for `main`, for release tags, and for a
+`lane/` or `batch/` branch that has no merge request yet (a branch that has one is gated by
+its merge request pipeline only, so a push does not run the test suite twice). A new push
+cancels a pipeline that is still running. Automatic gating jobs include:
 
 - `gate` runs `cargo fmt --all -- --check` and clippy with `-D warnings` and the features
   `mcp-server test-util testing bdd`.
-- `test` runs `cargo test --no-fail-fast` and `cargo doc --no-deps` with
-  `RUSTDOCFLAGS="-D warnings"`, with the same features: a second run, on Linux, of what every
-  push passed on the lead's machine.
+- `test` runs `cargo nextest run --no-fail-fast`, `cargo test --doc`, and `cargo doc --no-deps`
+  with `RUSTDOCFLAGS="-D warnings"`, with the same features.
 - `supply-chain` runs `cargo deny --all-features --workspace check` and `cargo audit`.
-- `docs` runs `mise run mdx` and `mdbook build`, and only when `docs/`, `book.toml`,
-  `CONTRIBUTING.md` or the tools that build the docs changed.
+- `docs-drift` runs `mise run check-docs`.
+- `unsloppy` runs `unsloppy` static hygiene checks (`v0.10.1`).
+- `docs` runs `mise run mdx` and `mdbook build` whenever `docs/`, `book.toml`, `CONTRIBUTING.md`,
+  or the docs tools change.
+- `msrv` runs `cargo check` with the `gui` and `tui` features on the declared `rust-version`
+  and verifies `Cargo.toml`, `mise.toml`, and `.gitlab-ci.yml` agree.
+- `chrome` installs Chromium and runs the real-Chrome tests (`tests/chrome`, `browser_smoke`,
+  `crates/cli/tests/chrome`, and `seleniumbase-rs-playwright`) headless via `cargo nextest run`,
+  leaving out tests that hit live external sites or require branded Google Chrome.
 
-Every job takes its tools from mise: the Rust toolchain, cargo-deny, Python and mdBook are the
-versions `mise.toml` pins, the ones `mise install` gives you locally. The Rust jobs install mise
-on the `rust` image and run cargo through `mise exec`; `docs` runs on mise's own image.
+Every job takes its tools from mise: the Rust toolchain, `cargo-nextest`, `cargo-deny`,
+`mbx`, Python, and mdBook are the versions `mise.toml` pins.
 
 GitLab's security scanners (an Ultimate feature, which the group has through the Open Source
-plan) add four jobs that report and never stop the pipeline: `secret_detection`,
-`dependency-scanning` (it reads `Cargo.lock`), `gitlab-advanced-sast-ext` (the Rust files:
-GitLab Advanced SAST supports Rust in beta, and its Semgrep-based analyzer has no Rust rules)
-and `gitlab-advanced-sast` (the JavaScript, Python, TypeScript and Ruby files). Read their
-findings in the Security tab of the pipeline and in the security widget of the merge request;
-`cargo deny` and `cargo audit` in `supply-chain` stay the gate for advisories.
-[CI on GitLab](/contributing/releasing-and-ci#ci-on-gitlab) explains each scanner and its variables, and how a future
-`fuzz/` crate plugs into GitLab's coverage-guided fuzzing.
+plan) add four advisory jobs: `secret_detection`, `dependency-scanning` (reads `Cargo.lock`),
+`gitlab-advanced-sast-ext` (Rust), and `gitlab-advanced-sast` (JavaScript, Python, TypeScript).
+`cargo deny` and `cargo audit` in `supply-chain` remain the gate for advisories.
+[CI on GitLab](/contributing/releasing-and-ci#ci-on-gitlab) explains each scanner, the
+`fuzz/` crate coverage-guided fuzzing job, and manual jobs (`chrome:undetected`, `bench`,
+`diagrams`, `heavy-checks`).
 
-Two more jobs are manual and never start by themselves. `msrv` runs `cargo check` with the
-`gui` and `tui` features on the Rust version of `Cargo.toml`, and fails when that version
-or the one of `mise.toml` and the one in `.gitlab-ci.yml` differ. `chrome` installs Chromium and runs the real-Chrome
-tests (`tests/chrome`, `browser_smoke`, `crates/cli/tests/chrome` and the Playwright
-bridge) headless, one binary at a time with `--ignored --test-threads=1`. It leaves out the
-tests that open a real site (`captcha_live`, `examples_parity`, `leaked_password`,
-`cli_fingerprint`) and `client_hints`, which needs a branded Google Chrome.
-
-To start a manual job, open the pipeline of the merge request or of the commit and press
-the play button beside the job. To run jobs on a branch that has no merge request, use
-Build, then Pipelines, then New pipeline: every job of ours is a manual job there, and the
-scanners run. No job needs a secret.
-
-A lane or batch branch is gated on GitLab before `main` moves to it:
-
-1. Push the branch to the `gitlab` remote: `git push gitlab lane/my-change`.
-2. Open a merge request: `glab mr create --fill --target-branch main --no-editor`.
-3. GitLab Duo Code Review reviews it. Automatic reviews are on for the project, so it starts
-   when the merge request is created; `/assign_reviewer @GitLabDuo` in a comment asks for
-   another. Read its comments, fix what is right and answer the rest.
-4. The merge request pipeline must be green (`gate`, `test`, `supply-chain`, and `docs` when
-   docs changed), and the scanners' findings in the security widget must be read.
-5. The lead fast-forwards `main` to the gated commit on GitHub and on GitLab, and checks that
-   local and remote agree. That fast-forward is the merge; the GitLab merge button is not used.
+Changes reach `main` on GitHub through a pull request (`feat/...`, `fix/...`, or
+`feat/vX.Y.Z-release` merged into `main`), and GitLab `main` is then synced cleanly without
+force-pushing while preserving GitLab's `context7.json`.
 
 The `seleniumbaserust` group is on the
 [GitLab for Open Source](https://docs.gitlab.com/subscriptions/community_programs/) plan, so
@@ -713,14 +693,14 @@ at 60 minutes, raise the timeout under Settings, CI/CD, General pipelines.
 
 ## Parity with Python SeleniumBase
 
-The project's goal is that every API of Python SeleniumBase 4.60.4 (and of its
+The project's goal is that every API of Python SeleniumBase 4.60.5 (and of its
 MCP server) exists here or has a stated reason why not.
 
 - `parity/api.toml` records one entry per upstream API with a `status`:
   `implemented` (Rust code and a test), `composed` (existing Rust calls already
   do it; name them in `rust`), `not-applicable` (with a `reason` specific to that
   API) or `planned`. Never mark something `implemented` without code and a test;
-  `tests/parity.rs` checks that every Rust path in the manifest exists.
+  `tests/offline/config_policy/parity.rs` checks that every Rust path in the manifest exists.
 - After editing the manifest, regenerate `docs/why-rust/parity.mdx` with `mise run parity-docs`
   (or `python3 -I tools/parity/render_docs.py`) and commit both. `mise run parity-check`
   verifies them.
@@ -735,9 +715,9 @@ The stealth layer uses a provider registry in [seleniumbase-rs-stealth](https://
 
 <Step title="Implement EvasionProvider" icon="code">
 
-Open `src/client/providers/builtin.rs` in `seleniumbase-rs-stealth` and implement `EvasionProvider`:
+Open the matching submodule under `src/client/providers/builtin/` in `seleniumbase-rs-stealth` and implement `EvasionProvider`:
 
-```rust src/client/providers/builtin.rs
+```rust src/client/providers/builtin/my_evasion.rs
 use seleniumbase_rs_stealth::client::providers::{EvasionContext, EvasionProvider};
 use seleniumbase_rs_stealth::identity::fingerprint::{Dimension, Fingerprint};
 
@@ -773,7 +753,7 @@ impl EvasionProvider for MyEvasionProvider {
 
 <Step title="Register it" icon="list-ol">
 
-Register it in `all()` at the bottom of `builtin.rs` (keep sorted by priority).
+Register it in `all()` in `src/client/providers/builtin/mod.rs` (keep sorted by priority).
 
 </Step>
 
@@ -860,7 +840,7 @@ required companions.
 
 <Step title="Wire it in" icon="plug">
 
-Wire the setting into the launcher (`browser/session/capabilities.rs` and `launch.rs`) or provider scripts
+Wire the setting into `StealthLaunchHook` / `StealthPlan` (`src/client/apply/` in `seleniumbase-rs-stealth`) or provider scripts
 if applicable. A provider defines only a setting that is a
 `Value`, and handles `Off` where it has one.
 
@@ -887,9 +867,9 @@ For a policy field, add the field, its default and its preset values to
 
 ## Adding a Macro
 
-Public macros live in `src/macros.rs` and are re-exported at the crate root.
+Public macros live in `src/foundation/macros.rs` and are re-exported at the crate root.
 
-```rust src/macros.rs
+```rust src/foundation/macros.rs
 #[macro_export]
 macro_rules! sb_focus {
     ($sb:expr, $css:expr) => {{
@@ -927,7 +907,7 @@ The MCP server (`src/mcp/`, started by `crates/cli/src/mcp_server.rs`) uses the
 
 A tool is a `ToolDef` in `src/mcp/`; read `src/mcp/devtools.rs` for working
 examples (they are generic over the session type, so one definition serves both
-engines) and `src/mcp/stealth.rs` for how an extra toolset is attached.
+engines) and `src/mcp/tools/stealth.rs` for how an extra toolset is attached.
 
 <Steps>
 
@@ -953,10 +933,10 @@ try. Files a tool writes go through the output directory
 <Step title="Register it" icon="list-ol">
 
 Register it in the group file of the server that offers it (`src/mcp/cdp/`,
-`src/mcp/sb/`: `navigation.rs`, `page.rs`, `input.rs`, ...),
+`src/mcp/sb/`: `browser/navigation.rs`, `interaction/`, ...),
 and review the insta snapshots of the tool lists (`tests/offline/snapshots/`):
-run `cargo test -p seleniumbase-rs --features mcp-server --test offline
-mcp_tool_lists`, read the diff with `cargo insta review`, accept it with
+run `cargo nextest run -p seleniumbase-rs --features mcp-server --test offline -E 'test(mcp_tool_lists)'`,
+read the diff with `cargo insta review`, accept it with
 `cargo insta accept` (both come with `cargo install cargo-insta`; without it
 rerun the test with `INSTA_UPDATE=always` and read `git diff`), and commit the
 `.snap` files.
@@ -985,7 +965,7 @@ give it an entry in `parity/api.toml` if upstream has the same tool.
 
 <Step title="Add the variant" icon="code">
 
-Add the new variant to `Commands` in `crates/cli/src/sbrs.rs` with an
+Add the new variant to `Commands` in `crates/cli/src/sbrs_bin/commands.rs` with an
 idiomatic `///` description (its first paragraph is the short help).
 
 </Step>
@@ -1014,10 +994,10 @@ If the command launches a browser, prefer creating a `BaseCase` through
 <Step title="Write the generated files" icon="arrows-rotate">
 
 Write `completions/sbrs.usage.kdl` and `docs/ecosystem/cli/reference.mdx` again with
-`SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs usage_spec`;
+`SB_UPDATE_COMPLETIONS=1 cargo nextest run -p seleniumbase-rs-cli --bin sbrs -E 'test(usage_spec)'`;
 the same test fails in CI when they are stale. It writes the man page `man/man1/sbrs.1`
 too; `man/man1/sbrs-mcp.1` comes from
-`SB_UPDATE_COMPLETIONS=1 cargo test -p seleniumbase-rs-cli --bin sbrs-mcp man_page`.
+`SB_UPDATE_COMPLETIONS=1 cargo nextest run -p seleniumbase-rs-cli --bin sbrs-mcp -E 'test(man_page)'`.
 
 </Step>
 
@@ -1031,7 +1011,7 @@ Update `docs/ecosystem/cli/commander.mdx` and `README.md` if the command is user
 
 ## Adding a Profile Payload Field
 
-External profile payloads are parsed in `src/profile_payloads/profile.rs`.
+External profile payloads are parsed in `seleniumbase-rs-stealth/src/identity/profile_payloads/`.
 
 <Steps>
 
@@ -1081,7 +1061,7 @@ binary-signature detection.
 - Use examples in doc comments; they run as doctests.
 - User-facing guides go in `docs/guides/` as `.mdx` files.
 - API and CLI reference pages go in `docs/api/` and `docs/ecosystem/` as `.mdx` files.
-- AI-agent guidance goes in `AGENTS.md`, `CLAUDE.md`, and `COPILOT.md`.
+- Repository agent guidance goes in `GEMINI.md`.
 - After adding a page, add it to `docs/docs.json` and `docs/SUMMARY.md`.
 - A user-visible change also gets an entry in `CHANGELOG.md`.
 - Say what was verified and how. A claim like "works in Chrome" needs a real
@@ -1098,9 +1078,8 @@ binary-signature detection.
 
 ## Working with AI Assistants
 
-Assistants are welcome, and the repository is set up for them: `AGENTS.md` is the
-short rule sheet any agent can read, `llms.txt` indexes the docs for models,
-`CLAUDE.md` is the module map and rule list, `rust-analyzer.toml` makes analysis cover the
+Assistants are welcome, and the repository is set up for them: `GEMINI.md` is the
+module map and rule sheet, `llms.txt` indexes the docs for models, `rust-analyzer.toml` makes analysis cover the
 optional features, and `docs/ecosystem/mcp/vibe-coding.mdx` shows how to use the MCP
 servers to explore a page and export a test. Whoever opens the pull request owns
 the result:
@@ -1174,27 +1153,25 @@ Ensure CI is green.
 ## Publishing
 
 The crate is not published to crates.io; it is distributed from the repository.
-To publish a change to `main`:
+Changes reach `main` through pull requests and annotated release tags:
 
 <Steps>
 
-<Step title="Verify the exact commit" icon="list-check">
+<Step title="Verify the branch" icon="list-check">
 
-Run the full verification matrix on the exact commit you will push.
-
-</Step>
-
-<Step title="Fetch" icon="cloud-arrow-down">
-
-`git fetch`, and confirm `origin/main` has not moved since you started.
+Run the full verification matrix (`mise run gate` and `mise run unsloppy-gate`) on the feature or `feat/vX.Y.Z-release` branch.
 
 </Step>
 
-<Step title="Fast-forward push" icon="forward">
+<Step title="Open and merge a PR" icon="code-pull-request">
 
-Push as a fast-forward only (for example
-`git push origin <commit>:refs/heads/main`), then check that your local
-branch and `origin/main` are the same commit.
+Push the branch to `origin`, open a pull request against `main`, confirm CI is green, and merge through GitHub. Do not push directly to `main`.
+
+</Step>
+
+<Step title="Tag and mirror" icon="tag">
+
+Fast-forward local `main`, create the annotated release tag (`vX.Y.Z`) on the merge commit when releasing, and sync GitLab `main` without force-pushing.
 
 </Step>
 
@@ -1202,17 +1179,14 @@ branch and `origin/main` are the same commit.
 
 <Danger>
 
-Never force-push.
+Never force-push or push directly to `main`.
 
 </Danger>
-
-A docs-only commit on top of a commit that passed the checks may be pushed
-after it, and its message should say so.
 
 ## Licensing
 
 By contributing, you agree that your contributions will be licensed under the
-same license as the project (MIT).
+same terms as the project (MIT / Apache-2.0; see `LICENSE-MIT` and `LICENSE-APACHE`).
 
 ## Feature requests
 

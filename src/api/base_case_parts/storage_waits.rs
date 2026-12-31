@@ -479,13 +479,8 @@ impl BaseCase {
         key: &str,
         value: &str,
     ) -> Result<(), SeleniumBaseError> {
-        let script = format!(
-            "window.localStorage.setItem({}, {});",
-            quote(key),
-            quote(value)
-        );
-        self.execute_script(&script).await?;
-        Ok(())
+        self.set_web_storage_item(WebStorageArea::Local, key, value)
+            .await
     }
 
     /// Executes the `local_storage_item` action.
@@ -494,8 +489,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn local_storage_item(&self, key: &str) -> Result<Value, SeleniumBaseError> {
-        let script = format!("return window.localStorage.getItem({});", quote(key));
-        self.execute_script(&script).await
+        self.web_storage_item(WebStorageArea::Local, key).await
     }
 
     /// Executes the `remove_local_storage_item` action.
@@ -504,9 +498,8 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn remove_local_storage_item(&self, key: &str) -> Result<(), SeleniumBaseError> {
-        let script = format!("window.localStorage.removeItem({});", quote(key));
-        self.execute_script(&script).await?;
-        Ok(())
+        self.remove_web_storage_item(WebStorageArea::Local, key)
+            .await
     }
 
     /// Executes the `clear_local_storage` action.
@@ -515,8 +508,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn clear_local_storage(&self) -> Result<(), SeleniumBaseError> {
-        self.execute_script("window.localStorage.clear();").await?;
-        Ok(())
+        self.clear_web_storage(WebStorageArea::Local).await
     }
 
     /// Executes the `scroll_to_bottom` action.

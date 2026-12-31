@@ -8,7 +8,7 @@ Status: triage note written on `2026-11-30` against the GitLab Advanced SAST rep
 `gitlab-advanced-sast-ext` with 79 findings).
 
 The scan reported **81 findings** (`1` Critical, `74` High, `6` Medium). Every sink and source was
-checked against the code: **none is a vulnerability**. Read the next scan against this table — a
+checked against the code: **none is a vulnerability**. Read the next scan against this table: a
 finding whose sink, source, and flow match a row below has already been decided.
 
 ## Findings (81 rows: 1 C, 74 H, 6 M)
@@ -105,35 +105,55 @@ Verdicts:
 | 80 | H | 22 | `src/utilities/grid_server.rs:318` | `:317` | fixed name | `state()`: reads fixed `self.record_path()` under configured state dir | |
 | 81 | H | 22 | `src/utilities/grid_server.rs:922` | `:919` | test code | `log_with`, a test helper | |
 
+## Current paths for moved files (v0.20.0)
+
+The table above preserves the scanned paths from commit `266bd5f5`. Several files referenced below
+have since moved:
+
+- `src/mcp/host.rs` moved to `src/mcp/runtime/{settings,support}.rs` (symlink confinement was added
+  in `v0.19.0`).
+- `src/artifacts.rs` moved to `src/foundation/artifacts.rs`.
+- `src/utils/extensions/mod.rs` moved to `src/foundation/base/helpers/extensions/mod.rs`.
+- `src/api/recorder/output.rs` moved to `src/api/recording/output.rs`.
+- `src/utils/selectors.rs` moved to `src/foundation/base/selectors/xpath.rs`.
+- `src/evasion/fingerprint/file.rs` (`Fingerprint::load`) moved to sibling `seleniumbase-rs-stealth`.
+
 ## Untrusted paths that are already confined
 
 - **MCP output files**: MCP tools write only through `mcp::Settings::output_path`
-  (`src/mcp/host.rs`), whose `confined` helper refuses absolute paths and `..`; file names come
-  from `artifacts::safe_stem` or `is_test_name` (`src/mcp/devtools/exports.rs`).
+  (`src/mcp/runtime/{settings,support}.rs`, formerly `src/mcp/host.rs`), whose `confined` helper
+  refuses absolute paths, `..`, and symlink escapes (added in `v0.19.0`); file names come from
+  `artifacts::safe_stem` or `is_test_name` (`src/mcp/devtools/exports.rs`).
 - **Downloads**: downloaded files are named through `artifacts::bare_file_name` and
-  `artifacts::confined_path` (`src/artifacts.rs`; tests `a_name_that_could_leave_the_folder_is_refused`
-  and `a_confined_path_stays_in_its_folder`).
+  `artifacts::confined_path` (`src/foundation/artifacts.rs`, formerly `src/artifacts.rs`; tests
+  `a_name_that_could_leave_the_folder_is_refused` and `a_confined_path_stays_in_its_folder`).
 - **Archives**: `zip` `ZipArchive::extract` refuses entries that climb out of the destination
   (`src/browser/chrome_for_testing.rs`), `enclosed_name()` validates entries in
-  `src/browser/downloader.rs` and `src/utils/extensions/mod.rs`, and `tar` `unpack` skips `..` under
-  `MAX_UNPACKED_TAR_BYTES`.
+  `src/browser/downloader.rs` and `src/foundation/base/helpers/extensions/mod.rs` (formerly
+  `src/utils/extensions/mod.rs`), and `tar` `unpack` skips `..` under `MAX_UNPACKED_TAR_BYTES`.
 - **Recorder output**: writes `<folder>/<stem>_rec.rs` with the stem checked by `check_file_name`
-  and the scenario passed through `rust_identifier` (`src/api/recorder/output.rs`).
+  and the scenario passed through `rust_identifier` (`src/api/recording/output.rs`, formerly
+  `src/api/recorder/output.rs`).
 
 ## Not found by the scan
 
-- **XPath group-nesting recursion (`src/utils/selectors.rs`)**: `xpath_root_branch` /
-  `branch_starts_at_the_root` can be called with MCP tool selectors; bounded to `MAX_GROUP_DEPTH` (64)
-  groups in the security hardening work on this branch.
-- **Fingerprint files as configuration**: `Fingerprint::load` can read a proxy URL and proxy login
-  from a fingerprint file, so fingerprint files are configuration rather than untrusted data.
+- **XPath group-nesting recursion (`src/foundation/base/selectors/xpath.rs`, formerly `src/utils/selectors.rs`)**:
+  `xpath_root_branch` / `branch_starts_at_the_root` can be called with MCP tool selectors; bounded
+  to `MAX_GROUP_DEPTH` (64) groups in the security hardening work on this branch.
+- **Fingerprint files as configuration**: `Fingerprint::load` (now in sibling
+  `seleniumbase-rs-stealth`) can read a proxy URL and proxy login from a fingerprint file, so
+  fingerprint files are configuration rather than untrusted data.
 
 ## Dependencies
 
-Checked after adding `argon2`, `zeroize`, `subtle`, and `secrecy`:
+Historical snapshot from pipeline `3039131874` (checked after adding `argon2`, `zeroize`, `subtle`,
+and `secrecy`):
 
-- `cargo deny check` — exited `0` (`advisories ok, bans ok, licenses ok, sources ok`).
-- `cargo audit` — exited `0` (`1591` advisories loaded, `875` crate dependencies scanned, no vulnerabilities found).
+- `cargo deny check`: exited `0` (`advisories ok, bans ok, licenses ok, sources ok`).
+- `cargo audit`: exited `0` (`1591` advisories loaded, `875` crate dependencies scanned, no vulnerabilities found).
+
+Current workspace gate (`v0.20.0`): `cargo deny --workspace check` enforces advisories, bans,
+licenses, and sources across the full workspace.
 
 Crates added or promoted to direct dependencies:
 
