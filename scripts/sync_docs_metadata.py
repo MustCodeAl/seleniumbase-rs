@@ -379,13 +379,12 @@ def parse_cli_commands(root: pathlib.Path) -> tuple[CliCommand, ...]:
                     if _read_kdl_attr(sub_match.group(2), "hide") != "#true":
                         subcommands.append(sub_name)
             # Ignore multi-line `#"""` raw string interiors for brace depth
-            if '#"""' in sub_line:
-                if sub_line.count('#"""') == 1:
+            if '#"""' in sub_line and sub_line.count('#"""') == 1:
+                j += 1
+                while j < len(lines) and '"""#' not in lines[j]:
                     j += 1
-                    while j < len(lines) and '"""#' not in lines[j]:
-                        j += 1
-                    j += 1
-                    continue
+                j += 1
+                continue
             depth += sub_line.count("{") - sub_line.count("}")
             j += 1
 
@@ -647,7 +646,7 @@ def render_mcp_servers_table(meta: RepoMetadata, mdx: bool) -> str:
     ]
     for srv in meta.mcp_servers:
         default_tag = " *(default)*" if srv.profile == "sb" else ""
-        notes = "; ".join(srv.optional_notes) if srv.optional_notes else "—"
+        notes = "; ".join(srv.optional_notes) if srv.optional_notes else "-"
         if mdx:
             notes = _mdx_safe_prose(notes)
             engine = _mdx_safe_prose(engines.get(srv.profile, srv.profile))
@@ -742,7 +741,7 @@ def render_workspace_crates_mdx(meta: RepoMetadata) -> str:
 def render_build_metadata_mdx(meta: RepoMetadata) -> str:
     cli_crate = next((c for c in meta.crates if c.name == "seleniumbase-rs-cli"), None)
     cli_defaults = (
-        ", ".join(f"`{f}`" for f in cli_crate.default_features) if cli_crate else "—"
+        ", ".join(f"`{f}`" for f in cli_crate.default_features) if cli_crate else "-"
     )
     default_feats = ", ".join(f"`{f}`" for f in meta.default_features) or "*(none)*"
     crates_summary = ", ".join(f"`{c.name}` (`{c.rel_path}`)" for c in meta.crates)
@@ -809,7 +808,7 @@ def render_api_index_summary_mdx(meta: RepoMetadata) -> str:
             seen.add(owner)
     for owner in sorted(idx.owners):
         if owner not in seen:
-            lines.append(f"| `{owner}` | — | {idx.owners[owner]} |")
+            lines.append(f"| `{owner}` | - | {idx.owners[owner]} |")
     return "\n".join(lines)
 
 
@@ -1053,10 +1052,7 @@ LLMS_REPO_LINK_RE = re.compile(
 
 def _is_excluded_from_active_doc_sweep(rel: str) -> bool:
     return (
-        rel == "docs/changelog.mdx"
-        or rel.startswith("docs/design/")
-        or rel.startswith("docs/adr/")
-        or rel.startswith("tests/golden/")
+        rel == "docs/changelog.mdx" or rel.startswith(("docs/design/", "docs/adr/", "tests/golden/"))
     )
 
 

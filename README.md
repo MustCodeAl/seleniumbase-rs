@@ -151,8 +151,8 @@ agy plugin install https://github.com/MustCodeAl/seleniumbase-rs/tree/main/plugi
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
 | `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 55 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | - |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | - |
 
 Default `dev` tools (14): `find_api`, `parity_lookup`, `query_docs`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 <!-- auto-sync:END mcp-servers -->

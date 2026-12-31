@@ -1152,6 +1152,9 @@ async fn write_user_js(
 
     tokio::fs::create_dir_all(profile_dir).await?;
     let mut out = String::from("user_pref(\"remote.active-protocols\", 1);\n");
+    if !prefs.contains_key("dom.webdriver.enabled") {
+        out.push_str("user_pref(\"dom.webdriver.enabled\", false);\n");
+    }
     for (key, value) in prefs {
         let _ = writeln!(out, "user_pref({key:?}, {value});");
     }
@@ -1373,6 +1376,30 @@ mod tests {
         assert!(methods.contains(&"network.addIntercept".to_owned()));
         assert!(methods.contains(&"network.removeIntercept".to_owned()));
         assert!(methods.contains(&"script.removePreloadScript".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn write_user_js_disables_webdriver_by_default_and_respects_override() {
+        let dir = TempDir::new().expect("tempdir");
+        let empty = std::collections::BTreeMap::new();
+        write_user_js(dir.path(), &empty)
+            .await
+            .expect("write default user.js");
+        let default_js = tokio::fs::read_to_string(dir.path().join("user.js"))
+            .await
+            .expect("read default user.js");
+        assert!(default_js.contains("user_pref(\"dom.webdriver.enabled\", false);"));
+
+        let mut overridden = std::collections::BTreeMap::new();
+        overridden.insert("dom.webdriver.enabled".to_owned(), json!(true));
+        write_user_js(dir.path(), &overridden)
+            .await
+            .expect("write overridden user.js");
+        let custom_js = tokio::fs::read_to_string(dir.path().join("user.js"))
+            .await
+            .expect("read custom user.js");
+        assert!(custom_js.contains("user_pref(\"dom.webdriver.enabled\", true);"));
+        assert!(!custom_js.contains("user_pref(\"dom.webdriver.enabled\", false);"));
     }
 
     #[test]

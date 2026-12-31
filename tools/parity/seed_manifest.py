@@ -314,8 +314,8 @@ CLI_COMPOSED = {
     "help": ("clap", "Provided by the argument parser."),
     "get": (
         "sbase install",
-        "Python treats `get` and `install` as the same command, with a driver name, a version and `--path`. "
-        "`sbase install` takes no argument: it fetches the chromedriver that matches the installed Chrome.",
+        ("Python treats `get` and `install` as the same command, with a driver name, a version and `--path`. "
+        "`sbase install` takes no argument: it fetches the chromedriver that matches the installed Chrome."),
     ),
     "case-plans": (
         "sbase caseplans",
@@ -328,13 +328,13 @@ CLI_COMPOSED = {
     ),
     "recorder": (
         "sbase record",
-        "`sbase record URL -o FILE` writes the recorded actions as a JSON or YAML list that `sbase replay` runs. "
-        "It does not write a test file.",
+        ("`sbase record URL -o FILE` writes the recorded actions as a JSON or YAML list that `sbase replay` runs. "
+        "It does not write a test file."),
     ),
     "codegen": (
         "sbase record",
-        "`sbase record URL -o FILE` writes the recorded actions as a JSON or YAML list that `sbase replay` runs. "
-        "It does not write a test file.",
+        ("`sbase record URL -o FILE` writes the recorded actions as a JSON or YAML list that `sbase replay` runs. "
+        "It does not write a test file."),
     ),
     "obfuscate": (
         "sbase encrypt",
@@ -534,9 +534,7 @@ def scan_rust():
     for path in sorted(SRC.rglob("*.rs")):
         owner = None
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            if m := IMPL.match(line):
-                owner = m.group(1)
-            elif m := STRUCT.match(line):
+            if (m := IMPL.match(line)) or (m := STRUCT.match(line)):
                 owner = m.group(1)
             elif owner and (m := FN.match(line)):
                 methods.add((owner, m.group(1)))
@@ -754,10 +752,7 @@ def cli(
         merged[surface] = dict(existing.get(surface, {}))
         for name, entry in proposed.get(surface, {}).items():
             current = merged[surface].get(name)
-            if current is None:
-                merged[surface][name] = entry
-                added += 1
-            elif (
+            if current is None or (
                 reclassify_planned
                 and current["status"] == "planned"
                 and entry["status"] != "planned"

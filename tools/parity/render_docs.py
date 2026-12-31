@@ -111,8 +111,8 @@ def render_markdown(
         "",
         "</Visibility>",
         "",
-        f"This crate tracks SeleniumBase **{sb['version']}** (`{sb['commit'][:10]}`) and "
-        f"seleniumbase-mcp (`{mcp['commit'][:10]}`), synced {pinned['sync']['date']}.",
+        (f"This crate tracks SeleniumBase **{sb['version']}** (`{sb['commit'][:10]}`) and "
+        f"seleniumbase-mcp (`{mcp['commit'][:10]}`), synced {pinned['sync']['date']}."),
         "",
         "| Status | Meaning |",
         "| --- | --- |",

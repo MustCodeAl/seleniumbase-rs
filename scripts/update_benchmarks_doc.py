@@ -219,10 +219,10 @@ def _validate_report_payload(payload: dict[str, Any], path: pathlib.Path) -> Non
         )
     engines = payload.get("engines")
     if not isinstance(engines, list):
-        raise ValueError(f"{path}: `engines` must be a list")
+        raise TypeError(f"{path}: `engines` must be a list")
     for entry in engines:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
-            raise ValueError(
+            raise TypeError(
                 f"{path}: each engine entry must be a dict with string `id`"
             )
         _entry_mode(entry, path)
@@ -241,7 +241,7 @@ def load_bench_dataset(input_dir: pathlib.Path) -> BenchDataset:
     for json_path in sorted(input_dir.glob("*.json")):
         raw = json.loads(json_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
-            raise ValueError(f"{json_path}: top-level JSON value must be an object")
+            raise TypeError(f"{json_path}: top-level JSON value must be an object")
         _validate_report_payload(raw, json_path)
         source_files.append(json_path.name)
         env = raw.get("environment")

@@ -42,8 +42,8 @@ Not to be confused with **`plugin_api`** (`seleniumbase-rs-plugin`, browser life
 |---|---|---|
 | `api::gui::Gui` *(crate root)* | `gui` | Native OS input (`enigo`/`rfd`, `!Send`/`!Sync` so create locally): `new()`, `move_mouse(x, y)`, `click()`, `right_click()`, `double_click()`, `scroll(x, y)`, `press_key(key)`, `press_keys(keys)`, `write(text)`, `drag(from, to)`, `screen_size()`, `mouse_down()`, `mouse_up()`, `key_from_str(name)`. |
 | `api::pdf::PdfReader` | `pdf` | `open(path, password)`, `from_bytes(bytes, password)`, `page_count()`, `text()`, `page_text(page)`, `pages()`, `extract_text_from_file`, `extract_text_from_bytes`, `extract_text_from_url` (`MAX_DOWNLOAD_BYTES = 100 MiB`), `save_pdf_bytes`. |
-| `api::chart::{Chart, ChartType}` *(crate root)* | — | HTML Chart.js generator (`Pie`, `Bar`, `Line`, `Area`, `Column`) with `extra_series` support. |
-| `api::tour::TourTheme` *(crate root)* | — | Walkthrough library selector (`SeleniumBase`, `Shepherd`, `IntroJs`, `DriverJs`, `Bootstrap`, `Hopscotch`). |
-| `api::html_inspector` | — | `HtmlInspector`, `InspectionResult` (`HtmlInspection`), `InspectionIssue`, `InspectionSeverity` (deterministic `BTreeMap` IDs & accessibility/DOM checks). |
-| `api::recorder` | — | `CommandError`, `RecordedCommand`, JS recorder injection, and Rust/Python/CDP replay emitters (`sbrs mkrec`). |
-| `api::{runner, dialog, deferred, demo, master_qa, presentation, switching, cdp_driver, cdp_page, jqc, membership, messages, misc_calls}` | — | `run_browser_test`, `run_cdp_test`, `Alert` dialog wrapper, deferred assertion collectors, demo/highlight settings, MasterQA verification, HTML slide presentations, and `BaseCase` submodules. |
+| `api::chart::{Chart, ChartType}` *(crate root)* | - | HTML Chart.js generator (`Pie`, `Bar`, `Line`, `Area`, `Column`) with `extra_series` support. |
+| `api::tour::TourTheme` *(crate root)* | - | Walkthrough library selector (`SeleniumBase`, `Shepherd`, `IntroJs`, `DriverJs`, `Bootstrap`, `Hopscotch`). |
+| `api::html_inspector` | - | `HtmlInspector`, `InspectionResult` (`HtmlInspection`), `InspectionIssue`, `InspectionSeverity` (deterministic `BTreeMap` IDs & accessibility/DOM checks). |
+| `api::recorder` | - | `CommandError`, `RecordedCommand`, JS recorder injection, and Rust/Python/CDP replay emitters (`sbrs mkrec`). |
+| `api::{runner, dialog, deferred, demo, master_qa, presentation, switching, cdp_driver, cdp_page, jqc, membership, messages, misc_calls}` | - | `run_browser_test`, `run_cdp_test`, `Alert` dialog wrapper, deferred assertion collectors, demo/highlight settings, MasterQA verification, HTML slide presentations, and `BaseCase` submodules. |

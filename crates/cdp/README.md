@@ -6,7 +6,7 @@ Lean Pure CDP browser automation crate from [seleniumbase-rs](https://github.com
 
 ## Quick start
 
-Add the crate from GitHub (tag `v0.18.3`):
+Add the crate from GitHub (tag `v0.20.0`):
 
 ```toml
 [dependencies]

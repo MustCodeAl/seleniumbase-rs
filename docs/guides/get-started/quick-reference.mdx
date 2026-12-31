@@ -9,7 +9,7 @@ If you are coming from Python SeleniumBase or Playwright, most compiler errors i
 
 <Visibility for="agents">
 
-Code-generation rules for AI agents (v0.19.1):
+Code-generation rules for AI agents (v0.20.0):
 1. Import via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Always pull `tokio`, `json`, `drivers`, and `testing::{fixture, rstest, sb, Sb, sb_cdp, SbCdp}` through `seleniumbase_rs::` instead of adding separate direct imports of those crates.
 2. Never invent `get_*` methods: use `text()`, `title()`, `url()` (on `sb_cdp::Page`) or `current_url()` (on `BaseCase`), `attribute(name)`, `html()`, `cookies()`, `window_size()`.
 3. Three call shapes exist:
@@ -205,4 +205,4 @@ Following standard Rust naming conventions, getters never start with `get_`.
 
 - [Recipes: Everyday Browser Tasks](/guides/write-tests/cookbook) for complete runnable functions covering logins, JSON API waits, downloads, shadow DOM, tables, offline mocks, and security checks.
 - [API Reference (`BaseCase`)](/api/api_reference) and [Pure CDP Overview](/api/pure-cdp/overview) for every method signature and return type.
-- [Python Parity Table](/why-rust/parity) for the full 1,377-entry mapping from Python SeleniumBase 4.60.4.
+- [Python Parity Table](/why-rust/parity) for the full 1,377-entry mapping from Python SeleniumBase 4.60.5.

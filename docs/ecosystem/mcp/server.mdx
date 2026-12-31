@@ -119,8 +119,8 @@ wrong:
 | `--server` | Server ID | Engine | Tools | Notes |
 | --- | --- | --- | ---: | --- |
 | `cdp` | `seleniumbase-cdp` | Pure CDP (no WebDriver) | 55 | +`wait_for_email` when `plugin-imap` is enabled with options |
-| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | — |
-| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | — |
+| `sb` *(default)* | `seleniumbase-sb` | WebDriver, `SB()` toolset + stealth & debugging tools | 114 | - |
+| `dev` | `seleniumbase-dev` | No browser: library, `sbrs` CLI, and environment diagnostics | 14 | - |
 
 Default `dev` tools (14): `find_api`, `parity_lookup`, `query_docs`, `python_to_rust`, `scaffold`, `scaffold_plugin`, `cli_help`, `list_plugins`, `plugin_info`, `install_driver`, `explain_error`, `check_config`, `diagnose_environment`, `unsloppy_check`.
 {/* auto-sync:END mcp-servers */}
@@ -398,7 +398,7 @@ binary). Primary targets:
 | `vscode` | `<Config>/Code/User/mcp.json` | `.vscode/mcp.json` | JSON, key `servers`, with `"type": "stdio"`. |
 | `zed` | `~/.config/zed/settings.json` (`$XDG_CONFIG_HOME/zed` on Linux, `%APPDATA%\Zed` on Windows) | none | JSON, key `context_servers`. |
 
-<Accordion title="Additional supported clients (34 more — 46 total)" icon="list">
+<Accordion title="Additional supported clients (34 more, 46 total)" icon="list">
 
 Multi-platform base folders resolved by `mcp-dock-lib-rs`: `<AppSupport>` / `<Config>` (macOS `~/Library/Application Support`, Windows `%APPDATA%`, Linux `~/.config`) and `<Data>` (macOS `~/Library/Application Support`, Windows `%APPDATA%`, Linux `~/.local/share`).
 
@@ -1234,7 +1234,7 @@ When to use it: before writing a call from memory, or to see what the pure CDP
 
 ### `parity_lookup`
 
-Looks up a name of Python SeleniumBase 4.60.4 (a `BaseCase` or `sb.cdp` method, a
+Looks up a name of Python SeleniumBase 4.60.5 (a `BaseCase` or `sb.cdp` method, a
 `Driver()` method, a command, an option or an upstream MCP tool) in
 `parity/api.toml`. `self.`, `sb.`, `sb.cdp.` and a call's arguments are ignored
 (`sb.cdp.click("#a")` looks up `click` in the CDP methods). The answer gives, for

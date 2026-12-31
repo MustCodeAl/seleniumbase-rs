@@ -333,13 +333,13 @@ def explain_gitlab_setup(
     cron = DAILY_CRON if daily_groups else WEEKLY_CRON
     schedule_desc = "daily (all groups Monday)" if daily_groups else "every Monday"
     notes = [
-        f"1. Create a GitLab project/personal access token with `api` scope "
+        (f"1. Create a GitLab project/personal access token with `api` scope "
         f"(Developer role, or Maintainer for auto-merge) and store it as a masked, "
-        f"protected CI/CD variable named `{token_var}`.",
-        f"2. Under Build > Pipeline schedules, add `{cron}` ({schedule_desc}) on "
-        "the default branch.",
-        "3. Optionally set a masked `GITHUB_TOKEN` (no scopes required) so mise "
-        "can fetch GitHub release notes comments.",
+        f"protected CI/CD variable named `{token_var}`."),
+        (f"2. Under Build > Pipeline schedules, add `{cron}` ({schedule_desc}) on "
+        "the default branch."),
+        ("3. Optionally set a masked `GITHUB_TOKEN` (no scopes required) so mise "
+        "can fetch GitHub release notes comments."),
     ]
     if dashboard:
         notes.append(

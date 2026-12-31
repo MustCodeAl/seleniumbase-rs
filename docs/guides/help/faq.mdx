@@ -7,7 +7,7 @@ keywords: ["faq", "questions", "async", "sync", "benchmarks", "crates.io", "brow
 
 <Visibility for="agents">
 
-Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.20.0`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.19.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
+Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.20.0`). Rust port of Python SeleniumBase 4.60.5; NOT published on crates.io yet (install from GitHub tag `v0.19.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.5` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
 
 </Visibility>
 
@@ -19,7 +19,7 @@ Short, direct answers with links to the pages that carry the full examples. If y
 
 <Accordion title="Is this the same as Python SeleniumBase?" icon="code-compare">
 
-It is a Rust port of Python SeleniumBase 4.60.4 and its MCP server. Every upstream API has a recorded status in [the parity table](/why-rust/parity). It also adds Rust-native capabilities Python does not ship, including a standalone Pure CDP facade (`seleniumbase-rs-cdp`), `BrowserPool`, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `axe-core` WCAG audits, and typed `ErrorRemediation`. See [Why Rust?](/why-rust/overview).
+It is a Rust port of Python SeleniumBase 4.60.5 and its MCP server. Every upstream API has a recorded status in [the parity table](/why-rust/parity). It also adds Rust-native capabilities Python does not ship, including a standalone Pure CDP facade (`seleniumbase-rs-cdp`), `BrowserPool`, `HarReplayer`, `VirtualClock`, `VideoRecorder`, `JsCoverageRecorder`, `VirtualAuthenticator`, `axe-core` WCAG audits, and typed `ErrorRemediation`. See [Why Rust?](/why-rust/overview).
 
 </Accordion>
 
@@ -114,7 +114,7 @@ Match on `error.kind()` (`ErrorKind`) and `error.remediation()` (`ErrorRemediati
 
 <Accordion title="Is it actually faster than Python SeleniumBase?" icon="gauge-high">
 
-Yes, both on driving overhead and memory. On a 2-vCPU Linux container against Python `seleniumbase 4.60.3` (`SB` WebDriver) over a local loopback page, Rust `sb_cdp` measured **0.34 ms** vs **69.3 ms** for locator counts (**207x faster**), **0.34 ms** vs **43.2 ms** for reading text (**128x faster**), **1.58 ms** vs **117.0 ms** for form fills (**74x faster**), **1.62 ms** vs **68.8 ms** for clicks (**42x faster**), and **8.7 MiB** vs **75.4 MiB** driving-process RAM (**8.7x less RAM**). On an 8-core Apple M1 desktop, Pure CDP hits **0.09 ms** locator counts and **0.34 ms** clicks. On real internet pages, network latency and browser rendering still dominate total wall time, while lower driver RAM lets you run more parallel browsers per CI node. See [Benchmarks](/why-rust/benchmarks) and [Performance](/why-rust/performance).
+Yes, both on driving overhead and memory. On a 2-vCPU Linux container against Python `seleniumbase 4.60.5` (`SB` WebDriver) over a local loopback page, Rust `sb_cdp` measured **0.34 ms** vs **69.3 ms** for locator counts (**207x faster**), **0.34 ms** vs **43.2 ms** for reading text (**128x faster**), **1.58 ms** vs **117.0 ms** for form fills (**74x faster**), **1.62 ms** vs **68.8 ms** for clicks (**42x faster**), and **8.7 MiB** vs **75.4 MiB** driving-process RAM (**8.7x less RAM**). On an 8-core Apple M1 desktop, Pure CDP hits **0.09 ms** locator counts and **0.34 ms** clicks. On real internet pages, network latency and browser rendering still dominate total wall time, while lower driver RAM lets you run more parallel browsers per CI node. See [Benchmarks](/why-rust/benchmarks) and [Performance](/why-rust/performance).
 
 </Accordion>
 

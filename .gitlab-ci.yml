@@ -509,22 +509,22 @@ chrome:undetected:
     RUN_GITLAB: "0"
   before_script:
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb git ca-certificates
+    - apt-get install -y -qq --no-install-recommends wget curl gnupg xvfb git ca-certificates fonts-liberation libxi6 libnss3 libasound2 libgbm1 libatk-bridge2.0-0 libgtk-3-0
+    - wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/trusted.gpg.d/google-chrome.gpg
+    - echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends google-chrome-stable
     - !reference [.mbx_cache, before_script]
-    - mkdir -p /etc/chromium.d
-    - echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/zz-no-sandbox
-    - chromium --version
-    - chromedriver --version
+    - google-chrome --version
   script:
     - rm -rf /tmp/undetected-testing "$CI_PROJECT_DIR/undetected_logs"
     - git clone --depth 1 https://gitlab.com/seleniumbaserust/undetected-seleniumbase-rs-testing.git /tmp/undetected-testing
-    - mkdir -p /tmp/undetected-testing/.cargo /tmp/undetected-testing/downloaded_drivers "$CI_PROJECT_DIR/undetected_logs"
+    - mkdir -p /tmp/undetected-testing/.cargo "$CI_PROJECT_DIR/undetected_logs"
     - |
       cat > /tmp/undetected-testing/.cargo/config.toml <<EOF
       [patch."https://github.com/MustCodeAl/seleniumbase-rs"]
       seleniumbase-rs = { path = "${CI_PROJECT_DIR}" }
       EOF
-    - ln -sf /usr/bin/chromedriver /tmp/undetected-testing/downloaded_drivers/chromedriver
     - Xvfb :99 -screen 0 1920x1080x24 -ac +extension GLX +render -noreset &
     - sleep 2
     - |
@@ -542,7 +542,7 @@ chrome:undetected:
           echo "FAIL $name (exit $rc)" >> "$CI_PROJECT_DIR/undetected_logs/summary.txt"
           status=1
         fi
-        pkill -f chromium || true
+        pkill -f chrome || true
         pkill -f chromedriver || true
       }
       for suite in test_sannysoft test_nowsecure test_turnstile test_recaptcha test_gitlab; do
@@ -576,6 +576,80 @@ chrome:undetected:
     expire_in: 1 week
     paths:
       - undetected_logs/
+
+# MANUAL. Comprehensive multi-layer stealth verification suite from
+# `advanced-undetected-seleniumbase-rs-testing`, patched via `.cargo/config.toml`
+# to build against the exact commit in `$CI_PROJECT_DIR`.
+chrome:advanced-undetected:
+  stage: test
+  extends:
+    - .rust
+    - .mbx_cache
+  rules:
+    - !reference [.rules_by_hand]
+  timeout: 2h
+  cache:
+    policy: pull
+  variables:
+    MISE_ENABLE_TOOLS: rust,cargo-nextest
+    SB_HEADLESS: "true"
+    SB_NO_SANDBOX: "true"
+    DISPLAY: ":99"
+    RUN_NOWSECURE: "0"
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends wget curl gnupg xvfb git ca-certificates fonts-liberation libxi6 libnss3 libasound2 libgbm1 libatk-bridge2.0-0 libgtk-3-0 firefox-esr
+    - wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/trusted.gpg.d/google-chrome.gpg
+    - echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends google-chrome-stable
+    - |
+      if ! command -v geckodriver >/dev/null; then
+        GECKO_VER=$(curl -fsSL https://api.github.com/repos/mozilla/geckodriver/releases/latest | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p')
+        if [ -n "$GECKO_VER" ]; then
+          curl -fsSL "https://github.com/mozilla/geckodriver/releases/download/${GECKO_VER}/geckodriver-${GECKO_VER}-linux64.tar.gz" | tar -xz -C /usr/local/bin
+        fi
+      fi
+    - !reference [.mbx_cache, before_script]
+    - google-chrome --version
+    - firefox-esr --version || true
+    - geckodriver --version || true
+  script:
+    - rm -rf /tmp/advanced-undetected-testing "$CI_PROJECT_DIR/advanced_undetected_logs"
+    - git clone --depth 1 https://gitlab.com/seleniumbaserust/advanced-undetected-seleniumbase-rs-testing.git /tmp/advanced-undetected-testing
+    - mkdir -p /tmp/advanced-undetected-testing/.cargo "$CI_PROJECT_DIR/advanced_undetected_logs"
+    - |
+      cat > /tmp/advanced-undetected-testing/.cargo/config.toml <<EOF
+      [patch."https://github.com/MustCodeAl/seleniumbase-rs"]
+      seleniumbase-rs = { path = "${CI_PROJECT_DIR}" }
+      seleniumbase-rs-playwright = { path = "${CI_PROJECT_DIR}/crates/playwright" }
+      EOF
+    - Xvfb :99 -screen 0 1920x1080x24 -ac +extension GLX +render -noreset &
+    - sleep 2
+    - |
+      cd /tmp/advanced-undetected-testing
+      CARGO_TARGET_DIR="$CI_PROJECT_DIR/target" mise exec -- cargo nextest run --no-fail-fast --lib \
+        --test l0_binary_patching --test l0_navigator_and_globals --test l0_cdp_runtime_leak --test l0_webrtc_ip_leak \
+        --test l0_human_kinematics --test l0_input_speed_smoothness --test l0_profile_persistence \
+        --test l0_supercookie_and_storage_isolation --test l0_captcha_solving --test l0_context_isolation \
+        --test l0_multi_browser_families --test l0_drivers_and_firefox --test l0_headed_vs_headless_parity \
+        --test l0_all_engine_modes --test l0_playwright_stealth_mode \
+        --test l1_cross_os_browser_coherence --test l1_seeded_determinism_and_schema \
+        --test l2_multi_family_evasion_plans --test l2_stealth_layer_consistency --test l2_worker_and_iframe_parity \
+        --test l2_canvas_webgl_audio_media --test l2_geo_locale_timezone_screen --test l2_mimic_and_spoofing \
+        --test l2_cross_level_spoof_leaks --test l2_emulated_hardware_os_tz_matrix --test l2_devices_spoofing \
+        --test l2_persistent_identities --test l3_wire_specs_all_families --test l4_cdp_session_and_ledger \
+        --test plugins_stealth_and_containers \
+        --test detector_botd --test detector_rebrowser --test detector_sannysoft --test detector_creepjs \
+        --test detector_live_identities_and_supercookies --test detector_incolumitas --test detector_turnstile_and_antibot
+      if [ -d /tmp/advanced-undetected-testing/latest_logs ]; then
+        cp -R /tmp/advanced-undetected-testing/latest_logs/. "$CI_PROJECT_DIR/advanced_undetected_logs/"
+      fi
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - advanced_undetected_logs/
 
 # Runs every cargo-fuzz target in fuzz/ (the importers, Selenium IDE files, selector strings) for
 # FUZZ_SECONDS each on nightly. Scheduled pipelines run it; any other pipeline holds it as a manual
@@ -1033,6 +1107,10 @@ heavy-checks:
       - .cargo/git/db/
       - .mbx/
     when: always
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libgl1-mesa-dev
+    - !reference [.mbx_cache, before_script]
   script:
     - export PATH="$CARGO_EXTRA_TOOLS_DIR/bin:$PATH"
     - for tool in cargo-shear cargo-machete cargo-outdated cargo-hack cargo-msrv cargo-geiger cargo-semver-checks cargo-llvm-cov cargo-bloat cargo-mutants cargo-dylint dylint-link; do command -v "$tool" >/dev/null || mise exec -- cargo install --locked --root "$CARGO_EXTRA_TOOLS_DIR" "$tool" || true; done
