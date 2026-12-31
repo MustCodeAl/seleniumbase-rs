@@ -267,6 +267,51 @@ impl std::fmt::Debug for BidiAuthAction {
     }
 }
 
+/// BiDi preload script hiding `navigator.webdriver` when Firefox exposes `true`
+/// under `--remote-debugging-port` despite `dom.webdriver.enabled = false`.
+const FIREFOX_WEBDRIVER_PRELOAD: &str = r"() => {
+  try {
+    const proto =
+      typeof Navigator !== 'undefined' && Navigator.prototype
+        ? Navigator.prototype
+        : typeof WorkerNavigator !== 'undefined' && WorkerNavigator.prototype
+          ? WorkerNavigator.prototype
+          : null;
+    if (!proto || typeof navigator === 'undefined' || navigator.webdriver !== true) {
+      return;
+    }
+    const nativeToString = Function.prototype.toString;
+    const getter = Object.getOwnPropertyDescriptor(
+      { get webdriver() { return false; } },
+      'webdriver',
+    ).get;
+    const masked = new WeakMap();
+    masked.set(getter, 'function get webdriver() {\n    [native code]\n}');
+    const wrappedToString = {
+      toString() {
+        if (masked.has(this)) return masked.get(this);
+        return nativeToString.call(this);
+      },
+    }.toString;
+    masked.set(wrappedToString, nativeToString.call(nativeToString));
+    Object.defineProperty(Function.prototype, 'toString', {
+      value: wrappedToString,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+    if (Object.prototype.hasOwnProperty.call(navigator, 'webdriver')) {
+      delete navigator.webdriver;
+    }
+    Object.defineProperty(proto, 'webdriver', {
+      get: getter,
+      set: undefined,
+      enumerable: true,
+      configurable: true,
+    });
+  } catch (_) {}
+}";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CertVerification {
     Strict,
@@ -435,6 +480,9 @@ impl FirefoxBidiBrowser {
         &mut self,
         options: &FirefoxBidiOptions,
     ) -> Result<(), SeleniumBaseError> {
+        if options.prefs.get("dom.webdriver.enabled") != Some(&Value::Bool(true)) {
+            self.add_preload_script(FIREFOX_WEBDRIVER_PRELOAD).await?;
+        }
         if let Some(timezone) = options.timezone.as_deref() {
             self.set_timezone_override(Some(timezone)).await?;
         }
@@ -1676,6 +1724,7 @@ mod tests {
         let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
             "session.new" => Ok(json!({ "sessionId": "bidi-full", "capabilities": {} })),
             "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "script.addPreloadScript" => Ok(json!({ "script": "preload-1" })),
             "network.addIntercept" => Ok(json!({ "intercept": "int-1" })),
             "browser.getClientWindows" => Ok(json!({
                 "clientWindows": [{ "clientWindow": "win-1" }]
@@ -1754,6 +1803,7 @@ mod tests {
         let server = MockBidiServer::start(|cmd| match cmd.method.as_str() {
             "session.new" => Ok(json!({ "sessionId": "bidi-crx", "capabilities": {} })),
             "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "script.addPreloadScript" => Ok(json!({ "script": "preload-1" })),
             _ => Ok(json!({})),
         })
         .await;
@@ -1769,5 +1819,72 @@ mod tests {
             .await
             .expect_err("FirefoxBidiBrowser::launch should fail");
         assert!(err.to_string().contains(".crx"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn launch_registers_webdriver_preload_by_default_and_skips_when_enabled() {
+        let server_default = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-wd-default", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "script.addPreloadScript" => Ok(json!({ "script": "wd-preload-1" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let browser = FirefoxBidiBrowser::launch(
+            FirefoxBidiOptions::builder()
+                .ws_url(server_default.url())
+                .build(),
+        )
+        .await
+        .expect("default launch should succeed");
+        browser.close().await.expect("close default handle");
+
+        let preloads: Vec<_> = server_default
+            .commands()
+            .into_iter()
+            .filter(|cmd| cmd.method == "script.addPreloadScript")
+            .collect();
+        assert_eq!(
+            preloads.len(),
+            1,
+            "default launch must register webdriver preload script"
+        );
+        let decl = preloads[0].params["functionDeclaration"]
+            .as_str()
+            .expect("preload command should include functionDeclaration");
+        assert_eq!(decl, FIREFOX_WEBDRIVER_PRELOAD);
+        assert!(
+            decl.contains("function get webdriver() {\\n    [native code]\\n}"),
+            "preload script must mask getter toString with Gecko native format"
+        );
+
+        let server_enabled = MockBidiServer::start(|cmd| match cmd.method.as_str() {
+            "session.new" => Ok(json!({ "sessionId": "bidi-wd-enabled", "capabilities": {} })),
+            "browsingContext.getTree" => Ok(json!({ "contexts": [{ "context": "ctx-1" }] })),
+            "script.addPreloadScript" => Ok(json!({ "script": "unexpected" })),
+            _ => Ok(json!({})),
+        })
+        .await;
+
+        let browser_enabled = FirefoxBidiBrowser::launch(
+            FirefoxBidiOptions::builder()
+                .ws_url(server_enabled.url())
+                .pref("dom.webdriver.enabled", json!(true))
+                .build(),
+        )
+        .await
+        .expect("launch with dom.webdriver.enabled=true should succeed");
+        browser_enabled.close().await.expect("close enabled handle");
+
+        let enabled_preloads: Vec<_> = server_enabled
+            .commands()
+            .into_iter()
+            .filter(|cmd| cmd.method == "script.addPreloadScript")
+            .collect();
+        assert!(
+            enabled_preloads.is_empty(),
+            "webdriver preload must be skipped when dom.webdriver.enabled is true"
+        );
     }
 }

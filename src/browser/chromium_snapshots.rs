@@ -300,7 +300,14 @@ pub(crate) async fn install_snapshot_in(
         Some(browser) => browser,
         None => {
             let url = platform.browser_url(host, revision);
-            install_archive(client, &url, &dest, Some(MAX_BROWSER_BYTES)).await?;
+            install_archive(
+                client,
+                &url,
+                &dest,
+                Some(MAX_BROWSER_BYTES),
+                crate::browser::chrome_for_testing::UnpackConflict::ReplaceExisting,
+            )
+            .await?;
             let browser = downloaded_executable_async(Browser::Chromium, dest.clone())
                 .await
                 .ok_or_else(|| SeleniumBaseError::download(&url, "the archive holds no browser"))?;
@@ -343,7 +350,14 @@ async fn install_snapshot_driver(
         return Ok(Some(found));
     }
     let url = platform.driver_url(host, revision);
-    install_archive(client, &url, &folder, Some(MAX_DRIVER_BYTES)).await?;
+    install_archive(
+        client,
+        &url,
+        &folder,
+        Some(MAX_DRIVER_BYTES),
+        crate::browser::chrome_for_testing::UnpackConflict::KeepExisting,
+    )
+    .await?;
     let driver = find_executable_async(folder, &CHROMEDRIVER_NAMES)
         .await
         .ok_or_else(|| SeleniumBaseError::download(&url, "the archive holds no chromedriver"))?;

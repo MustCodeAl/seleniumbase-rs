@@ -295,7 +295,14 @@ async fn install_driver_archive(
     names: &'static [&'static str],
     what: &str,
 ) -> Result<PathBuf, SeleniumBaseError> {
-    install_archive(client, url, folder, Some(MAX_ARCHIVE_BYTES)).await?;
+    install_archive(
+        client,
+        url,
+        folder,
+        Some(MAX_ARCHIVE_BYTES),
+        crate::browser::chrome_for_testing::UnpackConflict::KeepExisting,
+    )
+    .await?;
     let executable = find_executable_async(folder.to_path_buf(), names)
         .await
         .ok_or_else(|| SeleniumBaseError::download(url, format!("the archive holds no {what}")))?;
