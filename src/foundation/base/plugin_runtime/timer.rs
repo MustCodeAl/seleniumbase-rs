@@ -26,9 +26,15 @@ impl Timer for TokioTimer {
 #[must_use]
 pub(crate) fn timed(plugins: PluginSet) -> PluginSet {
     if plugins.clock().is_some() {
-        plugins
-    } else {
-        plugins.into_builder().timer(Arc::new(TokioTimer)).build()
+        return plugins;
+    }
+    let fallback = plugins.clone();
+    match plugins.into_builder().timer(Arc::new(TokioTimer)).build() {
+        Ok(set) => set,
+        Err(error) => {
+            tracing::warn!(%error, "could not attach TokioTimer to validated PluginSet");
+            fallback
+        }
     }
 }
 

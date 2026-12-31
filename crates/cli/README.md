@@ -23,7 +23,7 @@ brew install mustcodeal/tap/sbrs
 From GitHub with Cargo:
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.20.0 seleniumbase-rs-cli --locked
 ```
 
 Prebuilt archives for macOS, Linux, and Windows are attached to every [GitHub release](https://github.com/MustCodeAl/seleniumbase-rs/releases).

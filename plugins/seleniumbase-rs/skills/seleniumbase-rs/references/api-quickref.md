@@ -1,4 +1,4 @@
-# SeleniumBaseRust API Quick Reference (`v0.19.1`)
+# SeleniumBaseRust API Quick Reference (`v0.20.0`)
 
 ## Pure CDP Engine (`seleniumbase-rs-cdp` / `seleniumbase_rs::sb_cdp`)
 

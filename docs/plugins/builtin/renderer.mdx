@@ -22,7 +22,7 @@ Summary for AI exports: `renderer` (`seleniumbase-rs-plugin-renderer`, `selenium
 
 ## Install
 
-`seleniumbase-rs-plugin-renderer` ships in `seleniumbase-rs-plugins` (`v0.19.1`) behind feature `renderer` in `seleniumbase-rs-plugins-builtin` and feature `plugin-renderer` in `seleniumbase-rs` (also included in `plugins-builtin`). Enable it by name via `seleniumbase-rs`, or depend on `seleniumbase-rs-plugin-renderer` directly when embedding the Axum router in Rust:
+`seleniumbase-rs-plugin-renderer` ships in `seleniumbase-rs-plugins` (`v0.20.0`) behind feature `renderer` in `seleniumbase-rs-plugins-builtin` and feature `plugin-renderer` in `seleniumbase-rs` (also included in `plugins-builtin`). Enable it by name via `seleniumbase-rs`, or depend on `seleniumbase-rs-plugin-renderer` directly when embedding the Axum router in Rust:
 
 <Tabs>
 
@@ -54,9 +54,9 @@ sbrs plugin run renderer --input '{"mode":"html","url":"https://example.com"}'
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs-plugin-renderer = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52" }
+seleniumbase-rs-plugin-renderer = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1" }
 # Or via the built-in plugin registry:
-# seleniumbase-rs-plugins-builtin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", features = ["renderer"] }
+# seleniumbase-rs-plugins-builtin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", features = ["renderer"] }
 ```
 
 </Tab>

@@ -68,14 +68,14 @@ Add the crate from GitHub with a release tag (not yet on crates.io). Building re
 ```toml
 [dependencies]
 # Both BaseCase (WebDriver) and Pure CDP (sb_cdp)
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 If you only want Pure CDP and do not want to compile `thirtyfour` or driver downloaders, depend on the lean facade crate instead:
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 ### CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`)
@@ -89,7 +89,7 @@ brew install mustcodeal/tap/sbrs
 Or build from GitHub with Cargo ([prebuilt archives, `cargo binstall`, and `mise`](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#install-without-a-checkout) are available too):
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.20.0 seleniumbase-rs-cli --locked
 ```
 
 ## Pick the crate you need
@@ -212,7 +212,7 @@ See [SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURI
 ## Project status
 
 <!-- auto-sync:START version-summary -->
-Release `0.19.1` (Rust `1.101`), tracking Python SeleniumBase `4.60.5`: 6 workspace crates (3 binaries), 1001 indexed API methods, 113 CLI commands, and 183 default MCP tools across 3 servers. Installed from GitHub (not on crates.io).
+Release `0.20.0` (Rust `1.101`), tracking Python SeleniumBase `4.60.5`: 6 workspace crates (3 binaries), 1001 indexed API methods, 113 CLI commands, and 183 default MCP tools across 3 servers. Installed from GitHub (not on crates.io).
 <!-- auto-sync:END version-summary -->
 
 <!-- auto-sync:START parity-summary -->

@@ -8,8 +8,13 @@ work, `docs/why-rust/parity.mdx` the per-API status).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
 ### Added
 
+- **No-compile desktop scripting runtime & Script Studio (`apps/sbrs-desktop/`)**: Added live canonical `Step` IR replay (`step_runner`), sandboxed pure-Rust TypeScript/JavaScript execution via `oxc` + `rquickjs` (`ts_runner`), Tauri IPC streaming events (`script_commands`, `script_events`), and a strict TypeScript Script Studio frontend built from `design.md`.
+- **Recorder syntax highlighting & breakpoint formatting (`src/foundation/error/color/`, `src/api/recording/`)**: Added optional `bat`/`batcat` syntax highlighting with built-in 16-colour Rust and Gherkin fallback highlighters (`format_numbered_code`, `highlight_rust`, `highlight_gherkin`) and styled recorder breakpoint prompts.
+- **Stealth & concepts documentation (`docs/stealth/`, `docs/concepts/`)**: Updated the stealth architecture, wire-signal, HTTP/3/QUIC, and session guides for `v0.20.0`.
 - **Upstream SeleniumBase `4.60.5` & `seleniumbase-mcp` `1.9.5` parity sync (`parity/`, `src/lib.rs`, `src/sb_cdp/`, `src/ext/undetected/`, `src/api/recording/`)**:
   - Updated `UPSTREAM_SELENIUMBASE_VERSION` to `"4.60.5"` (`3b7e6dd877`) and `seleniumbase-mcp` to `1.9.5` (`8cc1a4341e`); aligned GREASE Client Hints brand (`Not/A)Brand` `8` / `8.0.0.0`), dropped obsolete UC `--disable-features` flags, and added Gherkin/Python quote-fallback escaping when selectors contain both `'` and `"`.
 - **Ergonomic API additions & named geometry/recording types (`src/foundation/`, `src/api/`, `src/browser/session/`, `src/sb_cdp/`)**:
@@ -18,6 +23,8 @@ work, `docs/why-rust/parity.mdx` the per-API status).
 - **Docs & dependency review (`docs/design/dependency_review.mdx`, `docs/plugins/builtin/renderer.mdx`, `docs/api/converter.mdx`)**: Documented full dependency justifications, the new `renderer` plugin, and the converter crate.
 
 ### Changed
+
+- **Pure-Rust `pdf_oxide` extraction & `MIT OR Apache-2.0` licensing (`Cargo.toml`, `src/api/helpers/pdf.rs`)**: Replaced `pdf-extract` with `pdf_oxide 0.3` (`default-features = false`), pinned `seleniumbase-rs-plugins` to `v0.20.0`, and updated workspace manifests to `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - **Unified `std::time::Duration` APIs and ergonomic signatures (pre-1.0 breaking)**:
   - Unified all `BaseCase`, `BrowserSession`, `RunSettings`, `Playwright`, and codegen timeouts, sleeps, and time limits onto `std::time::Duration` (preserving sub-second precision, clamping `set_default_timeout` to `500ms..=60s` matching Python).
