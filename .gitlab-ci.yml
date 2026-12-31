@@ -503,8 +503,10 @@ chrome:undetected:
   variables:
     SB_HEADLESS: "true"
     DISPLAY: ":99"
-    # Set to "1" when launching manually to include `test_nowsecure`.
+    # Set to "1" when launching manually to include IP-reputation-gated live tests.
     RUN_NOWSECURE: "0"
+    RUN_RECAPTCHA: "0"
+    RUN_GITLAB: "0"
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq --no-install-recommends chromium chromium-driver xvfb git ca-certificates
@@ -547,6 +549,16 @@ chrome:undetected:
         if [ "$suite" = "test_nowsecure" ] && [ "${RUN_NOWSECURE:-0}" != "1" ]; then
           echo "=== $suite skipped (set RUN_NOWSECURE=1 to run)"
           echo "SKIP $suite (set RUN_NOWSECURE=1 to run)" >> "$CI_PROJECT_DIR/undetected_logs/summary.txt"
+          continue
+        fi
+        if [ "$suite" = "test_recaptcha" ] && [ "${RUN_RECAPTCHA:-0}" != "1" ]; then
+          echo "=== $suite skipped (set RUN_RECAPTCHA=1 to run)"
+          echo "SKIP $suite (set RUN_RECAPTCHA=1 to run)" >> "$CI_PROJECT_DIR/undetected_logs/summary.txt"
+          continue
+        fi
+        if [ "$suite" = "test_gitlab" ] && [ "${RUN_GITLAB:-0}" != "1" ]; then
+          echo "=== $suite skipped (set RUN_GITLAB=1 to run)"
+          echo "SKIP $suite (set RUN_GITLAB=1 to run)" >> "$CI_PROJECT_DIR/undetected_logs/summary.txt"
           continue
         fi
         extra_flag=""
