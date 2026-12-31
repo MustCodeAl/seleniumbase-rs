@@ -26,7 +26,7 @@ your own tests faster is on [Performance](/why-rust/performance).
 
 <Visibility for="agents">
 
-Summary for AI exports: `benches/cpu.rs` (no browser; `--features turso` adds database figures) and `benches/cdp_latency.rs` (needs Chrome or Chromium; headless, local page) are plain programs with `harness = false`, timed with `std::time::Instant`. Run `cargo bench --bench cpu` or `cargo bench --bench cdp_latency`. `benches/cdp_profile.rs` profiles Pure CDP operations against the mocked browser with `quantum-pulse` HDR histograms (`cargo bench --bench cdp_profile --features "profiling test-util"`). They print Markdown tables to standard output and save nothing locally; redirect the output to keep it. `benches/alloc.rs` (divan with its `AllocProfiler`) counts the allocations per call and `benches/alloc_sites.rs` (dhat) lists where they come from, both with no browser and `--features "mcp-server test-util"`. There is no saved baseline in git; `.gitlab-ci.yml` defines a `bench` job (scheduled and manual) that saves tables under `bench_output/`. To time the `sbrs` binary, build it with `cargo build --release --locked --bin sbrs` and run `hyperfine --warmup 3 --runs 20 'target/release/sbrs --version'`; to compare two builds, keep the old binary and give hyperfine both commands.
+Summary for AI exports: The workspace defines seven `harness = false` benchmarks (six in `benches/` plus `crates/playwright/benches/playwright_latency.rs`). `benches/cpu.rs` runs pure-CPU micro-benchmarks (`selectors`, `humanizer`, `urls`, `sanitize`) with `divan` (`#[divan::bench]`, no browser). `benches/cdp_latency.rs`, `benches/webdriver_latency.rs`, and `crates/playwright/benches/playwright_latency.rs` time real headless Chrome against a local page with `std::time::Instant` and print Markdown tables to standard output. `benches/cdp_profile.rs` profiles mocked Pure CDP operations with `quantum-pulse` HDR histograms (`cargo bench --bench cdp_profile --features "profiling test-util"`). `benches/alloc.rs` (divan with `AllocProfiler`) counts allocations per call and `benches/alloc_sites.rs` (dhat) lists allocation sites, both with no browser and `--features "mcp-server test-util"`. There is no saved baseline in git; `.gitlab-ci.yml` defines a scheduled and manual `bench` job that runs the harnesses and `scripts/update_benchmarks_doc.py`, saving tables under `bench_output/`. To time `sbrs`, build it with `cargo build --release --locked --bin sbrs` and run `hyperfine --warmup 3 --runs 20 'target/release/sbrs --version'`.
 
 </Visibility>
 
@@ -40,12 +40,12 @@ Summary for AI exports: `benches/cpu.rs` (no browser; `--features turso` adds da
 cargo bench --bench cpu
 ```
 
-```bash cpu with turso
-cargo bench --bench cpu --features turso
-```
-
 ```bash cdp_latency
 cargo bench --bench cdp_latency
+```
+
+```bash cdp_profile
+cargo bench --bench cdp_profile --features "profiling test-util"
 ```
 
 </CodeGroup>
@@ -56,14 +56,21 @@ cargo bench --bench cdp_latency
 
 <CodeGroup>
 
-```markdown cpu
-# CPU benchmark (no browser)
-
-| operation | time per call | calls / second |
-|---|---|---|
-| `Fingerprint::randomized` (Windows) | … | … |
-| build the stealth bootstrap script (… KiB) | … | … |
-| … | … | … |
+```text cpu
+Timer precision: … ns
+cpu                                     fastest │ slowest │ median │ mean │ samples │ iters
+├─ humanizer                                    │         │        │      │         │
+│  ├─ keystroke_timing_plan             …       │ …       │ …      │ …    │ …       │ …
+│  ╰─ mouse_trajectory_short            …       │ …       │ …      │ …    │ …       │ …
+├─ sanitize                                     │         │        │      │         │
+│  ├─ error_format_pretty_sanitized     …       │ …       │ …      │ …    │ …       │ …
+│  ╰─ sanitize_control_sequences        …       │ …       │ …      │ …    │ …       │ …
+├─ selectors                                    │         │        │      │         │
+│  ├─ classify_and_rewrite_contains     …       │ …       │ …      │ …    │ …       │ …
+│  ╰─ classify_css                      …       │ …       │ …      │ …    │ …       │ …
+╰─ urls                                         │         │        │      │         │
+   ├─ compare_same_page_urls            …       │ …       │ …      │ …    │ …       │ …
+   ╰─ normalize_full_https_url          …       │ …       │ …      │ …    │ …       │ …
 ```
 
 ```markdown cdp_latency
@@ -85,17 +92,19 @@ Rust stable, N cores, release build.
 
 </AccordionGroup>
 
-## The two benchmarks
+## The seven workspace benchmarks
 
-`cpu` and `cdp_latency` are plain programs, not a framework. Each `[[bench]]`
-in `Cargo.toml` sets `harness = false`, and each file has its own `main` that
-times with `std::time::Instant` and prints Markdown tables. The two allocation
-benches are below. There is no saved baseline.
+The workspace declares seven `[[bench]]` targets with `harness = false`: six in
+`benches/` and one in `crates/playwright/benches/playwright_latency.rs`. `cpu`
+and `alloc` run on `divan` (`#[divan::bench]`), `alloc_sites` runs under `dhat`,
+`cdp_profile` records HDR histograms with `quantum-pulse`, and the three real-browser
+latency harnesses (`cdp_latency`, `webdriver_latency`, `playwright_latency`) time
+operations with `std::time::Instant` and print Markdown tables. There is no saved
+baseline in git.
 
 | Bench | Measures | Needs | Command |
 |---|---|---|---|
-| `cpu` | The library's own work | <Badge color="green">no browser</Badge> | `cargo bench --bench cpu` |
-| `cpu` with `turso` | The same, plus the embedded database | <Badge color="green">no browser</Badge> | `cargo bench --bench cpu --features turso` |
+| `cpu` | Pure-CPU hot paths (`selectors`, `humanizer`, `urls`, `sanitize`) via `divan` | <Badge color="green">no browser</Badge> | `cargo bench --bench cpu` |
 | `cdp_latency` | The pure CDP engine against a real Chrome | <Badge color="orange">Chrome or Chromium</Badge> | `cargo bench --bench cdp_latency` |
 | `webdriver_latency` | The WebDriver engine against a real Chrome + chromedriver | <Badge color="orange">Chrome + chromedriver</Badge> | `cargo bench --bench webdriver_latency` |
 | `playwright_latency` | The Playwright bridge (`crates/playwright/benches/playwright_latency.rs`) | <Badge color="orange">Chrome or Chromium</Badge> | `cargo bench -p seleniumbase-rs-playwright --bench playwright_latency` |
@@ -107,24 +116,25 @@ To compare against Python SeleniumBase and Node/JS frameworks, run `scripts/benc
 
 ### `cpu`
 
-It times, with no browser involved:
+`benches/cpu.rs` uses `divan` (`#[divan::bench]` and `divan::Bencher::bench_local`)
+with `std::hint::black_box` to time four pure-CPU modules without a browser,
+network access, or optional Cargo features:
 
-- `Fingerprint::randomized` for a Windows persona, building the stealth
-  bootstrap script, and `Fingerprint::validate`;
-- classifying a CSS or XPath selector (`SelectorRef::auto`, eight selectors per
-  call);
-- planning a human mouse path (600 px) and human typing (100 characters);
-- `HtmlInspector::inspect` on a page of 50 rows and one of 2,000 rows.
+- `selectors`: classifying CSS, XPath, and `link=` selectors (`Selector::from`),
+  rewriting `:contains()` selectors (`lookup_form`), and splitting `::shadow`
+  chains (`is_shadow_selector`, `shadow_chain`).
+- `humanizer`: planning short and long mouse trajectories with overshoot
+  (`Humanizer::mouse_path`) and keystroke timing plans with typo recovery
+  (`Humanizer::typing_plan`).
+- `urls`: normalizing full HTTPS URLs and bare hosts (`normalize_page_url`),
+  rejecting invalid inputs (`looks_like_a_page_url`), and comparing canonical
+  page URLs (`is_same_page_url`).
+- `sanitize`: sanitizing clean diagnostics and hostile control sequences
+  (`sanitize`), stripping ANSI styling (`strip_ansi`), and formatting sanitized
+  `SeleniumBaseError` output (`format_pretty`).
 
-Each operation is warmed up (up to 50 calls), then timed in nine batches of a
-fixed number of calls. The figure printed is the median batch divided by the
-number of calls, with the calls per second next to it. `std::hint::black_box`
-keeps the compiler from removing the work.
-
-With `--features turso` a second table follows, from an in-memory
-`ResultStore` and `ProfileVault`: recording a test result, the flaky-test query,
-opening a vault, and sealing and loading a profile. Each is one timed loop, not
-nine batches. Opening the vault is slow on purpose: that is the key derivation.
+`divan` handles warm-up and sample sizing automatically and prints fastest,
+slowest, median, and mean timings per benchmark to standard output.
 
 ### `cdp_latency`
 
@@ -158,7 +168,8 @@ container.
 
 <ParamField path="RUSTC_VERSION" type="text, at build time">
 
-config.session.webdriver_url = Some()
+Read via `option_env!("RUSTC_VERSION")` at build time and printed in the report
+header (defaults to `"stable"` when unset).
 
 </ParamField>
 
@@ -309,9 +320,10 @@ than the spread between repeated runs of the same commit is noise.
 
 <Warning>
 
-To keep the baseline in a second worktree instead, give each worktree its own
-target directory. Two checkouts that share one `CARGO_TARGET_DIR` overwrite each
-other's compiled library.
+Under `mbx` (`mr-boxington`), leave `CARGO_TARGET_DIR` unset so `mbx` manages
+each checkout's `target/` symlink automatically. Without `mbx`, give each
+worktree its own target directory because two checkouts sharing one
+`CARGO_TARGET_DIR` overwrite each other's compiled artifacts.
 
 </Warning>
 
@@ -418,10 +430,12 @@ Benchmark 1: sbrs --version (3 runs)
 
 <Note>
 
-No CI job runs the benchmarks. `.github/workflows/` builds, tests, lints, checks
-the minimum Rust version, the dependency policy and the docs, but has no
-`cargo bench`. The `Dockerfile` only creates empty files for the four benches in
-its skeleton step.
+`.gitlab-ci.yml` defines a scheduled and manual `bench` job that runs the
+benchmark harnesses and `scripts/update_benchmarks_doc.py`, saving the resulting
+tables under `bench_output/`. The `Dockerfile` creates empty stub files for all
+seven workspace benchmarks (six in `benches/` plus
+`crates/playwright/benches/playwright_latency.rs`) in its dependency-cache
+skeleton step.
 
 </Note>
 
@@ -431,8 +445,10 @@ its skeleton step.
 
 <Step title="Write the program" icon="file-code">
 
-Add a file to `benches/` with its own `main`, as `cpu` and `cdp_latency` do:
-warm up, time several runs, and print the median as a Markdown table.
+Add a file to `benches/` with its own `main`: use `divan` (`#[divan::bench]`
+and `divan::main()`) for pure-CPU micro-benchmarks as `cpu` does, or time real
+browser steps with `std::time::Instant` and print a Markdown table as
+`cdp_latency` does.
 
 </Step>
 

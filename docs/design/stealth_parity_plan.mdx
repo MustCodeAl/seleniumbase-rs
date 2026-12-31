@@ -3,28 +3,28 @@ title: "Stealth parity plan: stealthscraper-rs features, JA3/JA4 and Akamai impe
 sidebarTitle: "Stealth parity plan"
 ---
 
-> **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`), and in v0.19.0 HTTP/1.1, HTTP/2, and HTTP/3 unified in-process on `phantom-http 0.8.1` + `phantom-btls`. The lower sections of this plan are preserved as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
+> **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`), and in v0.20.0 HTTP/1.1, HTTP/2, WebSocket, and HTTP/3/QUIC MITM unified in-process on `seleniumbase-rs-stealth`'s BoringSSL transport (`WireClient`, `WireFormat`, `MitmProxy`, `Http3Policy`, and `QuicMitmPolicy`). The lower sections of this plan are preserved as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
-Status: **completed and extended through v0.19.0**. All original work packages
+Status: **completed and extended through v0.20.0**. All original work packages
 (WP0 to WP19) shipped and evolved inside the 4-layer `seleniumbase-rs-stealth`
-crate (`v0.19.0`, pinned to `seleniumbase-rs` `v0.19.1` and `antibot-detector`
-`v0.19.1`).
+crate (`v0.20.0`, pinned to `seleniumbase-rs` `v0.20.0` and `antibot-detector`
+`v0.20.0`).
 
-## Outcome in v0.19.0
+## Outcome in v0.20.0
 
-- **Unified in-process `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"` wire & HTTP/3 stack**:
-  replaced separate TLS/HTTP2 and out-of-process HTTP/3 stacks with one shared
-  in-process BoringSSL stack across `WireFormat`, `MitmProxy`, `HttpSession`,
-  `HybridSession`, and native `Http3Client` / `Http3Pool`. Promoted
-  `DEFAULT_PROFILE` to `"chrome-159-macos"` across all 30 catalog entries and
-  added `Http3Request::alt_port(u16)` for RFC 7838 `Alt-Svc` port routing
-  without mutating `:authority` or TLS SNI.
+- **Unified in-process BoringSSL transport under `network`**:
+  replaced the earlier separate TLS/HTTP2 and HTTP/3 stacks with one shared
+  in-process BoringSSL transport across `WireFormat`, `WireClient`, `MitmProxy`
+  (with `QuicMitmPolicy`), `StealthSession`, `HttpSession`, and `HybridSession`,
+  configured via `Http3Policy`. Promoted `DEFAULT_PROFILE` to
+  `"chrome-159-macos"` across all 30 catalog entries and folded the former
+  standalone `http3` feature into `network`.
 - **Session, UA, and challenge consolidation**: extracted internal `SessionDriver`
-  (`session::driver`) across `CdpSession` and `HybridSession`, unified User-Agent
-  parsing onto `UserAgentInfo::parse` (`identity::ua`), delegated challenge
-  detection to `antibot-detector::challenge` (`v0.19.1`), consolidated
-  `StealthScriptBundle` onto the 34-pass `EvasionRegistry`, and removed unused
-  `client::reactor` and `client::uc` wrappers.
+  (`session::driver`) across `CdpSession`, `HybridSession`, and `StealthSession`,
+  unified User-Agent parsing onto `UserAgentInfo::parse` (`identity::ua`),
+  delegated challenge detection to `antibot-detector::challenge` (`v0.20.0`),
+  consolidated `StealthScriptBundle` onto the 34-pass `EvasionRegistry`, and
+  removed unused `client::reactor` and `client::uc` wrappers.
 - **Security & API ergonomics**: added opt-in SSRF redirect guard
   `RedirectTargetPolicy::{AllowAll, PublicOnly}` (`HttpSessionOptions::redirect_target_policy`),
   replaced raw boolean header casing with `HeaderCasing::{Preserve, Lowercase}`
@@ -50,8 +50,9 @@ crate (`v0.19.0`, pinned to `seleniumbase-rs` `v0.19.1` and `antibot-detector`
   `159.0.8154.59`.
 - **HTTP/3 capture diagnostics**: added typed `H3WireError` and
   `InitialPacketError` diagnostics alongside verified multi-browser HTTP/3
-  catalog coverage (now running natively in-process on `phantom-http = "=0.8.1"`
-  with 30 catalog entries and `"chrome-159-macos"` default in `v0.19.0`).
+  catalog coverage (running natively in-process via the `v0.20.0` unified
+  BoringSSL transport with `Http3Policy` and `QuicMitmPolicy`, 30 catalog
+  entries, and `"chrome-159-macos"` default).
 - **Firefox MITM and BiDi auth (`network::mitm`, `network::tls_server`)**:
   `EphemeralCa::{certificate_der, certificate_pem}` and `FirefoxMitmPolicy` /
   `FirefoxMitmFiles` generate Mozilla Enterprise `policies.json`
@@ -103,8 +104,8 @@ http2 0.5.20 and btls 0.5.6 sources in `~/.cargo/registry`, and our code read th
 | 15 | `impersonate::mitm` (`MitmProxy`, `MitmOptions`, `MitmError`, `MitmStats`) | Merged |
 | 16 | `impersonate::stealth_session` (`StealthSession`, `StealthSessionBuilder`, `StealthFetch`, `StealthError`) | Merged |
 | 17 | Hardening: `session_registry`, secure-context `userAgentData`, screen through the device metrics, no `Runtime.enable` | Merged |
-| 18 | Split-role security review | Pass 1 and pass 2 reviews done; fixes in progress |
-| 19 | Re-exports, final gates, documentation. The tutorial now covers `HttpSession`, `MitmProxy` and `StealthSession`; the re-exports in `lib.rs`, `scrape/mod.rs`, `impersonate/mod.rs` and `wire/mod.rs` are written and checked with `cargo check` and `cargo clippy` over the lib for each feature. The full `--all-targets` gates, doctests, `cargo audit` and `cargo deny` are the lead's, after the fixes of WP18 | In progress |
+| 18 | Split-role security review | Done (pass 1 and pass 2 reviews and follow-up fixes merged) |
+| 19 | Re-exports, final gates, documentation (`HttpSession`, `MitmProxy`, and `StealthSession` tutorial, feature-matrix checks, doctests, `cargo audit`, and `cargo deny`) | Done |
 
 Deviations from the plan that the code made. The plan's text above was not rewritten; read it with these:
 
@@ -1019,45 +1020,53 @@ at a time across both agents (waves 7-8 take turns). Delete both dirs after WP19
 Every work package names its file list;
 a package that needs a file it does not own stops and reports instead of editing it.
 
-## 6. Risks, open questions, not copied
+## 6. Risks, open questions, not copied (v0.20.0 status)
 
-Cannot be done yet with btls 0.5.6 / wreq rc.31:
-- Extension 0xca34 (trust anchors) needs btls#168 and wreq#1273 in a release. If the local Chrome sends
-  it, our JA4 differs in extension count and `c` hash: recorded as `KnownGap::TrustAnchorsExtension`;
-  the wire test asserts the difference is exactly the known gaps and fails once one disappears. Fix:
-  bump both exact pins in one package, rerun the probe and `just measure`.
-- ML-DSA sigalgs 0x0904/0x0905/0x0906 cannot be emitted: a `KnownGap` for measured entries,
-  `UnsupportedSigalg` for custom specs. Experimental/GREASE H2 settings: `UnsupportedSetting`.
+Open / tracked TLS gaps (re-check against the `v0.20.0` BoringSSL transport):
+- Extension `0xca34` (trust anchors): recorded as `KnownGap::TrustAnchorsExtension`. If local Chrome
+  sends it and our BoringSSL build omits it, JA4 differs in extension count and `c` hash; the wire
+  test asserts the difference matches the recorded known gaps and fails once a gap disappears.
+- ML-DSA signature algorithms `0x0904`/`0x0905`/`0x0906`: recorded as
+  `KnownGap::MlDsaSignatureAlgorithms` for measured entries and `UnsupportedSigalg` for custom specs
+  (experimental/GREASE H2 settings remain `UnsupportedSetting`). Re-check both `KnownGap` variants
+  against the `v0.20.0` BoringSSL build and re-run probes when BoringSSL adds support.
 - Chrome permutes extensions per connection, so a preset's JA3 varies by design (JA4 is stable); a
-  custom JA3 pins the order and matches exactly.
+  custom JA3 pins the order and matches directly.
 
-Risks:
-- Version drift: once the local Chrome updates past the measured major, `HttpSession` and the MITM
-  refuse (`VersionMismatch`) until `just measure` reruns; an ignored test flags it.
-- Only macOS is measured until Windows/Linux captures exist, so other personas cannot use HTTP mode or
-  the MITM. Deliberate: no reasoned values.
-- The h1 intercepted leg drops Chrome's h2-only `priority` header; the MITM re-adds the measured value.
-  Any other h1/h2 difference WP11 finds must go into `HeaderSpec`, or it leaks.
-- `ProxyAuth` relies on `Fetch` interception (WP15 measures the cost); rc pins may change API
-  (`convert.rs` is the only file naming wreq types).
-- BoringSSL needs cmake, a C/C++ toolchain and about 1 GB of target disk, and `psl` is a large generated
-  crate; WP0 records time, peak memory and disk for both with one job.
-- No HTTP/3 in HTTP mode (wreq has none; Chrome behind a proxy skips QUIC too). CHIPS cookies and
-  Critical-CH retries are not modelled. `JsonStateStore` is single-writer.
-- CA key material is freed, not guaranteed wiped (no zeroize in btls): acceptable for an ephemeral,
-  loopback-only CA. A matching fingerprint does not make automation permitted; the tutorial says so.
+Current risks and deferred items (`v0.20.0`):
+- Version drift: once local Chrome advances past the measured major, `HttpSession` and `MitmProxy`
+  refuse (`VersionMismatch`) until measured profiles are refreshed; an ignored test flags it.
+- Unmeasured browser/OS pairs: `src/network/spec/measured/` now ships 14 measured profiles across
+  Windows, Linux, macOS, Android, and iOS; any unmeasured pair still returns `SpecError::NotMeasured`
+  by design rather than synthesizing unverified wire values.
+- The h1 intercepted leg drops Chrome's h2-only `priority` header; `MitmProxy` re-adds the measured
+  value. Any other h1/h2 difference must live in `HeaderSpec` so it does not leak.
+- `ProxyAuth` relies on `Fetch` interception (and WebDriver BiDi `network.continueWithAuth` on
+  Firefox); the unified BoringSSL transport sits behind internal network adapter modules so zero
+  third-party transport types appear in `pub` APIs.
+- BoringSSL needs `cmake`, a C/C++ toolchain, and roughly 1 GB of target disk space when enabling the
+  opt-in `network` feature (`identity`, `client`, `network-spec`, and `session` build zero BoringSSL).
+- HTTP/3 and optional QUIC MITM shipped in `v0.20.0` under the unified `network` feature
+  (`Http3Policy` and `QuicMitmPolicy`). CHIPS cookies and Critical-CH retries remain unmodelled, and
+  `JsonStateStore` remains single-writer.
+- CA key material is freed when the ephemeral loopback CA drops rather than explicitly zeroized. A
+  matching fingerprint does not make automation permitted; the tutorial states this directly.
 
-Questions the plan raised, and the answers (2026-10-10):
-1. `--remote-debugging-pipe` needs fds 3/4 in the child, which std only offers through `unsafe`
+Questions the plan raised, and their `v0.20.0` status (originally decided 2026-10-10):
+1. `--remote-debugging-pipe` needs fds 3/4 in the child, which `std` only offers through `unsafe`
    `pre_exec` (`command-fds` is unsafe inside). Accept that, or keep `--remote-debugging-port=0`?
-   **Answer: keep `--remote-debugging-port=0`.** No `unsafe`; the pipe transport is deferred.
+   **Answer (still deferred): keep `--remote-debugging-port=0`.** No `unsafe`; the pipe transport
+   remains deferred.
 2. Try ALPN `h2` on the intercepted leg (Chrome's own header block) instead of the recorded `http/1.1`?
-   **Answer: keep `http/1.1`** on the browser-to-proxy leg.
+   **Answer: keep `http/1.1`** on the browser-to-proxy leg (with HTTP/1.1, HTTP/2, WebSocket, and
+   optional QUIC/HTTP/3 MITM supported in `MitmProxy`).
 3. Will you run the capture tools on Windows and Linux machines, and open the URL in Safari in WP11?
-   **Answer (user): macOS only for now.** Windows, Linux and Safari personas stay refused with
-   `SpecError::NotMeasured` until they are captured on those systems.
-4. v2: one MITM for many `BrowserPool` contexts, routed by per-context token (`ProxyAuth::register`)?
-   **Answer: later.** One proxy per context for now.
+   **Updated in v0.20.0 (originally macOS only):** 14 measured profiles now cover Windows, Linux,
+   macOS, Android, and iOS in `src/network/spec/measured/` (Chrome, Edge, Brave, Opera, Firefox, and
+   Safari). Unmeasured pairs still return `SpecError::NotMeasured`.
+4. v2: one shared MITM proxy across many `BrowserPool` contexts, routed by per-context token
+   (`ProxyAuth::register`)?
+   **Answer (still deferred): later.** One proxy per context for now.
 5. Accept peetprint or JA4_r strings as further custom inputs (they carry signature algorithms)?
    **Answer (user): "custom inputs are for everything".** Every part of a profile can be supplied by
    the caller, layered over a measured base: JA3, JA4 and JA4_r, peetprint, Akamai HTTP/2

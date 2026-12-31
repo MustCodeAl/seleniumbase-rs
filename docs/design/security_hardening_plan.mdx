@@ -3,26 +3,26 @@ title: "Design: security hardening plan"
 sidebarTitle: "Security hardening plan"
 ---
 
-Status: **completed (verified through v0.17.0)**. Originally written as an eight-step
+Status: **completed (verified through v0.20.0)**. Originally written as an eight-step
 implementation plan on branch `lane/sec-2` (from `2327ffb8`, 2026-11-07) based
 on the GitLab Advanced SAST report of pipeline 3039131874 (commit `266bd5f5`).
 The historical plan and baseline table are preserved below for reference.
 
-## Outcome through v0.17.0 (all 8 steps complete)
+## Outcome through v0.20.0 (all 8 steps complete)
 
-Every item from the eight-step plan is implemented and verified in the v0.17.0
+Every item from the eight-step plan is implemented and verified in the v0.20.0
 tree:
 
-| Step | Scope | v0.17.0 implementation in code |
+| Step | Scope | v0.20.0 implementation in code |
 |---|---|---|
 | 1 | GitLab Advanced SAST triage | Recorded in [SAST triage](/design/security_triage) (`docs/design/security_triage.mdx`), with all 81 findings classified by source and sink and untrusted path confinements documented. |
 | 2 | XPath recursion and branch limits | `src/foundation/base/selectors/xpath.rs` bounds group nesting at `MAX_GROUP_DEPTH = 64` (returning root-anchored past the limit so hostile inputs run in linear time and bounded stack) and caps alternatives at `MAX_XPATH_ALTERNATIVES = 16`, covered by `src/foundation/base/selectors/tests.rs`. |
-| 3 | Constant-time MCP bearer check | `src/mcp/runtime/http.rs` compares SHA-256 token digests with `subtle::ConstantTimeEq` (`subtle` `2.6.1`). |
+| 3 | Constant-time MCP bearer check | `src/mcp/runtime/http/{mod.rs, gate.rs, server.rs, session.rs, tests.rs}` compares SHA-256 token digests with `subtle::ConstantTimeEq` (`subtle` `2.6.1`). |
 | 4 | `SecretString` for MCP and CLI secrets | `secrecy::SecretString` (`0.10.3`, re-exported from `seleniumbase_rs::mcp`) wraps `HttpOptions::token`, `generate_token()`, `mcp::client::Target::Http { bearer }`, `crates/cli/src/mcp_server.rs` token loading, and CLI hidden secrets/passphrases in `crates/cli/src/sbrs_bin/`. |
-| 5 | Argon2id `sbenc2:` tokens and `Zeroizing` | `src/foundation/common/encryption.rs` writes Argon2id (`argon2` `0.6.0`) `sbenc2:` tokens with authenticated bounded cost parameters while continuing to decrypt legacy `sbenc1:` PBKDF2 tokens (bounded to 10,000,000 iterations). Derived keys and plaintext/sealed buffers use `zeroize::Zeroizing` (`1.9.2`), alongside `VaultKey(Zeroizing<[u8; 32]>)` and `Zeroizing` buffers in `src/foundation/storage/vault.rs`. |
+| 5 | Argon2id `sbenc2:` tokens, `ProfileVault`, and `Zeroizing` | `src/foundation/common/encryption.rs` writes Argon2id (`argon2` `0.6.0`) `sbenc2:` tokens with authenticated bounded cost parameters while continuing to decrypt legacy `sbenc1:` PBKDF2 tokens (bounded to 10,000,000 iterations). Derived keys and plaintext/sealed buffers use `zeroize::Zeroizing` (`1.9.2`). In `v0.20.0`, `ProfileVault` (`src/foundation/storage/vault.rs`) also uses OWASP Argon2id (`19 MiB / 2 passes / 1 lane`) for new vaults and `change_passphrase` (transparently opening legacy PBKDF2 vaults), alongside `VaultKey(Zeroizing<[u8; 32]>)`, and `ProxyAddress` / `Proxy` wrap credentials in `zeroize::Zeroizing<String>`. |
 | 6 | CLI passphrase and hidden-input wiping | `crates/cli/src/sbrs_bin/args_types.rs` (`Secret(secrecy::SecretString)`) and `crates/cli/src/sbrs_bin/commands_meta.rs` (`encryption_passphrase() -> Result<SecretString, ...>`) keep passphrases out of plain `String`s and `Debug` output. |
 | 7 | `cargo deny` and `cargo audit` gate | `deny.toml` enforces `advisories`, `bans`, `licenses`, and `sources` across `--workspace` (`cargo deny --workspace check` passes with 0 vulnerabilities; only documented unmaintained transitive advisories are ignored). |
-| 8 | Documentation and release hygiene | Triage note, dependency records, and changelog updated; `tools/deslopfy` (`hardcoded-secret` rule enabled in `deslopfy.toml`) guards against secret leaks in source. |
+| 8 | Documentation and release hygiene | Triage note, dependency records, and changelog updated; `unsloppy` (`unsloppy.toml` + `mise run unsloppy-gate`) guards against hardcoded secrets and hygiene regressions in source. |
 
 ## Historical baseline (2026-11-07, pre-implementation)
 
@@ -907,37 +907,38 @@ No Chrome test is needed: no step changes what a browser sees. Run
 `cargo test -p seleniumbase-rs --test chrome element_chrome:: -- --ignored --test-threads=1` with
 `SB_HEADLESS=true` only if the owner asks for one. It exercises `Element::lookup`.
 
-## What the plugins repository needs (IMAP)
+## What the plugins repository needs (IMAP, still open in v0.20.0)
 
-Core holds no IMAP password; this is for `seleniumbase-rs-plugins` (the `imap` plugin of
-`seleniumbase-rs-plugins-builtin`). Its source is not in this repository and was not read, so the
-list says what to look for, not what is there:
+Core holds no IMAP password; this follow-up lives in `seleniumbase-rs-plugins/plugins/community/imap`.
+The plugin already redacts `Debug` output and avoids leaking credentials in errors through a private
+`Secret(String)` wrapper, while heap-memory wiping remains open:
 
-* Read the password with `std::env::var(password_env).map(SecretString::from)` and keep it in the
-  built plugin (`Imap`) as `secrecy::SecretString`; expose it only to build the login command.
-* Wipe the buffer the login command is written into (`zeroize::Zeroizing<Vec<u8>>` or `String`).
-* `Debug` of `Imap` and `ImapConfig` must not show the password (`password_env` is a name and may be
-  shown); a test that formats both with `{:?}` and looks for a known password.
-* An error of a failed login must not quote the command it sent.
-* When it is done, bump the git rev in core's `Cargo.toml`; core's `src/mcp/email.rs` needs no
-  change.
+* Migrate the password storage in `Imap` to `secrecy::SecretString` (`std::env::var(password_env).map(SecretString::from)`),
+  exposing it only to construct the login command.
+* Wipe the login command buffer on drop with `zeroize::Zeroizing<Vec<u8>>` or `zeroize::Zeroizing<String>`.
+* Keep the redacted `Debug` tests for `Imap` and `ImapConfig` (`password_env` is an env-var name and
+  may be shown) and ensure failed-login errors never quote the sent command.
+* Core's `src/mcp/email.rs` needs no change once the plugin crate updates.
 
-## What is left out, and why
+## Follow-up status and what remains out of scope (v0.20.0)
 
-* **The vault on argon2id**: its header and schema version are a lane of their own, and its
-  passphrase and key handling (`VaultKey`) were not read for this plan.
-* **The proxy login as a `SecretString`** (`ProxyConfig`, `--proxy USER:PASS@...`): not in the goal;
-  a follow-up with the fingerprint file's proxy.
-* **Copies we do not own**: the process environment (`SB_MCP_TOKEN`, `SB_ENCRYPTION_KEY`), the
-  header buffers of hyper, axum and rmcp, the `String` that `rpassword` returns before it is
-  wrapped, and stack copies. `secrecy` wipes the heap copy we hold.
-* **Wiping the random bytes of `generate_token`**: 32 bytes on the stack whose hex form is the
-  secret we do keep.
-* **Dismissing the findings in GitLab** and a `sast-ruleset.toml`: dismissal changes the owner's
-  project, and a ruleset would hide later findings of the same rules; the triage note is the
-  reference.
-* **A per-package `opt-level` for argon2**: only if step 5 measures slow tests.
-* **`aes_encrypt` and `aes_decrypt`**: public, raw-key, no passphrase; out of the goal.
+* **Done in v0.20.0 (`ProfileVault` Argon2id)**: `src/foundation/storage/vault.rs` now uses OWASP
+  Argon2id (`19 MiB / 2 passes / 1 lane`) for new vaults and `change_passphrase`, while transparently
+  opening legacy PBKDF2 vaults.
+* **Done in v0.20.0 (`ProxyAddress` and `Proxy` zeroized credentials)**:
+  `src/foundation/base/options/net/proxy.rs` (`ProxyAddress`) and `src/foundation/base/types/net.rs`
+  (`Proxy`) now store proxy credentials in `zeroize::Zeroizing<String>`.
+* **Still open (manual GitLab UI action)**: dismissing the 81 historical GitLab SAST findings from
+  pipeline `3039131874` in the GitLab vulnerability report UI. A `sast-ruleset.toml` is still avoided
+  so future findings on the same rules are not silently hidden; the triage note remains the reference.
+* **Copies we do not own (out of scope)**: the process environment (`SB_MCP_TOKEN`,
+  `SB_ENCRYPTION_KEY`), the header buffers of hyper, axum, and rmcp, the `String` that `rpassword`
+  returns before it is wrapped, and stack copies. `secrecy` wipes the heap copy we hold.
+* **Wiping the random bytes of `generate_token` (out of scope)**: 32 bytes on the stack whose hex
+  form is the secret we do keep.
+* **A per-package `opt-level` for argon2 (not needed)**: tests run within budget using bounded test
+  cost parameters.
+* **`aes_encrypt` and `aes_decrypt` (out of scope)**: public, raw-key helpers with no passphrase.
 
 ## Decisions, with their reasons
 

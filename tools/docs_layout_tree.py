@@ -239,7 +239,7 @@ def api_detail():
         _file("cdp_page.rs", "CdpPage, one page of that client"),
         _file("chrome_support.rs", "Chrome support helpers"),
         _file("runner.rs", "run_browser_test"),
-        _file("traits.rs", "BrowserApi, ElementApi, AssertionApi and ScreenshotApi"),
+        _file("traits.rs", "BrowserApi, ElementApi, AssertionApi, ScreenshotApi, and CaptchaApi"),
     )
     helpers = _folder(
         "helpers",
@@ -959,7 +959,17 @@ def cli_package_detail():
         _file("commands_meta.rs", "command metadata"),
         _file("devtools.rs", "sbrs devtools browser launcher"),
         _file("dispatch.rs", "top-level subcommand dispatch"),
-        _file("handlers.rs", "command handlers"),
+        _folder(
+            "handlers",
+            "command handlers split by domain",
+            _file("mod.rs", "handler re-exports"),
+            _file("browser_run.rs", "browser preparation and replay/scenario handlers"),
+            _file("commands_misc.rs", "patch, test, PDF, file chooser, and TUI handlers"),
+            _file("completions.rs", "shell, IDE, and MCP completion targets"),
+            _file("offline.rs", "scaffold, import, and offline command handlers"),
+            _file("page_actions.rs", "live page navigation, element, state, and assert handlers"),
+            _file("plugins.rs", "plugin management and task execution handlers"),
+        ),
         _file("output.rs", "CLI output formatting helpers"),
         _file("runner.rs", "test and script runner dispatch"),
         _file("tests.rs", "tests of sbrs binary dispatch"),
@@ -1051,7 +1061,7 @@ LAYOUT = D(
     "the workspace root",
     F(
         "Cargo.toml",
-        "the workspace and the library package: version, rust-version 1.100, features",
+        "the workspace and the library package: version, rust-version 1.101, features",
         highlight=True,
     ),
     F("Cargo.lock", "the locked dependency versions"),

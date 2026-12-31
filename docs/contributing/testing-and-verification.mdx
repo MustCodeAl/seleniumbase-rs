@@ -11,9 +11,10 @@ Summary for AI exports (Testing and verification): Code coverage with llvm-cov a
 
 </Visibility>
 
-This page covers three verification workflows beyond the standard `cargo nextest` gate:
-code coverage (mocked and real-Chrome), manual end-to-end checks (IMAP, Tor, Windows,
-and Docker), and consumer contract tests that keep sibling repositories in step.
+This page covers three verification workflows alongside the standard `mise run nextest-gate`
+and `mise run unsloppy-gate` checks: code coverage (mocked and real-Chrome), manual
+end-to-end checks (IMAP, Tor, Windows, and Docker), and consumer contract tests that
+keep sibling repositories in step.
 
 ## Code coverage
 
@@ -33,10 +34,10 @@ tool's own help before you rely on a flag.
 
 | Tests | Where | Needs Chrome | How to run them |
 |---|---|---|---|
-| Library unit tests | `src/` | <Badge color="green">no</Badge> | `cargo test --lib` |
-| Integration tests with a mocked browser | `tests/offline/sb_cdp_*.rs` without `_chrome`, such as `sb_cdp_mock.rs` | <Badge color="green">no</Badge> | `cargo test --features "mcp-server test-util" --test offline sb_cdp_mock` |
-| Real-Chrome tests of the library | `tests/chrome/`, `tests/browser_smoke.rs` | <Badge color="orange">yes</Badge> | `-- --ignored`, one binary at a time |
-| Tests of the `sbrs` binaries | `crates/cli/tests/` | only `crates/cli/tests/chrome.rs` | `cargo test -p seleniumbase-rs-cli` |
+| Library unit tests | `src/` | <Badge color="green">no</Badge> | `cargo nextest run -p seleniumbase-rs --lib` |
+| Integration tests with a mocked browser | `tests/offline/sb_cdp_*.rs` without `_chrome`, such as `sb_cdp_mock.rs` | <Badge color="green">no</Badge> | `cargo nextest run -p seleniumbase-rs --features "mcp-server test-util" --test offline sb_cdp_mock` |
+| Real-Chrome tests of the library | `tests/chrome/`, `tests/browser_smoke.rs` | <Badge color="orange">yes</Badge> | `cargo nextest run -p seleniumbase-rs --test chrome --run-ignored only` (serialized via `.config/nextest.toml` `chrome` group) |
+| Tests of the `sbrs` binaries | `crates/cli/tests/` | only `crates/cli/tests/chrome/` | `cargo nextest run -p seleniumbase-rs-cli` (or `mise run nextest-cli`) |
 
 The mocked browser is `Browser::new_mocked()` with a `MockCtrl` that answers
 CDP commands, behind the `test-util` feature; see
@@ -50,18 +51,21 @@ CDP commands, behind the `test-util` feature; see
 
 ```bash Terminal
 cargo +stable install cargo-llvm-cov --locked
-cargo llvm-cov --features "mcp-server test-util testing bdd" --html
+mise run coverage
 ```
 
-`--html` writes the report to `target/llvm-cov/html`; add `--open` to open it in
-a browser. With `cargo-nextest` installed:
+`mise run coverage` runs `cargo llvm-cov nextest --features "mcp-server test-util testing bdd"`.
+Pass `--html` (and `--open`) to write an HTML report to `target/llvm-cov/html`:
 
 ```bash Terminal
-cargo llvm-cov nextest --features "mcp-server test-util testing bdd"
+cargo llvm-cov nextest --features "mcp-server test-util testing bdd" --html
 ```
 
-nextest does not run doctests. `--ignore-filename-regex` leaves files out of the
-report, and `--fail-under-lines 80` exits with status 1 below 80 per cent of lines.
+`cargo-nextest` does not run doctests (use `cargo test --doc` for doctests, or
+`mise run nextest-gate` to run nextest, doctests, and stealth contracts together,
+and `mise run unsloppy-gate` for the full static + compiler verification gate).
+`--ignore-filename-regex` excludes files from the coverage report, and
+`--fail-under-lines 80` exits with status 1 below 80 per cent of lines.
 
 </Tab>
 
@@ -104,15 +108,20 @@ the end:
 
 ```bash Terminal
 cargo llvm-cov clean --workspace
-cargo llvm-cov --no-report --features "mcp-server test-util testing bdd"
-cargo llvm-cov --no-report --features "mcp-server test-util testing bdd" \
-    -p seleniumbase-rs --test chrome -- --ignored --test-threads=1
+cargo llvm-cov nextest --no-report --features "mcp-server test-util testing bdd"
+cargo llvm-cov nextest --no-report --features "mcp-server test-util testing bdd" \
+    -p seleniumbase-rs --test chrome --run-ignored only
 cargo llvm-cov report --html
 ```
 
-Add one `--no-report` line for each real-Chrome binary you want in the report
-(`chrome`, `browser_smoke`, and `crates/cli/tests/chrome`). To include doctests
-in the report, pass `--doctests` to `cargo llvm-cov report`.
+Do not pass `--test-threads=1`: `.config/nextest.toml` assigns the real-Chrome
+binaries to the single-thread `chrome` test group (`max-threads = 1`), and
+individual tests coordinate via `#[serial_test::serial(chrome)]`. Add one
+`--no-report` line for each real-Chrome binary you want in the report
+(`-p seleniumbase-rs --test chrome`, `-p seleniumbase-rs --test browser_smoke`,
+and `-p seleniumbase-rs-cli --test chrome`). To include doctests in the report,
+run `cargo llvm-cov --no-report --doc --features "mcp-server test-util testing bdd"`
+before `cargo llvm-cov report --html`.
 
 A real-Chrome test needs no screen:
 
@@ -189,26 +198,31 @@ docker run --rm --network none --shm-size=1g seleniumbase-rs --headless smoke \
   'data:text/html,<title>Smoke</title><h1>hi</h1>' --title-contains Smoke
 ```
 
-`sbrs-mcp` is not in that image; smoke it in a second container:
+`Dockerfile` builds `sbrs`, `sbrs-mcp`, and `sbrs-dev` on `rust:trixie` (Rust
+`1.101`) and installs all three into the `debian:trixie-slim` runtime image.
+Smoke `sbrs-mcp` and `sbrs-dev` from the same image by overriding the entrypoint:
 
 ```sh
-docker run --rm -e CARGO_BUILD_JOBS=2 -v "$PWD":/src -w /src rust:1.100-bookworm \
-  bash -c 'cargo build --locked -p seleniumbase-rs-cli --bin sbrs-mcp && ./target/debug/sbrs-mcp --version && ./target/debug/sbrs-mcp --help && ./target/debug/sbrs-mcp clients'
+docker run --rm --entrypoint sbrs-mcp seleniumbase-rs --version
+docker run --rm --entrypoint sbrs-mcp seleniumbase-rs --help
+docker run --rm --entrypoint sbrs-mcp seleniumbase-rs clients
+docker run --rm --entrypoint sbrs-dev seleniumbase-rs --version
 ```
 
 ## Consumer contracts
 
-Five sibling repositories build on `seleniumbase-rs` or run `sbrs`. A contract
-test in this repository names each consumer and fails first if a public item or
+Six sibling repositories build on `seleniumbase-rs` or run `sbrs`. Contract tests
+in this repository name the tracked consumers and fail first if a public item or
 signature changes incompatibly.
 
 | Consumer | Repository | Contract file | What it holds |
 |---|---|---|---|
-| Stealth layer | `seleniumbase-rs-stealth` | `tests/contract_stealth.rs` | `seleniumbase_rs::` imports and signatures its crates call |
+| Stealth layer | `seleniumbase-rs-stealth` | `tests/contract_stealth.rs` | `seleniumbase_rs::` imports and signatures it calls |
 | Companion extension | `seleniumbase-rs-companion` | `tests/contract_companion.rs` | Rust its generators write, golden programs, end-to-end crate |
-| Plugins | `seleniumbase-rs-plugins` | `tests/contract_plugins.rs` | What this crate uses of the plugin API, and the pin in `Cargo.toml` |
+| Plugins | `seleniumbase-rs-plugins` | `tests/contract_plugins.rs` | What this crate uses of the plugin API, and the pins in `Cargo.toml` |
 | Tauri plugin | `tauri-plugin-sbrs-automation` | `tests/contract_tauri.rs` | Its `stealth` feature: the in-process DevTools channel |
 | Homebrew tap | `homebrew-tap` | `crates/cli/tests/contract_homebrew.rs` | What the formula's `install` and `test do` rely on |
+| Web Studio | `seleniumbase-rs-web` | Verified in consumer repo | Web Studio backend (`axum` + `seleniumbase-rs` + `crawler`/`extractor` plugins) |
 
 ### Run the contract checks
 
@@ -239,8 +253,11 @@ mise run contracts --check-build    # compile-check consumers against this check
   contract file and re-run `mise run contracts`.
 - **Goldens differ**: run `mise run contracts-sync` only when the companion
   updated its golden programs intentionally.
-- **Plugin pin mismatch**: push the plugins commit first, then set `rev` on both
-  plugin dependency lines in `Cargo.toml` to the same commit.
+- **Plugin pin mismatch**: push the plugins commit first, then update all five
+  plugin git dependency lines in `Cargo.toml` (`cert-trust`,
+  `seleniumbase-rs-plugin`, `seleniumbase-rs-plugins-builtin`,
+  `seleniumbase-rs-plugin-block-resources`, and `seleniumbase-rs-plugin-imap`)
+  to the same commit or tag.
 
 ## Next steps
 

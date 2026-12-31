@@ -4,7 +4,7 @@ title: "Design: fingerprint consistency"
 
 # Fingerprint consistency
 
-Status: **implemented and extended for multi-browser spoofing through v0.19.0**
+Status: **implemented and extended for multi-browser spoofing through v0.20.0**
 (`CHANGELOG.md`, `seleniumbase-rs-stealth`). The fingerprint, capture, and
 evasion modules cited as `src/evasion/*` in the historical inventory below moved
 into the unified 4-layer [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
@@ -12,7 +12,7 @@ crate (`identity` and `client` layers, plus `network` and `session`), building
 on the [identity API](/stealth/api/identity/overview) and
 [capture diagnostics](/stealth/api/identity/profile-payloads-capture).
 
-## v0.19.0 navigator parity, single-source EvasionRegistry, and unified wire update
+## v0.20.0 navigator parity, single-source EvasionRegistry, and unified wire update
 
 - **Single-source 34-pass `EvasionRegistry` & `StealthScriptBundle`**: consolidated
   `StealthScriptBundle` and `StealthScriptOptions` directly onto the 34-pass
@@ -30,12 +30,19 @@ on the [identity API](/stealth/api/identity/overview) and
   non-Chromium Blink-only API cleanup, `window.queryLocalFonts()`, Generic Sensor
   API quantization, `navigator.getGamepads()`, `StorageManager.prototype.persisted()`,
   and WebGPU removal / non-Chromium `GPUAdapter.prototype.requestAdapterInfo` cleanup.
+- **Cross-layer parity & rotation in `v0.20.0`**: shipped cross-layer Worker,
+  iframe, EME, and mobile `ScreenOrientation` / `doNotTrack` JS and CDP parity
+  (verified via the live Node/V8 runtime harness in `seleniumbase-rs-stealth`),
+  Safari other-engine codec masking in `MediaCodecsProvider`, and session
+  `rotate_fingerprint` / `rotate_egress` support in `seleniumbase-rs-stealth`.
 - **Unified User-Agent parsing & multi-browser fixes**: consolidated UA brand,
   engine, OS, and version parsing onto `UserAgentInfo::parse` (`identity::ua`),
   enforced `client_hints(Spoof::Off)` on Safari personas, fixed `BrowserBrand::Vivaldi`
   propagation end to end, enabled Firefox WebDriver BiDi via `Capability::Bidi` +
-  `firefox_pref` overrides, and unified HTTP/1.1, HTTP/2, and HTTP/3 onto in-process
-  `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"`.
+  `firefox_pref` overrides, and unified HTTP/1.1, HTTP/2, WebSocket, and
+  HTTP/3/QUIC MITM onto the `v0.20.0` in-process BoringSSL transport under
+  `seleniumbase-rs-stealth`'s `network` layer (`WireClient`, `WireFormat`, and
+  `MitmProxy`).
 
 ## v0.17.0 baseline (multi-browser, Client Hints, and worker/mobile consistency)
 
@@ -53,9 +60,10 @@ on the [identity API](/stealth/api/identity/overview) and
 - **Chrome 159 catalog and GREASE Client Hints**: `identity::fingerprint::catalog`
   sets `CURRENT_STABLE_MAJOR` and `PRESET_CHROMIUM_MAJOR` to `159`
   (`CHROMIUM_MAJORS = [156..=159]`, with verified builds `158.0.8127.110` using
-  `Not.A/Brand` `24` and `159.0.8154.59` following Chromium's per-major GREASE
-  rotation). Core `MOBILE_USER_AGENT` tracks `Chrome/159.0.0.0`, and Pure CDP
-  Client Hints defaults align with Chromium's `Not.A/Brand` `24` GREASE pair.
+  `Not.A/Brand` `24` and `159.0.8154.59` rotating to `Not/A)Brand`, version `8`
+  / `8.0.0.0`). Core `MOBILE_USER_AGENT` tracks `Chrome/159.0.0.0`, and Pure CDP
+  Client Hints defaults align with Chrome 159's `Not/A)Brand` (`8` / `8.0.0.0`)
+  GREASE brand pair (`Not.A/Brand` was Chrome 158).
 - **Multi-browser persona taxonomy and presets**: `BrowserBrand` covers Chrome,
   Edge (`Edg/`), Brave (`navigator.brave.isBrave()`, `Sec-GPC: 1`), Opera
   (`OPR/`), Vivaldi (`Browser::Vivaldi` in core), Firefox (Gecko
@@ -85,11 +93,18 @@ on the [identity API](/stealth/api/identity/overview) and
   and no launch mutations.
 - **Wire and session bridge**: 14 measured multi-browser TLS/HTTP2 wire
   profiles (Chrome, Edge, Brave, Opera, Firefox 157/156, Safari 26 macOS/iOS),
-  unified in-process `phantom-http = "=0.8.1"` + `phantom-btls` HTTP/1.1+2+3
-  (`DEFAULT_PROFILE = "chrome-159-macos"`, 30 catalog entries), Firefox MITM
-  `policies.json` + BiDi `network.continueWithAuth`, and
+  the `v0.20.0` unified in-process BoringSSL transport (`WireClient`,
+  `WireFormat`, `MitmProxy`) covering HTTP/1.1, HTTP/2, WebSocket, and
+  HTTP/3/QUIC MITM (`DEFAULT_PROFILE = "chrome-159-macos"`, 30 catalog entries),
+  Firefox MITM `policies.json` + BiDi `network.continueWithAuth`, and
   `HttpSession::from_browser_session` keep browser personas consistent with wire
   requests across engines.
+
+> **Historical note:** the sections below preserve the original design inventory
+> from before the core/stealth split. The modules originally listed under
+> `src/evasion/*` and the live-Chrome consistency suite
+> `tests/chrome/fingerprint_consistency_chrome.rs` now live in sibling
+> [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
 
 ## Principle
 
@@ -301,23 +316,25 @@ What the tests do not cover, and why:
   cannot show it reliably.
 - The favicon cache: headless Chrome asks for no favicon, so the test checks it
   only when one was fetched.
-- `rotate_profile` and `rotate_egress`: they are not in this crate.
+- `rotate_fingerprint` and `rotate_egress`: shipped in `v0.20.0` inside sibling
+  `seleniumbase-rs-stealth`.
 
-## What is left, in rank order
+## What is left, in rank order (v0.20.0 status)
 
-The rows of the inventory, by rank, with what the lane did. The rules still in
-`OPEN` in `tests/chrome/fingerprint_consistency_chrome.rs` are the four marked
-open; every other rule is in `CLOSED`, and the test fails if a preset shows one.
+The rows of the inventory below track the `v0.20.0` status against the live-Chrome
+suite now hosted at
+`seleniumbase-rs-stealth/tests/chrome/fingerprint_consistency_chrome.rs` and the
+live Node/V8 runtime harness in `seleniumbase-rs-stealth`.
 
 | # | Surface | State |
 |---|---|---|
 | 1 | WebGPU against WebGL | closed: the `webgpu` provider |
-| 2 | Worker scope | **open** (`worker_vs_window`): the core count is sent through the protocol, but Chrome applies it to the page and not to a worker; a worker still reports the real platform, memory and GPU. A worker bootstrap changes target handling in `src/sb_cdp/browser.rs`, and a worker that never starts is worse than the tell, so it is its own lane |
-| 3 | Screen and window geometry | closed: a desktop persona's window is a maximized browser window, the desktop device-metrics form goes to both engines (`no_taskbar`, `viewport_is_screen`, `window_vs_screen`, `headless_screen`, `pixel_ratio_vs_device`). Under `StealthPolicy::native_only()` no script runs and `availHeight` is the screen's: documented, not fixed |
-| 4 | CSS media features | closed through `Emulation.setEmulatedMedia` (`media_features`; `media_query_lie`, `color_gamut_vs_os`, `forced_colors_vs_os`); a phone's touch emulation gives `pointer: coarse` and `hover: none`. **Open** on a host with a mouse: `any-pointer: fine` stays true (`media_pointer_vs_device`) |
-| 5 | Codecs | closed: `media_codecs` answers all three. A Safari persona's other-engine codecs are not spoofed |
-| 6 | Fonts | **open for good** (`fonts_vs_os`): a page measures the host's fonts, and no flag or script gives a Mac the metrics of Segoe UI. The cure is a host of the persona's system, or a persona of the host's |
-| 7 | API presence | closed for an API the persona never has (`api_present_vs_persona`: the provider removes, it never adds). **Open for good** for an API the host's Chrome lacks (`api_missing_vs_persona`): a stub a page can call is a lie the call reveals |
+| 2 | Worker scope | wired in core + stealth, live-Chrome gate **open** (`worker_vs_window`): core `WorkerOverrides` and stealth `StealthScriptBundle::worker_script` wire worker parity across all providers (`hardwareConcurrency`, `deviceMemory`, timezone, and Client Hints), verified via the live Node/V8 runtime harness in `seleniumbase-rs-stealth`. Promoting `worker_vs_window` from `OPEN` to `CLOSED` in `seleniumbase-rs-stealth/tests/chrome/fingerprint_consistency_chrome.rs` remains open |
+| 3 | Screen and window geometry | closed: a desktop persona's window is a maximized browser window, the desktop device-metrics form goes to both engines (`no_taskbar`, `viewport_is_screen`, `window_vs_screen`, `headless_screen`, `pixel_ratio_vs_device`), and mobile `ScreenOrientation` JS and CDP parity shipped in `v0.20.0`. Under `StealthPolicy::native_only()` no script runs and `availHeight` is the screen's: documented, not fixed |
+| 4 | CSS media features | closed through `Emulation.setEmulatedMedia` (`media_features`; `media_query_lie`, `color_gamut_vs_os`, `forced_colors_vs_os`); a phone's touch emulation gives `pointer: coarse` and `hover: none`. **Open** (`media_pointer_vs_device`, Chromium CDP limitation): on a host with a mouse, `any-pointer: fine` stays true |
+| 5 | Codecs | closed (**shipped in v0.20.0**): `MediaCodecsProvider` answers `canPlayType`, `MediaSource`/`ManagedMediaSource.isTypeSupported`, and `MediaCapabilities.decodingInfo`, including Safari/WebKit other-engine codec rejection (Ogg/Vorbis/Theora and MP4 VP9) and EME parity, verified via the live Node/V8 runtime harness in `seleniumbase-rs-stealth` |
+| 6 | Fonts | **open by design** (`fonts_vs_os`): a page measures the host's fonts, and no flag or script gives a Mac the metrics of Segoe UI. The cure is a host of the persona's system, or a persona of the host's |
+| 7 | API presence | closed for an API the persona never has (`api_present_vs_persona`: the provider removes, it never adds). **Open by design** for an API the host's Chrome lacks (`api_missing_vs_persona`): a stub a page can call is a lie the call reveals |
 | 8 | Plugins and the PDF viewer | closed: a phone persona opens PDFs outside the browser (a profile preference at launch), so it lists no plugin and says `pdfViewerEnabled: false` |
 | 9 | Touch | closed: a phone persona turns touch emulation on |
 | 10 | Intl against the language | closed in the script mode too: `localization` makes every Intl constructor and `toLocale*String` default to the first language |
@@ -325,14 +342,21 @@ open; every other rule is in `CLOSED`, and the test fails if a preset shows one.
 | 12 | User agent, platform, Client Hints | closed (unchanged: native) |
 | 13 | Speech voices | closed (`voices_vs_os`) |
 | 14 | Keyboard layout | closed: the `keyboard_layout` setting, filled from the locale, and its provider. The three maps are Windows's (KBDUS, KBDGR, KBDFR); a Mac's punctuation keys differ and no rule reads them |
-| 15 | WebGL extensions | closed for the texture compression of a phone GPU (S3TC, BPTC, RGTC). WebGL parameters beyond the list (`MAX_TEXTURE_SIZE` and the like) have no rule yet |
+| 15 | WebGL extensions | closed for the texture compression of a phone GPU (S3TC, BPTC, RGTC). **Open**: WebGL parameters beyond extensions (`MAX_TEXTURE_SIZE` and similar limits) have no rule yet |
 | 16 | Storage quota | closed: the `storage_quota` setting and provider answer `estimate()` and `webkitTemporaryStorage`, also in a new browser context. The 60 % of the disk the setting draws is the share web.dev gives one origin; it was not confirmed through Context7 |
-| 17 | `doNotTrack` | none |
+| 17 | `doNotTrack` | closed (**shipped in v0.20.0**): cross-layer JS and CDP parity across main window, iframes, workers, and mobile `ScreenOrientation` / `doNotTrack`, verified via the live Node/V8 runtime harness in `seleniumbase-rs-stealth` |
 | 18 | `eval.toString().length` | persona rule: nothing can be set, the engine is V8 |
 | 19 | Battery shape | closed: the default battery is a full one on the charger |
 | 20 | Automation markers | covered |
 
-Not done, and why: a vendored detector page (fetching one is a download nobody
-approved; the capture reads the same surfaces); an iOS persona test (a Safari
-persona on Chrome breaks the engine rule by design, so the four Chromium presets
-are the tests); `rotate_profile` and `rotate_egress` (the stealth repository's).
+Open engineering follow-ups: promoting `worker_vs_window` to the live-Chrome
+`CLOSED` gate in `seleniumbase-rs-stealth/tests/chrome/fingerprint_consistency_chrome.rs`,
+WebGL parameters beyond extensions (`MAX_TEXTURE_SIZE`), using
+`Page.createIsolatedWorld` for helper scripts, and the Chromium CDP limitation
+on `media_pointer_vs_device` (alongside open-by-design `fonts_vs_os` and
+`api_missing_vs_persona`). Shipped in `v0.20.0` inside `seleniumbase-rs-stealth`:
+`rotate_fingerprint` and `rotate_egress`, Safari other-engine codec masking, and
+cross-layer Worker/iframe/EME/mobile `ScreenOrientation`/`doNotTrack` parity.
+Still out of scope: a vendored detector page (capture reads the same surfaces)
+and running an iOS Safari persona on Chromium (breaks the engine rule by design,
+so the four Chromium presets remain the live-Chrome gate).
