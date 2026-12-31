@@ -11,7 +11,7 @@ This bridge lives in its own workspace crate so projects using `seleniumbase-rs`
 
 ## Quick start
 
-Add both crates from GitHub (tag `v0.18.3`):
+Add both crates from GitHub (tag `v0.20.0`):
 
 ```toml
 [dependencies]

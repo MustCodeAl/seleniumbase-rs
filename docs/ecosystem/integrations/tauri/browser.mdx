@@ -257,8 +257,8 @@ the automation gate nor the `cdp` feature's launch flags.
 tauri-plugin-sbrs-automation = { version = "0.5.0", git = "https://github.com/MustCodeAl/tauri-plugin-sbrs-automation", tag = "v0.5.0", features = ["stealth"] }
 ```
 
-The feature brings `seleniumbase-rs` (`v0.19.1`) and [`seleniumbase-rs-stealth`](/stealth/api/client/migration)
-(`v0.19.0`, `default-features = false, features = ["client"]`, pure Rust, zero BoringSSL) pinned to release tags and re-exports `Fingerprint`,
+The feature brings `seleniumbase-rs` (`v0.20.0`) and [`seleniumbase-rs-stealth`](/stealth/api/client/migration)
+(`v0.20.0`, `default-features = false, features = ["client"]`, pure Rust, zero BoringSSL) pinned to release tags and re-exports `Fingerprint`,
 `OsType`, `StealthPlan`, `Browser`, and `Page` from `tauri_plugin_sbrs_automation::stealth`.
 Rust 1.101 is the minimum version. If your app also depends on `seleniumbase-rs`
 or `seleniumbase-rs-stealth`, pin the same release tags so Cargo resolves one

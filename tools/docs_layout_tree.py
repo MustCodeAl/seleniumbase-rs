@@ -1005,10 +1005,6 @@ def cli_package_detail():
     return [
         args,
         commands,
-        _file(
-            "compact.rs",
-            "standalone token-efficient compact report renderer for CLI output",
-        ),
         _file("diagnostic.rs", "the miette report printed when a command fails"),
         flags,
         mcp_client,

@@ -24,8 +24,8 @@ Rust catches many harness defects before any browser launches:
 - Explicit `Result` values force callers to decide what to do with failures.
 - Exhaustive matching on enums prevents silently unhandled cases.
 
-These properties do not eliminate flaky tests—page timing and selectors can
-still fail at runtime—but they remove a large class of structural bugs that
+These properties do not eliminate flaky tests (page timing and selectors can
+still fail at runtime), but they remove a large class of structural bugs that
 plague dynamic-language suites.
 
 ## Browser lifecycle with `run_browser_test`

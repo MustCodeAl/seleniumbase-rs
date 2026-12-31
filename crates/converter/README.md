@@ -8,7 +8,7 @@ Pure-Rust test script converter and code generator from [seleniumbase-rs](https:
 
 ```toml
 [dependencies]
-seleniumbase-rs-converter = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.0" }
+seleniumbase-rs-converter = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 ```rust

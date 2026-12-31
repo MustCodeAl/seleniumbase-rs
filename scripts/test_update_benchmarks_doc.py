@@ -14,7 +14,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import update_benchmarks_doc as ubd  # noqa: E402
+import update_benchmarks_doc as ubd
 
 
 def _write_json(

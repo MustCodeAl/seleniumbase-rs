@@ -623,7 +623,7 @@ pub enum ImpersonateError { Ja3(Ja3Error), Akamai(AkamaiError), Spec(SpecError),
 after emulation. Verification stays on; tests trust a root via `tls_cert_store`, never
 `tls_verify_hostname(false)`.
 
-### 3.11 `HttpSession` (`impersonate/http_session.rs` and `http_session/*`, WP14) — as built
+### 3.11 `HttpSession` (`impersonate/http_session.rs` and `http_session/*`, WP14): as built
 
 The sketch below is the code's public surface at `4184e74`. `HttpSession` is `Clone` (an `Arc` over the
 wreq client, the profile, a jar behind a mutex, the egress, the limits, a per-site pacer, the sink, the
@@ -680,7 +680,7 @@ What differs from the first sketch, and what the code does:
 - wreq errors are reduced to a fixed word (`kind`); their text, which can name the URL and the proxy
   password, is dropped. Credentials in a URL are refused.
 
-### 3.12 MITM proxy (`impersonate/{tls_server/*, mitm/*}`, WP10 and WP15) — as built
+### 3.12 MITM proxy (`impersonate/{tls_server/*, mitm/*}`, WP10 and WP15): as built
 
 The CA (WP10) is in `impersonate::tls_server`; the proxy (WP15) is in `impersonate::mitm`.
 
@@ -838,7 +838,7 @@ Security rules, each with a WP15 test:
 - `swap_upstream` builds the new client first, then swaps an `RwLock<Arc<Upstream>>`; in-flight requests
   keep the old one. Logs carry `RedactedUrl`/`EgressKey` only; `Drop` uses `shutdown::spawn_cleanup`.
 
-### 3.13 `BrowserScraper` and `StealthSession` (WP13, WP16) — `StealthSession` as built
+### 3.13 `BrowserScraper` and `StealthSession` (WP13, WP16): `StealthSession` as built
 
 The `BrowserScraper` sketch is the first design; the deviations section at the top lists what the code
 added (`ScrapeError::{CoolingDown, Navigation, NoEgressAvailable}` and more builder settings). The

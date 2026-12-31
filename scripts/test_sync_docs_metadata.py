@@ -16,7 +16,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import sync_docs_metadata as sdm  # noqa: E402
+import sync_docs_metadata as sdm
 
 REPO_ROOT = SCRIPTS_DIR.parent
 

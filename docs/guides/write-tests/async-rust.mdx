@@ -188,7 +188,7 @@ async fn bounded_scrape(url: &str) -> Result<String> {
 ## Avoid blocking the async executor
 
 - **Never call blocking filesystem or CPU-heavy work directly inside async handlers**: use `tokio::fs` for file I/O (screenshots, HAR files, downloads) and `tokio::task::spawn_blocking` for synchronous parsing or image diffing.
-- **Do not hold `std::sync::Mutex` guards across `.await`**: lock, copy or update the data, drop the guard, then `.await` — or use `tokio::sync::Mutex` only when asynchronous exclusion is actually required.
+- **Do not hold `std::sync::Mutex` guards across `.await`**: lock, copy or update the data, drop the guard, then `.await`: or use `tokio::sync::Mutex` only when asynchronous exclusion is actually required.
 - **Prefer retrying assertions over `tokio::time::sleep`**: `locator.expect().to_be_visible().await?` and `page.wait_for_function(...)` finish as soon as the DOM settles without baking arbitrary delays into parallel runs.
 
 ## See also

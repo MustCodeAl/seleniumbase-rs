@@ -121,9 +121,7 @@ def fix_link(
             page = (
                 raw_page[:-3]
                 if raw_page.endswith(".md")
-                else raw_page[:-4]
-                if raw_page.endswith(".mdx")
-                else raw_page
+                else raw_page.removesuffix(".mdx")
             )
             route = f"/{page.strip('/')}" if page.strip("/") else "/"
             for _ in range(4):

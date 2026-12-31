@@ -704,7 +704,9 @@ pub(super) fn scrub_cdc_property_assignments(mut content: Vec<u8>) -> (Vec<u8>, 
     let mut count = 0usize;
 
     let re_assign = RE_ASSIGN.get_or_init(|| {
-        static_regex(r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*=\s*window\.(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document);")
+        static_regex(
+            r"window\.cdc_[a-zA-Z0-9]{22}_[A-Za-z_$][A-Za-z0-9_$]*\s*=\s*window\.[A-Za-z_$][A-Za-z0-9_$]*;",
+        )
     });
     content = re_assign
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -714,7 +716,7 @@ pub(super) fn scrub_cdc_property_assignments(mut content: Vec<u8>) -> (Vec<u8>, 
         .into_owned();
 
     let re_or = RE_OR.get_or_init(|| {
-        static_regex(r"window\.cdc_[a-zA-Z0-9]{22}_(Array|Promise|Symbol|Object|Proxy|JSON|Window|Document)\s*\|\|")
+        static_regex(r"(?:window|item)\.cdc_[a-zA-Z0-9]{22}_[A-Za-z_$][A-Za-z0-9_$]*\s*\|\|")
     });
     content = re_or
         .replace_all(&content, |caps: &regex::bytes::Captures| {
@@ -882,4 +884,24 @@ pub fn engine_spoofing_args() -> Vec<String> {
         "--use-mock-keychain".to_owned(),
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned(),
     ]
+}
+
+#[cfg(test)]
+mod cdc_property_tests {
+    use super::*;
+
+    #[test]
+    fn scrub_cdc_property_assignments_handles_shadow_root_and_item_references() {
+        let raw = b"window.cdc_adoQpoasnfa76pfcZLmcfl_ShadowRoot = window.ShadowRoot;\
+            var s = window.cdc_adoQpoasnfa76pfcZLmcfl_ShadowRoot || window.ShadowRoot;\
+            WindowProxy = item.cdc_adoQpoasnfa76pfcZLmcfl_Window || item.Window;"
+            .to_vec();
+        let (patched, count) = scrub_cdc_property_assignments(raw.clone());
+        assert_eq!(patched.len(), raw.len());
+        assert_eq!(count, 3);
+        let text = String::from_utf8(patched).expect("utf8 fixture");
+        assert!(!text.contains("cdc_"), "remaining cdc marker: {text}");
+        assert!(text.contains("window.ShadowRoot;"));
+        assert!(text.contains("item.Window;"));
+    }
 }

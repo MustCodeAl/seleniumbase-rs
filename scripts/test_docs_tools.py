@@ -17,9 +17,9 @@ for extra in (str(TOOLS_DIR), str(PARITY_DIR)):
     if extra not in sys.path:
         sys.path.insert(0, extra)
 
-import docs7_changelog  # noqa: E402
-import generate_gitlab_ci  # noqa: E402
-import render_docs  # noqa: E402
+import docs7_changelog
+import generate_gitlab_ci
+import render_docs
 
 
 def _write(path: pathlib.Path, content: str) -> None:

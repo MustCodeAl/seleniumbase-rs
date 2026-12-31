@@ -57,11 +57,11 @@ All functions in `seleniumbase-rs-converter` are synchronous.
 
 | Item | Signature / description |
 | --- | --- |
-| `detect_format` | `pub fn detect_format(source: &str) -> DetectedFormat` — inspects script syntax and JSON headers to classify input as `SeleniumIde`, `Playwright`, `Puppeteer`, or `PythonSb`. |
-| `parse_script` | `pub fn parse_script(format: DetectedFormat, source: &str) -> Result<ParsedScript, ConverterError>` — dispatches to `parse_selenium_ide`, `parse_playwright`, `parse_puppeteer`, or `parse_python_sb`. |
-| `convert_script` | `pub fn convert_script(source: &str, options: &ConvertOptions) -> Result<ConvertResult, ConverterError>` — detects/parses `source`, resolves the test title, and emits `ConvertResult` containing `detected_format`, `target`, `title`, `steps`, `warnings`, and `output: ExportedFile`. |
-| `generate` | `pub fn generate(format: ExportFormat, steps: &[Step], options: &GenerateOptions) -> ExportedFile` — renders `steps` into an `ExportedFile` (`filename`, `mime`, `text`). |
-| `generate_by_name` | `pub fn generate_by_name(format: &str, steps: &[Step], options: &GenerateOptions) -> Result<ExportedFile, ConverterError>` — accepts `"cdp"`, `"basecase"`, or `"devtools"`. |
+| `detect_format` | `pub fn detect_format(source: &str) -> DetectedFormat`: inspects script syntax and JSON headers to classify input as `SeleniumIde`, `Playwright`, `Puppeteer`, or `PythonSb`. |
+| `parse_script` | `pub fn parse_script(format: DetectedFormat, source: &str) -> Result<ParsedScript, ConverterError>`: dispatches to `parse_selenium_ide`, `parse_playwright`, `parse_puppeteer`, or `parse_python_sb`. |
+| `convert_script` | `pub fn convert_script(source: &str, options: &ConvertOptions) -> Result<ConvertResult, ConverterError>`: detects/parses `source`, resolves the test title, and emits `ConvertResult` containing `detected_format`, `target`, `title`, `steps`, `warnings`, and `output: ExportedFile`. |
+| `generate` | `pub fn generate(format: ExportFormat, steps: &[Step], options: &GenerateOptions) -> ExportedFile`: renders `steps` into an `ExportedFile` (`filename`, `mime`, `text`). |
+| `generate_by_name` | `pub fn generate_by_name(format: &str, steps: &[Step], options: &GenerateOptions) -> Result<ExportedFile, ConverterError>`: accepts `"cdp"`, `"basecase"`, or `"devtools"`. |
 
 ## Parsers and code generators
 
@@ -82,10 +82,10 @@ All functions in `seleniumbase-rs-converter` are synchronous.
 
 `ConverterError` is `#[non_exhaustive]` and implements `std::error::Error`:
 
-- `ConverterError::EmptySource` — input source was empty or whitespace-only.
-- `ConverterError::InvalidJson { format, source }` — malformed JSON in a `.side` or DevTools Recorder input (preserves `#[source]` `serde_json::Error`).
-- `ConverterError::InvalidStructure(String)` — valid JSON missing required schema fields.
-- `ConverterError::UnknownExportFormat(String)` — unrecognized export name passed to `generate_by_name`.
+- `ConverterError::EmptySource`: input source was empty or whitespace-only.
+- `ConverterError::InvalidJson { format, source }`: malformed JSON in a `.side` or DevTools Recorder input (preserves `#[source]` `serde_json::Error`).
+- `ConverterError::InvalidStructure(String)`: valid JSON missing required schema fields.
+- `ConverterError::UnknownExportFormat(String)`: unrecognized export name passed to `generate_by_name`.
 
 ## WebAssembly bindings (`seleniumbase-rs-converter-wasm`)
 
