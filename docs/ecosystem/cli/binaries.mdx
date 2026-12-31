@@ -7,7 +7,7 @@ keywords: ["sbrs-mcp", "sbrs-dev", "mcp", "cli", "plugin", "binaries"]
 
 <Visibility for="agents">
 
-Summary for AI exports (MCP & Developer Binaries (sbrs-mcp, sbrs-dev)): CLI reference for the companion workspace binaries in seleniumbase-rs-cli: sbrs-mcp (MCP server, client, and installer) and sbrs-dev (plugin scaffolding and validation). Topics covered: `sbrs-mcp`; `sbrs-dev`. Key APIs/items on this page: `SB_MCP_SERVER`, `SB_PLUGINS`, `SB_MCP_TRANSPORT`, `SB_MCP_LISTEN`, `SB_MCP_PATH`, `SB_MCP_TOKEN_FILE`, `SB_MCP_TOKEN`, `SB_MCP_NO_TOKEN`. Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli`. `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
+Summary for AI exports (MCP & Developer Binaries (sbrs-mcp, sbrs-dev)): CLI reference for the companion workspace binaries in seleniumbase-rs-cli: sbrs-mcp (MCP server, client, and installer) and sbrs-dev (plugin scaffolding and validation). Topics covered: `sbrs-mcp`; `sbrs-dev`. Key APIs/items on this page: `SB_MCP_SERVER`, `SB_PLUGINS`, `SB_MCP_TRANSPORT`, `SB_MCP_LISTEN`, `SB_MCP_PATH`, `SB_MCP_TOKEN_FILE`, `SB_MCP_TOKEN`, `SB_MCP_NO_TOKEN`. Binaries: `sbrs`, `sbrs-mcp`, and `sbrs-dev` ship in workspace crate `seleniumbase-rs-cli` (`crates/cli`), installable via Homebrew (`brew install MustCodeAl/tap/sbrs`), `mise`, release archives, or `cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli` (lean source defaults `default = ["mcp-server", "mcp-client"]`, 379 crates total, down 80 from 459; opt into `pdf` (+40 crates) and `plugins-builtin` (+45 crates, including `plugin-renderer`) with `--features pdf,plugins-builtin`, while prebuilt release binaries ship with `--features mcp-server,pdf,plugins-builtin`). `sbrs` reads `SB_*` env vars (`SB_LOG_LEVEL` for tracing) and maps failures to deterministic exit codes `1`-`7`.
 
 </Visibility>
 
@@ -18,6 +18,8 @@ Summary for AI exports (MCP & Developer Binaries (sbrs-mcp, sbrs-dev)): CLI refe
 | `sbrs` | *(default)* | Main browser automation, test runner, and recording CLI. See [CLI usage](/ecosystem/cli/usage) and [CLI reference](/ecosystem/cli/reference). |
 | `sbrs-mcp` | `mcp-server` *(on by default)* | Model Context Protocol server (stdio & streamable HTTP), MCP client (`mcp-client`), and editor/IDE installer. |
 | `sbrs-dev` | *(default)* | Developer CLI for authoring, previewing, and validating `seleniumbase-rs` plugins. |
+
+Source installs via `cargo install --path crates/cli` enable `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 crates from 459). Heavy features `pdf` (+40 crates) and `plugins-builtin` (+45 crates, including `plugin-renderer`) are opt-in via `--features pdf,plugins-builtin` (or `--features mcp-server,pdf,plugins-builtin`). Prebuilt release binaries (GitHub Releases, Homebrew, `cargo-binstall`) continue shipping with `--features mcp-server,pdf,plugins-builtin` enabled out of the box.
 
 ---
 

@@ -5,11 +5,11 @@ description: "Copy-pasteable async Rust functions for common browser automation 
 keywords: ["cookbook", "recipes", "examples", "cookies", "api", "downloads", "shadow dom", "iframes", "mock", "virtual clock"]
 ---
 
-Each recipe below is a self-contained `async fn` using the exact imports and `.await?` syntax of `seleniumbase-rs` `v0.18.3`. Drop any function into a project built on the [Cheat Sheet starter templates](/guides/get-started/quick-reference#starter-templates-you-can-copy).
+Each recipe below is a self-contained `async fn` using the exact imports and `.await?` syntax of `seleniumbase-rs` `v0.19.1`. Drop any function into a project built on the [Cheat Sheet starter templates](/guides/get-started/quick-reference#starter-templates-you-can-copy).
 
 <Visibility for="agents">
 
-Cookbook conventions (v0.18.3):
+Cookbook conventions (v0.19.1):
 - Every example uses `seleniumbase_rs::tokio` and `seleniumbase_rs::json::{json, Value}` rather than external `tokio` or `serde_json` crate imports.
 - Sub-handles on `sb_cdp::Page` (`page.locator(sel)`, `page.cookies()`, `page.api()`, `page.clock()`, `page.expect()`) are **sync**; terminal operations on them (`click().await?`, `save(...).await?`, `get(...).await?`, `fast_forward(...).await?`) are **async** (`.await?`).
 - On `ApiResponse`, all status/body/JSON assertions (`assert_status_ok()?`, `assert_json_path(path, &val)?`, `json()?`) are **sync** (`Result<...>`, no `.await`).

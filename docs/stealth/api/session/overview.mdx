@@ -1,32 +1,74 @@
 ---
-title: "session (CdpSession, challenge, jar, ledger, passport)"
+title: "session (StealthSession, CdpSession, challenge, jar, ledger, passport)"
 sidebarTitle: "session"
-description: "API reference of seleniumbase_rs_stealth::session: CdpSession, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession."
+description: "API reference of seleniumbase_rs_stealth::session: StealthSession, CdpSession, EscalationMode, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (session (CdpSession, challenge, jar, ledger, passport)): API reference of seleniumbase_rs_stealth::session: CdpSession, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession. Badges/requirements: Experimental, Layer: session. Topics covered: When to use it; Depend on it; Features; Module map; Re-exports at `session`; Guides. Key APIs/items on this page: `seleniumbase_rs_stealth::session`, `CdpSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session (StealthSession, CdpSession, challenge, jar, ledger, passport)): API reference of seleniumbase_rs_stealth::session: progressive-disclosure StealthSession (Tiers 1-3), CdpSession, EscalationMode, challenge detection and mitigation, CookieJar, Ledger, Identity, and (with feature network) HttpSession and HybridSession. Badges/requirements: Experimental, Layer: session. Topics covered: When to use it; `StealthSession` (Tiers 1-3); Depend on it; Features; Module map; Re-exports at `session`; Guides. Key APIs/items on this page: `seleniumbase_rs_stealth::session`, `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`, `EscalationMode`, `CdpSession`, `HttpSession`, `HybridSession`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
-`seleniumbase_rs_stealth::session` (`src/session/` in
-[seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), enabled by default)
-owns stateful anti-bot sessions. With default features (zero BoringSSL), `CdpSession` drives a Chromium-family browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`) through `sb_cdp` with challenge solving, proxy/fingerprint rotation, cookie jar, per-site ledger, and passport persistence. Enabling `features = ["network"]` unlocks `HttpSession` and `HybridSession` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`) inside the same `session` module.
+`seleniumbase_rs_stealth::session` (`src/session/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth), enabled by default) owns stateful anti-bot sessions. With default features (zero BoringSSL), `CdpSession` drives a Chromium-family browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`) through `sb_cdp` with challenge solving, proxy/fingerprint rotation, cookie jar, per-site ledger, and passport persistence. Enabling `features = ["network"]` adds the progressive-disclosure `StealthSession` front door alongside `HttpSession` and `HybridSession` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`).
+
+Everyday session types (`StealthSession`, `StealthSessionBuilder`, `CdpSession`, `EscalationMode`, `Identity`, `SessionError`, `SessionEvent`, `HttpResponse`, `HttpError`, `HybridError`) are re-exported in `prelude::*`. Low-level session internals (`HttpSession`, `HybridSession`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`, `CookieJar`, `Ledger`, `MitigationPolicy`, `EscalationPolicy`, `EventSink`) live in `session` and `advanced::*`.
 
 ## When to use it
 
-Reach for `session::CdpSession` when a real browser has to load the page: a challenge that runs in the document,
-a script that must execute, or the DOM after render. It builds no BoringSSL and runs wherever Chrome does.
+- Reach for `StealthSession` (`features = ["network"]`, in `prelude::*`) when you want one entry point that combines HTTP/1.1 + HTTP/2 + HTTP/3 wire impersonation, `MitmProxy` with optional QUIC MITM, challenge escalation, and cookie persistence.
+- Reach for `session::CdpSession` (default features, zero BoringSSL) when a real browser must execute every page and you do not want BoringSSL or cmake in your build.
+- Reach for `session::HttpSession` or `session::HybridSession` directly from `advanced::*` when building custom wrappers over individual legs.
 
-Reach for `features = ["network"]` ([Stealth API: network](/stealth/api/network/overview)) when the site judges the wire fingerprint, or when a
-browser's cookies should continue over plain HTTP (`session::HttpSession`) or escalate automatically between HTTP and Chrome behind `MitmProxy` (`session::HybridSession`). That feature builds BoringSSL and needs cmake.
+## `StealthSession` (feature `network`, in `prelude::*`)
 
-<Accordion title="Example: A CdpSession behind a German proxy" icon="code">
+`StealthSession` scales across three configuration tiers without forcing early boilerplate:
 
-```rust A CdpSession behind a German proxy
+- **Tier 1 (zero config)**: `StealthSession::start().await?` launches with balanced defaults (`StealthPreset::Balanced`, `EscalationMode::Auto`, `Http3Policy::Auto`, `QuicMitmPolicy::Auto`, `NetworkAccess::PublicOnly`).
+- **Tier 2 (editable presets)**: `StealthSession::fast()` / `::balanced()` / `::strict()` / `::from_preset(StealthPreset)` / `::builder()`, chained with `.browser(...)`, `.proxy(...)`, `.geo_proxy(...)`, `.proxies(...)`, `.geo_proxies(...)`, `.http3(...)`, `.quic_mitm(...)`, `.escalation(...)`, `.network_access(...)`, `.timeout(...)`, `.rate_limit(...)`, `.headless(...)`, and `.state_file(...)`.
+- **Tier 3 (component injection, live controls, and per-request overrides)**:
+  - Builder injection: `.with_wire_format(...)`, `.with_fingerprint(...)`, `.with_cookie_jar(...)`, `.with_proxy_pool(...)`, `.with_mitm_options(...)`, `.with_http_options(...)`, `.with_evasion_provider(...)`, `.with_solver(...)`, `.with_ledger(...)`, and `.advanced(|cfg: &mut StealthAdvancedConfig| ...)`.
+  - Live controls on `StealthSession`: `.cookies()`, `.wire_format()`, `.mitm_stats()`, `.rotate_proxy().await?`, `.rotate_fingerprint().await?`, `.swap_wire_format(...)?`, `.export_identity().await?`, `.import_identity(...).await?`, `.escalate().await?`, `.demote().await?`, `.close().await?`, and `.into_parts() -> StealthParts`.
+  - Per-request overrides via `.get(url)` / `.post(url)` / `.request(method, url)` (`StealthRequest`): `.via_browser()`, `.via_http()`, `.protocol(WireProtocol)`, `.timeout(Duration)`, `.shape(RequestShape)`, `.header(name, value)`, `.body(...)`, `.json(&payload)`, `.form(&fields)`, `.without_cookies()`, and `.send().await?`.
+
+<Accordion title="Examples: StealthSession (Tiers 1-3) and CdpSession" icon="code">
+
+<CodeGroup>
+
+```rust StealthSession Tier 1, Tier 2, and per-request override (feature network)
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn run_stealth() -> Result<(), Box<dyn std::error::Error>> {
+    // Tier 1: zero-config balanced session
+    let mut quick = StealthSession::start().await?;
+    let _home = quick.get("https://example.com/").send().await?;
+    quick.close().await?;
+
+    // Tier 2 + Tier 3 per-request override
+    let mut session = StealthSession::balanced()
+        .geo_proxy("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)?
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .escalation(EscalationMode::Auto)
+        .network_access(NetworkAccess::PublicOnly)
+        .start()
+        .await?;
+
+    let api = session
+        .get("https://example.com/api/items")
+        .via_http()
+        .protocol(WireProtocol::Http3)
+        .send()
+        .await?;
+    println!("status {}", api.status());
+    session.close().await?;
+    Ok(())
+}
+```
+
+```rust CdpSession behind a German proxy (default features, zero BoringSSL)
 use seleniumbase_rs_stealth::network::CountryCode;
 use seleniumbase_rs_stealth::session::{CdpSession, SessionError};
 use seleniumbase_rs_stealth::tokio;
@@ -44,14 +86,9 @@ async fn main() -> Result<(), SessionError> {
 }
 ```
 
-</Accordion>
+</CodeGroup>
 
-`CdpSession::builder` returns `CdpSessionBuilder`. `geo_proxies` takes
-`(spec, CountryCode)` pairs and returns `Result`. `CountryCode::try_new` returns
-`Result<CountryCode, network::proxy::geo::GeoError>`, and that error converts into `SessionError`.
-`fetch(&mut self, url)` returns `CdpFetch` (`body: String`, `status: u16`).
-`close(self)` takes the session by value. Every signature is on
-[CdpSession](/stealth/api/session/cdp-session).
+</Accordion>
 
 ## Depend on it
 
@@ -60,25 +97,24 @@ async fn main() -> Result<(), SessionError> {
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-The default feature set is `default = ["session", "webdriver"]` (`session` turns on `client` and `network-spec` with zero BoringSSL; `webdriver` adds `BaseCaseFingerprintExt` and `HttpSession::from_browser_session`). For Pure CDP `CdpSession` with zero `thirtyfour` and zero BoringSSL, use `default-features = false, features = ["session"]`.
-`sb_cdp` and core types are re-exported from `seleniumbase-rs`.
+The default feature set is `default = ["session", "webdriver"]` (`session` turns on `client` and `network-spec` with zero BoringSSL; `webdriver` adds `BaseCaseFingerprintExt` and `HttpSession::from_browser_session`). For Pure CDP `CdpSession` with zero `thirtyfour` and zero BoringSSL, use `default-features = false, features = ["session"]`. For `StealthSession`, `HttpSession`, `HybridSession`, unified HTTP/1.1+2+3, and `MitmProxy`, add `features = ["network"]`.
 
 ## Features
 
-`default = ["session", "webdriver"]` in `Cargo.toml`. `session` turns on `client` and `network-spec`.
-`network` and `http3` stay off unless enabled.
+`default = ["session", "webdriver"]` in `Cargo.toml`. `session` turns on `client` and `network-spec`. `network` stays off unless enabled (and includes unified HTTP/3 and QUIC MITM; there is no separate `http3` feature flag).
 
 ## Module map
 
 | Module | What it holds | Page |
 |---|---|---|
+| `session::stealth` *(feature `network`)* | `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`. | [Session overview](/stealth/session/overview) |
 | `session::cdp_session` | `CdpSession`, `CdpSessionBuilder`, `CdpFetch`, `Launcher`. | [CdpSession](/stealth/api/session/cdp-session) |
 | `session::http` *(feature `network`)* | `HttpSession`, `HttpSessionOptions`, `HttpRequest`, `HttpResponse`. | [HttpSession](/stealth/api/network/http-session) |
 | `session::hybrid` *(feature `network`)* | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError`. | [HybridSession](/stealth/api/network/hybrid-session) |
 | `session::challenge` | Detection, interstitial markers, the mitigation policy. | [Challenges](/stealth/api/session/challenge) |
 | `network::proxy` | Proxy specs, the pool, countries, URL redaction, `ProxySwitch`. | [Proxy routing](/stealth/api/session/egress) |
 | `session::jar` | The cookie jar and `Set-Cookie`. | [Cookie jar](/stealth/api/session/jar) |
-| `session::passport` | `Identity` and `EscalationPolicy`. | [Identity](/stealth/api/session/passport) |
+| `session::passport` | `Identity`, `EscalationMode`, and `EscalationPolicy`. | [Identity](/stealth/api/session/passport) |
 | `session::ledger` | Per-site state and `SessionEvent`. | [Ledger](/stealth/api/session/ledger) |
 | `session::io` / `network::capture` | `JsonLedger`, `identity_file`, `TracingEventSink`, capture tools. | [I/O & capture](/stealth/api/session/runtime) |
 | `session::error` | `SessionError`. | [Errors](/stealth/api/session/error) |
@@ -94,17 +130,20 @@ The default feature set is `default = ["session", "webdriver"]` (`session` turns
 | `CollectingEventSink`, `EventSink`, `NoopEventSink`, `SessionEvent` | `session::ledger::events` |
 | `SiteRecord`, `InMemoryLedger`, `Ledger` | `session::ledger::state` |
 | `WireMeasurementRef`, `IdentityError`, `Identity` | `session::passport::identity` |
-| `EscalationPolicy`, `Escalation` | `session::passport::policy` |
+| `EscalationMode`, `EscalationPolicy`, `Escalation` | `session::passport::policy` |
 | `CdpFetch`, `CdpSession`, `CdpSessionBuilder`, `Launcher` | `session::cdp_session` |
 | `JsonLedger` | `session::io::json_store` |
 | `TracingEventSink` | `session::io::tracing_sink` |
+| `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts` *(feature `network`)* | `session::stealth` |
 | `HttpSession`, `HttpSessionOptions`, `HttpRequest`, `HttpResponse`, `HttpError`, `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `Method`, `ResponseHeaders` *(feature `network`)* | `session::http` |
 | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError` *(feature `network`)* | `session::hybrid` |
 
-Proxy types (`CountryCode`, `GeoResolver`, `LocaleExt`, `StaticGeoResolver`, `ProxyPool`, `ProxyKey`, `ProxyRoute`, `ProxySwitch`, `RedactedUrl`, `Secret`) live at `seleniumbase_rs_stealth::network`.
+Proxy types (`CountryCode`, `GeoResolver`, `LocaleExt`, `StaticGeoResolver`, `ProxyPool`, `ProxyKey`, `ProxyRoute`, `ProxySwitch`, `RedactedUrl`, `Secret`) and policy types (`Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`, `WireProfileSource`) live at `seleniumbase_rs_stealth::network`.
 
 ## Guides
 
-[CdpSession](/stealth/session/cdp-session) is the fetch loop. [Identity and cookies](/stealth/advanced/session/identity)
-is the jar and the decision table. [Runnable examples](/stealth/advanced/session/examples) lists the programs.
-[Limits](/stealth/advanced/session/limits) covers what is measured.
+- [Session overview & StealthSession](/stealth/session/overview)
+- [CdpSession](/stealth/session/cdp-session)
+- [Identity and cookies](/stealth/advanced/session/identity)
+- [Runnable examples](/stealth/advanced/session/examples)
+- [Limits](/stealth/advanced/session/limits)

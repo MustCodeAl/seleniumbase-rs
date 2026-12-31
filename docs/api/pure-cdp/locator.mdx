@@ -49,6 +49,8 @@ These methods return another lazy `Locator` (or `LocatorExpect`) in memory witho
 | `loc.info().await?` | `ElementInfo` | Snapshot containing `tag`, `text` (`innerText`), `html`, `attributes`, `rect`, and `visible`. |
 | `loc.infos().await?` | `Vec<ElementInfo>` | One `ElementInfo` per current match. |
 | `loc.text().await?` | `String` | Rendered text of the first match. |
+| `loc.text_content().await?` | `String` | Raw DOM `textContent` of the first match (includes hidden elements). |
+| `loc.all_text_contents().await?` | `Vec<String>` | Raw DOM `textContent` of every matching element in a single CDP round-trip. |
 | `loc.numeric_text().await?` | `f64` | Waits until the first match's trimmed text parses as a finite number and returns it. |
 | `loc.html().await?` | `String` | `outerHTML` of the first match. |
 | `loc.attribute(name).await?` | `Option<String>` | Attribute value, or `None` when absent. |

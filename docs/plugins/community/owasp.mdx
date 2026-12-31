@@ -4,11 +4,11 @@ sidebarTitle: "owasp"
 description: "Defensive OWASP Top 10:2021 passive security auditor and OWASP PTK integration plugin inspecting HTTP headers, CSP, CORS, cookies, JWTs, DOM sinks, and client-side library versions with SARIF output."
 ---
 
-<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge> <Badge color="blue">v0.17.0</Badge>
+<Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge> <Badge color="blue">v0.19.1</Badge>
 
 <Visibility for="agents">
 
-Summary for AI exports: `seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in `seleniumbase-rs-plugins` v0.17.0) is a passive, read-only OWASP Top 10:2021 + OWASP PTK security auditor (no fuzzing, no request mutation). Auditors: `audit_headers` / `audit_headers_map` (`HeaderAuditContext`), `audit_cookies` / `audit_set_cookie`, `audit_jwt` / `decode_jwt` / `find_jwts_in_text`, `audit_dom`, `audit_exposure` (`ExposureAuditContext`), `audit_forms`, `audit_sca`, and `PtkEngine` / `PtkModuleCatalog` / `PtkRuleMatcher` / `PtkExtensionConfig`. Sync APIs accept both `bool` and semantic enums (`ResourceRole`, `DeduplicationMode`, `CheckToggle`). Export SARIF 2.1.0 with `report.to_sarif()` and gate CI with `OwaspConfig::fail_on(Severity)` / `report.exceeds_threshold(Severity)`.
+Summary for AI exports: `seleniumbase-rs-plugin-owasp` (`plugins/community/owasp` in `seleniumbase-rs-plugins` v0.19.1) is a passive, read-only OWASP Top 10:2021 + OWASP PTK security auditor (no fuzzing, no request mutation). Auditors: `audit_headers` / `audit_headers_map` (`HeaderAuditContext`), `audit_cookies` / `audit_set_cookie`, `audit_jwt` / `decode_jwt` / `find_jwts_in_text`, `audit_dom`, `audit_exposure` (`ExposureAuditContext`), `audit_forms`, `audit_sca`, and `PtkEngine` / `PtkModuleCatalog` / `PtkRuleMatcher` / `PtkExtensionConfig` / `PtkFinding` (`From<Finding>`, `From<&Finding>`). Sync APIs accept both `bool` and typed semantic enums (`ResourceRole`, `DeduplicationMode`, `CheckToggle`, `ManifestIdentityPolicy::{AnyManifestV3, RequirePtk}`). SARIF 2.1.0 export (`report.to_sarif()`) uses shared `seleniumbase-rs-security-common`; gate CI with `OwaspConfig::fail_on(Severity)` / `report.exceeds_threshold(Severity)`.
 
 </Visibility>
 
@@ -65,7 +65,14 @@ assert_eq!(report.to_sarif()["version"], "2.1.0");
 
 ### Configuring `OwaspPlugin`
 
-`OwaspConfig` toggles each auditor independently (`headers`, `cookies`, `jwt`, `dom`, `forms`, `sca`, `exposure`, accepting either `bool` or `CheckToggle`), bounds in-memory history (`max_observed_responses`, `max_findings`), enforces CI severity thresholds via `fail_on(Severity)`, filters response observation via `observe_urls(...)`, and optionally attaches `PtkExtensionConfig`. `HeaderAuditContext::document(...)` and `OwaspAuditReport::from_parts(...)` accept both `bool` and the `v0.16.1` semantic enums `ResourceRole` (`Document` / `Subresource`) and `DeduplicationMode` (`Deduplicate` / `PreserveAll`). Redacted secret handling (`redact_secret`) prevents raw tokens from appearing in reports.
+`OwaspConfig` toggles each auditor independently (`headers`, `cookies`, `jwt`, `dom`, `forms`, `sca`, `exposure`, stored as typed `CheckToggle` fields while preserving the boolean JSON/TOML wire format and `deny_unknown_fields`), bounds in-memory history (`max_observed_responses`, `max_findings`), enforces CI severity thresholds via `fail_on(Severity)`, filters response observation via `observe_urls(...)`, and optionally attaches `PtkExtensionConfig`.
+
+Typed semantic enums and conversions (`v0.19.1`):
+
+- `HeaderAuditContext::document(...)` and `OwaspAuditReport::from_parts(...)` accept `bool` or `ResourceRole` (`Document` / `Subresource`) and `DeduplicationMode` (`Deduplicate` / `PreserveAll`).
+- `PtkExtensionConfig::require_ptk_manifest(...)` accepts `ManifestIdentityPolicy` (`AnyManifestV3` default, `RequirePtk`) or `bool` via `From<bool>`.
+- `PtkFinding` implements both `From<Finding>` (consuming ownership without extra clones) and `From<&Finding>` (delegating to `PtkFinding::from_finding`).
+- SARIF v2.1.0 output (`report.to_sarif()`) builds on shared `seleniumbase-rs-security-common`, and `redact_secret` prevents raw tokens from appearing in reports.
 
 ```rust,no_run
 use seleniumbase_rs::plugin_api::PluginSet;

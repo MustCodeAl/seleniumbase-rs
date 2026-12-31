@@ -467,27 +467,27 @@ rust = "BaseCase::deactivate_design_mode"
 [basecase."deferred_assert_element"]
 status = "implemented"
 rust = "BaseCase::deferred_assert_element"
-divergence = "Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken)."
+divergence = "Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken)."
 
 [basecase."deferred_assert_element_present"]
 status = "implemented"
 rust = "BaseCase::deferred_assert_element_present"
-divergence = "Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken)."
+divergence = "Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken)."
 
 [basecase."deferred_assert_exact_text"]
 status = "implemented"
 rust = "BaseCase::deferred_assert_exact_text"
-divergence = "Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken)."
+divergence = "Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken)."
 
 [basecase."deferred_assert_non_empty_text"]
 status = "implemented"
 rust = "BaseCase::deferred_assert_non_empty_text"
-divergence = "Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken)."
+divergence = "Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken)."
 
 [basecase."deferred_assert_text"]
 status = "implemented"
 rust = "BaseCase::deferred_assert_text"
-divergence = "Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken)."
+divergence = "Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken)."
 
 [basecase."deferred_check_window"]
 status = "implemented"
@@ -601,7 +601,7 @@ rust = "BaseCase::execute_cdp_cmd"
 [basecase."execute_script"]
 status = "implemented"
 rust = "BaseCase::execute_script"
-divergence = "Takes the script only; pass values by formatting them in, each one quoted with js_code::quote."
+divergence = "execute_script takes the script only; use execute_script_with(script, args) to pass JSON arguments (arguments[i]) and execute_script_as<T>(script) for typed deserialization."
 
 [basecase."export_tour"]
 status = "implemented"
@@ -908,6 +908,7 @@ rust = "BaseCase::saved_cookies"
 [basecase."get_screen_rect"]
 status = "implemented"
 rust = "BaseCase::screen_rect"
+note = "Returns a typed ScreenRect (width, height, avail_width, avail_height, avail_left, avail_top, color_depth, pixel_depth) matching sb_cdp::Page::screen_rect."
 
 [basecase."get_select_options"]
 status = "implemented"
@@ -935,7 +936,7 @@ divergence = "Waits for the element to be present, where Python waits until it i
 [basecase."get_text_content"]
 status = "implemented"
 rust = "BaseCase::text_content"
-divergence = "Gives the text the browser renders for the element, where Python reads its textContent property, the text of the markup: an element that is not displayed (display: none) answers an empty string here, and the white space the browser collapses and the text-transform of the page apply."
+note = "Reads the DOM textContent property directly, including hidden elements, matching Python."
 
 [basecase."get_title"]
 status = "implemented"
@@ -964,7 +965,7 @@ rust = "BaseCase::window_position"
 [basecase."get_window_rect"]
 status = "implemented"
 rust = "BaseCase::window_rect"
-divergence = "Returns an (x, y, width, height) tuple; Python returns a dict."
+divergence = "Returns a typed WindowRect struct (with .size() and .position() helpers); Python returns a dict."
 
 [basecase."get_window_size"]
 status = "implemented"
@@ -1009,7 +1010,7 @@ rust = "BaseCase::hide_elements"
 [basecase."highlight"]
 status = "implemented"
 rust = "BaseCase::highlight"
-divergence = "Scrolls to the element and outlines it once for about a second, restored by a timer in the page, so the call does not block; Python animates the element for `loops` rounds and takes scroll and timeout arguments."
+note = "Returns a Highlight call builder with `.loops(n)`, `.scroll(bool)`, and `.timeout(Duration)` options matching Python's highlight(selector, loops, scroll, timeout)."
 
 [basecase."highlight_click"]
 status = "implemented"
@@ -1607,7 +1608,7 @@ note = "Same as set_content_to_parent."
 [basecase."set_default_timeout"]
 status = "implemented"
 rust = "BaseCase::set_default_timeout"
-note = "Raises or lowers how long actions wait by default; whole seconds, 1 to 60 (Python allows 0.5 to 60)."
+note = "Raises or lowers how long actions wait by default; takes std::time::Duration clamped to 500ms..=60s (0.5s to 60s), matching Python."
 
 [basecase."set_introjs_colors"]
 status = "implemented"
@@ -1684,7 +1685,7 @@ note = "`skip_test(message)` records the skip reason on the case and returns an 
 [basecase."sleep"]
 status = "implemented"
 rust = "BaseCase::sleep"
-divergence = "Takes seconds as f64 and is async."
+divergence = "Takes std::time::Duration and is async."
 
 [basecase."slow_click"]
 status = "implemented"

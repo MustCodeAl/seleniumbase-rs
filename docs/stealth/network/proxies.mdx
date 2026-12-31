@@ -5,7 +5,7 @@ sidebarTitle: "Proxies and network"
 
 <Visibility for="agents">
 
-Summary for AI exports (Proxies and network): Topics covered: A proxy for the browser; Proxy passwords; WebRTC; QUIC; An address that fits the claims; Intercepting proxy presets and SPKI pinning. Key APIs/items on this page: `Proxy::parse`, `LaunchOptions`, `BrowserConfig`, `Proxy`, `Debug`, `Display`, `RTCPeerConnection`, `is_clean()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Proxies and network): Topics covered: A proxy for the browser; Proxy passwords; WebRTC; QUIC; An address that fits the claims; Scheduled proxy and stealth coordination (task scheduling patterns with `tokio::time::interval`, `MissedTickBehavior`, `Semaphore`, `Arc<ProxyList>`, `RotationStrategy`, `ProxyOutcome`, `DriverMode::Uc`, `engine_spoofing_args`, `Fingerprint`, `StealthPolicy`, `shield_webrtc`, and quarantine/failover); Intercepting proxy presets and SPKI pinning. Key APIs/items on this page: `ProxyList`, `ProxyEntry`, `ProxyOutcome`, `RotationStrategy`, `Proxy::parse`, `LaunchOptions`, `BrowserConfig`, `DriverMode::Uc`, `engine_spoofing_args`, `Proxy`, `Debug`, `Display`, `RTCPeerConnection`, `is_clean()`. Crate: core `seleniumbase-rs` (`ProxyList`, `BrowserConfig`, `DriverMode::Uc`, `LaunchOptions`) plus companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM). Use `Spoof<T>` per setting (`Fingerprint::builder()`), `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -125,10 +125,7 @@ example.
 
 ## QUIC
 
-The policy's `quic` setting decides whether Chrome may use QUIC (HTTP/3):
-`QuicMode::Disabled` and `QuicMode::ForceHttp2` pass `--disable-quic`,
-`QuicMode::Enabled` passes `--enable-quic`, and `Natural` and `Auto` leave
-Chrome's default.
+The policy's `quic` field takes `Http3Policy`, which controls browser QUIC flags (and matches the `Http3Policy` used by `WireClient`, `HttpSession`, `MitmProxy`, and `StealthSession`): `Http3Policy::Disabled` passes `--disable-quic`, `Http3Policy::Prefer` and `Http3Policy::Force` pass `--enable-quic`, and `Http3Policy::Auto` (the default) leaves Chrome's default QUIC behavior unchanged.
 
 ## An address that fits the claims
 
@@ -141,7 +138,7 @@ repository's scraper ties the two together; see
 ```rust,no_run
 use seleniumbase_rs_stealth::client::LaunchOptionsFingerprintExt;
 use seleniumbase_rs_stealth::identity::fingerprint::policy::StealthPolicy;
-use seleniumbase_rs_stealth::identity::{Fingerprint, OsType, QuicMode};
+use seleniumbase_rs_stealth::identity::{Fingerprint, Http3Policy, OsType};
 use seleniumbase_rs_stealth::sb_cdp::{Browser, LaunchOptions};
 
 async fn shielded_geo_browser() -> Result<(), seleniumbase_rs_stealth::SeleniumBaseError> {
@@ -150,7 +147,7 @@ async fn shielded_geo_browser() -> Result<(), seleniumbase_rs_stealth::SeleniumB
         .locale("de-DE")
         .timezone("Europe/Berlin")
         .proxy("socks5://user:pass@de.proxy.example:1080")
-        .policy(StealthPolicy::balanced().quic(QuicMode::Disabled))
+        .policy(StealthPolicy::balanced().quic(Http3Policy::Disabled))
         .build()?;
 
     let options = LaunchOptions::builder()
@@ -164,6 +161,267 @@ async fn shielded_geo_browser() -> Result<(), seleniumbase_rs_stealth::SeleniumB
     browser.close().await
 }
 ```
+
+## Scheduled proxy and stealth coordination
+
+Recurring browser jobs (synthetic monitoring, price checks, or periodic crawls) need four pieces to work together without colliding or burning egress IPs:
+
+1. **Non-overlapping schedule cadence**: use `seleniumbase_rs::tokio::time::interval` with `MissedTickBehavior::Skip` (or `Delay`) so a slow page load never triggers a burst of back-to-back Chromium launches. Add a small deterministic or random jitter sleep before each launch so requests do not land on exact clock boundaries.
+2. **Bounded browser concurrency**: guard launches with an `Arc<tokio::sync::Semaphore>` so overlapping jobs or multi-target ticks stay within the host's CPU and RAM budget.
+3. **Shared `Arc<ProxyList>` with health quarantine**: `ProxyList` is `Send + Sync` with atomic round-robin state and internal locking, so one list serves every scheduled worker. Pick a healthy egress with `pick`, `pick_where` (for region-scoped entries), or `pick_other` (to force rotation after a challenge), pass `entry.spec()` into the browser config, and report back `ProxyOutcome::Success`, `ConnectFailed`, `Challenged`, or `Blocked`. For unit tests that advance a virtual clock, use `pick_at`, `pick_where_at`, `pick_other_at`, and `report_at`.
+4. **Coherent undetected launch + stealth profile per tick**: select the proxy **first**, then bind the browser's locale, timezone, WebRTC shield, QUIC policy, and UC/stealth arguments to that proxy's region, and always close the browser (`quit().await` or `close().await`) at the end of the tick so processes never leak.
+
+<Tabs>
+
+<Tab title="Undetected BaseCase (DriverMode::Uc)" icon="shield">
+
+Use core `seleniumbase-rs` when a scheduled job launches undetected Chrome via `DriverMode::Uc`, `engine_spoofing_args()`, and a shared `Arc<ProxyList>`:
+
+```rust,no_run
+use std::sync::Arc;
+use std::time::Duration;
+
+use seleniumbase_rs::config::proxy_list::{
+    ProxyEntry, ProxyList, ProxyOutcome, RotationStrategy,
+};
+use seleniumbase_rs::tokio::{self, sync::Semaphore, time::MissedTickBehavior};
+use seleniumbase_rs::{BaseCase, BrowserConfig, DriverMode, Result, engine_spoofing_args};
+
+struct RegionalTarget {
+    site: &'static str,
+    url: &'static str,
+    proxy_prefix: &'static str,
+    locale: &'static str,
+    timezone: &'static str,
+}
+
+async fn run_scheduled_uc_tick(
+    proxies: Arc<ProxyList>,
+    slots: Arc<Semaphore>,
+    target: &RegionalTarget,
+) -> Result<()> {
+    let _permit = slots.acquire().await.expect("scheduler semaphore stays open");
+
+    // Pick a non-quarantined proxy matching the target's region.
+    let Some(first) = proxies.pick_where(
+        |entry| entry.name().is_some_and(|n| n.starts_with(target.proxy_prefix)),
+        Some(target.site),
+    ) else {
+        tracing::warn!(site = target.site, "all regional proxies are currently quarantined");
+        return Ok(());
+    };
+
+    // Retry once on a different proxy if the first egress hits a challenge or block.
+    let mut current: &ProxyEntry = first;
+    for attempt in 0..2 {
+        let config = BrowserConfig::builder()
+            .mode(DriverMode::Uc)
+            .headless(false)
+            .proxy(current.spec())
+            .locale(target.locale)
+            .extra_args(engine_spoofing_args())
+            .build()?;
+
+        let mut sb = match BaseCase::new(config).await {
+            Ok(sb) => sb,
+            Err(err) => {
+                proxies.report(current, ProxyOutcome::ConnectFailed);
+                tracing::warn!(proxy = %current, %err, "UC launch failed; proxy marked unhealthy");
+                if attempt == 0
+                    && let Some(next) = proxies.pick_other(current, Some(target.site))
+                {
+                    current = next;
+                    continue;
+                }
+                return Err(err);
+            }
+        };
+
+        // Keep timezone aligned with the selected regional proxy.
+        let outcome = async {
+            sb.set_timezone(target.timezone).await?;
+            sb.open(target.url).await?;
+            sb.wait_for_ready_state_complete().await?;
+            sb.title().await
+        }
+        .await;
+
+        // Always shut down the browser before evaluating or retrying.
+        let _ = sb.quit().await;
+
+        match outcome {
+            Ok(title) if title.contains("Just a moment") => {
+                proxies.report(current, ProxyOutcome::Challenged);
+                tracing::warn!(proxy = %current, "interstitial challenge detected; rotating proxy");
+                if attempt == 0
+                    && let Some(next) = proxies.pick_other(current, Some(target.site))
+                {
+                    current = next;
+                    continue;
+                }
+            }
+            Ok(title) => {
+                proxies.report(current, ProxyOutcome::Success);
+                tracing::info!(site = target.site, proxy = %current, %title, "scheduled UC check succeeded");
+                return Ok(());
+            }
+            Err(err) => {
+                proxies.report(current, ProxyOutcome::Blocked);
+                return Err(err);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let proxies = Arc::new(
+        ProxyList::parse(
+            "de-1 = user:pass@de1.proxy.example:8080\n\
+             de-2 = user:pass@de2.proxy.example:8080\n",
+        )?
+        .rotation(RotationStrategy::LeastFailures)
+        .quarantine(2, Duration::from_secs(600)),
+    );
+    let slots = Arc::new(Semaphore::new(2));
+    let target = RegionalTarget {
+        site: "shop.example",
+        url: "https://shop.example/status",
+        proxy_prefix: "de-",
+        locale: "de-DE",
+        timezone: "Europe/Berlin",
+    };
+
+    let mut ticker = tokio::time::interval(Duration::from_secs(300));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                if let Err(err) = run_scheduled_uc_tick(Arc::clone(&proxies), Arc::clone(&slots), &target).await {
+                    tracing::error!(%err, "scheduled tick failed");
+                }
+            }
+            _ = tokio::signal::ctrl_c() => {
+                tracing::info!("shutting down scheduler cleanly");
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+```
+
+</Tab>
+
+<Tab title="Pure CDP + seleniumbase-rs-stealth" icon="fingerprint">
+
+When pairing scheduled `ProxyList` rotation with `seleniumbase-rs-stealth`, derive the `Fingerprint` and `StealthPolicy` after picking the proxy so the locale, timezone, QUIC setting, and WebRTC shield stay consistent on every scheduled run:
+
+```rust,no_run
+use std::sync::Arc;
+use std::time::Duration;
+
+use seleniumbase_rs::config::proxy_list::{ProxyList, ProxyOutcome, RotationStrategy};
+use seleniumbase_rs::tokio::{self, sync::Semaphore, time::MissedTickBehavior};
+use seleniumbase_rs_stealth::client::LaunchOptionsFingerprintExt;
+use seleniumbase_rs_stealth::identity::fingerprint::policy::StealthPolicy;
+use seleniumbase_rs_stealth::identity::{Fingerprint, Http3Policy, OsType};
+use seleniumbase_rs_stealth::sb_cdp::{Browser, LaunchOptions};
+
+async fn run_scheduled_stealth_tick(
+    proxies: Arc<ProxyList>,
+    slots: Arc<Semaphore>,
+    tick_seed: u64,
+) -> Result<(), seleniumbase_rs_stealth::SeleniumBaseError> {
+    let _permit = slots.acquire().await.expect("scheduler semaphore stays open");
+    let Some(entry) = proxies.pick(Some("shop.example")) else {
+        return Ok(());
+    };
+
+    // Build a coherent fingerprint for this tick using the selected proxy.
+    let fp = Fingerprint::randomized(OsType::Macos, tick_seed)
+        .to_builder()
+        .locale("de-DE")
+        .timezone("Europe/Berlin")
+        .proxy(entry.spec())
+        .policy(StealthPolicy::balanced().quic(Http3Policy::Disabled))
+        .native_spoofing(true)
+        .build()?;
+
+    let options = LaunchOptions::builder()
+        .shield_webrtc(true)
+        .build()?
+        .with_fingerprint(&fp)?;
+
+    let browser = match Browser::launch(options).await {
+        Ok(b) => b,
+        Err(err) => {
+            proxies.report(entry, ProxyOutcome::ConnectFailed);
+            return Err(err);
+        }
+    };
+
+    let result = async {
+        let page = browser.default_page().await?;
+        page.goto("https://shop.example/").await?;
+        assert!(page.webrtc_report().await?.is_clean());
+        page.title().await
+    }
+    .await;
+
+    let _ = browser.close().await;
+
+    match result {
+        Ok(_title) => {
+            proxies.report(entry, ProxyOutcome::Success);
+            Ok(())
+        }
+        Err(err) => {
+            proxies.report(entry, ProxyOutcome::Blocked);
+            Err(err)
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), seleniumbase_rs_stealth::SeleniumBaseError> {
+    let proxies = Arc::new(
+        ProxyList::from_file("proxies.txt")?
+            .rotation(RotationStrategy::StickyPerSite)
+            .quarantine(3, Duration::from_secs(900)),
+    );
+    let slots = Arc::new(Semaphore::new(2));
+    let mut ticker = tokio::time::interval(Duration::from_secs(600));
+    ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    for tick_seed in 1_u64.. {
+        tokio::select! {
+            _ = ticker.tick() => {
+                let _ = run_scheduled_stealth_tick(
+                    Arc::clone(&proxies),
+                    Arc::clone(&slots),
+                    tick_seed,
+                ).await;
+            }
+            _ = tokio::signal::ctrl_c() => break,
+        }
+    }
+    Ok(())
+}
+```
+
+</Tab>
+
+</Tabs>
+
+### Scheduling checklist
+
+- **Never log `entry.spec()`**: format the `ProxyEntry` directly (`tracing::info!(proxy = %entry, ...)`); `Display` and `Debug` redact credentials automatically.
+- **Quarantine before retrying**: call `proxies.report(entry, ProxyOutcome::Challenged | Blocked | ConnectFailed)` before `proxies.pick_other(entry, site)` so concurrent scheduled tasks also avoid the failing egress.
+- **Use `MissedTickBehavior::Skip` (or `Delay`)**: default `Burst` mode fires missed ticks immediately after a slow run and creates detectable traffic spikes.
+- **Match `ProxyPool` when countries are structured data**: if your stealth job routes by ISO `CountryCode` instead of proxy name prefixes, wrap the same `ProxyList` in `seleniumbase_rs_stealth::session::egress::ProxyPool::from_list` or `ProxyPool::from_geo_proxies` (see [Session Egress API](/stealth/api/session/egress#proxypool)).
 
 ## Intercepting proxy presets and SPKI pinning
 

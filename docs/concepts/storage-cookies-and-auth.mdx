@@ -11,7 +11,7 @@ cookie jar. Modern browsers enforce **SameSite** defaults, **CHIPS
 (`Partitioned`)** cookies, and **storage partitioning** that key third-party
 `localStorage` and `IndexedDB` by the top-level site. For automated suites,
 `seleniumbase-rs` captures portable login state in **`Session` / `SessionStore`**
-and Netscape exports (`export_netscape_cookies`)—while **`VirtualAuthenticator`**
+and Netscape exports (`export_netscape_cookies`), while **`VirtualAuthenticator`**
 emulates FIDO2 / CTAP2 passkeys in headless CI with zero physical security keys.
 
 </Info>
@@ -45,7 +45,7 @@ browser attaches the cookie and **who** can read it:
 
 Historically, if `widget.vendor.com` was embedded in an `<iframe>` on both
 `site-a.com` and `site-b.com`, both embeds shared the same `localStorage`,
-`IndexedDB`, `CacheStorage`, and `BroadcastChannel`—allowing silent cross-site
+`IndexedDB`, `CacheStorage`, and `BroadcastChannel`, allowing silent cross-site
 tracking.
 
 Modern Chromium, Firefox, and Safari enforce **state partitioning**: storage
@@ -168,7 +168,7 @@ async fn test_passkey_flow(page: &Page) -> seleniumbase_rs::Result<()> {
     assert!(!creds.is_empty());
 
     // Simulate user verification failing on next login attempt
-    auth.set_user_verified(false).await?;
+    auth.set_user_verified(UserVerification::Unverified).await?;
     // ... assert login prompt rejects unverified assertion ...
 
     auth.remove().await?;
@@ -183,8 +183,8 @@ hardware:
 
 - **Resident (discoverable) keys vs non-resident:** Toggle `has_resident_key(bool)`
   to test autofill / username-less passkey sign-in (`allowCredentials: []`).
-- **Biometric rejection & cancellation:** Call `auth.set_user_verified(false).await?`
-  or `auth.set_automatic_presence_simulation(false).await?` to test error
+- **Biometric rejection & cancellation:** Call `auth.set_user_verified(UserVerification::Unverified).await?`
+  or `auth.set_automatic_presence_simulation(PresenceSimulation::Manual).await?` to test error
   handling when a user cancels or fails biometric verification.
 - **Credential inspection & cleanup:** Read `WebAuthnCredential` records via
   `auth.credentials().await?` (inspecting `credential_id`, `rp_id`,

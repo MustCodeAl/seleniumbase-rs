@@ -15,7 +15,7 @@ puppeteer-extra plugins do for Puppeteer. The design is
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.19.1): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in plugins wired via `seleniumbase-rs` features (`seleniumbase-rs-plugins` v0.17.0) are `shield` (privacy hardening with opt-in Tor routing via `shield.tor`, plus standalone `tor` name), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, referrer rules, and built-in Chromium `.crx`/`.zip`/MV3 extension loading via `browser.crx`; feature `plugin-crx` aliases `plugin-browser`), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor` (with optional `auto_save` artifacts), `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`), `json-capture`, `proxy-health`, `response-cache`, plus built-in feature hooks for community plugins `block-resources` and `imap`. Standalone community/workspace plugins (`block-resources`, `checkout`, `imap`, `antibot-detector`, `behavior-dataset`, `burp`, `cloud-logging`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.17.0, including `LaunchSettings::trusted_ca_spkis` and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
+Summary for AI exports (v0.19.1): plugins are Rust crates with optional hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`, plus navigation, network, context, protocol-event, test, and task hooks). Built-in registry plugins (`seleniumbase-rs-plugins` v0.19.1) are `shield` (privacy hardening with Firefox/Safari support and opt-in Tor routing via `shield.tor`, plus standalone `tor` name), `browser` (containerized persistent browser sessions with cookies, Web Storage, open tabs, TTL expiry, geolocation targeting, IP auto-rotation, `ProfileSet` bulk provisioning, AES-256-GCM encryption, referrer rules, Firefox/Safari launch hooks, and built-in Chromium `.crx`/`.zip`/MV3 extension loading via `browser.crx`; feature `plugin-crx` aliases `plugin-browser`), `fetcher` (with `ReferrerPolicy` / `ReferrerRuleSet`), `extractor` (with `html::extract_tables`, typed `PageToggle`/`OutputShape`/`LinkHandling`/`ImageHandling`, and optional `auto_save` artifacts), `batcher` (with `qps_per_host` / `HostQueue` pacing and `429 Retry-After` retries), `crawler` (with `crawler::graph::LinkGraphStore`, Crawlee-inspired `RequestQueue`/`Dataset`/`KeyValueStore`/`CrawlRouter`/`SessionPool`/`ProxyConfiguration`/`AutoscaledPool`/`CrawlStatistics`, and `page_snapshot_script`), `json-capture`, `proxy-health`, `response-cache`, and `renderer` (`seleniumbase-rs-plugin-renderer`, feature `plugin-renderer` / `seleniumbase-rs-plugins-builtin/renderer`: Axum 0.8 HTTP rendering and Prerender.io service + task for HTML, screenshot, PDF, bot detection, `<meta name="prerender-*">` directives, and LRU TTL caching), plus built-in feature hooks for community plugins `block-resources` and `imap`. Shared support crates in `seleniumbase-rs-plugins` include zero-dependency `seleniumbase-rs-cert-trust` (`crates/cert-trust`) and internal `seleniumbase-rs-security-common` (`crates/security-common`). Standalone community/workspace plugins (`block-resources`, `checkout`, `imap`, `antibot-detector` with unconditional zero-alloc `challenge` DFA engine, `behavior-dataset`, `burp`, `cloud-logging` with pure-Rust SigV4 `S3Uploader`, `langchain`, `ocr`, `owasp`, `visual-cloud`, and `zap`) can be added directly from `seleniumbase-rs-plugins` (v0.19.1, including `Capability::Bidi`, `HostKind::WebDriverFirefoxBidi`, `PageHandle::family()`, `LaunchSettings::trusted_ca_spkis`, and `Capability::LaunchCertTrust`). WebAssembly plugin support (`wasm`) is an opt-in feature of the `seleniumbase-rs-plugin` framework (`features = ["wasm"]`). `browser`, `fetcher`, `extractor`, `batcher`, `crawler`, `renderer`, and `imap` offer a task (`sbrs plugin run NAME`) and need the pure CDP engine. Plugins run behind the `plugins` feature in both the pure CDP engine (`sb_cdp`) and the WebDriver engine (`BaseCase`), except those requiring tasks, request interception, or browser contexts.
 
 </Visibility>
 
@@ -32,7 +32,7 @@ is the user guide: it shows how to attach a set to a browser.
 Every plugin is its own crate. The built-in plugins ship with seleniumbase-rs
 behind a cargo feature each (`plugin-shield`, `plugin-block-resources`, `plugin-browser`,
 `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`,
-`plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`,
+`plugin-json-capture`, `plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-imap`,
 plus aliases `plugin-crx` -> `plugin-browser` and `plugin-tor` -> `plugin-shield`, or
 `plugins-builtin` for all) and are switched on by name; see
 [Choosing plugins](/plugins/selecting). The prebuilt `sbrs` and `sbrs-mcp` have all
@@ -51,6 +51,7 @@ yourself to use it in code; the plugins are also examples of how to write one.
 | [`json-capture`](/plugins/builtin/json-capture) | Captures matching JSON API responses, streams records to a `Sink`, and supports replay stubbing (crate in `seleniumbase-rs-plugins-builtin`); pure CDP engine only |
 | [`proxy-health`](/plugins/builtin/proxy-health) | Tracks per-proxy health and cooldowns, swaps healthy proxies onto profiles, and logs bounded redacted `EgressLedgerEntry` records (crate in `seleniumbase-rs-plugins-builtin`); pure CDP engine only |
 | [`response-cache`](/plugins/builtin/response-cache) | Persistent disk-backed response cache and URL deduplication keyed by normalized URL and fingerprint/proxy buckets (crate in `seleniumbase-rs-plugins-builtin`); pure CDP engine only |
+| [`renderer`](/plugins/builtin/renderer) | Unified Axum 0.8 HTTP rendering and Prerender.io service and task for HTML, screenshot, PDF capture, bot detection, `<meta name="prerender-*">` directives, and LRU TTL caching (feature `renderer` in `seleniumbase-rs-plugins-builtin`); pure CDP engine only |
 
 **Framework feature**: [WebAssembly plugin host](/plugins/wasm) (`seleniumbase-rs-plugin` with `features = ["wasm"]`) runs plugins written in any language compiling to WebAssembly, sandboxed with `wasmi` (no host imports, fuel and memory limits).
 
@@ -58,7 +59,7 @@ yourself to use it in code; the plugins are also examples of how to write one.
 
 {/* auto-sync:START plugin-inventory */}
 - **Pinned `seleniumbase-rs-plugins` revision**: `170d960491cfa5ed86d1a6d7b3eb255244e3fa52`
-- **Built-in plugin features (`Cargo.toml`)**: `plugin-batcher`, `plugin-block-resources`, `plugin-browser`, `plugin-crawler`, `plugin-crx`, `plugin-extractor`, `plugin-fetcher`, `plugin-imap`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-shield`, `plugin-tor`
+- **Built-in plugin features (`Cargo.toml`)**: `plugin-batcher`, `plugin-block-resources`, `plugin-browser`, `plugin-crawler`, `plugin-crx`, `plugin-extractor`, `plugin-fetcher`, `plugin-imap`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-shield`, `plugin-tor`
 {/* auto-sync:END plugin-inventory */}
 
 To add a plugin's crate, use `cargo add` with the revision shown, the one that
@@ -107,6 +108,10 @@ cargo add seleniumbase-rs-plugin-proxy-health --git https://github.com/MustCodeA
 cargo add seleniumbase-rs-plugin-response-cache --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
 
+```bash renderer
+cargo add seleniumbase-rs-plugin-renderer --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
+```
+
 ```bash imap
 cargo add seleniumbase-rs-plugin-imap --git https://github.com/MustCodeAl/seleniumbase-rs-plugins --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52
 ```
@@ -128,6 +133,8 @@ The framework itself:
 |---|---|
 | [`seleniumbase-rs-plugin`](https://github.com/MustCodeAl/seleniumbase-rs-plugins/tree/main/crates/seleniumbase-rs-plugin) | The API: `Plugin`, `PluginSet`, `LaunchSettings`, `Package`, the `BrowserHandle` and `PageHandle` traits, and optional `wasm` feature (`seleniumbase_rs_plugin::wasm`) |
 | [`seleniumbase-rs-plugin-testing`](https://github.com/MustCodeAl/seleniumbase-rs-plugins/tree/main/crates/seleniumbase-rs-plugin-testing) | Recording fakes of the handles, to test a plugin without a browser |
+| [`seleniumbase-rs-cert-trust`](https://github.com/MustCodeAl/seleniumbase-rs-plugins/tree/main/crates/cert-trust) | Standalone zero-dependency pure-Rust X.509 PEM/DER SPKI SHA-256 pin extractor and validator shared by `seleniumbase-rs-plugin` and `seleniumbase-rs` core (WASM-safe) |
+| [`seleniumbase-rs-security-common`](https://github.com/MustCodeAl/seleniumbase-rs-plugins/tree/main/crates/security-common) | Shared proxy launch, loopback routing, TLS/URL helpers, and SARIF v2.1.0 report builders used across `burp`, `zap`, and `owasp` |
 | [`template`](https://github.com/MustCodeAl/seleniumbase-rs-plugins/tree/main/template) | Start your own plugin from here (see [Writing your own](/plugins/writing-your-own)); install it by copying the folder |
 
 <CodeGroup>
@@ -237,6 +244,12 @@ Containerized persistent browser sessions: cookies, Web Storage, open tabs, TTL 
 
 </Card>
 
+<Card color="#1a85d4" title="renderer" icon="server" href="/plugins/builtin/renderer">
+
+Unified Axum 0.8 HTTP rendering and Prerender.io service and task for HTML, screenshots, PDFs, bot detection, and TTL caching.
+
+</Card>
+
 <Card color="#d32a61" title="imap (community)" icon="envelope" href="/plugins/community/imap">
 
 Community plugin: wait for a verification email and read its code or link.
@@ -274,6 +287,7 @@ plugin follows `robots.txt` by default.
 | Read structured data without writing selectors | `extractor` | [Read structured data](/plugins/builtin/extractor#read-structured-data) |
 | Walk a whole site | `crawler` | [Scraping with crawler](/plugins/builtin/crawler#scraping-with-crawler) |
 | Run thousands of jobs with retries and a resume file | `batcher` | [Scraping with batcher](/plugins/builtin/batcher#scraping-with-batcher) |
+| Serve headless HTML, screenshots, PDFs, or SEO prerendered pages over HTTP | `renderer` | [renderer plugin](/plugins/builtin/renderer) |
 | Run many isolated workers at once, and keep a signed-in session between them | `BrowserPool` and its `SessionStore` | [The browser pool](/guides/browser-engines/pure-cdp#many-workers-the-browser-pool) |
 | Scrape a site that blocks automated browsers | `CdpSession` (`seleniumbase-rs-stealth`) | [Stealthy scraping](/stealth/session/overview) |
 | Plain HTTP that looks like Chrome on the wire | `HttpSession` (`seleniumbase-rs-stealth`) | [HttpSession](/stealth/advanced/session/http-session) |

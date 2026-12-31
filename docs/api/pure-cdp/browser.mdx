@@ -86,9 +86,9 @@ A `Page` from any of these waits 7 seconds for elements unless you call `with_ti
 | `browser.reset_permissions().await?` | Clears the grants. |
 | `browser.set_download_dir(dir).await?` | Sets the directory the browser saves downloads into. |
 | `browser.download_dir()` *(sync)* | Returns that directory as a `PathBuf`. |
-| `browser.intercept(rules).await?` | Starts a runtime `BrowserInterception` across all attached tabs (and newly opened / `target="_blank"` popups while `intercept_new_tabs()` is `true`). Per-tab `Page::intercept` rules layer on top. |
-| `browser.intercept_new_tabs()` *(sync)* | Returns `bool`: whether browser-wide interception rules automatically apply to newly opened popup tabs before navigation. |
-| `browser.set_intercept_new_tabs(enabled).await?` | Turns automatic popup-tab browser-wide interception on or off at runtime. |
+| `browser.intercept(rules).await?` | Starts a runtime `BrowserInterception` across all attached tabs (and newly opened / `target="_blank"` popups while `new_tab_interception()` is `NewTabInterception::Enabled`). Accepts any `impl IntoIterator<Item = Rule>`. Per-tab `Page::intercept` rules layer on top. |
+| `browser.new_tab_interception()` *(sync)* | Returns `NewTabInterception` (`Enabled` or `Disabled`): whether browser-wide interception rules automatically apply to newly opened popup tabs before navigation. |
+| `browser.set_new_tab_interception(mode).await?` | Turns automatic popup-tab browser-wide interception on (`NewTabInterception::Enabled`) or off (`NewTabInterception::Disabled`) at runtime. |
 | `browser.add_init_script(source).await?` | Registers a browser-wide document init script on all open tabs and future tabs/popups (`browser.remove_init_script(id).await?` removes it). |
 | `browser.add_init_script_for_site(host, source).await?` | Registers a browser-wide init script guarded to `host` and its subdomains. |
 | `browser.add_init_script_for_origin(origin, source).await?` | Registers a browser-wide init script guarded to `origin` (scheme, host, and port). |

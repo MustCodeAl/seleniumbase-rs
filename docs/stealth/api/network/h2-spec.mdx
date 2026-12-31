@@ -1,12 +1,12 @@
 ---
 title: "network::spec::h2_spec"
 sidebarTitle: "H2Spec"
-description: "The HTTP/2 profile in seleniumbase-rs-stealth (`network::spec`): H2Spec , its constructors from a capture, a preface or an Akamai string, the check against what the wreq HTTP/2 stack can send, setting_id and H2SpecError."
+description: "The HTTP/2 profile in seleniumbase-rs-stealth (`network::spec`): H2Spec, its constructors from a capture, a preface or an Akamai string, the check against what the underlying HTTP/2 stack can send, setting_id and H2SpecError."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (network::spec::h2_spec): The HTTP/2 profile in seleniumbase-rs-stealth (`network::spec`): H2Spec , its constructors from a capture, a preface or an Akamai string, the check against what the wreq HTTP/2 stack can send, setting_id and H2SpecError. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `H2Spec`; `H2SpecError`; `setting_id`; Constants; Related. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::h2_spec`, `WINDOW_UPDATE`, `H2Spec`, `from_capture`, `from_preface`, `from_akamai`, `with_akamai`, `check_reproducible`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::spec::h2_spec): The HTTP/2 profile in seleniumbase-rs-stealth (`network::spec`): H2Spec , its constructors from a capture, a preface or an Akamai string, the check against what the underlying HTTP/2 stack can send, setting_id and H2SpecError. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `H2Spec`; `H2SpecError`; `setting_id`; Constants; Related. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::h2_spec`, `WINDOW_UPDATE`, `H2Spec`, `from_capture`, `from_preface`, `from_akamai`, `with_akamai`, `check_reproducible`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -22,8 +22,8 @@ base (`with_akamai`).
 
 Recording a capture and judging it are separate steps. `from_preface` records
 whatever the client sent, GREASE settings included. `check_reproducible` then
-says whether the wreq HTTP/2 stack can send it, before any client exists. What the
-stack cannot emit, as of `wreq-proto` 0.2.6:
+says whether the underlying HTTP/2 stack can send it, before any client exists. What the
+stack cannot emit:
 
 - SETTINGS other than ids 1 to 6, 8 and 9 (experimental and GREASE settings);
 - a SETTINGS id twice (the stack's order builder drops the second silently);
@@ -198,7 +198,7 @@ pub fn setting(&self, id: u16) -> Option<u32>
 pub fn without_unsupported_settings(&self) -> (Self, Vec<(u16, u32)>)
 ```
 
-- `check_reproducible`: checks that the wreq HTTP/2 stack can send exactly this
+- `check_reproducible`: checks that the underlying HTTP/2 stack can send exactly this
   spec, and returns the first problem found, naming the setting, frame or field.
   SETTINGS values are held to the ranges of RFC 9113 section 6.5.2, RFC 8441 and
   RFC 9218; a PRIORITY frame must be on an odd client stream below 2^31, not
@@ -353,8 +353,8 @@ pub const MAX_MAX_FRAME_SIZE: u32 = 16_777_215;
 pub const MAX_SPEC_PRIORITY_FRAMES: usize = MAX_PRIORITY_FRAMES;
 ```
 
-The SETTINGS ids the wreq HTTP/2 stack can send; the ids it sends whatever it is
-configured with (read from `wreq-proto` 0.2.6: `Http2Options::initial_window_size`
+The SETTINGS ids the underlying HTTP/2 stack can send; the ids it sends whatever it is
+configured with (`initial_window_size`
 is always passed on, and the capability probe of the client package is the final
 authority); the connection flow-control window before any `WINDOW_UPDATE`; the
 largest connection increment (the window may not pass 2^31 - 1); the legal range

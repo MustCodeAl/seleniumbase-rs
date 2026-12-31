@@ -1438,6 +1438,7 @@
                   "plugins/builtin/crawler",
                   "plugins/builtin/json-capture",
                   "plugins/builtin/proxy-health",
+                  "plugins/builtin/renderer",
                   "plugins/builtin/response-cache"
                 ]
               },
@@ -1504,6 +1505,7 @@
                       "api/traits",
                       "api/crate-root",
                       "api/playwright",
+                      "api/converter",
                       "api/remaining-helpers",
                       "api/abi-api"
                     ]
@@ -1926,7 +1928,6 @@
             "group": "Design notes",
             "icon": "compass-drafting",
             "pages": [
-              "design/api_guidelines_audit",
               "design/core_split",
               "design/dependency_review",
               "design/fingerprint_consistency",

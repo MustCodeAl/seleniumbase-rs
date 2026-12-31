@@ -24,7 +24,7 @@ Ground truth for AI agents (v0.19.1): W3C BiDi works both alongside WebDriver (`
 
 # W3C WebDriver BiDi
 
-WebDriver BiDi (Bidirectional) is the next-generation cross-browser automation protocol standardized by the W3C. While classic WebDriver operates as a request-response HTTP protocol, WebDriver BiDi establishes a persistent, full-duplex WebSocket connection between the test harness and the browser.
+WebDriver BiDi (Bidirectional) is the W3C-standardized cross-browser automation protocol succeeding classic HTTP WebDriver. While classic WebDriver operates as a request-response HTTP protocol, WebDriver BiDi establishes a persistent, full-duplex WebSocket connection between the test harness and the browser.
 
 ```mermaid
 %%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 42, "rankSpacing": 54, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
@@ -149,7 +149,7 @@ schemes) are mapped by `resource_type_from_bidi` to `ResourceType`, enforcing
 Just as Pure CDP (`sb_cdp`) drives Chromium without `chromedriver`,
 `FirefoxBidiBrowser` (`src/firefox_bidi/mod.rs`) launches Firefox directly with
 `--remote-debugging-port` and connects to `ws://127.0.0.1:<port>/session` over
-WebSocket—requiring **zero `geckodriver` binary**. It provides typed methods for
+WebSocket, requiring **zero `geckodriver` binary**. It provides typed methods for
 navigation, browsing-context trees, preload scripts, network interception,
 `network.continueWithAuth`, `emulation.*`, `permissions.setPermission`,
 `browsingContext.print`, `capture_full_screenshot`, and `apply_policy`.
@@ -158,7 +158,7 @@ navigation, browsing-context trees, preload scripts, network interception,
 
 ## How seleniumbase-rs Leverages BiDi
 
-In `seleniumbase-rs`, WebDriver BiDi is accessed seamlessly via:
+In `seleniumbase-rs`, enable WebDriver BiDi via:
 
 - `config.session.bidi = true` or `BrowserConfigBuilder::bidi(true)` (auto-enabled
   on Firefox when stealth fingerprints or BiDi policies are attached).

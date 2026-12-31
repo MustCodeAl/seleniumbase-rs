@@ -3,40 +3,42 @@ title: "Design: a lean core, closer to Python SeleniumBase"
 sidebarTitle: "Core split"
 ---
 
-Status: **implemented and evolved through v0.17.0** (originally decided
+Status: **implemented and evolved through v0.19.1** (originally decided
 2026-11-06; initial split shipped in v0.9.0 and unified in v0.10.0). The
 original proposal and inventory from `lane/design-split` (`4c81bf21`) remain
 below as design history.
 
-## Outcome in v0.17.0
+## Outcome in v0.19.1
 
 The core split landed and matured into the current multi-repository layout:
 
-- **5-crate core workspace (`Cargo.toml`)**: `seleniumbase-rs` (root library),
-  `crates/cdp` (`seleniumbase-rs-cdp`, lean Pure CDP facade with zero
-  `thirtyfour` or driver downloaders), `crates/cli` (`seleniumbase-rs-cli`:
-  `sbrs`, `sbrs-mcp`, `sbrs-dev`), `crates/own-imports` (re-export proof
-  tests), and `crates/playwright` (`seleniumbase-rs-playwright`, `rustwright`
-  CDP bridge).
+- **6-crate core workspace (`Cargo.toml`) plus WASM converter**: `seleniumbase-rs`
+  (root library, `v0.19.1`), `crates/cdp` (`seleniumbase-rs-cdp`, lean Pure CDP
+  facade with zero `thirtyfour` or driver downloaders), `crates/cli`
+  (`seleniumbase-rs-cli`: `sbrs`, `sbrs-mcp`, `sbrs-dev`), `crates/converter`
+  (`seleniumbase-rs-converter`, shared script converter and codegen engine) plus
+  standalone `crates/converter-wasm` (powering `seleniumbase-rs-companion`
+  `v0.2.0`), `crates/own-imports` (re-export proof tests), and
+  `crates/playwright` (`seleniumbase-rs-playwright`, `rustwright` CDP bridge).
+  Streamable HTTP MCP runs on `axum 0.8` + `rmcp` + `rmcp-router`.
 - **Default feature boundary (`default = ["webdriver"]`)**: default builds ship
   both `BaseCase` (WebDriver) and `sb_cdp` (Pure CDP) alongside Layer 0
   stealth (`undetected`, `sb_cdp::{human, webrtc}`, `browser::devtools`).
   Disabling defaults (`default-features = false`) or depending on
   `seleniumbase-rs-cdp` strips `thirtyfour`, `http`, `bytes`, `flate2`, `tar`,
   and `indicatif` completely.
-- **Unified 4-layer `seleniumbase-rs-stealth`**: instead of keeping separate
-  fingerprint, codec, scrape, and wire crates, `seleniumbase-rs-stealth`
-  consolidated into a single 4-layer library crate (`identity`, `client`,
-  `network`, `session`) with feature-gated layers (`default = ["session",
-  "webdriver"]`, zero BoringSSL by default; opt-in `network` and `http3`),
-  paired with the standalone `h3d/` (`sbrs-h3d`) HTTP/3 sidecar binary on
-  `phantom-http = "=0.7.1"`.
-- **Plugins repository (`seleniumbase-rs-plugins` v0.14.0)**: absorbed GCP and
+- **Unified 4-layer `seleniumbase-rs-stealth` (`v0.19.0`)**: consolidated into a
+  single 4-layer library crate (`identity`, `client`, `network`, `session`) with
+  feature-gated layers (`default = ["session", "webdriver"]`, zero BoringSSL by
+  default; opt-in `network` and `http3`) running unified in-process HTTP/1.1,
+  HTTP/2, and HTTP/3 on `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"`.
+- **Plugins repository (`seleniumbase-rs-plugins` `v0.19.1`)**: absorbed GCP and
   Azure uploaders (`cloud-logging`), OCR (`ocr`), structured extraction
   (`extractor`), crawling (`crawler`), persistent sessions (`browser`), privacy
   hardening and Tor (`shield`), extension loading (`crx`), request/response
-  tools (`fetcher`, `batcher`, `block-resources`, `imap`), security/AI helpers
-  (`owasp`, `langchain`, `behavior-dataset`), and a `wasmi` WebAssembly host.
+  tools (`fetcher`, `batcher`, `block-resources`, `imap`), anti-bot challenge
+  detection (`antibot-detector::challenge`), security/AI helpers (`owasp`,
+  `langchain`, `behavior-dataset`), and a `wasmi` WebAssembly host.
 - **Multi-browser and WebDriver BiDi in core**: `Browser::Vivaldi` joined
   Chrome, Chromium, Edge, Firefox, Safari, Brave, Comet, Opera, Chrome for
   Testing, and `chrome-headless-shell`. Core gained W3C WebDriver BiDi support
@@ -152,7 +154,7 @@ ones `Cargo.toml` names for the module, or that a `use` line in the module shows
 | `evasion/` | 14,859 (+448 JS) | thirtyfour (`cdp.rs`, `options.rs`), tokio-tungstenite (`reactor.rs`), regex (`patcher.rs`), rand_distr (`humanize.rs`) | `undetected/` (`patcher.py`, `options.py`, `reactor.py`, `dprocess.py`, `cdp.py`) for about 3,600 lines of it; nothing for the rest | split, see below: about 3,600 stay, 11,204 go to stealth |
 | `js_code/` | 112 | none | `js_code/` | keep; gains `active_css_js`, `recorder_js` and `best_selector.js` from `evasion/js/` |
 | `macros.rs` | 387 | none | none (Rust only) | keep, less `fingerprint!` (`:257`) |
-| `mcp/` [`mcp-server`] | 19,635 (+1,458 JSON/JS) | rmcp, axum, rmcp-router *(actix-web/rmcp-actix-web/chrono removed)* | `mcp_servers/` (the separate package `seleniumbase-mcp`) | keep in this repository; the fingerprint tools go to stealth |
+| `mcp/` [`mcp-server`] | 19,635 (+1,458 JSON/JS) | rmcp, axum 0.8, rmcp-router | `mcp_servers/` (the separate package `seleniumbase-mcp`) | keep in this repository; the fingerprint tools go to stealth |
 | `ocr.rs` [`ocr`] | 196 | ocrs, rten, image | none | move to plugins |
 | `plugin_host/` [`plugins`] | 943 | seleniumbase-rs-plugin | none: the host of ADR 004 | keep: the hooks live where the engines are |
 | `plugins/` | 1,154 | object_store [`s3`, `azure`], reqwest [`gcp`] | `plugins/base_plugin.py`, `driver_manager.py`, `page_source.py`, `screen_shots.py`, `s3_logging_plugin.py`, `core/s3_manager.py` | keep, less `azure_logging_plugin.rs` (79) and `gcp_logging_plugin.rs` (85), which move to plugins |

@@ -1,16 +1,16 @@
 ---
 title: "cloud-logging Plugin"
 sidebarTitle: "cloud-logging"
-description: "Standalone plugin and library uploaders for sending test artifacts to Google Cloud Storage (GcsUploader) and Azure Blob Storage (AzureBlobUploader)."
+description: "Standalone plugin and pure-Rust uploaders for sending test artifacts to Google Cloud Storage (GcsUploader), Azure Blob Storage (AzureBlobUploader), and Amazon S3 / S3-compatible stores (S3Uploader via ring SigV4)."
 ---
 
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
-`seleniumbase-rs-plugin-cloud-logging` (`plugins/cloud-logging` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) uploads test artifacts (screenshots, logs, traces, HAR files) to **Google Cloud Storage** or **Azure Blob Storage**, keeping core `seleniumbase-rs` builds free of GCS and Azure dependencies (`s3` is available in core behind its optional feature; see [Cloud uploads](/guides/production/cloud-integrations)).
+`seleniumbase-rs-plugin-cloud-logging` (`plugins/community/cloud-logging` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) uploads test artifacts (screenshots, logs, traces, HAR files) to **Google Cloud Storage**, **Azure Blob Storage**, or **Amazon S3 / S3-compatible stores** (MinIO, Cloudflare R2, LocalStack). As of `v0.19.0`, its pure-Rust AWS SigV4 `S3Uploader` (`ring`-only SHA-256 and HMAC-SHA256, zero `aws-lc-sys` dependency) supersedes legacy core `s3_logging_plugin`, keeping core `seleniumbase-rs` builds free of cloud SDK dependencies (see [Cloud uploads](/guides/production/cloud-integrations)).
 
 <Visibility for="agents">
 
-Summary for AI exports: `seleniumbase-rs-plugin-cloud-logging` (plugin name `"cloud-logging"`) provides `GcsUploader` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`), `AzureBlobUploader` (`AZURE_BLOB_URL` SAS PUT URL), `CloudLoggingPlugin`, `CloudLoggingConfig` (`provider`: `"gcs"` or `"azure"`, `artifact_path`, `object_name`), `CloudProvider`, and `CloudUploadError`. Uploads run directly via `upload(...)`, automatically on `Plugin::on_close`, or on demand through `Task::run`. Declares `Capability::Task`, `Capability::HostNet(NetScope::Any)`, and `Capability::HostFsRead(PathScope::RunOutput)`.
+Summary for AI exports: `seleniumbase-rs-plugin-cloud-logging` (v0.19.1, plugin name `"cloud-logging"`) provides `GcsUploader` (`SB_GCS_BUCKET`, `GCS_ACCESS_TOKEN`), `AzureBlobUploader` (`AZURE_BLOB_URL` SAS PUT URL), pure-Rust AWS SigV4 `S3Uploader` (`CloudProvider::S3`, `ring`-only SHA-256/HMAC-SHA256 with zero `aws-lc-sys`, superseding legacy `s3_logging_plugin`; env vars `SB_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `SB_S3_REGION`/`AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_SESSION_TOKEN`), `CloudLoggingPlugin`, `CloudLoggingConfig` (`provider`: `"gcs"`, `"azure"`, or `"s3"`, `artifact_path`, `object_name`), `CloudProvider`, and `CloudUploadError`. Uploads run directly via `upload(...)`, automatically on `Plugin::on_close`, or on demand through `Task::run`. Declares `Capability::Task`, `Capability::HostNet(NetScope::Any)`, and `Capability::HostFsRead(PathScope::RunOutput)`.
 
 </Visibility>
 
@@ -63,13 +63,35 @@ async fn upload_to_azure() -> seleniumbase_rs_plugin_cloud_logging::Result<()> {
 
 `AzureBlobUploader::from_lookup` validates that the URL has a host, account segment, container, blob name, and non-empty SAS query string before sending `PUT` with `x-ms-blob-type: BlockBlob`.
 
+### Amazon S3 & S3-compatible stores (`S3Uploader`)
+
+`S3Uploader` signs HTTP `PUT` requests using pure-Rust AWS Signature Version 4 backed strictly by `ring` (SHA-256 and HMAC-SHA256) with no `aws-lc-sys` or C/C++ build dependency. `Debug` prints only `bucket`, `region`, and `endpoint`, never secret keys or session tokens.
+
+Environment variables read by `S3Uploader::from_env()` (or injected via `S3Uploader::from_lookup(|name| ...)`):
+
+- Required: `SB_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+- Optional: `SB_S3_REGION` or `AWS_REGION` (defaults to `"us-east-1"`), `AWS_ENDPOINT_URL` (uses path-style `<endpoint>/<bucket>/<key>` addressing for MinIO, LocalStack, and R2), and `AWS_SESSION_TOKEN` (STS temporary credentials)
+
+```rust
+use seleniumbase_rs_plugin_cloud_logging::S3Uploader;
+
+async fn upload_to_s3() -> seleniumbase_rs_plugin_cloud_logging::Result<()> {
+    let uploader = S3Uploader::from_env()?;
+    uploader
+        .upload("latest_logs/last_run.log", "seleniumbase/logs/session.log")
+        .await
+}
+```
+
+Accessors: `uploader.bucket()`, `uploader.region()`, and `uploader.endpoint()`.
+
 ## Using `CloudLoggingPlugin`
 
 `CloudLoggingPlugin` implements `Plugin`, `Configurable`, and `Task`:
 
 - **Configuration (`[plugins.cloud-logging]`)**:
-  - `provider`: `"gcs"` (default) or `"azure"`.
+  - `provider`: `"gcs"` (default, `CloudProvider::Gcs`), `"azure"` (`CloudProvider::Azure`), or `"s3"` (`CloudProvider::S3`).
   - `artifact_path`: optional local file path uploaded automatically in `on_close` (or used as default by `Task::run`).
-  - `object_name`: optional GCS object name (defaults to the local filename when omitted).
+  - `object_name`: optional object key/name for GCS and S3 uploads (defaults to the local filename when omitted).
 - **Capabilities**: `Capability::Task`, `Capability::HostNet(NetScope::Any)`, `Capability::HostFsRead(PathScope::RunOutput)`.
-- **Error type**: `CloudUploadError` (`MissingEnv`, `InvalidTarget`, `Io`, `Upload { status, body }`, `Request`).
+- **Error type**: `CloudUploadError` (`MissingEnv`, `InvalidTarget`, `InvalidTargetUrl`, `Io`, `Upload { status, body }`, `Request`, `ClientInit`).

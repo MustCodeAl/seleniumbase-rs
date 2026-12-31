@@ -11,7 +11,7 @@ that matches the wrong element, a handle that went stale, one tab used by two
 flows. The habits and rules on this page are the short list that prevents them.
 
 They are written for people and for AI coding assistants. The same list is in
-[`AGENTS.md`](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/AGENTS.md)
+[`GEMINI.md`](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/GEMINI.md)
 at the root of the repository, ready to paste into the instructions of a project
 that uses the crate. It follows the checklist that `thirtyfour` publishes as
 [Reliable AI-Generated Tests](https://github.com/stevepryde/thirtyfour/blob/main/docs/src/getting-started/reliable-tests.md),
@@ -99,7 +99,7 @@ use seleniumbase_rs::{BaseCase, Result};
 
 async fn save_with_fixed_sleep(sb: &mut BaseCase) -> Result<()> {
     sb.click("#save").await?;
-    sb.sleep(3.0).await; // too long when fast, too short when slow (note: sleep is infallible, no ?)
+    sb.sleep(Duration::from_secs(3)).await; // too long when fast, too short when slow (note: sleep is infallible, no ?)
     Ok(())
 }
 ```
@@ -462,12 +462,12 @@ page.locator("#status").expect().to_have_text("Saved").await?;
 
 ```rust Avoid
 sb.click("#save").await?;
-sb.sleep(3.0).await; // too long when fast, too short when slow
+sb.sleep(Duration::from_secs(3)).await; // too long when fast, too short when slow
 ```
 
 </CodeGroup>
 
-To change how long everything waits, set the default once (`sb.set_timeout(30).await?`)
+To change how long everything waits, set the default once (`sb.set_timeout(Duration::from_secs(30)).await?`)
 or narrow it for one locator (`page.locator(..).with_timeout(Duration::from_secs(30))`).
 A wait that runs out fails with `ErrorKind::WaitTimeout`, which names the
 selector and the state it waited for. [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions)

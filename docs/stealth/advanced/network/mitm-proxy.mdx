@@ -11,34 +11,21 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Visibility for="agents">
 
-Summary for AI exports: `network::tls_server` makes an ephemeral P-256 certificate authority in memory and issues one-day leaves for single host names. `network::mitm::MitmProxy` is a loopback forward proxy that requires a random `Proxy-Authorization` token, ends the browser's TLS with a leaf of that CA and replays each request through the impersonating client, so the origin sees the measured `ClientHello`, HTTP/2 start, and header spelling (and optional upstream HTTP/3 via `MitmOptions::http3_mode(Http3Mode)`). `configure_launch` points Chromium-family launches at it, while Firefox uses `firefox_mitm_policy()` (`FirefoxMitmPolicy`), `configure_firefox_browser_config`, and BiDi `network.continueWithAuth` (`register_firefox_bidi_auth_intercept` / `handle_bidi_auth_event`). Only WebSocket upgrades are relayed; browser-leg QUIC stays off.
+Summary for AI exports: `network::tls_server` creates an ephemeral P-256 `EphemeralCa` in memory with a Base64 SHA-256 SPKI pin and on-demand per-host leaf certificates. `network::mitm::MitmProxy` is a loopback forward proxy backed by a layered server pipeline: constant-time `Proxy-Authorization` checks, peek-ahead TLS `ClientHello` inspection, on-demand leaf certificate minting, DNS-level SSRF enforcement via `NetworkAccess` (`PublicOnly` default, `AllowPrivate`, `AllowList`), HTTP/1.1 + HTTP/2 + WebSocket (`ws://`/`wss://`) relay through `WireClient` under `Http3Policy`, optional loopback QUIC/HTTP/3 MITM via `QuicMitmPolicy` (`Auto` default, `Required`, `Disabled`, with `is_quic_active()` and `quic_addr()`), atomic `swap_proxy` and `swap_wire_format`, and graceful connection drain scopes (`shutdown(grace)`). `configure_launch` points Chromium launches at it, while Firefox uses `firefox_mitm_policy()` (`FirefoxMitmPolicy`), `configure_firefox_browser_config`, and BiDi `network.continueWithAuth`.
 
 </Visibility>
 
-## The ephemeral-CA TLS server
+## The ephemeral CA (`EphemeralCa`)
 
-`network::tls_server` is the building block under `capture_h2` and under
-[`MitmProxy`](#mitmproxy). `EphemeralCa::generate()` creates a P-256
-certificate authority in memory for the life of one process. `leaf_for(host,
-now)` issues a leaf for one DNS name or IP address (never a wildcard), cached in
-a count-bounded <Tooltip tip="Least recently used: when the cache is full, the entry used longest ago is dropped.">LRU</Tooltip>. `acceptor(&[ALPN_HTTP1])` builds the BoringSSL server
-context (TLS 1.2 and 1.3, no session resumption), and `accept` runs one
-handshake and refuses the connection when the client's <Tooltip tip="Server Name Indication: the host name a client states in its TLS handshake.">SNI</Tooltip> names another host.
+`network::tls_server` is the certificate authority layer under `capture_h2` and [`MitmProxy`](#mitmproxy). `EphemeralCa::generate()` (or `EphemeralCa::generate_with(CaOptions)`) creates a P-256 certificate authority strictly in memory for the life of one process. It computes a Base64 SHA-256 SPKI pin (`ca.spki_launch_arg()`) for Chromium and exports temporary PEM files (`FirefoxMitmPolicy::from_ca(&ca)`) for Firefox, while minting short-lived per-host leaf certificates on demand inside a bounded cache as incoming TLS and QUIC handshakes arrive.
 
 ```rust
-use std::time::SystemTime;
-use seleniumbase_rs_stealth::network::tls_server::{
-    accept, acceptor, EphemeralCa, ALPN_HTTP1, DEFAULT_HANDSHAKE_TIMEOUT,
-};
+use seleniumbase_rs_stealth::advanced::{CaOptions, EphemeralCa};
 
-async fn demo(tcp: tokio::net::TcpStream) -> Result<(), Box<dyn std::error::Error>> {
-    let ca = EphemeralCa::generate()?;
+fn demo() -> Result<(), Box<dyn std::error::Error>> {
+    let ca = EphemeralCa::generate_with(CaOptions::default())?;
     let chrome_flag = ca.spki_launch_arg(); // pass to Chrome together with --user-data-dir
-    let server = acceptor(&[ALPN_HTTP1])?;
-    let host = url::Host::parse("example.com")?;
-    let leaf = ca.leaf_for(&host, SystemTime::now())?;
-    let tls = accept(&server, &leaf, tcp, DEFAULT_HANDSHAKE_TIMEOUT).await?;
-    drop((chrome_flag, tls));
+    assert!(chrome_flag.starts_with("--ignore-certificate-errors-spki-list="));
     Ok(())
 }
 ```
@@ -156,43 +143,33 @@ Firefox rejects embedded credentials in proxy URLs and does not use `--ignore-ce
 - `mitm.configure_firefox_browser_config(config)` sets `session.bidi = true` and points `browser.proxy.server` at `http://127.0.0.1:<port>`.
 - `mitm.register_firefox_bidi_auth_intercept(&session)` + `mitm.handle_bidi_auth_event(&session, &event)` (or `answer_bidi_auth`) answers `BidiNetworkEvent::AuthRequired` challenges via `network.continueWithAuth`.
 
-### What the proxy does with each connection
+### How the loopback MITM proxy pipeline works
+
+Every browser connection traverses a layered in-process server pipeline:
 
 <Steps>
 
-<Step title="Authenticate" icon="key">
+<Step title="Authenticate and enforce destination policy" icon="key">
 
-It requires `Proxy-Authorization: Basic` with a random 128-bit token (user
-name `sb`), compared in constant time, and answers `407` otherwise. Chrome
-gets the token through `ProxyAuth` over `Fetch.authRequired`, so it is never
-on Chrome's command line.
+Each `CONNECT` or absolute-form request requires `Proxy-Authorization: Basic` with a random 128-bit token (username `sb`), compared in constant time; missing or mismatched credentials get `407`. Before dialing upstream, the DNS resolver enforces `MitmOptions::network_access(NetworkAccess)`: `NetworkAccess::PublicOnly` (default) blocks `localhost`, loopback, RFC 1918 private ranges, link-local, CGNAT, multicast, and cloud-metadata IPs. Use `NetworkAccess::AllowPrivate` or `NetworkAccess::AllowList(hosts)` for local staging or test servers.
 
 </Step>
 
-<Step title="Refuse what it cannot intercept" icon="ban">
+<Step title="Peek the TLS or QUIC ClientHello" icon="magnifying-glass">
 
-It refuses a target it cannot intercept with an empty `502` and closes the
-connection. Nothing is ever tunnelled blind: a tunnel whose first bytes are
-neither a TLS handshake for the `CONNECT` host nor a plain-text WebSocket
-handshake (`ws://`, see [WebSocket](#websocket)) is closed.
+On accepted `CONNECT` tunnels, `MitmProxy` peeks the first bytes without consuming them. A TLS `ClientHello` is inspected for SNI and ALPN before completing the browser-side handshake; plain-text `GET` upgrades are routed to the `ws://` WebSocket relay; anything else is refused rather than tunnelled blind. On the optional loopback UDP listener (`QuicMitmPolicy::Auto` or `Required`), incoming UDP datagrams pass admission limits and a QUIC `ClientHello` peek extracts SNI before routing.
 
 </Step>
 
-<Step title="End the browser's TLS" icon="lock">
+<Step title="Mint a per-host leaf cert and terminate browser TLS" icon="lock">
 
-It answers `200` and ends the browser's TLS with a leaf for exactly the
-`CONNECT` host. The browser leg offers <Tooltip tip="Application-Layer Protocol Negotiation: the handshake field that agrees on HTTP/1.1 or HTTP/2.">ALPN</Tooltip> `http/1.1` only, and the SNI must
-name the same host.
+Using the peeked SNI, `EphemeralCa` mints a short-lived leaf certificate for that exact host in memory (cached in a bounded table) and terminates the browser-side TLS or QUIC session. Neither the CA key nor leaf keys touch disk.
 
 </Step>
 
-<Step title="Replay each request" icon="paper-plane">
+<Step title="Replay upstream via WireClient and drain gracefully" icon="paper-plane">
 
-It reads each request, drops the hop-by-hop and proxy headers, keeps Chrome's
-header order, adds the HTTP/2-only `priority` header from the measured table,
-and sends the request upstream with certificate verification on. The reply
-streams back without being buffered whole. An upstream failure, an untrusted
-certificate included, is an empty `502`.
+The inner HTTP/1.1, HTTP/2, WebSocket (`ws://`/`wss://`), or HTTP/3 request strips hop-by-hop and proxy headers, preserves browser header order and spelling, appends the measured HTTP/2 `priority` header where applicable, and forwards upstream through `WireClient` (shaping the measured BoringSSL `ClientHello`, HTTP/2 frames, and HTTP/3 negotiation under `MitmOptions::http3(Http3Policy)`). Every active TCP, WebSocket, and QUIC task runs inside a graceful drain scope so `MitmProxy::shutdown(grace)` stops new accepts, waits up to `grace` for in-flight requests, and aborts stragglers cleanly.
 
 </Step>
 
@@ -215,15 +192,12 @@ again (a `Result`) with the proxy set, makes the proxy's priming page
 the start page (see [the priming page](#the-priming-page)) and adds
 `mitm.launch_args()`:
 
-- the `--ignore-certificate-errors-spki-list` switch with the leaf pin only (never
-  the CA pin),
+- the `--ignore-certificate-errors-spki-list` switch with the ephemeral SPKI pin,
 - `--proxy-bypass-list=<-loopback>` so loopback hosts go through the proxy too, and
-- `--disable-quic`.
+- `--disable-quic` when QUIC MITM is inactive (`QuicMitmPolicy::Disabled`, or if UDP binding fell back under `QuicMitmPolicy::Auto`). When `mitm.is_quic_active()` is `true`, `--disable-quic` is omitted so browser HTTP/3 traffic can traverse the loopback UDP listener (`mitm.quic_addr()`).
 
-Because that switch trusts any chain that carries the pinned key (see
-[the CA section](#the-ephemeral-ca-tls-server)), the pin is safe only while every
-connection of the profile ends at the proxy. Without the last two switches a
-loopback server or a QUIC connection would reach Chrome directly.
+Because the SPKI switch trusts any chain that carries the pinned key (see
+[the CA section](#the-ephemeral-ca-ephemeralca)), keep the browser profile bound to the proxy.
 
 <Warning>
 
@@ -300,10 +274,14 @@ Each direction of a relayed WebSocket. Range: at least 1.
 
 </ParamField>
 
-`trust_upstream_root(der)` adds a root for upstream verification; once one is
-added, only the added roots are trusted, not the built-in web roots, and
-verification is never turned off. `resolve(host, addr)` pins a host name for the
-upstream client, and `ca(Arc<EphemeralCa>)` shares a CA.
+Policy and trust setters on `MitmOptions`:
+
+- `network_access(NetworkAccess)`: controls allowed destinations (`PublicOnly` default, `AllowPrivate`, or `AllowList(Vec<String>)`).
+- `http3(Http3Policy)`: controls upstream HTTP/3 negotiation (`Auto` default, `Prefer`, `Force`, `Disabled`).
+- `quic_mitm(QuicMitmPolicy)`: controls loopback browser-side QUIC/HTTP/3 interception (`Auto` default, `Required`, `Disabled`).
+- `add_upstream_root(der)` / `trust_upstream_root(der)`: adds a DER trust anchor for upstream verification (verification is never disabled).
+- `resolve(host, addr)`: pins a DNS hostname to a fixed `SocketAddr`.
+- `ca(Arc<EphemeralCa>)`: shares a pre-generated `EphemeralCa`.
 
 Bodies stream both ways; nothing is read whole into memory. `mitm.stats()` gives
 counts (`connections`, `tunnels`, `unauthorized`, `refused`, `forwarded`,
@@ -455,7 +433,7 @@ aborts what is left; dropping the last clone stops it too.
 
 - **Upgrades other than WebSocket are refused**, and so is plain text in a
   tunnel that is not a WebSocket handshake (see [WebSocket](#websocket)).
-- Browser-leg QUIC is switched off (`--disable-quic`) so traffic cannot bypass the proxy; for upstream HTTP/3, enable `features = ["http3"]` and configure `MitmOptions::http3_mode(Http3Mode)` (`AltSvc`, `PreferHttp3`, or `StrictHttp3`), `http3_alt_svc(true)`, `http3_cooldown(Duration)`, and `http3_helper(path)` (routed via `sbrs-h3d`).
+- Browser-leg QUIC interception is controlled by `MitmOptions::quic_mitm(QuicMitmPolicy)` (`Auto` default, `Required`, `Disabled`). When QUIC MITM is inactive, `launch_args()` adds `--disable-quic` so browser traffic cannot bypass the proxy over UDP. Upstream HTTP/3 negotiation is controlled independently by `MitmOptions::http3(Http3Policy)`.
 - **The first request to an HTTP/1.1-only origin carries an HTTP/2 `priority`
   header.** The upstream protocol is settled by ALPN after the request was
   prepared, and the first request to an origin is prepared for HTTP/2. The proxy
@@ -483,7 +461,7 @@ WebSocket library on the site's side): the echo, a handshake completed by
 site, the handshake's header order, a WebSocket through an egress proxy with its
 credentials, and the hostile inputs (half upgrades, other
 protocols, a body, an oversize frame, an idle peer, a name resolving to loopback
-without `allow_private_destinations`, a handshake outside a tunnel, and a proxy
+without `NetworkAccess::AllowPrivate`, a handshake outside a tunnel, and a proxy
 that stops under an open WebSocket).
 
 For `ws://` they run a plain-text echo site:
@@ -529,11 +507,7 @@ Only the first test compares the browser with the measured
 
 ## How these types are imported
 
-`MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`, `EphemeralCa`, `CaOptions`,
-`LeafCert` and `TlsServerError` are re-exported at `seleniumbase_rs_stealth::network`.
-The module paths used above (`network::mitm`, `network::tls_server`) are the same
-types. The feature is `network`; without it the module does not exist, and the first
-build compiles BoringSSL.
+`MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`, `EphemeralCa`, `CaOptions`, and `TlsServerError` are exported at `seleniumbase_rs_stealth::network` and `seleniumbase_rs_stealth::advanced` (with `QuicMitmPolicy`, `NetworkAccess`, and `Http3Policy` also in `seleniumbase_rs_stealth::prelude::*`). All require `features = ["network"]`, which compiles BoringSSL on the first build.
 
 ## Where to go next
 

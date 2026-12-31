@@ -75,7 +75,7 @@ fn main() -> Result<(), seleniumbase_rs::SeleniumBaseError> {
 | `EnginePatch::balanced()` | `PatchPreset::Balanced` | Scrubs `cdc_` props, randomizes prefixes, removes core webdriver markers; creates `.orig` backup. |
 | `EnginePatch::all()` | `PatchPreset::All` | Adds `{window.cdc...;}` blocks, `ChromeDriver`/`EdgeDriver` versions, `navigator.webdriver`, `HeadlessChrome`, `domAutomation`, extended driver globals, `kAutomationControlled`, `enable-automation`, `webdriver-active`, and CDP evaluation markers; creates `.orig` backup. |
 | `EnginePatch::aggressive()` | `PatchPreset::Aggressive` | Everything in `all()` plus neutralizing automation `//# sourceURL=` comments; creates `.orig` backup. |
-| `EnginePatch::no_backup()` | — | Same flags as `all()` without creating `.orig` backup (CI/ephemeral binaries). |
+| `EnginePatch::no_backup()` |, | Same flags as `all()` without creating `.orig` backup (CI/ephemeral binaries). |
 | `EnginePatch::chrome_binary()` | `PatchPreset::ChromeBinary` | Browser binary preset for cached copies (`ChromeBinaryPatcher`), skipping chromedriver-only `cdc_` / version passes and disabling `.orig` backup. |
 
 Custom equal-length rules preserve Mach-O, ELF, and PE section offsets:

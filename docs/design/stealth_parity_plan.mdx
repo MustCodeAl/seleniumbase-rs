@@ -3,14 +3,36 @@ title: "Stealth parity plan: stealthscraper-rs features, JA3/JA4 and Akamai impe
 sidebarTitle: "Stealth parity plan"
 ---
 
-> **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). This plan is kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
+> **Moved and unified:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`), and in v0.19.0 HTTP/1.1, HTTP/2, and HTTP/3 unified in-process on `phantom-http 0.8.1` + `phantom-btls`. The lower sections of this plan are preserved as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
 
-Status: **completed and extended to multi-browser wire, HTTP/3, BiDi, live-version
-alignment, and session handoff through v0.17.0**. All original work packages
-(WP0 to WP19) shipped and were later unified into the 4-layer
-`seleniumbase-rs-stealth` crate (`v0.17.0`).
+Status: **completed and extended through v0.19.0**. All original work packages
+(WP0 to WP19) shipped and evolved inside the 4-layer `seleniumbase-rs-stealth`
+crate (`v0.19.0`, pinned to `seleniumbase-rs` `v0.19.1` and `antibot-detector`
+`v0.19.1`).
 
-## Outcome in v0.17.0
+## Outcome in v0.19.0
+
+- **Unified in-process `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"` wire & HTTP/3 stack**:
+  replaced separate TLS/HTTP2 and out-of-process HTTP/3 stacks with one shared
+  in-process BoringSSL stack across `WireFormat`, `MitmProxy`, `HttpSession`,
+  `HybridSession`, and native `Http3Client` / `Http3Pool`. Promoted
+  `DEFAULT_PROFILE` to `"chrome-159-macos"` across all 30 catalog entries and
+  added `Http3Request::alt_port(u16)` for RFC 7838 `Alt-Svc` port routing
+  without mutating `:authority` or TLS SNI.
+- **Session, UA, and challenge consolidation**: extracted internal `SessionDriver`
+  (`session::driver`) across `CdpSession` and `HybridSession`, unified User-Agent
+  parsing onto `UserAgentInfo::parse` (`identity::ua`), delegated challenge
+  detection to `antibot-detector::challenge` (`v0.19.1`), consolidated
+  `StealthScriptBundle` onto the 34-pass `EvasionRegistry`, and removed unused
+  `client::reactor` and `client::uc` wrappers.
+- **Security & API ergonomics**: added opt-in SSRF redirect guard
+  `RedirectTargetPolicy::{AllowAll, PublicOnly}` (`HttpSessionOptions::redirect_target_policy`),
+  replaced raw boolean header casing with `HeaderCasing::{Preserve, Lowercase}`
+  in `network::convert`, enforced RFC 6265bis Schemeful Same-Site checks,
+  stripped body headers on body-dropping `301`/`302`/`303` redirects, and
+  switched crate-root re-exports to explicit feature-gated items.
+
+## Earlier multi-browser milestones (v0.17.0)
 
 - **14 measured multi-browser wire profiles (`src/network/spec/measured/`)**:
   expanded beyond the initial Chrome 155 macOS capture to cover Chrome (macOS,
@@ -26,10 +48,10 @@ alignment, and session handoff through v0.17.0**. All original work packages
   `PRESET_CHROMIUM_MAJOR` are `159` (`CHROMIUM_MAJORS = [156..=159]`), with
   verified full versions `158.0.8127.110` (`Not.A/Brand` `24`) and
   `159.0.8154.59`.
-- **HTTP/3 sidecar (`h3d/` / `sbrs-h3d`)**: upgraded to `phantom-http = "=0.7.1"`
-  (default `chrome-158-macos`, adding verified Chrome 157/158, Edge 157, Brave
-  157/158, and Opera 139 entries) with typed `H3WireError` and
-  `InitialPacketError` capture diagnostics.
+- **HTTP/3 capture diagnostics**: added typed `H3WireError` and
+  `InitialPacketError` diagnostics alongside verified multi-browser HTTP/3
+  catalog coverage (now running natively in-process on `phantom-http = "=0.8.1"`
+  with 30 catalog entries and `"chrome-159-macos"` default in `v0.19.0`).
 - **Firefox MITM and BiDi auth (`network::mitm`, `network::tls_server`)**:
   `EphemeralCa::{certificate_der, certificate_pem}` and `FirefoxMitmPolicy` /
   `FirefoxMitmFiles` generate Mozilla Enterprise `policies.json`

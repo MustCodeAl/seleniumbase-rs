@@ -25,7 +25,7 @@ starts.
 
 <Visibility for="agents">
 
-Summary for AI exports: extractor is a built-in core plugin (`seleniumbase-rs-plugins` v0.17.0, feature `plugin-extractor`, name `extractor`) for Chromium on the pure CDP engine. Options live in `[plugins.extractor]`: `min_repeats` (3, from 2 to 1000), `max_nodes` (20000, from 100 to 1000000), `max_fields` (64, from 1 to 256), `max_records` (1000, from 1 to 100000), `max_text_chars` (100000, at most 10000000), `max_links` (1000, at most 100000), and `auto_save` (false; when `true`, saves per-page JSON artifacts under `extractor/page-NNNN.json` and dynamically declares `artifacts.write`). An unknown option is an error. Its task, run with `sbrs plugin run extractor --input FILE`, takes `{urls, extract?, delay_ms?, auto_save?}` or `{jobs, auto_save?}` (at most 10000 pages, a pause of at most 60000 ms). A job is `{url?, select?, item?, schema?, discover?, auto?, source?, fields?, wait_for?, wait_ms?, scroll_y?, markdown?, text?, links?, tables?, meta?}`. With nothing else asked it discovers the structure of the page (JSON-LD, then tables, then repeated elements) and reads it. It records one line `{index, url, title, schema, records, problems, ...}` or `{index, url, error}` for each page; the summary is `{total, ok, failed, records}`. It declares `page.evaluate`, `page.navigate`, `task`, and optional `artifacts.write` (active when `auto_save = true`), with no network or host capability. The plugin's own tests use fakes; its page script has an ignored test in headless Chrome that does not go through seleniumbase-rs.
+Summary for AI exports: extractor is a built-in core plugin (`seleniumbase-rs-plugins` v0.19.1, feature `plugin-extractor`, name `extractor`) for Chromium on the pure CDP engine. Options live in `[plugins.extractor]`: `min_repeats` (3, from 2 to 1000), `max_nodes` (20000, from 100 to 1000000), `max_fields` (64, from 1 to 256), `max_records` (1000, from 1 to 100000), `max_text_chars` (100000, at most 10000000), `max_links` (1000, at most 100000), and `auto_save` (false; when `true`, saves per-page JSON artifacts under `extractor/page-NNNN.json` and dynamically declares `artifacts.write`). An unknown option is an error. Its task, run with `sbrs plugin run extractor --input FILE`, takes `{urls, extract?, delay_ms?, auto_save?}` or `{jobs, auto_save?}` (at most 10000 pages, a pause of at most 60000 ms). A job (`Request`) is `{url?, select?, item?, schema?, discover?, auto?, source?, fields?, wait_for?, wait_ms?, scroll_y?, markdown?, text?, links?, tables?, meta?}` with typed `PageToggle` (`Disabled` / `Enabled`) fields and `impl Into<PageToggle>` setters (`text`, `links`, `tables`, `meta`, `scroll_y`, `markdown`) preserving boolean JSON wire format. Offline helpers in `extractor::html` include `html_to_markdown`, `html_to_markdown_with` (`MarkdownOptions`, `LinkHandling::{Preserve, Strip}`, `ImageHandling::{Preserve, Strip}`), `PageMetadata`, `extract_json_ld`, `TableData`, `extract_tables(html) -> Vec<TableData>`, and `FormData`; `extractor::ai` exports `AiPromptBuilder` and `OutputShape::{Object, Array}`. With nothing else asked it discovers the structure of the page (JSON-LD, then tables, then repeated elements) and reads it. It records one line `{index, url, title, schema, records, problems, ...}` or `{index, url, error}` for each page; the summary is `{total, ok, failed, records}`. It declares `page.evaluate`, `page.navigate`, `task`, and optional `artifacts.write` (active when `auto_save = true`), with no network or host capability.
 
 </Visibility>
 
@@ -424,19 +424,33 @@ needs no page at all, so the typing (`number`, `money`, `date`, `url`) and the
 
 The standalone HTML extraction helpers live in `seleniumbase-rs-plugin-extractor::html` (with typed errors in `ExtractError`):
 
-- **`html::markdown`**: `html_to_markdown(html)` and `html_to_markdown_with(html, &MarkdownOptions)` strip `<script>`, `<style>`, `<nav>`, `<footer>`, `<aside>`, and `<form>` noise for clean LLM/RAG Markdown.
+- **`html::markdown`**: `html_to_markdown(html)` and `html_to_markdown_with(html, &MarkdownOptions)` strip `<script>`, `<style>`, `<nav>`, `<footer>`, `<aside>`, and `<form>` noise for clean LLM/RAG Markdown. `MarkdownOptions::strip_links(impl Into<LinkHandling>)` and `strip_images(impl Into<ImageHandling>)` accept typed semantic enums (`LinkHandling::{Preserve, Strip}`, `ImageHandling::{Preserve, Strip}`) or `bool` via `From<bool>`.
 - **`html::metadata`**: `PageMetadata` extracts title, meta description, canonical URL, and Open Graph tags.
 - **`html::json_ld`**: `extract_json_ld` and `extract_json_ld_raw` parse embedded `<script type="application/ld+json">` blocks.
-- **`html::table`**: `TableData` parses HTML `<table>` elements into structured rows.
+- **`html::table`**: `TableData` and `html::extract_tables(html_text: &str) -> Vec<TableData>` extract every non-empty `<table>` in a single parse pass, inspecting direct table-section rows and direct `<th>`/`<td>` children so `<th scope="row">` cells stay aligned and nested tables do not corrupt outer tables.
 - **`html::form`**: `FormData` converts typed Serde structs into HTML form field mappings.
 
-### Optional `ai` feature (`AiPromptBuilder`)
+### Typed `Request` toggles (`PageToggle`)
 
-Enable `features = ["ai"]` on `seleniumbase-rs-plugin-extractor` for provider-agnostic LLM extraction without bundling an HTTP client or vendor SDK:
+In Rust (`v0.19.1`), optional page-part fields on `extractor::Request` (`text`, `links`, `tables`, `meta`, `scroll_y`, `markdown`) use `PageToggle` (`PageToggle::Disabled` default, `PageToggle::Enabled`) with `From<bool>` / `Into<bool>` compatibility so JSON/TOML payloads keep plain boolean values (`"markdown": true`). Builder setters (`Request::text`, `links`, `tables`, `meta`, `scroll_y`, `markdown`) accept `impl Into<PageToggle>`:
+
+```rust
+use seleniumbase_rs_plugin_extractor::{PageToggle, Request};
+
+let request = Request::default()
+    .markdown(PageToggle::Enabled)
+    .tables(true);
+assert!(request.markdown.is_enabled());
+assert!(request.tables.is_enabled());
+```
+
+### Optional `ai` feature (`AiPromptBuilder` & `OutputShape`)
+
+Enable `features = ["ai"]` on `seleniumbase-rs-plugin-extractor` for provider-agnostic LLM extraction without bundling an HTTP client or vendor SDK. `AiPromptBuilder::expect_array(impl Into<OutputShape>)` accepts `OutputShape::Object` (default), `OutputShape::Array`, or `bool`:
 
 ```rust
 use seleniumbase_rs_plugin_extractor::ai::{
-    AiPromptBuilder, parse_ai_records, parse_ai_response,
+    AiPromptBuilder, OutputShape, parse_ai_records, parse_ai_response,
 };
 use seleniumbase_rs_plugin_extractor::html::html_to_markdown;
 use serde_json::json;
@@ -448,6 +462,7 @@ let prompt = AiPromptBuilder::new()
         "properties": { "name": { "type": "string" }, "price": { "type": "string" } }
     }))
     .content(md)
+    .expect_array(OutputShape::Object)
     .max_content_chars(4000)
     .build()?;
 

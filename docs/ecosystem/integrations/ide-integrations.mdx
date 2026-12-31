@@ -7,7 +7,7 @@ keywords: ["ide", "antigravity", "jetbrains", "rustrover", "neovim", "vscode", "
 
 <Visibility for="agents">
 
-Summary for AI exports: External IDE templates, the Neovim Lua helper, and the 5-command TypeScript Raycast extension live in the companion repository (`https://github.com/MustCodeAl/seleniumbase-rs-companion`, `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`), not in core `seleniumbase-rs/contrib/`. For automatic MCP client registration across 46 AI clients, run `sbrs-mcp install <client>` (e.g. `antigravity`, `jetbrains`, `mcphub-nvim`, `vscode`, `zed`, `raycast`). For the official Antigravity/Claude/Codex plugin bundle, install from `plugins/seleniumbase-rs/` in `seleniumbase-rs`.
+Summary for AI exports: External IDE templates, the Neovim Lua helper, and the modular 5-command TypeScript Raycast extension live in `seleniumbase-rs-companion` v0.2.0 (`https://github.com/MustCodeAl/seleniumbase-rs-companion`, `integrations/{antigravity,jetbrains,neovim,raycast,vscode,zed}/`), not in core `seleniumbase-rs/contrib/`. For automatic MCP client registration across 46 AI clients, run `sbrs-mcp install <client>` (e.g. `antigravity`, `jetbrains`, `mcphub-nvim`, `vscode`, `zed`, `raycast`). For the official Antigravity/Claude/Codex plugin bundle, install from `plugins/seleniumbase-rs/` in `seleniumbase-rs`.
 
 </Visibility>
 
@@ -190,8 +190,8 @@ Task definitions (`integrations/zed/tasks.json`, copied to `.zed/tasks.json` or 
 
 ## Raycast extension
 
-`integrations/raycast/` in the companion repo is a Raycast extension for macOS
-and Windows that drives local `sbrs` and `sbrs-mcp` binaries without shell
+`integrations/raycast/` in `seleniumbase-rs-companion` (`v0.2.0`) is a modular Raycast extension for macOS
+and Windows (`src/lib/{devtools,mcp,plugins,preferences,sbrs,workspace}.ts`) that drives local `sbrs` and `sbrs-mcp` binaries without shell
 interpolation.
 
 ### Commands
@@ -247,4 +247,4 @@ Then open **Manage MCP Servers** in Raycast and run **Import MCP Servers** on
 
 - [MCP servers](/ecosystem/mcp/server) for all 46 supported clients, `sbrs-mcp audit`, and Streamable HTTP.
 - [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui) for `apps/sbrs-desktop`, Commander TUI, and native `gui` helpers.
-- [Web Studio](/ecosystem/integrations/web-studio) for `MustCodeAl/seleniumbase-rs-web` (Actix Web 4 + Pure CDP browser studio).
+- [Web Studio](/ecosystem/integrations/web-studio) for `MustCodeAl/seleniumbase-rs-web` (`axum 0.8` + Pure CDP browser studio `v0.19.0`).

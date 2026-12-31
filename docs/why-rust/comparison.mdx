@@ -93,7 +93,7 @@ These Python and Node tools focus on not looking automated. Core `seleniumbase-r
 
 ### HTTP impersonation clients (curl-impersonate, wreq and similar)
 
-They make a plain HTTP client look like a browser at the TLS level, without a browser. `seleniumbase-rs-stealth` exposes this through its `network` (and optional `http3`) layer, which wraps wreq on BoringSSL with measured multi-browser profiles (Chrome, Firefox, Safari, Edge, Brave, and Opera across desktop and mobile), custom JA3/JA4/Akamai inputs, and a way to solve a challenge
+They make a plain HTTP client look like a browser at the TLS level, without a browser. `seleniumbase-rs-stealth` exposes this through its `network` (and optional `http3`) layer, which wraps `phantom-http` and `phantom-btls` on BoringSSL in-process with measured multi-browser profiles (Chrome, Firefox, Safari, Edge, Brave, and Opera across desktop and mobile), custom JA3/JA4/Akamai inputs, and a way to solve a challenge
 in the browser and continue over HTTP. It is still young and verified primarily against local loopback servers rather than live anti-bot services. If you want a standalone HTTP client outside this ecosystem, use one of those libraries directly.
 
 ## At a glance

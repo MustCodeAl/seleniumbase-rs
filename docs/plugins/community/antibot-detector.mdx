@@ -6,13 +6,13 @@ description: "Multi-signal detection plugin identifying Cloudflare, DataDome, Ak
 
 <Visibility for="agents">
 
-Summary for AI exports (antibot-detector Plugin): Multi-signal detection plugin identifying Cloudflare, DataDome, Akamai, Kasada, PerimeterX, Imperva, AWS WAF, FingerprintJS, reCAPTCHA, and hCaptcha. Badges/requirements: Community plugin, no unsafe. Topics covered: Supported providers; Install; Usage. Key APIs/items on this page: `BotProtectionKind`, `ProtectionCategory`, `SignalKind`, `Cloudflare`, `cf_clearance`, `__cf_bm`, `__cfwaitingroom`, `DataDome`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (antibot-detector Plugin): Multi-signal detection plugin and unconditional zero-allocation HTTP challenge engine (`antibot_detector::challenge`) identifying Cloudflare, DataDome, Akamai, Kasada, PerimeterX, Imperva, AWS WAF, GeeTest, FingerprintJS, reCAPTCHA, hCaptcha, and Friendly Captcha. Badges/requirements: Community plugin, no unsafe. Key APIs/items on this page: `AntibotDetector`, `BotProtectionKind`, `ProtectionCategory`, `SignalKind`, and `antibot_detector::challenge::{ProtectionVendor, ChallengeKind, WidgetKind, ResponseView, ChallengeDetection, ChallengeEvidence, detect, detect_response, detect_all_responses, clearance_cookie, DEFAULT_CHALLENGE_MARKERS, MAX_SCAN_BYTES}` (single-pass Aho-Corasick DFA compiled unconditionally even with `default-features = false`). Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`).
 
 </Visibility>
 
 <Badge color="purple">Community plugin</Badge> <Badge color="green">no unsafe</Badge>
 
-`antibot-detector` (`plugins/antibot-detector` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) performs multi-signal static and runtime analysis over page HTML, scripts, iframes, cookies, and response headers to classify anti-bot vendors, WAFs, CAPTCHAs, and fingerprinting scripts.
+`antibot-detector` (`plugins/community/antibot-detector` in [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)) performs multi-signal static and runtime analysis over page HTML, scripts, iframes, cookies, and response headers to classify anti-bot vendors, WAFs, CAPTCHAs, and fingerprinting scripts. It also ships the unified, zero-allocation `antibot_detector::challenge` HTTP challenge engine shared by `antibot-detector` rules, `proxy-health`, and `seleniumbase-rs-stealth`.
 
 ## Supported providers
 
@@ -34,7 +34,7 @@ Summary for AI exports (antibot-detector Plugin): Multi-signal detection plugin 
 cargo add antibot-detector --git https://github.com/MustCodeAl/seleniumbase-rs-plugins
 ```
 
-The default `plugin` feature enables `seleniumbase-rs-plugin` (`Plugin` and `Task` integration). Disable default features if you only want pure HTML/cookie/header analysis (`default-features = false`).
+The default `plugin` feature enables `seleniumbase-rs-plugin` (`Plugin` and `Task` integration). Disable default features (`default-features = false`) for pure HTML/cookie/header analysis and the `antibot_detector::challenge` DFA engine with zero `seleniumbase-rs` or `seleniumbase-rs-plugin` dependency.
 
 ## Usage
 
@@ -80,6 +80,48 @@ let outcome = run_task(
 println!("outcome: {outcome:?}");
 # Ok(())
 # }
+```
+
+## Unified zero-alloc challenge engine (`antibot_detector::challenge`)
+
+`antibot_detector::challenge` compiles unconditionally (even with `default-features = false`) and scans HTTP responses in a single allocation-free ASCII case-insensitive Aho-Corasick DFA pass capped at `MAX_SCAN_BYTES` (1 MiB). Passive vendor headers, embedded CAPTCHA widgets, or bare `HTTP 403` statuses are recorded as evidence while still returning `ChallengeKind::Clear` (or `None` from `detect_response`), avoiding false positives on normal login forms.
+
+### Core types & functions
+
+| Item | Role |
+|---|---|
+| `ProtectionVendor` | `Cloudflare`, `DataDome`, `PerimeterX`, `Akamai`, `Imperva`, `Kasada`, `AwsWaf`, `GeeTest` |
+| `ChallengeKind` | `Clear`, `JsChallenge`, `Interactive`, `Blocked`, `RateLimited { retry_after_secs: Option<u64> }` (`is_challenge()`, `strength()`) |
+| `WidgetKind` | `Turnstile`, `Recaptcha`, `Hcaptcha`, `FriendlyCaptcha`, `DataDome` |
+| `ResponseView<'a>` | Borrowed view (`url`, `status`, `headers: &'a [(String, String)]`, `body: &'a str`) constructed via `ResponseView::new(...)` |
+| `ChallengeDetection` | `{ kind: ChallengeKind, evidence: ChallengeEvidence }` |
+| `ChallengeEvidence` | `{ vendor: Option<ProtectionVendor>, markers: Vec<&'static str>, widget: Option<WidgetKind> }` |
+| `detect(&ResponseView)` | Always returns a full `ChallengeDetection`, including passive vendor hints and embedded widget evidence |
+| `detect_response(&ResponseView)` | Returns `Option<ChallengeDetection>`: `Some(...)` only for active challenges, blocks, or `HTTP 429` rate limits |
+| `detect_all_responses(&[ResponseView])` | Scans a batch of responses and returns every active `ChallengeDetection` in order |
+| `clearance_cookie(vendor)` | Returns the clearance cookie proving a challenge passed (`cf_clearance`, `datadome`, `_px3`, `_abck`, `aws-waf-token`, `reese84`, or `None` for Kasada/GeeTest) |
+| `DEFAULT_CHALLENGE_MARKERS` | Canonical marker slice shared across `antibot-detector`, `proxy-health`, and `seleniumbase-rs-stealth` |
+
+```rust
+use antibot_detector::challenge::{
+    ChallengeKind, ProtectionVendor, ResponseView, clearance_cookie, detect_response,
+};
+
+let headers = vec![
+    ("cf-mitigated".to_owned(), "challenge".to_owned()),
+    ("cf-ray".to_owned(), "8abc123-IAD".to_owned()),
+];
+let view = ResponseView::new(
+    "https://example.com/",
+    403,
+    &headers,
+    "<title>Just a moment...</title>",
+);
+
+let found = detect_response(&view).expect("expected active challenge");
+assert_eq!(found.kind, ChallengeKind::JsChallenge);
+assert_eq!(found.evidence.vendor, Some(ProtectionVendor::Cloudflare));
+assert_eq!(clearance_cookie(ProtectionVendor::Cloudflare), Some("cf_clearance"));
 ```
 
 ### Configuration (`sbase_config.toml` & CLI)

@@ -6,7 +6,7 @@ description: "Complete API reference for seleniumbase_rs_stealth::identity::fing
 
 <Visibility for="agents">
 
-Summary for AI exports (Mimic Specimens & Persona Synthesis): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(mimic, randomize): Specimen, Build, Machine, Place, Rendering, Provenance, UnknownSpecimen, KNOWN_FULL_VERSIONS, Locale, and deterministic UA/Client Hints tables. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Recorded specimens (`identity::fingerprint::mimic`); Deterministic synthesis tables (`identity::fingerprint::randomize`). Key APIs/items on this page: `identity::fingerprint::mimic`, `Fingerprint`, `identity::fingerprint::randomize`, `Fingerprint::randomized`, `Specimen`, `FromStr`, `Display`, `Serialize`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Mimic Specimens & Persona Synthesis): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(mimic, randomize): Specimen, Build, Machine, Place, Rendering, Provenance, UnknownSpecimen, KNOWN_FULL_VERSIONS, Locale, and deterministic UA/Client Hints tables. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Recorded specimens (`identity::fingerprint::mimic`); Deterministic synthesis tables (`identity::fingerprint::randomize`). Key APIs/items on this page: `identity::fingerprint::mimic`, `Fingerprint`, `identity::fingerprint::randomize`, `Fingerprint::randomized`, `Specimen`, `FromStr`, `Display`, `Serialize`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -75,9 +75,9 @@ Variants: `Specimen::Build(Build)`, `Specimen::Machine(Machine)`, `Specimen::Pla
 ### `Locale` & header helpers
 
 - **`Locale`**: `{ pub tag: &'static str, pub country: &'static str, pub languages: &'static [&'static str], pub timezone: &'static str, pub latitude: f64, pub longitude: f64 }`
-  - `pub fn accept_language(&self) -> String` — formats `Accept-Language` with descending `q=0.9..=0.1` weights.
-  - `pub fn accept_language_list<S: AsRef<str>>(languages: &[S]) -> Option<String>` — builds a Chrome-style `Accept-Language` header from up to 10 language tags.
-- `pub fn locale_of_timezone(timezone: &str) -> Option<&'static Locale>` — maps an IANA timezone to the first matching `Locale` row.
+  - `pub fn accept_language(&self) -> String`, formats `Accept-Language` with descending `q=0.9..=0.1` weights.
+  - `pub fn accept_language_list<S: AsRef<str>>(languages: &[S]) -> Option<String>`, builds a Chrome-style `Accept-Language` header from up to 10 language tags.
+- `pub fn locale_of_timezone(timezone: &str) -> Option<&'static Locale>`, maps an IANA timezone to the first matching `Locale` row.
 
 ### User-Agent & Client Hints generators
 

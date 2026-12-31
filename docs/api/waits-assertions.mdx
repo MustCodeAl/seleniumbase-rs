@@ -6,7 +6,7 @@ description: "Wait for elements and text, run DOM, accessibility, Web Vitals, se
 
 <Visibility for="agents">
 
-Summary for AI exports (Waits and assertions): Wait for elements and text, run DOM, accessibility, Web Vitals, security, API, and deferred assertions. Topics covered: Waits; Assertions; Deferred assertions; Accessibility (`axe-core`); In-test API client, Web Vitals, and security checks. Key APIs/items on this page: `BaseCase`, `wait_for_element_visible`, `wait_for_text_visible`, `wait_for_ready_state_complete()`, `reset_default_timeout()`, `assert_text_visible`, `assert_text`, `assert_element_visible`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Waits and assertions): Wait for elements and text, run DOM, accessibility, Web Vitals, security, API, and deferred assertions. Topics covered: Waits; Assertions; Deferred assertions; Accessibility (`axe-core`); In-test API client, Web Vitals, and security checks. Key APIs/items on this page: `BaseCase`, `wait_for_element_visible`, `wait_for_text_visible`, `wait_for_ready_state_complete()`, `reset_default_timeout()`, `assert_text_visible`, `assert_text`, `assert_element_visible`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -26,16 +26,16 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | `wait_for_element_not_visible(selector, timeout)` | Waits for element invisible. |
 | `wait_for_element_clickable(selector, timeout)` | Waits for element clickable. |
 | `wait_for_element_absent(selector, timeout)` | Waits for element removed. |
-| `wait_for_text_visible(text, selector, timeout_secs)` | Waits until the element shows the text (pass `"body"` for the whole page). |
-| `wait_for_text_not_visible(text, selector, timeout_secs)` | Waits until the element no longer shows the text. |
-| `wait_for_text(text, selector, timeout_secs)` | Waits until the element's text contains `text`; the same as `wait_for_text_visible`. |
-| `wait_for_exact_text(text, selector, timeout_secs)` | Waits until the element's text equals `text` (whitespace at the ends ignored). |
+| `wait_for_text_visible(text, selector, timeout)` | Waits up to `timeout: Duration` until the element shows the text (pass `"body"` for the whole page). |
+| `wait_for_text_not_visible(text, selector, timeout)` | Waits up to `timeout: Duration` until the element no longer shows the text. |
+| `wait_for_text(text, selector, timeout)` | Waits up to `timeout: Duration` until the element's text contains `text`; the same as `wait_for_text_visible`. |
+| `wait_for_exact_text(text, selector, timeout)` | Waits up to `timeout: Duration` until the element's text equals `text` (whitespace at the ends ignored). |
 | `wait_for_ready_state_complete()` | Waits for `document.readyState === 'complete'`. |
-| `set_time_limit(seconds)` | Fails the test at its next open, wait or element action once it has run longer than this. |
-| `set_timeout(seconds)` | Sets the default implicit wait timeout. |
-| `set_default_timeout(seconds)` / `reset_default_timeout()` | Changes the default wait (1 to 60 seconds) and puts it back. |
-| `sleep(seconds)` | Async sleep helper. |
-| `wait(seconds)` | The same as `sleep`; takes whole or fractional seconds (`wait(2)`, `wait(0.5)`). |
+| `set_time_limit(limit)` | Fails the test at its next open, wait or element action once it has run longer than `limit: Duration` (`Duration::ZERO` clears the limit). |
+| `set_timeout(timeout)` | Sets the default wait `Duration`. |
+| `set_default_timeout(timeout)` / `reset_default_timeout()` | Changes the default wait `Duration` (clamped to `500ms..=60s`) and puts it back. |
+| `sleep(duration)` | Async sleep helper taking `std::time::Duration`. |
+| `wait(duration)` | Alias for `sleep(duration)`. |
 
 See [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions) for detailed examples.
 
@@ -46,14 +46,14 @@ See [Waits and Assertions](/guides/write-tests/utilities#waits-and-assertions) f
 | `assert_title(expected)` | Asserts page title equals `expected`. |
 | `assert_text_visible(text, selector)` | Asserts text visible. |
 | `assert_text_not_visible(text, selector)` | Asserts text not visible. |
-| `assert_text(text, selector)` | Waits for the element to show the text, then asserts it. Same as `assert_text_visible`. |
-| `assert_exact_text(text, selector)` | Asserts the element's text equals `text` exactly (whitespace at the ends ignored); waits like `assert_text`. |
+| `assert_text(text, selector)` / `assert_text_with_timeout(text, selector, timeout)` | Waits for the element to show the text, then asserts it. Same as `assert_text_visible`. |
+| `assert_exact_text(text, selector)` / `assert_exact_text_with_timeout(text, selector, timeout)` | Asserts the element's text equals `text` exactly (whitespace at the ends ignored); waits like `assert_text`. |
 | `assert_element(selector)` | Waits for the element to be visible and asserts it. Alias for `assert_element_visible`. |
 | `assert_element_visible(selector)` | Asserts element is visible. |
 | `assert_element_not_visible(selector)` | Asserts element is not visible. |
 | `assert_element_present(selector)` | Asserts element exists in the DOM, visible or hidden. |
 | `assert_element_absent(selector)` | Waits for the element to be removed from the DOM or not present (SeleniumBase parity). |
-| `assert_attribute(selector, attr, value)` | Asserts the attribute equals `value`, polling until the default timeout. |
+| `assert_attribute(selector, attr, value)` / `assert_attribute_with_timeout(selector, attr, value, timeout)` | Asserts the attribute equals `value`, polling until the default or custom `Duration` timeout. |
 | `assert_url_contains(fragment)` | Asserts current URL contains fragment. |
 | `assert_url(expected)` | Asserts current URL equals `expected`. |
 | `assert_non_empty_text(selector)` | Asserts the element's trimmed text is non-empty. |
@@ -77,12 +77,12 @@ is called. Useful for soft assertions.
 
 | Method | Description |
 |--------|-------------|
-| `deferred_assert_element(selector)` | Checks the element is visible; records a failure if not. |
-| `deferred_assert_text(text, selector)` | Checks the element contains the text; records a failure if not. |
-| `deferred_assert_element_present(selector)` | Checks the element is in the page, visible or not. |
-| `deferred_assert_exact_text(text, selector)` | Checks the element's text is exactly `text`. |
-| `deferred_assert_non_empty_text(selector)` | Checks the element shows some text. |
-| `deferred_check_window(name, level)` | Runs `check_window` and records a difference as a failure. |
+| `deferred_assert_element(selector)` | Checks the element is visible; returns `Ok(true)` on pass or records a failure and returns `Ok(false)`. |
+| `deferred_assert_text(text, selector)` | Checks the element contains the text; returns `Ok(true)` on pass or records a failure and returns `Ok(false)`. |
+| `deferred_assert_element_present(selector)` | Checks the element is in the page, visible or not; returns `Ok(bool)`. |
+| `deferred_assert_exact_text(text, selector)` | Checks the element's text is exactly `text`; returns `Ok(bool)`. |
+| `deferred_assert_non_empty_text(selector)` | Checks the element shows some text; returns `Ok(bool)`. |
+| `deferred_check_window(name, level)` | Runs `check_window`, returning `Ok(true)` on match or recording a difference and returning `Ok(false)`. |
 | `process_deferred_asserts()` | Fails if any deferred assertion failed. |
 
 ## Accessibility (`axe-core`)

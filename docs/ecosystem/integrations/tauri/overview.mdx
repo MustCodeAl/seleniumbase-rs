@@ -7,14 +7,14 @@ keywords: ["tauri", "plugin", "webdriver", "desktop", "automation", "cef", "webv
 
 <GitHub.Repo repo="MustCodeAl/tauri-plugin-sbrs-automation" />
 
-<Badge color="orange" shape="pill">Early: 0.1</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">macOS: verified</Badge> <Badge color="gray" icon="windows" shape="pill" stroke>Windows: not run yet</Badge> <Badge color="gray" icon="linux" shape="pill" stroke>Linux: not run yet</Badge>
+<Badge color="blue" shape="pill">v0.4.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">macOS: verified</Badge> <Badge color="gray" icon="windows" shape="pill" stroke>Windows: not run yet</Badge> <Badge color="gray" icon="linux" shape="pill" stroke>Linux: not run yet</Badge>
 
 A [Tauri](https://tauri.app) program meets seleniumbase-rs in one of three
 ways. Pick the one that matches your job and follow its guide.
 
 <Visibility for="agents">
 
-Summary for AI exports: three guides. Driver (`/ecosystem/tauri-driver`): a Rust test drives a Tauri app's window through the plugin's WebDriver endpoint. Client (`/ecosystem/tauri-client`): a Tauri app's own Rust code uses the `seleniumbase-rs` library to start and drive a separate browser, called from the window with `invoke`. Browser (`/ecosystem/tauri-browser`): a test attaches to the app's own Chromium webview (CEF or WebView2) over CDP with the plugin's `cdp` feature, or a shipped app gives its webview a fingerprint with the plugin's `stealth` feature. The route-by-route WebDriver reference is under `/ecosystem/tauri-api`.
+Summary for AI exports: `tauri-plugin-sbrs-automation` v0.4.0 (aligned with `seleniumbase-rs` v0.19.1 and `seleniumbase-rs-stealth` v0.19.0) has three guides. Driver (`/ecosystem/integrations/tauri/driver`): a Rust test drives a Tauri app's windows through the plugin's W3C WebDriver endpoint (single-session enforcement, deterministic multi-window tracking, `BuildProfile`, `ReplyOutcome`, `Bridge::sleep`). Client (`/ecosystem/integrations/tauri/client`): a Tauri app's own Rust code uses `seleniumbase-rs` to drive a separate browser via `invoke` (see the 8-browser Profile Manager example on `axum 0.8` + `tower-http`). Browser (`/ecosystem/integrations/tauri/browser`): a test attaches to the app's own Chromium webview (CEF or WebView2) over CDP with the zero-`unsafe` `cdp` feature (`CdpStealthConfig::webview2_args`, `webview2_args_with_existing`, `WebView2Args`, `cdp::WEBVIEW2_ARGS_ENV`), or a shipped app gives its webview a fingerprint with the `stealth` feature. The route-by-route WebDriver reference is under `/ecosystem/tauri-api/overview`.
 
 </Visibility>
 
@@ -68,11 +68,7 @@ crate.
 
 <Note>
 
-Early (plugin 0.1, Tauri 3 alpha). The WebDriver endpoint is verified on macOS
-with a real app. Windows and Linux have not been run yet. The CEF and WebView2
-paths (the `cdp` and `stealth` features) are verified against mock servers and
-fake channels, not against a real CEF or WebView2 app. Each guide says what was
-run.
+`tauri-plugin-sbrs-automation` `v0.4.0` (pinned to `seleniumbase-rs` `v0.19.1` and `seleniumbase-rs-stealth` `v0.19.0`, Tauri 3 alpha, Rust `1.101`). The WebDriver endpoint is verified on macOS with a real app. Windows and Linux have not been run yet. The CEF and WebView2 paths (the `cdp` and `stealth` features) are verified against mock servers and fake channels, not against a real CEF or WebView2 app. Each guide states what was run.
 
 </Note>
 
@@ -85,11 +81,8 @@ the [CDP discovery route](/ecosystem/tauri-api/cdp).
 
 ## A complete app
 
-The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager)
-is an example app. It starts browsers from its own Rust code (client), opens
-profiles in windows of its own with a fingerprint (the stealth part of the
-browser guide), and has an end-to-end test that drives its window through the
-endpoint (driver).
+The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager) (`v0.4.0`)
+is a complete example app with an `axum 0.8` + `tower-http` local API backend and encrypted Turso profile vault. It drives all 8 browsers (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Firefox`, `Safari`) from its own Rust code (client), opens profiles in app-owned CEF windows with a fingerprint (the stealth part of the browser guide), and includes an end-to-end test driving its window through the WebDriver endpoint (driver).
 
 ## License
 

@@ -14,7 +14,7 @@ a single layered crate that re-exports all of `seleniumbase-rs` alongside
 
 <Visibility for="agents">
 
-Summary for AI exports: one Git dependency, `seleniumbase-rs-stealth`. It re-exports all of `seleniumbase-rs` alongside four layers: `identity` (always on), `client`, `network`, and `session`. `default = ["session", "webdriver"]` enables `identity`, `client`, `network::spec`, `network::proxy`, `session::CdpSession`, and WebDriver extensions with zero BoringSSL or cmake (`default-features = false, features = ["session"]` omits `thirtyfour` too). Enable `features = ["network"]` for BoringSSL-backed TLS/HTTP2 impersonation (`network::{WireFormat, MitmProxy, EphemeralCa, FirefoxMitmPolicy}`, `session::{HttpSession, HybridSession}`). `network::spec::measured` ships 14 measured multi-browser profiles (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) via `WireFormat::for_brand` / `WireFormat::from_fingerprint`.
+Summary for AI exports: one Git dependency, `seleniumbase-rs-stealth` v0.20.0. It re-exports `seleniumbase-rs` alongside curated `prelude::*`, `advanced::*`, and four layers: `identity` (always on), `client`, `network`, and `session`. `default = ["session", "webdriver"]` enables `identity`, `client`, `network::spec`, `network::proxy`, `session::CdpSession`, and WebDriver extensions with zero BoringSSL or cmake (`default-features = false, features = ["session"]` omits `thirtyfour` too). Enable `features = ["network"]` for unified BoringSSL HTTP/1.1+2+3 transport (`WireFormat`, `WireClient`, `MitmProxy` with `QuicMitmPolicy` and `NetworkAccess`, `EphemeralCa`, `FirefoxMitmPolicy`) and sessions (`StealthSession` front door with `start()`/`fast()`/`balanced()`/`strict()`, `HttpSession`, `HybridSession`). `network::spec::measured` ships 14 measured multi-browser profiles via `WireFormat::for_brand` and `WireFormat::from_fingerprint`.
 
 </Visibility>
 
@@ -37,8 +37,9 @@ stealth crates do.
 | In-page stealth in a test (navigator, WebGL, canvas) | [Stealth overview](/stealth/introduction) (`identity` + `client` layers, `StealthLayer` levels) and [UC mode](/stealth/core/uc-mode) | No |
 | A Cloudflare "Just a moment..." page in a UC session | [UC mode: Cloudflare challenges](/stealth/core/uc-mode#cloudflare-challenges). UC mode does not answer an interactive proof. | No |
 | A real Chrome fetch, with challenge detection and no TLS spoofing | [`CdpSession`](/stealth/session/cdp-session) (`session`, default) | No |
-| Plain HTTP that sends the measured TLS and HTTP/2 | [`HttpSession`](/stealth/advanced/session/http-session) (`network` feature) | Yes |
-| HTTP that escalates to Chrome when a challenge appears | [`HybridSession`](/stealth/advanced/session/hybrid-session) (`network` feature) | Yes |
+| Progressive-disclosure HTTP-first session with automatic browser escalation | [`StealthSession`](/stealth/session/overview#stealthsession-progressive-disclosure) (`network` feature) | Yes |
+| Plain HTTP that sends the measured TLS, HTTP/2, and HTTP/3 | [`HttpSession`](/stealth/advanced/session/http-session) (`network` feature) | Yes |
+| Low-level dual-mode session control over HTTP and browser legs | [`HybridSession`](/stealth/advanced/session/hybrid-session) (`network` feature) | Yes |
 | The measured tables, JA3/JA4, or re-measuring Chrome | [Wire formats](/stealth/advanced/network/wire-formats) (`network-spec`) | Only the HTTP/2 capture needs `network` |
 
 <Warning>
@@ -71,7 +72,7 @@ you are. [Limits](/stealth/advanced/session/limits) states what is measured and 
 
 ## Depending on it
 
-`seleniumbase-rs-stealth` is the only dependency. Its default `session` feature enables `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` with no BoringSSL and no cmake. `network` (and `http3`) opt into BoringSSL.
+`seleniumbase-rs-stealth` is the only dependency. Its default `session` feature enables `identity`, `client`, `network::spec`, `network::proxy`, and `session::CdpSession` with no BoringSSL and no cmake. `features = ["network"]` opts into unified BoringSSL HTTP/1.1, HTTP/2, HTTP/3, QUIC MITM, and `StealthSession`.
 
 ```toml Cargo.toml
 [dependencies]
@@ -88,12 +89,12 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 The first build compiles BoringSSL (about 1 GB of target directory). Import through `seleniumbase_rs_stealth`:
 
 ```rust
-use seleniumbase_rs_stealth::{
-    identity::{Fingerprint, OsType},
-    session::CdpSession,
-    // network::{MitmProxy, WireFormat} and session::{HttpSession, HybridSession}
-    // unlock when features = ["network"] is enabled.
-};
+use seleniumbase_rs_stealth::prelude::*;
+// Everyday types (`Fingerprint`, `StealthLayer`, `CdpSession`, `EscalationMode`,
+// plus `StealthSession`, `Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, and
+// `StealthPreset` with `features = ["network"]`) live in `prelude::*`.
+// Low-level types (`WireFormat`, `WireClient`, `MitmProxy`, `HttpSession`,
+// `HybridSession`, `EvasionRegistry`) live in `seleniumbase_rs_stealth::advanced::*`.
 ```
 
 Do not add a second copy of `seleniumbase-rs` pointing at a different revision or path, or shared browser types will disagree.
@@ -105,10 +106,10 @@ Do not add a second copy of `seleniumbase-rs` pointing at a different revision o
 
 | Layer | Feature tier | What it provides |
 |---|---|---|
-| `identity` | always on | Unified `fingerprint` (`Fingerprint`, `ProfileFingerprint`, `FingerprintGenerator`, `BayesianSampler`, `audit_coherence`), `Spoof`, `StealthPolicy`, `mimic` specimens, `profile_payloads`, and `capture`. Pure Rust. |
-| `client` | `client` | `StealthLayer` levels (`minimal`/`balanced`/`default`/`strict`), 42-surface `StealthScriptBundle` / `StealthScriptOptions`, 34 JS `EvasionProvider`s, `StealthPlan`, engine extension traits, and Layer 0 core re-exports. Pure Rust. |
-| `network` | `network-spec` / `network` / `http3` | Pure `spec` (TLS `ClientHello`, JA3/JA4/peetprint, Akamai H2, `H3Spec`, `HeaderSpec`, measured tables) and `proxy` (`ProxyPool`, `GeoResolver`); opt-in BoringSSL `WireFormat`, `MitmProxy`, `EphemeralCa`, wire `capture`, and unified `http3` (`Http3Client`, `Http3Pool`, `h3d/`). |
-| `session` | `session` (default) | `CdpSession` (zero BoringSSL), plus `HttpSession` and `HybridSession` (with `network`), challenge detection and `MitigationPolicy`, `CookieJar`, `Ledger`, `Identity` passport, and `SessionEvent`. |
+| `identity` | always on | Unified `fingerprint` (`Fingerprint` front door with `random`, `generate`, `from_capture`, `builder`), `BrowserBrand`, `ProfileFingerprint`, `BayesianSampler`, `audit_coherence`, `Spoof`, `StealthPolicy`, unified `Http3Policy`, `mimic`, `profile_payloads`, and `capture`. Pure Rust. |
+| `client` | `client` | `StealthLayer` (`Default`/`balanced`/`strict`/`minimal`/`From<...>`), unified `with_stealth`/`apply_stealth`, 42-surface `StealthScriptBundle` / `StealthScriptOptions`, 32 JS `EvasionProvider`s, `StealthPlan`, engine extension traits, and Layer 0 core re-exports. Pure Rust. |
+| `network` | `network-spec` / `network` | Pure `spec` (TLS `ClientHello`, JA3/JA4/peetprint, Akamai H2, `H3Spec`, `HeaderSpec`, measured tables) and `proxy` (`ProxyPool`, `GeoResolver`); opt-in BoringSSL `WireFormat`, `WireClient` (unified HTTP/1.1+2+3), `MitmProxy` (`QuicMitmPolicy`, `NetworkAccess`), `EphemeralCa`, `StealthPreset`, and wire `capture` (including HTTP/3 Initial/QPACK parsers). |
+| `session` | `session` (default) | `CdpSession` (zero BoringSSL), plus `StealthSession` (`start`/`fast`/`balanced`/`strict`, `EscalationMode`), `HttpSession`, and `HybridSession` (with `network`), challenge detection and `MitigationPolicy`, `CookieJar`, `Ledger`, `Identity` passport, and `SessionEvent`. |
 
 </Accordion>
 
@@ -147,7 +148,7 @@ it does, nothing updates the file for you.
 
 <Warning>
 
-The captured handshake and the one wreq can send are not the same. BoringSSL
+The captured handshake and the one BoringSSL can send are not identical. BoringSSL
 cannot send Chrome 155's `trust_anchors` extension or its ML-DSA signature
 algorithms, and it writes no GREASE signature algorithm. JA4 strips GREASE, so
 the first two change the JA4 and the third shows up only in the peetprint.
@@ -202,21 +203,48 @@ The decisions, the identity file and the events are on
 [CdpSession](/stealth/session/cdp-session). The cookie jar and
 `Identity` are on [Identity and cookies](/stealth/advanced/session/identity).
 
-## Continuing as plain HTTP
+## Starting fast with `StealthSession` or plain HTTP (`features = ["network"]`)
 
-Once a page has earned its cookies, plain HTTP is faster than another browser
-load, but only if the handshake matches. That is the `network` feature.
-`HttpSession` keeps the measured TLS `ClientHello`, the HTTP/2 start, the
-header order and the identity headers, and it does not run JavaScript.
-`HybridSession` holds one identity and moves between the two: HTTP until a
-challenge appears, then a real Chrome behind `MitmProxy`, then back.
+With `features = ["network"]`, `StealthSession` is the single front door for wire-aligned scraping. It starts on fast in-process HTTP/1.1, HTTP/2, or HTTP/3 (`WireClient` with measured TLS and framing) and lazily launches `MitmProxy` plus a real browser only when a site serves a challenge:
 
-Both refuse an unmeasured system and a Chrome of another major
-(`NotMeasured`, `VersionMismatch`) instead of guessing. Build either only
-behind `features = ["network"]`:
+<CodeGroup>
 
-```rust
-use seleniumbase_rs_stealth::session::{HttpSession, HttpSessionOptions};
+```rust Tier 1: Zero-config StealthSession
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn quick_fetch() -> Result<(), HybridError> {
+    let mut session = StealthSession::start().await?;
+    let reply = session.get("https://example.com/api/orders").send().await?;
+    println!("status={} bytes={}", reply.status, reply.body.len());
+    session.close().await
+}
+```
+
+```rust Tier 2: Editable preset + per-request override
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn configured_fetch() -> Result<(), HybridError> {
+    let mut session = StealthSession::balanced()
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .escalation(EscalationMode::Auto)
+        .network_access(NetworkAccess::PublicOnly)
+        .build()
+        .await?;
+
+    let reply = session
+        .get("https://example.com/checkout")
+        .via_browser()
+        .send()
+        .await?;
+    println!("status={}", reply.status);
+    session.close().await
+}
+```
+
+```rust Direct HttpSession handoff from a CDP page
+use seleniumbase_rs_stealth::advanced::{HttpSession, HttpSessionOptions};
 use seleniumbase_rs_stealth::sb_cdp::Page;
 
 async fn demo(page: Page) -> Result<(), Box<dyn std::error::Error>> {
@@ -228,10 +256,9 @@ async fn demo(page: Page) -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-[`HttpSession`](/stealth/advanced/session/http-session) covers the request API, the cookie jar
-and what the session refuses. [`HybridSession`](/stealth/advanced/session/hybrid-session)
-covers the escalation loop. [`MitmProxy`](/stealth/advanced/network/mitm-proxy) is the loopback
-proxy that puts a real Chrome behind the measured handshake.
+</CodeGroup>
+
+[`HttpSession`](/stealth/advanced/session/http-session) covers the direct HTTP request API, `NetworkAccess`, and cookie jar rules. [`HybridSession`](/stealth/advanced/session/hybrid-session) covers the low-level escalation loop beneath `StealthSession`. [`MitmProxy`](/stealth/advanced/network/mitm-proxy) is the loopback proxy that puts a real Chrome or Firefox behind the measured handshake.
 
 ## Running the examples
 

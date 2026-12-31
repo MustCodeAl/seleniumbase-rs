@@ -9,7 +9,7 @@ this site.
 
 <Visibility for="agents">
 
-Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` (browser plugins as Rust crates), `seleniumbase-rs-stealth` (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, plus `sbrs-h3d`), `tauri-plugin-sbrs-automation` (Tauri automation plugin), `seleniumbase-rs-web` (Actix-web + TypeScript Web Studio v0.18.3), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-companion` (Manifest V3 recorder/inspector/converter/bridge extension plus external IDE, Neovim, and Raycast integrations under `integrations/`), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
+Summary for AI exports: the ecosystem spans built-in apps and plugins inside `seleniumbase-rs` (`apps/sbrs-desktop` Tauri 3 Commander Desktop GUI and `plugins/seleniumbase-rs/` official agent plugins and skill for Antigravity, Claude Code, and Codex) plus companion repositories: `seleniumbase-rs-plugins` v0.19.1 (browser plugins as Rust crates), `seleniumbase-rs-stealth` v0.19.0 (unified 4-layer stealth crate: `identity`, `client`, `network`, `session`, with unified in-process `phantom-http` HTTP/1.1+2+3), `tauri-plugin-sbrs-automation` v0.4.0 (Tauri automation plugin with pure zero-`unsafe` WebView2 CDP API and 8-browser Profile Manager example on `axum 0.8`), `seleniumbase-rs-web` v0.19.0 (`axum 0.8` + `tower-http` + Bun/TypeScript Web Studio), `undetected-seleniumbase-rs-testing` (stealth and challenge integration test suite), `seleniumbase-rs-companion` v0.2.0 (Manifest V3 recorder/inspector/WASM-converter/bridge extension plus external IDE, Neovim, and modular Raycast integrations under `integrations/`), and `homebrew-tap` (`brew install MustCodeAl/tap/sbrs` for `sbrs` and `sbrs-mcp`).
 
 </Visibility>
 
@@ -49,13 +49,14 @@ See [Plugins](/plugins/overview).
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-stealth" />
 
-A unified 4-layer stealth library crate (`identity`, `client`, `network`,
-`session`) plus the standalone `sbrs-h3d` HTTP/3 helper (`h3d/`). Depend on
-`seleniumbase-rs-stealth` and enable only the layer features you need
-(`default-features = false` for Layer 1 `identity`, `client`, `session`,
-`network`, or `http3`). Covers coherent multi-browser fingerprints, 42-surface
-JS and CDP masking, TLS/HTTP2/HTTP3 wire impersonation, `MitmProxy`,
-`CdpSession`, `HttpSession`, and `HybridSession`. See
+A unified 4-layer stealth library crate (`v0.19.0`: `identity`, `client`, `network`,
+`session`) running unified in-process HTTP/1.1, HTTP/2, and HTTP/3 on
+`phantom-http 0.8.1` + `phantom-btls`. Depend on `seleniumbase-rs-stealth` and
+enable only the layer features you need (`default-features = false` for Layer 1
+`identity`, `client`, `session`, `network`, or `http3`). Covers coherent
+multi-browser fingerprints, 34-pass `EvasionRegistry` JS and CDP masking,
+TLS/HTTP2/HTTP3 wire impersonation, `MitmProxy`, `CdpSession`, `HttpSession`,
+and `HybridSession`. See
 [Stealth scraping](/stealth/session/overview) and the
 [tutorial](/stealth/session/first-fetch).
 
@@ -72,10 +73,7 @@ over CDP or apply a fingerprint. See [Tauri plugin](/ecosystem/integrations/taur
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
 
-A standalone Actix Web 4 API server and TypeScript UI (`v0.18.3`) built on `seleniumbase-rs` and
-`seleniumbase-rs-plugin-extractor` for interactive browser actions (`/api/actions/*`),
-AI Markdown and table extraction (`/api/extract/*`), Playwright/Puppeteer/Python code conversion
-(`/api/importer/convert`), and web crawling (`/api/crawler/start`). See [Web Studio](/ecosystem/integrations/web-studio).
+A standalone `axum 0.8` + `tower-http` API server and Bun-bundled TypeScript UI (`v0.19.0`) built on `seleniumbase-rs`, `seleniumbase-rs-plugin-extractor`, and `seleniumbase-rs-plugin-crawler` for managed sessions (`/api/sessions/*`), interactive browser actions (`/api/actions/*`), AI Markdown and table extraction (`/api/extract/*`), Playwright/Puppeteer/Python code conversion (`/api/importer/convert`), and web crawling (`/api/crawler/start`) with DNS and redirect SSRF defense. See [Web Studio](/ecosystem/integrations/web-studio).
 
 ## Stealth test suite
 
@@ -90,8 +88,7 @@ capture, and real-site flows locally or under GitLab CI with `Xvfb`.
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-companion" />
 
-A recorder, an element inspector, and a DevTools Recorder export for Chrome,
-Edge, and Firefox. See [Browser extension](/ecosystem/integrations/browser-extension).
+A Manifest V3 recorder, element inspector, Rust+WASM script converter (`converter_wasm_bg.wasm`), live bridge, and DevTools Recorder export (`v0.2.0`) for Chrome, Edge, and Firefox, alongside external IDE and Raycast integrations (`integrations/`). See [Browser extension](/ecosystem/integrations/browser-extension).
 
 ## Homebrew tap
 
@@ -115,7 +112,7 @@ server. See [Homebrew tap](/ecosystem/integrations/homebrew).
 </Card>
 
 <Card title="Web Studio" icon="browser" color="#1a85d4" href="/ecosystem/integrations/web-studio">
-  Standalone Actix Web 4 + Pure CDP browser workbench (seleniumbase-rs-web).
+  Standalone axum 0.8 + Pure CDP browser workbench (seleniumbase-rs-web v0.19.0).
 </Card>
 
 <Card title="Plugins" icon="plug" color="#d47628" href="/plugins/overview">

@@ -59,7 +59,7 @@ mdbook build
 Features, binaries, the Dockerfile and build-time tips are in
 [docs/guides/get-started/building.mdx](docs/guides/get-started/building.mdx).
 
-Read `CLAUDE.md` once even if you are not using an AI assistant: it is a short map
+Read `GEMINI.md` once even if you are not using an AI assistant: it is a short map
 of the modules, the commands and the things that have bitten before.
 
 Three environment flags keep builds cheap on a small machine, and they let
@@ -159,13 +159,15 @@ seleniumbase-rs/               # the workspace root
 ├── crates/                    # the workspace members besides the library
 │   ├── cdp/                   # the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies
 │   │   ├── Cargo.toml         # depends on seleniumbase-rs with default-features = false
-│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── LICENSE-APACHE     # Apache-2.0 license bundled for standalone packaging
+│   │   ├── LICENSE-MIT        # MIT license bundled for standalone packaging
 │   │   ├── README.md          # crate overview for crates.io and docs.rs
 │   │   └── src/
 │   │       └── lib.rs         # re-exports sb_cdp, prelude, undetected, tokio, and shared core types
 │   ├── cli/                   # the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries
-│   │   ├── Cargo.toml         # default features: pdf, mcp-server, mcp-client, plugins-builtin
-│   │   ├── LICENSE            # MIT license bundled for standalone packaging
+│   │   ├── Cargo.toml         # default features: mcp-server, mcp-client (opt-in pdf, plugins-builtin)
+│   │   ├── LICENSE-APACHE     # Apache-2.0 license bundled for standalone packaging
+│   │   ├── LICENSE-MIT        # MIT license bundled for standalone packaging
 │   │   ├── README.md          # CLI crate overview for crates.io
 │   │   ├── src/
 │   │   │   ├── sbrs.rs        # the sbrs command line
@@ -209,7 +211,7 @@ seleniumbase-rs/               # the workspace root
 ├── SECURITY.md                # security policy, threat model, and vulnerability reporting
 ├── CHANGELOG.md               # what changed in each release
 ├── ROADMAP.md                 # what is done and what is missing
-└── CLAUDE.md                  # the module map for coding assistants
+└── GEMINI.md                  # primary Antigravity instructions and module map
 ```
 
 <!-- layout-tree:end -->
@@ -455,7 +457,7 @@ at 60 minutes, raise the timeout under Settings, CI/CD, General pipelines.
 
 ## Parity with Python SeleniumBase
 
-The project's goal is that every API of Python SeleniumBase 4.60.4 (and of its
+The project's goal is that every API of Python SeleniumBase 4.60.5 (and of its
 MCP server) exists here or has a stated reason why not.
 
 - `parity/api.toml` records one entry per upstream API with a `status`:
@@ -653,7 +655,7 @@ binary-signature detection.
 - Use examples in doc comments; they run as doctests.
 - User-facing tutorials go in `docs/tutorials/`.
 - Reference/help pages go in `docs/help/`.
-- AI-agent guidance goes in `COPILOT.md` and `CLAUDE.md`.
+- AI-agent guidance goes in `GEMINI.md`.
 - After adding a page, add it to `docs/SUMMARY.md`.
 - The user docs of the stealth crates live on this site, under `docs/stealth`
   (and the stealthy `docs/scraping` pages): the Docs7 site builds only this
@@ -674,9 +676,9 @@ binary-signature detection.
 
 ## Working with AI Assistants
 
-Assistants are welcome, and the repository is set up for them: `AGENTS.md` is the
-short rule sheet any agent can read, `llms.txt` indexes the docs for models,
-`CLAUDE.md` is the module map and rule list, `rust-analyzer.toml` makes analysis cover the
+Assistants are welcome, and the repository is set up for them: `GEMINI.md` holds
+the repository rules and module map for Antigravity, `llms.txt` indexes the docs,
+`rust-analyzer.toml` makes analysis cover the
 optional features, and `docs/tutorials/vibe_coding.md` shows how to use the MCP
 servers to explore a page and export a test. Whoever opens the pull request owns
 the result:

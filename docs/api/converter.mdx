@@ -1,0 +1,102 @@
+---
+title: "Test converter & codegen API"
+sidebarTitle: "Converter API"
+description: "Pure-Rust test script parser, canonical Step model, Rust/DevTools code generator (seleniumbase-rs-converter), and WebAssembly bindings (seleniumbase-rs-converter-wasm)."
+keywords: ["converter", "seleniumbase-rs-converter", "converter-wasm", "convert_script", "parse_playwright", "parse_puppeteer", "parse_python_sb", "parse_selenium_ide", "basecase_program", "cdp_program", "to_replay", "from_replay", "wasm"]
+---
+
+<Visibility for="agents">
+
+Summary for AI exports (Test converter & codegen API): Pure-Rust test script converter (`crates/converter`, `seleniumbase-rs-converter`) and standalone WebAssembly bridge (`crates/converter-wasm`, `seleniumbase-rs-converter-wasm`). Zero async runtime or networking dependencies (`#![forbid(unsafe_code)]`, native + `wasm32-unknown-unknown`). Key APIs: `detect_format`, `parse_script`, `parse_selenium_ide`, `parse_playwright`, `parse_puppeteer`, `parse_python_sb`, `convert_script`, `generate`, `generate_by_name`, `basecase_program`, `basecase_statements`, `cdp_program`, `cdp_statements`, `to_replay`, `from_replay`, `Step`, `StepType`, `Target`, `Candidate`, `ConvertOptions`, `ConvertResult`, `GenerateOptions`, `ExportedFile`, `ConverterError`, and `*_wasm` exports (`detect_format_wasm`, `convert_script_wasm`, `generate_code_wasm`, `basecase_program_wasm`, `cdp_program_wasm`, `to_replay_wasm`, `from_replay_wasm`). All calls are synchronous.
+
+</Visibility>
+
+<Note>
+
+`seleniumbase-rs-converter` (`crates/converter`) is the shared pure-Rust parsing and code-generation engine behind `seleniumbase-rs-companion`'s in-browser **Convert** tab (`crates/converter-wasm`) and programmatic script migration pipelines. For CLI migration of full Python test files with AST control-flow translation, see [Migrate Python Tests](/guides/migrate/python), [Migrate Playwright Tests](/guides/migrate/playwright), and [Migrate Puppeteer Tests](/guides/migrate/puppeteer).
+
+</Note>
+
+## Overview
+
+`seleniumbase-rs-converter` converts scripts from four automation ecosystems into a canonical [`Step`] sequence and emits idiomatic Rust (`BaseCase` or pure CDP `sb_cdp`) or Chrome DevTools Recorder (`@puppeteer/replay`) JSON:
+
+- **Input formats (`SourceFormat` / `DetectedFormat`)**: Selenium IDE (`.side` JSON), Playwright (JS/TS), Puppeteer / Chrome DevTools Recorder JSON, and Python SeleniumBase (`BaseCase` and `sb.cdp`).
+- **Output targets (`TargetFormat` / `ExportFormat`)**: `Basecase` (`seleniumbase-rs` `BaseCase` Rust tests), `Cdp` (driverless `sb_cdp` Rust tests), and `Devtools` (Chrome DevTools Recorder JSON).
+- **Minimal footprint**: `#![forbid(unsafe_code)]`, zero async runtime, zero networking, and only three direct dependencies (`serde`, `serde_json`, `thiserror`) so it compiles identically to native Rust and `wasm32-unknown-unknown`.
+
+Add the native crate from the workspace repository:
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs-converter = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+```
+
+## Quick example
+
+```rust
+use seleniumbase_rs_converter::{
+    ConvertOptions, ConverterError, Entry, SourceFormat, TargetFormat, convert_script,
+};
+
+fn convert_playwright_snippet(source: &str) -> Result<String, ConverterError> {
+    let options = ConvertOptions {
+        format: Some(SourceFormat::Auto),
+        target: Some(TargetFormat::Cdp),
+        name: Some("login_flow".to_owned()),
+        entry: Some(Entry::Test),
+    };
+    let result = convert_script(source, &options)?;
+    Ok(result.output.text)
+}
+```
+
+## High-level conversion and generation API
+
+All functions in `seleniumbase-rs-converter` are synchronous.
+
+| Item | Signature / description |
+| --- | --- |
+| `detect_format` | `pub fn detect_format(source: &str) -> DetectedFormat` — inspects script syntax and JSON headers to classify input as `SeleniumIde`, `Playwright`, `Puppeteer`, or `PythonSb`. |
+| `parse_script` | `pub fn parse_script(format: DetectedFormat, source: &str) -> Result<ParsedScript, ConverterError>` — dispatches to `parse_selenium_ide`, `parse_playwright`, `parse_puppeteer`, or `parse_python_sb`. |
+| `convert_script` | `pub fn convert_script(source: &str, options: &ConvertOptions) -> Result<ConvertResult, ConverterError>` — detects/parses `source`, resolves the test title, and emits `ConvertResult` containing `detected_format`, `target`, `title`, `steps`, `warnings`, and `output: ExportedFile`. |
+| `generate` | `pub fn generate(format: ExportFormat, steps: &[Step], options: &GenerateOptions) -> ExportedFile` — renders `steps` into an `ExportedFile` (`filename`, `mime`, `text`). |
+| `generate_by_name` | `pub fn generate_by_name(format: &str, steps: &[Step], options: &GenerateOptions) -> Result<ExportedFile, ConverterError>` — accepts `"cdp"`, `"basecase"`, or `"devtools"`. |
+
+## Parsers and code generators
+
+| Module / export | Purpose |
+| --- | --- |
+| `parse_selenium_ide(source)` | Parses Selenium IDE `.side` project JSON into `Result<ParsedScript, ConverterError>`. |
+| `parse_playwright(source)` | Parses Playwright JS/TS test steps into `ParsedScript`. |
+| `parse_puppeteer(source)` | Parses Puppeteer / Chrome DevTools Recorder JSON into `Result<ParsedScript, ConverterError>`. |
+| `parse_python_sb(source)` | Parses Python SeleniumBase (`BaseCase` / `sb.cdp`) statements into `ParsedScript`. |
+| `basecase_program(steps, &ProgramOptions)` / `basecase_statements(&Step)` | Generates full `BaseCase` Rust source files or unindented statement lists (`BasecaseStatements`). |
+| `cdp_program(steps, &ProgramOptions)` / `cdp_statements(&Step)` | Generates full pure-CDP `sb_cdp` Rust source files or unindented statements + imports (`CdpStatements`). |
+| `to_replay(steps, &ReplayOptions)` / `from_replay(&Value)` | Converts between canonical `Step` slices and `@puppeteer/replay` `ReplayRecording` documents. |
+| `rust_fmt::{rust_str, test_ident, fn_ident, comment_text, env_name}` | Deterministic escaping and Rust identifier / `RECORDED_*` env-var formatters. |
+| `escape::{css_escape, css_string, normalize_space, xpath_literal}` | Selector escaping and whitespace normalization shared across parsers and codegen. |
+| `steps::{Step, StepType, Target, Candidate, SelectorSyntax, pick_selector, selector_syntax, target_of}` | Canonical step model and ranked selector candidate selection. |
+
+## Error handling (`ConverterError`)
+
+`ConverterError` is `#[non_exhaustive]` and implements `std::error::Error`:
+
+- `ConverterError::EmptySource` — input source was empty or whitespace-only.
+- `ConverterError::InvalidJson { format, source }` — malformed JSON in a `.side` or DevTools Recorder input (preserves `#[source]` `serde_json::Error`).
+- `ConverterError::InvalidStructure(String)` — valid JSON missing required schema fields.
+- `ConverterError::UnknownExportFormat(String)` — unrecognized export name passed to `generate_by_name`.
+
+## WebAssembly bindings (`seleniumbase-rs-converter-wasm`)
+
+`crates/converter-wasm` is a standalone `cdylib` workspace (isolated so native workspace builds never pull `wasm-bindgen`) that exposes the converter to JavaScript and TypeScript (used directly by `seleniumbase-rs-companion` via `initSync` under strict Manifest V3 `'wasm-unsafe-eval'` CSP):
+
+| Exported JS/WASM function | Description |
+| --- | --- |
+| `detect_format_wasm(source)` | Returns `"selenium-ide"`, `"playwright"`, `"puppeteer"`, or `"python-sb"`. |
+| `convert_script_wasm(source, options_json)` | Returns JSON-encoded `ConvertResult` (throws JS error string on invalid JSON or conversion error). |
+| `generate_code_wasm(format, steps_json, options_json)` | Returns JSON-encoded `ExportedFile` for `"cdp"`, `"basecase"`, or `"devtools"`. |
+| `basecase_program_wasm(steps_json, options_json)` / `basecase_statements_wasm(step_json)` | Emits `BaseCase` Rust source or `{ lines: string[] }` JSON. |
+| `cdp_program_wasm(steps_json, options_json)` / `cdp_statements_wasm(step_json)` | Emits `sb_cdp` Rust source or `{ lines, imports }` JSON. |
+| `to_replay_wasm(steps_json, options_json)` / `from_replay_wasm(recording_json)` | Round-trips canonical `Step[]` JSON and `@puppeteer/replay` JSON. |
+| `rust_str_wasm`, `test_ident_wasm`, `comment_text_wasm`, `fn_ident_wasm`, `env_name_wasm` | Direct formatting helpers matching native `rust_fmt`. |

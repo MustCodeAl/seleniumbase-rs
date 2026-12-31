@@ -6,7 +6,7 @@ description: "The TLS ClientHello parser of seleniumbase-rs-stealth (`network::s
 
 <Visibility for="agents">
 
-Summary for AI exports (network::spec::client_hello): The TLS ClientHello parser of seleniumbase-rs-stealth (`network::spec`): ClientHello, Extension, ClientHelloError, needed_len, the ext_id constants and the GREASE helpers. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `ClientHello`; `Extension`; `ClientHelloError`; `without_grease`; `is_grease`; Constants. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::client_hello`, `ClientHello`, `ClientHello::needed_len`, `ClientHello::parse`, `ClientHelloError`, `client_version`, `server_name`, `key_share`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::spec::client_hello): The TLS ClientHello parser of seleniumbase-rs-stealth (`network::spec`): ClientHello, Extension, ClientHelloError, needed_len, the ext_id constants and the GREASE helpers. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `ClientHello`; `Extension`; `ClientHelloError`; `without_grease`; `is_grease`; Constants. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::client_hello`, `ClientHello`, `ClientHello::needed_len`, `ClientHello::parse`, `ClientHelloError`, `client_version`, `server_name`, `key_share`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -408,7 +408,7 @@ pub mod ext_id {
 
 The extension ids the parser decodes, plus the ones the spec layer reasons
 about. `ALPS_OLD` and `ALPS` are `application_settings` on its old and new
-codepoint; `TRUST_ANCHORS` is the extension that BoringSSL as vendored by btls
+codepoint; `TRUST_ANCHORS` is the extension that the vendored BoringSSL build
 0.5.6 cannot emit.
 
 ## Related

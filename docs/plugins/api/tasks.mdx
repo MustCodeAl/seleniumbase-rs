@@ -6,7 +6,7 @@ description: "Reference for Task, JobRunner, TaskContext, Sink, Prompt and Clock
 
 <Visibility for="agents">
 
-Summary for AI exports (Tasks): Reference for Task, JobRunner, TaskContext, Sink, Prompt and Clock: work a plugin does when the user starts it, and the per-job piece a batcher calls. Badges/requirements: trait, struct. Topics covered: Sink; NullSink; Prompt; NoPrompt; TaskContext; Task. Key APIs/items on this page: `Task`, `JobRunner`, `seleniumbase_rs_plugin`, `Clock`, `Capability::Task`, `PluginSet::with`, `seleniumbase_rs_plugin::Sink`, `Value`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Tasks): Reference for Task, JobRunner, TaskContext, Sink, Prompt and Clock: work a plugin does when the user starts it, and the per-job piece a batcher calls. Badges/requirements: trait, struct. Topics covered: Sink; NullSink; Prompt; NoPrompt; TaskContext; Task. Key APIs/items on this page: `Task`, `JobRunner`, `seleniumbase_rs_plugin`, `Clock`, `Capability::Task`, `PluginSet::with`, `seleniumbase_rs_plugin::Sink`, `Value`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes WASM-safe `try_join_all`. Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -359,3 +359,15 @@ let waiting = clock.timeout(Duration::from_secs(5), std::future::pending::<()>()
 timer.advance(Duration::from_secs(6));
 assert!(matches!(block_on(waiting), Err(PluginError::Timeout(_))));
 ```
+
+## try_join_all
+
+<Badge color="green">fn</Badge> <Badge color="gray" stroke>async</Badge> `seleniumbase_rs_plugin::try_join_all`
+
+```rust
+pub async fn try_join_all<T, E, F>(futures: Vec<F>) -> std::result::Result<(), E>
+where
+    F: Future<Output = std::result::Result<T, E>> + Unpin,
+```
+
+Polls a batch of `Unpin` fallible futures concurrently without requiring `tokio` or `futures`, short-circuiting on the first `Err` and resolving to `Ok(())` once all complete. Compiles cleanly on native and `wasm32` targets; used internally by plugins such as `shield` and `renderer` for concurrent CDP setup and teardown calls.

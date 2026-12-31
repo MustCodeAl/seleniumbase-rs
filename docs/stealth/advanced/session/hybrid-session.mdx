@@ -4,7 +4,7 @@ title: "HybridSession"
 
 <Visibility for="agents">
 
-Summary for AI exports (HybridSession): Badges/requirements: Feature: network. Topics covered: The loop; What adapts, and what it presents; Building one; Moving by hand; Errors; What to know. Key APIs/items on this page: `seleniumbase_rs_stealth::session::HybridSession`, `session::hybrid::HybridSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (HybridSession): Badges/requirements: Feature: network. Topics covered: Relationship to `StealthSession`; The loop; What adapts, and what it presents (`EscalationMode` and `EscalationPolicy`); Building one; Moving by hand; Errors; What to know. Key APIs/items on this page: `StealthSession`, `EscalationMode`, `HybridSession`, `HybridSessionBuilder`, `MitmProxy`, `QuicMitmPolicy`, `NetworkAccess`, `Http3Policy`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. For most applications, start with `StealthSession` (`start()`, `fast()`, `balanced()`, `strict()`); use `advanced::HybridSession` when wiring low-level escalation loops directly.
 
 </Visibility>
 
@@ -14,7 +14,13 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Badge color="blue">Feature: network</Badge>
 
-`session::hybrid::HybridSession` joins the pieces across Chromium-family browsers (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`) over CDP and **Firefox** over WebDriver/`BiDi` (behind the default `webdriver` feature). It presents one
+<Tip>
+
+For most applications, start with [`StealthSession`](/stealth/session/overview#stealthsession-progressive-disclosure) (`seleniumbase_rs_stealth::prelude::StealthSession`), which wraps `HybridSession` with zero-config `start()`, editable `fast()` / `balanced()` / `strict()` presets, per-request overrides (`.via_browser()`, `.via_http()`, `.protocol(...)`), and a `.into_parts()` escape hatch. Use `advanced::HybridSession` directly when you want full control over the low-level builder and fetch loop.
+
+</Tip>
+
+`session::hybrid::HybridSession` (`seleniumbase_rs_stealth::advanced::HybridSession`) joins the pieces across Chromium-family browsers (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`) over CDP and **Firefox** over WebDriver/`BiDi` (behind the default `webdriver` feature). It presents one
 `Identity` (the fingerprint, the measured browser it belongs to, the
 cookies it earned and the <Tooltip tip="The exit address a request leaves through: one of your proxies, or the direct connection.">egress</Tooltip> they were earned through) in one of two modes
 and moves between them by the policies:
@@ -26,16 +32,17 @@ and moves between them by the policies:
   handshake (using `FirefoxMitmPolicy`, BiDi `network.continueWithAuth`, and origin-deferred cookie import for Firefox). A clearance earned here is valid in the other mode.
 
 ```rust
-use seleniumbase_rs_stealth::session::HybridSession;
-use seleniumbase_rs_stealth::network::CountryCode;
+use seleniumbase_rs_stealth::advanced::HybridSession;
+use seleniumbase_rs_stealth::prelude::*;
 
 async fn demo() -> Result<(), Box<dyn std::error::Error>> {
     let mut session = HybridSession::builder()
         .geo_proxies([("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)])?
+        .escalation_mode(EscalationMode::Auto)
         .build()
         .await?;
     let page = session.fetch("https://example.com/").await?;
-    println!("{} bytes, {:?} mode", page.body.len(), page.mode);
+    println!("{} bytes, {:?} mode", page.body.len(), page.fetch_kind);
     session.close().await?;
     Ok(())
 }
@@ -132,7 +139,14 @@ the earlier fetches wrote:
   holds the clearance (`demote_after_solve`, on by default); repeated blocks rotate
   the egress and then the profile.
 
-`EscalationPolicy` holds four switches:
+`EscalationMode` (`seleniumbase_rs_stealth::prelude::EscalationMode`) provides high-level presets for `HybridSessionBuilder::escalation_mode(...)` and `StealthSessionBuilder::escalation(...)`:
+
+- `EscalationMode::Auto` *(default)*: HTTP-first with lazy browser launch behind `MitmProxy` when a challenge triggers escalation, then demotion back to HTTP after clearance sync.
+- `EscalationMode::HttpOnly`: stay on wire HTTP only and never launch a browser.
+- `EscalationMode::BrowserOnly`: always run on the browser leg.
+- `EscalationMode::Custom(EscalationPolicy)`: supply explicit low-level rules (`From<EscalationPolicy>` also converts directly).
+
+Underlying `EscalationPolicy` holds four switches:
 
 <ParamField body="prefer" type="FetchKind" default="Http">
 
@@ -182,11 +196,11 @@ HTTP preferred, and a profile drawn from a random seed.
 | `browser_config(config)`, `webdriver_launcher(..)` | How Firefox starts (`webdriver` feature). Inspect the active `BrowserSession` via `browser_session()`. |
 | `geo_proxies([(spec, country)])`, `proxy_rotation(..)` | The egress pool and how it picks, as for `CdpSession`. Both legs leave through the same egress. |
 | `max_challenge_attempts(n)`, `mitigation(policy)` | Loads per fetch (zero reads as one) and the whole mitigation policy, including how long a solve is waited for (`policy.solve`, `SolveOptions::new().verify_timeout(..)`; 30 s by default). |
-| `escalation_policy(EscalationPolicy)` | The mode it prefers, whether HTTP needs a clearance, the clearance margin, whether a solve sends it back to HTTP. |
+| `escalation_mode(EscalationMode)` / `escalation_policy(EscalationPolicy)` | High-level mode (`Auto`, `HttpOnly`, `BrowserOnly`, `Custom`) or explicit low-level rules. |
 | `ledger(..)`, `event_sink(..)`, `geo_resolver(..)`, `rate_limit(calls, window)` | As for `CdpSession`. The HTTP leg and the proxy report to the same sink. |
 | `seed(..)`, `fingerprint(..)` | The first profile. A fingerprint must claim the measured Chrome. |
 | `identity(identity)` | Starts from a saved identity: its fingerprint, cookies and clearances. It must belong to one of the proxies added, or to the direct connection when there is none. |
-| `http_session_options(HttpSessionOptions)`, `mitm_options(MitmOptions)` | The limits of each leg. The session's clock and event sink replace the ones in the HTTP options. |
+| `http_session_options(HttpSessionOptions)`, `mitm_options(MitmOptions)` | The limits and policies (`Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`) of each leg. The session's clock and event sink replace the ones in the HTTP options. |
 | `clock(..)` | The clock. |
 
 `build()` fails with `HybridError::WireFormat` when this machine's system has no

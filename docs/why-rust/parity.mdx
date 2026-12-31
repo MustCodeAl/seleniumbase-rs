@@ -11,7 +11,7 @@ Ground truth for AI agents (v0.19.1): the left column (`Python SeleniumBase (ups
 
 </Visibility>
 
-This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`1d7571a947`), synced 2026-12-21.
+This crate tracks SeleniumBase **4.60.5** (`3b7e6dd877`) and seleniumbase-mcp (`8cc1a4341e`), synced 2026-12-30.
 
 | Status | Meaning |
 | --- | --- |
@@ -150,11 +150,11 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `create_tour` | implemented | `BaseCase::create_tour` |  |
 | `deactivate_demo_mode` | implemented | `BaseCase::deactivate_demo_mode` |  |
 | `deactivate_design_mode` | implemented | `BaseCase::deactivate_design_mode` |  |
-| `deferred_assert_element` | implemented | `BaseCase::deferred_assert_element` | Differs: Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken). |
-| `deferred_assert_element_present` | implemented | `BaseCase::deferred_assert_element_present` | Differs: Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken). |
-| `deferred_assert_exact_text` | implemented | `BaseCase::deferred_assert_exact_text` | Differs: Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken). |
-| `deferred_assert_non_empty_text` | implemented | `BaseCase::deferred_assert_non_empty_text` | Differs: Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken). |
-| `deferred_assert_text` | implemented | `BaseCase::deferred_assert_text` | Differs: Checks at once and records a failure for process_deferred_asserts, as Python does; returns Ok(()) instead of True or False, and has no timeout or fs arguments (a failure screenshot is not taken). |
+| `deferred_assert_element` | implemented | `BaseCase::deferred_assert_element` | Differs: Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken). |
+| `deferred_assert_element_present` | implemented | `BaseCase::deferred_assert_element_present` | Differs: Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken). |
+| `deferred_assert_exact_text` | implemented | `BaseCase::deferred_assert_exact_text` | Differs: Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken). |
+| `deferred_assert_non_empty_text` | implemented | `BaseCase::deferred_assert_non_empty_text` | Differs: Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken). |
+| `deferred_assert_text` | implemented | `BaseCase::deferred_assert_text` | Differs: Checks at once, returns Ok(true) on pass or Ok(false) on recorded failure for process_deferred_asserts, as Python does; has no timeout or fs arguments (a failure screenshot is not taken). |
 | `deferred_check_window` | implemented | `BaseCase::deferred_check_window` | Differs: Takes the name and level; the failure is recorded, with the page's URL, for process_deferred_asserts. Same differences as check_window. |
 | `delayed_assert_element` | implemented | `BaseCase::delayed_assert_element` |  |
 | `delayed_assert_element_present` | implemented | `BaseCase::delayed_assert_element_present` |  |
@@ -181,7 +181,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `evaluate` | implemented | `BaseCase::evaluate` |  |
 | `execute_async_script` | implemented | `BaseCase::execute_async_script` |  |
 | `execute_cdp_cmd` | implemented | `BaseCase::execute_cdp_cmd` |  |
-| `execute_script` | implemented | `BaseCase::execute_script` | Differs: Takes the script only; pass values by formatting them in, each one quoted with js_code::quote. |
+| `execute_script` | implemented | `BaseCase::execute_script` | Differs: execute_script takes the script only; use execute_script_with(script, args) to pass JSON arguments (arguments[i]) and execute_script_as&lt;T&gt;(script) for typed deserialization. |
 | `export_tour` | implemented | `BaseCase::export_tour` |  |
 | `extract_chart` | implemented | `BaseCase::extract_chart` |  |
 | `fail` | implemented | `BaseCase::fail` |  |
@@ -252,20 +252,20 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `get_property_value` | implemented | `BaseCase::property_value` |  |
 | `get_recorded_console_logs` | implemented | `BaseCase::recorded_console_logs` |  |
 | `get_saved_cookies` | implemented | `BaseCase::saved_cookies` |  |
-| `get_screen_rect` | implemented | `BaseCase::screen_rect` |  |
+| `get_screen_rect` | implemented | `BaseCase::screen_rect` | Returns a typed ScreenRect (width, height, avail_width, avail_height, avail_left, avail_top, color_depth, pixel_depth) matching sb_cdp::Page::screen_rect. |
 | `get_select_options` | implemented | `BaseCase::select_options` | Differs: Takes Python's attribute ("text" by default, "index" or "value") and timeout as call-builder keywords, .attribute(..) and .timeout(..), and returns Vec&lt;String&gt;. Python's attribute=None, which gives the option elements, has no equal; the by argument is the selector's own prefix. |
 | `get_session_storage_item` | implemented | `BaseCase::session_storage_item` |  |
 | `get_session_storage_items` | implemented | `BaseCase::session_storage_items` |  |
 | `get_session_storage_keys` | implemented | `BaseCase::session_storage_keys` |  |
 | `get_text` | implemented | `BaseCase::text` | A ::shadow selector (host::shadow inner) is read by this method and by every other that takes a selector, as in Python: the element is waited for, closed roots are entered, and the text is what the browser shows (a container that only slots its content gives the slotted text). shadow_get_text and the other shadow_* methods are the same lookups. An &lt;input&gt; or a &lt;textarea&gt; gives its value (the DOM property), as Python's get_text does, and any other element the text the browser renders. Differs: Waits for the element to be present, where Python waits until it is visible: an element that is not displayed answers at once, with the empty text the browser renders for it (the value of a hidden &lt;input&gt; is still its value), and the call does not wait for it to show. |
-| `get_text_content` | implemented | `BaseCase::text_content` | Differs: Gives the text the browser renders for the element, where Python reads its textContent property, the text of the markup: an element that is not displayed (display: none) answers an empty string here, and the white space the browser collapses and the text-transform of the page apply. |
+| `get_text_content` | implemented | `BaseCase::text_content` | Reads the DOM textContent property directly, including hidden elements, matching Python. |
 | `get_title` | implemented | `BaseCase::title` |  |
 | `get_totp_code` | implemented | `BaseCase::totp_code` |  |
 | `get_unique_links` | implemented | `BaseCase::unique_links` |  |
 | `get_user_agent` | implemented | `BaseCase::user_agent` |  |
 | `get_value` | implemented | `BaseCase::value` |  |
 | `get_window_position` | implemented | `BaseCase::window_position` |  |
-| `get_window_rect` | implemented | `BaseCase::window_rect` | Differs: Returns an (x, y, width, height) tuple; Python returns a dict. |
+| `get_window_rect` | implemented | `BaseCase::window_rect` | Differs: Returns a typed WindowRect struct (with .size() and .position() helpers); Python returns a dict. |
 | `get_window_size` | implemented | `BaseCase::window_size` |  |
 | `go_back` | implemented | `BaseCase::go_back` |  |
 | `go_forward` | implemented | `BaseCase::go_forward` |  |
@@ -276,7 +276,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `has_exception` | not-applicable |  | unittest/pytest harness plumbing; the Rust runner (api::runner) owns the lifecycle. |
 | `hide_element` | implemented | `BaseCase::hide_element` |  |
 | `hide_elements` | implemented | `BaseCase::hide_elements` |  |
-| `highlight` | implemented | `BaseCase::highlight` | Differs: Scrolls to the element and outlines it once for about a second, restored by a timer in the page, so the call does not block; Python animates the element for `loops` rounds and takes scroll and timeout arguments. |
+| `highlight` | implemented | `BaseCase::highlight` | Returns a Highlight call builder with `.loops(n)`, `.scroll(bool)`, and `.timeout(Duration)` options matching Python's highlight(selector, loops, scroll, timeout). |
 | `highlight_click` | implemented | `BaseCase::highlight_click` |  |
 | `highlight_elements` | implemented | `BaseCase::highlight_elements` |  |
 | `highlight_if_visible` | implemented | `BaseCase::highlight_if_visible` |  |
@@ -417,7 +417,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `set_content_to_frame` | implemented | `BaseCase::set_content_to_frame` | Replaces the page with the content of an iframe that is on it, selected or named; an iframe whose src is a web or file address opens in a new tab instead. set_content_to_default and set_content_to_parent bring the page back. Differs: Swaps the frame's head and body in with a parsed document instead of Python's set_content, and its scripts do not run. Counts nested swaps correctly: Python resets its page counter on every call, so there a second set_content_to_parent only refreshes. Nothing is added to the recording. |
 | `set_content_to_parent` | implemented | `BaseCase::set_content_to_parent` | Undoes the last set_content_to_frame (Python's set_content_to_default(nested=True)). Differs: With no frame swapped in it only leaves the current frame (switch_to_parent_frame), where Python refreshes the page. |
 | `set_content_to_parent_frame` | implemented | `BaseCase::set_content_to_parent_frame` | Same as set_content_to_parent. |
-| `set_default_timeout` | implemented | `BaseCase::set_default_timeout` | Raises or lowers how long actions wait by default; whole seconds, 1 to 60 (Python allows 0.5 to 60). |
+| `set_default_timeout` | implemented | `BaseCase::set_default_timeout` | Raises or lowers how long actions wait by default; takes std::time::Duration clamped to 500ms..=60s (0.5s to 60s), matching Python. |
 | `set_introjs_colors` | implemented | `BaseCase::set_introjs_colors` |  |
 | `set_jqc_theme` | implemented | `BaseCase::set_jqc_theme` | Takes (theme, color, width) as Python does and is synchronous. The settings are checked with Python's messages and kept per case, where Python keeps them process-wide; the next get_jqc_* dialogs are built from them and nothing is written into the page. |
 | `set_local_storage_item` | implemented | `BaseCase::set_local_storage_item` |  |
@@ -434,7 +434,7 @@ This crate tracks SeleniumBase **4.60.4** (`2bfd82a36c`) and seleniumbase-mcp (`
 | `show_elements` | implemented | `BaseCase::show_elements` |  |
 | `show_file_choosers` | implemented | `BaseCase::show_file_choosers` |  |
 | `skip` | composed | `BaseCase::skip_test` | `skip_test(message)` records the skip reason on the case and returns an ErrorKind::TestLifecycle error for the test to `?` out with (both `BaseCase::skip_test` and `sb_cdp::Page::skip_test`). `run_browser_test`, `run_cdp_test`, and the `sb`/`sb_cdp` fixtures log the reason and count the test as passed (`Outcome::Skipped`), while custom harnesses can inspect `sb.is_skipped()` / `sb.skip_reason()`. Python also records the reason for its dashboard and database reports; `TestRecorder` records it via `Outcome::Skipped`. |
-| `sleep` | implemented | `BaseCase::sleep` | Differs: Takes seconds as f64 and is async. |
+| `sleep` | implemented | `BaseCase::sleep` | Differs: Takes std::time::Duration and is async. |
 | `slow_click` | implemented | `BaseCase::slow_click` |  |
 | `slow_scroll_to` | implemented | `BaseCase::slow_scroll_to` |  |
 | `slow_scroll_to_element` | implemented | `BaseCase::slow_scroll_to_element` |  |

@@ -62,7 +62,7 @@ sequenceDiagram
     end
 ```
 
-The browser never sees the origin server's certificate—it only sees the leaf
+The browser never sees the origin server's certificate, it only sees the leaf
 certificate minted on the fly by the proxy.
 
 ## RFC 8879 certificate compression
@@ -82,7 +82,7 @@ wire.
 ## SPKI SHA-256 pinning vs. blanket insecure flags
 
 When configuring an automated browser for an intercepting proxy, the naive
-approach is passing `--ignore-certificate-errors`—or worse,
+approach is passing `--ignore-certificate-errors`, or worse,
 `--disable-web-security`. Both carry serious downsides:
 
 | Approach | Scope of trust | CORS & Same-Origin Policy | Real invalid certs |
@@ -93,7 +93,7 @@ approach is passing `--ignore-certificate-errors`—or worse,
 
 An **SPKI SHA-256 pin** hashes only the DER-encoded `SubjectPublicKeyInfo`
 (`AlgorithmIdentifier` + `subjectPublicKey`) field inside the proxy CA's X.509
-`TBSCertificate` and Base64-encodes the 32-byte SHA-256 digest—the exact value
+`TBSCertificate` and Base64-encodes the 32-byte SHA-256 digest, the exact value
 produced by:
 
 ```sh
@@ -114,7 +114,7 @@ parses PEM bundles or raw DER certificates in pure Rust (`spki_pin_from_der`,
 
 Because SPKI pins are scoped strictly to the proxy CA's public key, your tests
 still enforce CORS, Same-Origin Policy, mixed-content blocking, and real TLS
-errors against third-party origins—while never needing `--disable-web-security`
+errors against third-party origins, while never needing `--disable-web-security`
 or mutating the host operating system's root certificate store.
 
 </Tip>
@@ -143,9 +143,9 @@ three coordinated mechanisms:
 2. **Profile `user.js` proxy forwarding:** `sbrs devtools` writes
    `network.proxy.*` preferences into Firefox's temporary profile `user.js` when
    launched with `--proxy` or `--proxy-preset`.
-3. **WebDriver BiDi `network.continueWithAuth`:** Unlike Chromium—which uses a
+3. **WebDriver BiDi `network.continueWithAuth`:** Unlike Chromium, which uses a
    CDP `Fetch.authRequired` sidecar (`ProxyAuthSidecar`) to answer HTTP `407`
-   proxy credentials—Firefox answers authenticated proxies cleanly through
+   proxy credentials, Firefox answers authenticated proxies cleanly through
    W3C BiDi `network.continueWithAuth` (`ContinueWithAuthWire`) without
    extensions.
 

@@ -244,7 +244,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write("my_test.rs", rust_test)?;
 
     // Or save both formats to the logs directory in one call.
-    let (_json, _rust) = sb.save_recording_to_logs()?;
+    let _saved = sb.save_recording_to_logs()?;
 
     sb.quit().await?;
     Ok(())

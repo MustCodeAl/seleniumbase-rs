@@ -6,7 +6,7 @@ description: "API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase
 
 <Visibility for="agents">
 
-Summary for AI exports (client (StealthLayer, 42-Surface Script Bundle, 34 JS Providers, StealthPlan)): API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::client): StealthLayer presets (minimal, balanced, strict, default), StealthScriptBundle and StealthScriptOptions across 42 JS surfaces (plus beacon_guard), 34 EvasionProviders, StealthPlan CDP overrides, and engine extension traits. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: When to use it; Depend on it; Features; Stealth levels (`StealthLayer` and `StealthScriptOptions`); Engine extension traits (`client::apply`); `StealthPlan`. Key APIs/items on this page: `seleniumbase_rs_stealth::client`, `LaunchOptions`, `sb_cdp::Page`, `BrowserConfig`, `BaseCase`, `Plugin`, `PluginSet`, `sb_cdp::Browser`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (client (StealthLayer, 42-Surface Script Bundle, 34 JS Providers, StealthPlan)): API reference for Layer 2 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::client): StealthLayer presets (minimal, balanced, strict, default), StealthScriptBundle and StealthScriptOptions across 42 JS surfaces (plus beacon_guard), 34 EvasionProviders, StealthPlan CDP overrides, and engine extension traits. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: When to use it; Depend on it; Features; Stealth levels (`StealthLayer` and `StealthScriptOptions`); Engine extension traits (`client::apply`); `StealthPlan`. Key APIs/items on this page: `seleniumbase_rs_stealth::client`, `LaunchOptions`, `sb_cdp::Page`, `BrowserConfig`, `BaseCase`, `Plugin`, `PluginSet`, `sb_cdp::Browser`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -142,21 +142,20 @@ Import these traits from `seleniumbase_rs_stealth::client` (or `seleniumbase_rs_
 | Module | What it holds | Deep reference |
 |---|---|---|
 | `client::apply` | `StealthLayer`, `StealthPlan`, `PageScriptTarget`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`. | [Apply & StealthLayer](/stealth/api/client/apply) |
-| `client::script` | 42-surface `StealthScriptBundle` (`new`, `from_profile`, `from_profile_with`, `from_generated`, `from_generated_with`, `script()`, `into_script()`, `to_script()`) and `StealthScriptOptions`. | [Scripts & providers](/stealth/api/client/script-providers) |
-| `client::providers` | 34 built-in JS `EvasionProvider` passes (`EvasionRegistry`, `default_registry()`, `session_registry(&fp)`, `EvasionConfig`, `EvasionContext`, `SESSION_OMITTED_PROVIDERS`). | [Scripts & providers](/stealth/api/client/script-providers) |
-| `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)`, `cdc_scrub()`, `window_size(&fp)`, `pdf_viewer_enabled(&fp)`, `CREDENTIAL_HEADER_METHOD`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
-| `client::uc` | Undetected-Chrome init script (`UC_STEALTH_SCRIPT`, `CLEAR_CDC_SCRIPT`) and async `CdpClient` helpers (`apply_uc_stealth`, `override_user_agent`, `override_timezone`, `override_geolocation`, `clear_cdc_properties`). | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
-| Layer 0 core re-exports | `client::patcher`, `client::dprocess`, `client::reactor`, `client::behavior`, `client::humanize`, `client::cdp`. | [Evasions, UC & core](/stealth/api/client/evasions-uc) |
+| `client::script` | `StealthScriptBundle` (consolidated onto the 34-pass `EvasionRegistry`; `new`, `from_fingerprint_with`, `from_profile`, `from_profile_with`, `from_generated`, `from_generated_with`, `worker_script_for_fingerprint`, `script()`, `worker_script()`, `into_script()`, `to_script()`) and `StealthScriptOptions`. | [Scripts & providers](/stealth/api/client/script-providers) |
+| `client::providers` | 34 built-in JS `EvasionProvider` passes organized into nine submodules (`EvasionRegistry`, `default_registry()`, `session_registry()`, `EvasionConfig`, `EvasionContext`, `SESSION_OMITTED_PROVIDERS`). | [Scripts & providers](/stealth/api/client/script-providers) |
+| `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)`, `cdc_scrub()`, `window_size(&fp)`, `pdf_viewer_enabled(&fp)`, `CREDENTIAL_HEADER_METHOD`. | [Evasions & core re-exports](/stealth/api/client/evasions-uc) |
+| Layer 0 core re-exports | `client::patcher`, `client::dprocess`, `client::behavior`, `client::humanize`, and `client::cdp` (feature `webdriver`). (`client::reactor` and `client::uc` were removed in `v0.19.0`; use core `seleniumbase_rs::undetected` and `StealthLayer` / `StealthPlan` directly.) | [Evasions & core re-exports](/stealth/api/client/evasions-uc) |
 
 ## Re-exports at `seleniumbase_rs_stealth::client`
 
 | Re-export | Source module |
 |---|---|
-| `StealthLayer`, `StealthPlan`, `PageScriptTarget`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt` | `client::apply` |
+| `StealthLayer`, `StealthPlan`, `PageScriptTarget`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt` *(feature `webdriver`)*, `client_hints_strip_rule`, `client_hints_strip_rules` | `client::apply` |
 | `StealthScriptBundle`, `StealthScriptOptions` | `client::script` |
 | `EvasionProvider`, `EvasionRegistry`, `EvasionConfig`, `EvasionContext`, `default_registry`, `session_registry`, `SESSION_OMITTED_PROVIDERS` | `client::providers` |
 | `ChromeBinaryPatcher`, `ChromedriverPatcher`, `EnginePatch`, `BinaryPatchRule`, `BinaryMarkerReport`, `BinaryFormat`, `MarkerCounts`, `PatchPreset`, `PatchedBrowserBundle`, `engine_spoofing_args`, `find_system_chrome`, `find_system_chrome_with` | `seleniumbase_rs::undetected::patcher` |
-| `dprocess`, `patcher`, `reactor`, `behavior`, `humanize`, `cdp` | `seleniumbase_rs` Layer 0 core |
+| `dprocess`, `patcher`, `behavior`, `humanize`, `cdp` *(feature `webdriver`)* | `seleniumbase_rs` Layer 0 core |
 
 ## Guides
 

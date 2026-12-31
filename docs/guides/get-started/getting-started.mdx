@@ -172,7 +172,7 @@ welcome message, and close.
 - `sb.type_text(selector, text).await?` finds the element, clears it, and types.
 - `sb.click(selector).await?` clicks the element.
 - `sb.assert_text_visible(text, selector).await?` waits up to the default timeout
-  (`sb.set_timeout(secs)`) for the text to be visible and fails if it never is,
+  (`sb.set_timeout(duration)`) for the text to be visible and fails if it never is,
   as Python's `assert_text` does. For a different wait, call
   `sb.wait_for_text(text, selector, timeout_secs).await?`.
 - `sb.quit().await?` closes the browser and ends the session.

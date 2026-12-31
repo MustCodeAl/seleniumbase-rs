@@ -6,13 +6,13 @@ description: "Identity, the escalation policy and the wire measurement reference
 
 <Visibility for="agents">
 
-Summary for AI exports (session::passport): Identity, the escalation policy and the wire measurement reference. Badges/requirements: Experimental, Layer: session, struct. Topics covered: Constants and type aliases; `passport::identity`; `passport::policy`; Related. Key APIs/items on this page: `Session`, `EscalationPolicy`, `IDENTITY_SCHEMA`, `NO_EXPIRY`, `DEFAULT_CLEARANCE_MARGIN_SECS`, `passport::identity`, `WireMeasurementRef`, `Clearance`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session::passport): Identity, EscalationMode, EscalationPolicy, and WireMeasurementRef. Badges/requirements: Experimental, Layer: session, struct. Topics covered: Constants and type aliases; `passport::identity`; `passport::policy` (`EscalationMode`, `EscalationPolicy`, `Escalation`); Related. Key APIs/items on this page: `Identity`, `EscalationMode`, `EscalationPolicy`, `IDENTITY_SCHEMA`, `NO_EXPIRY`, `DEFAULT_CLEARANCE_MARGIN_SECS`, `passport::identity`, `WireMeasurementRef`, `Clearance`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
-`passport` is the identity a scrape carries between the browser and plain HTTP: the fingerprint, the cookies (a core `Session`), the clearances and the wire measurement it claims. `EscalationPolicy` says when that identity should stay on HTTP and when it should go to the browser.
+`passport` is the identity a session carries between the browser and plain HTTP: the fingerprint, the cookies (a core `Session`), the clearances, and the wire measurement it claims. `EscalationMode` (in `prelude::*`) selects high-level routing behavior (`Auto`, `HttpOnly`, `BrowserOnly`, or `Custom(EscalationPolicy)`), while `EscalationPolicy` (in `advanced::*`) provides fine-grained transition rules.
 
 See [Identity and cookies](/stealth/advanced/session/identity).
 
@@ -155,6 +155,40 @@ pub enum IdentityError {
 Why an identity was refused.
 
 ## `passport::policy`
+
+### `EscalationMode`
+
+<Badge color="blue" shape="pill">enum</Badge>
+
+High-level routing mode for `StealthSessionBuilder::escalation` and `HybridSessionBuilder::escalation_mode`. Re-exported at the crate root, `session`, and `prelude`.
+
+```rust
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum EscalationMode {
+    /// Start on plain HTTP, escalate to the browser on challenges, and demote after solving.
+    #[default]
+    Auto,
+    /// Never launch a browser; serve every request over plain HTTP only.
+    HttpOnly,
+    /// Keep every request in the real browser behind `MitmProxy`.
+    BrowserOnly,
+    /// Use an explicit low-level `EscalationPolicy`.
+    Custom(EscalationPolicy),
+}
+
+impl EscalationMode {
+    pub fn into_policy(self) -> EscalationPolicy;
+    pub const fn allows_browser(&self) -> bool;
+}
+
+impl From<EscalationPolicy> for EscalationMode
+```
+
+- `Auto` *(default)*: Matches `StealthPreset::Balanced`, starting on HTTP and launching a browser only when a site presents a challenge or an expiring clearance.
+- `HttpOnly`: Matches `StealthPreset::Fast`; `allows_browser()` returns `false`.
+- `BrowserOnly`: Matches `StealthPreset::Strict`; starts and remains in the browser leg.
+- `Custom(EscalationPolicy)`: Passes a hand-tuned `EscalationPolicy` into `StealthSession` or `HybridSession`.
 
 ### `EscalationPolicy`
 

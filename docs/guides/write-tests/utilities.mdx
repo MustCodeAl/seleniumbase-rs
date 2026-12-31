@@ -202,17 +202,17 @@ containing all of the failures.
 You can change how long actions and some other methods wait:
 
 ```rust
-let old = sb.set_timeout(30).await?;
+let old = sb.set_timeout(Duration::from_secs(30)).await?;
 ```
 
-`set_timeout` returns the previous value so you can restore it later.
-`set_default_timeout(seconds)` changes the same default (1 to 60 seconds) and
+`set_timeout` returns the previous `Duration` so you can restore it later.
+`set_default_timeout(duration)` changes the same default (clamped to `500ms..=60s`) and
 `reset_default_timeout()` puts it back.
 
 ### Time limit for the whole test
 
 ```rust
-sb.set_time_limit(120)?;
+sb.set_time_limit(Duration::from_secs(120))?;
 ```
 
 Once the test has run longer than the limit, counted from creating the

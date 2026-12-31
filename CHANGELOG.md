@@ -3,8 +3,38 @@
 All notable changes to `seleniumbase-rs`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). The target is feature parity with
-Python SeleniumBase 4.60.4 and `seleniumbase-mcp` (`ROADMAP.md` has the open
+Python SeleniumBase 4.60.5 and `seleniumbase-mcp` (`ROADMAP.md` has the open
 work, `docs/why-rust/parity.mdx` the per-API status).
+
+## [Unreleased]
+
+### Added
+
+- **Upstream SeleniumBase `4.60.5` & `seleniumbase-mcp` `1.9.5` parity sync (`parity/`, `src/lib.rs`, `src/sb_cdp/`, `src/ext/undetected/`, `src/api/recording/`)**:
+  - Updated `UPSTREAM_SELENIUMBASE_VERSION` to `"4.60.5"` (`3b7e6dd877`) and `seleniumbase-mcp` to `1.9.5` (`8cc1a4341e`); aligned GREASE Client Hints brand (`Not/A)Brand` `8` / `8.0.0.0`), dropped obsolete UC `--disable-features` flags, and added Gherkin/Python quote-fallback escaping when selectors contain both `'` and `"`.
+- **Ergonomic API additions & named geometry/recording types (`src/foundation/`, `src/api/`, `src/browser/session/`, `src/sb_cdp/`)**:
+  - Added typed `WindowRect`, `ScreenSize`, `SavedRecordingLogs`, `BidiUrlPattern`, `NewTabInterception`, `UserVerification`, `PresenceSimulation`, `SelectorComments`, `ObjectifyReport`, `CleanMode`, `OptionsScope`, `DirectoryPolicy`, `InstallPolicy`, and `PluginState` structs/enums (plus `From<&&str> for Selector`).
+  - Added `BaseCase::{execute_script_with, execute_script_as}`, `BaseCase::{assert_text_with_timeout, assert_exact_text_with_timeout, assert_attribute_with_timeout, assert_downloaded_file_with_timeout}`, `sb_cdp::Locator::{text_content, all_text_contents}` (single-round-trip), and `Emulation::{set_network_state, go_offline, go_online}`.
+- **Docs & dependency review (`docs/design/dependency_review.mdx`, `docs/plugins/builtin/renderer.mdx`, `docs/api/converter.mdx`)**: Documented full dependency justifications, the new `renderer` plugin, and the converter crate.
+
+### Changed
+
+- **Unified `std::time::Duration` APIs and ergonomic signatures (pre-1.0 breaking)**:
+  - Unified all `BaseCase`, `BrowserSession`, `RunSettings`, `Playwright`, and codegen timeouts, sleeps, and time limits onto `std::time::Duration` (preserving sub-second precision, clamping `set_default_timeout` to `500ms..=60s` matching Python).
+  - Returned named structs from `window_rect` (`WindowRect`), `window_size` (`WindowSize`), `window_position` (`WindowPosition`), `screen_rect` (`ScreenRect`), `Gui::screen_size` (`ScreenSize`), and `save_recording_to_logs` (`SavedRecordingLogs`), and deterministic `BTreeMap<String, String>` from `local_storage_items` / `session_storage_items`.
+  - Replaced public boolean traps with semantic enums/methods across `Emulation`, `Browser::new_tab_interception`, `VirtualAuthenticator`, `sb_objectify`, `sb_install`, `browser_options`, and `plugin_manager`.
+  - Broadened call builders, `PlaywrightPage`, `sb_cdp` intercept/session/resilient APIs, and slice parameters to `impl Into<Selector>`, `impl AsRef<str>`, and `impl IntoIterator`, and relaxed read-only `BaseCase`/`BrowserSession` query/assertion methods from `&mut self` to `&self`.
+- **Lean CLI defaults & colored diagnostic rendering (`crates/cli/`, `src/common/color.rs`)**: Made heavy optional CLI features (`pdf`, `plugins-builtin`, `plugin-renderer`, `mcp-client`) opt-in for source installs while keeping pre-built release binaries full-featured; enhanced ANSI color styling on CLI/library error prose.
+- **Zero bare `.unwrap()` in tests (`clippy.toml`)**: Disabled `allow-unwrap-in-tests` and migrated test assertions across the workspace to explicit `.expect("...")` messages.
+
+### Fixed
+
+- **Python-port behavioral fixes (`src/api/`, `src/sb_cdp/`, `crates/playwright/`)**:
+  - `BaseCase::text_content` now reads the DOM `textContent` property directly (including hidden elements) instead of rendered text.
+  - `BaseCase::safe_execute_script` now propagates fatal session/connection errors instead of swallowing them.
+  - `BaseCase::deferred_assert_*` / `delayed_assert_*` / `deferred_check_window` now return `Result<bool, SeleniumBaseError>` (`Ok(true)` on pass, `Ok(false)` on recorded failure) matching Python.
+  - `BaseCase::numeric_text` now polls using the default wait timeout instead of failing immediately with `0s`.
+  - `PlaywrightLocator::wait_for` now handles `State::Present` and `State::Absent` properly.
 
 ## [0.19.1] - 2026-12-29
 

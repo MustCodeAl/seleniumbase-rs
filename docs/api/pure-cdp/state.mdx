@@ -70,7 +70,7 @@ Build a cookie with `Cookie::new(name, value)`, then `domain`, `path`, `expires`
 | `page.emulation().locale(locale).await?` | Overrides locale, such as `"en-US"`. |
 | `page.emulation().geolocation(lat, lon, accuracy).await?` | Overrides geolocation coordinates (`f64`). |
 | `page.emulation().user_agent(ua, platform).await?` | Overrides `User-Agent` and `platform: Option<&str>`. |
-| `page.emulation().offline(offline).await?` | Simulates network loss (`true`) or restores connectivity (`false`). |
+| `page.emulation().set_network_state(state).await?` / `go_offline().await?` / `go_online().await?` | Simulates network loss (`NetworkState::Offline` / `go_offline()`) or restores connectivity (`NetworkState::Online` / `go_online()`). |
 | `page.emulation().network_throttle(&throttle).await?` | Applies `NetworkThrottle` (`offline`, `latency`, `download`, `upload`) over CDP `Network.emulateNetworkConditions`. |
 | `page.emulation().device_metrics(metrics, mobile).await?` | Emulates screen `DeviceMetrics` and mobile layout mode. |
 | `page.emulation().clear_device_metrics().await?` | Clears emulated screen metrics. |
@@ -174,7 +174,7 @@ Attach virtual FIDO2/CTAP2 or U2F authenticators over CDP `WebAuthn` to test pas
 |---------------|-------------|
 | `page.add_virtual_authenticator(options).await?` | Enables `WebAuthn` and attaches an authenticator configured by `VirtualAuthenticatorOptions`, returning `VirtualAuthenticator`. |
 | `VirtualAuthenticatorOptions` *(sync)* | Defaults to CTAP 2.1, `Internal` transport, resident keys, user verification, and automatic presence simulation. Builders: `protocol(...)`, `ctap2_version(...)`, `transport(...)`, `has_resident_key`, `has_user_verification`, `automatic_presence_simulation`, `is_user_verified`, `enable_ui`. |
-| `VirtualAuthenticator` | `auth.id()` *(sync -> `&str`)*; async CDP calls: `auth.credentials().await? -> Vec<WebAuthnCredential>`, `auth.clear_credentials().await?`, `auth.remove_credential(id).await?`, `auth.set_user_verified(bool).await?`, `auth.set_automatic_presence_simulation(bool).await?`, and `auth.remove().await?`. |
+| `VirtualAuthenticator` | `auth.id()` *(sync -> `&str`)*; async CDP calls: `auth.credentials().await? -> Vec<WebAuthnCredential>`, `auth.clear_credentials().await?`, `auth.remove_credential(id).await?`, `auth.set_user_verified(UserVerification).await?`, `auth.set_automatic_presence_simulation(PresenceSimulation).await?`, and `auth.remove().await?`. |
 | `WebAuthnCredential` | Stored passkey metadata (`credential_id`, `is_resident_credential`, `rp_id`, `private_key`, `user_handle`, `sign_count`, `large_blob`, `backup_eligibility`, `backup_state`; sensitive fields redacted in `Debug`). |
 
 ```rust,no_run

@@ -5,7 +5,7 @@ sidebarTitle: "PDF parsing"
 
 <Visibility for="agents">
 
-Summary for AI exports (PDF Parsing Guide): Topics covered: Save a page as PDF; Extract text from a PDF (feature `pdf`); Assert PDF contents (feature `pdf`); Bytes, URLs, pages and passwords (feature `pdf`); Use cases; Troubleshooting. Key APIs/items on this page: `save_as_pdf`, `print_to_pdf`, `pdf_text`, `assert_pdf_text`, `pdf::extract_text_from_bytes`, `pdf::extract_text_from_url`, `PdfReader::open`, `extract_text_from_url`. Guide for `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`). Keep builders and lazy `Page` handles sync (no `.await`), await browser/network/assertion calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` for `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never invent `get_*` getters or direct `tokio`/`serde_json`/`thirtyfour`/`rstest` imports.
+Summary for AI exports (PDF Parsing Guide): Topics covered: Save a page as PDF; Extract text from a PDF (feature `pdf`); Assert PDF contents (feature `pdf`); Bytes, URLs, pages and passwords (feature `pdf`); Use cases; Troubleshooting. Key APIs/items on this page: `save_as_pdf`, `print_to_pdf`, `pdf_text`, `assert_pdf_text`, `pdf::extract_text_from_bytes`, `pdf::extract_text_from_url`, `PdfReader::open`, `extract_text_from_url`. Guide for `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`). Keep builders and lazy `Page` handles sync (no `.await`), await browser/network/assertion calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` for `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never invent `get_*` getters or direct `tokio`/`serde_json`/`thirtyfour`/`rstest` imports.
 
 </Visibility>
 
@@ -16,10 +16,14 @@ printable documents.
 <Note>
 
 Printing a page to PDF is always available. Reading the text of a PDF needs the
-`pdf` Cargo feature, which pulls in the `pdf-extract` parser (about 34 crates).
-The CLI package `seleniumbase-rs-cli` has it on by default. Built with
-`--no-default-features`, `sbrs pdf-text` and `sbrs assert-pdf-text` exit with
-status 2 and say how to get it.
+`pdf` Cargo feature, which pulls in the `pdf-extract` parser (+40 crates).
+Prebuilt release binaries (GitHub Releases, Homebrew, `cargo-binstall`) ship
+with `--features mcp-server,pdf,plugins-builtin` enabled out of the box.
+Source installs of `seleniumbase-rs-cli` use lean defaults
+(`default = ["mcp-server", "mcp-client"]`, 379 crates total), so opt into `pdf`
+with `--features pdf` (or `--features pdf,plugins-builtin`). Built without
+`pdf`, `sbrs pdf-text` and `sbrs assert-pdf-text` exit with status 2 and print
+the rebuild command.
 
 </Note>
 
@@ -29,8 +33,8 @@ status 2 and say how to get it.
 seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", features = ["pdf"] }
 ```
 
-```bash Install the CLI
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli
+```bash Install the CLI from source with PDF support
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs seleniumbase-rs-cli --features pdf
 ```
 
 </CodeGroup>

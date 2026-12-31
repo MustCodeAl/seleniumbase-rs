@@ -6,7 +6,7 @@ description: "Reference for Capability and its string forms, risk levels and enf
 
 <Visibility for="agents">
 
-Summary for AI exports (Capabilities): Reference for Capability and its string forms, risk levels and enforcement, CapabilitySet, the scopes HostScope, NetScope and PathScope, RawKind, Risk, Enforcement, ParseCapabilityError, HostInfo and HostKind, and the switch_policy module of refused switches and features. Topics covered: Capability; Capability::risk; Capability::wasm_grantable; Capability::enforcement; Capability::covers; Display and FromStr. Key APIs/items on this page: `seleniumbase_rs_plugin`, `before_launch`, `add_init_script`, `seleniumbase_rs_plugin::Capability`, `Display`, `FromStr`, `CapabilitySet`, `LaunchArgs`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Capabilities): Reference for Capability (including `Capability::Bidi(&'static str)` and `Capability::LaunchCertTrust`), risk levels, `RuntimeKind` (`Native`/`Wasm`, `From<bool>`) and `Enforcement`, CapabilitySet, scopes (`HostScope`, `NetScope`, `PathScope`), `RawKind`, `Risk`, `ParseCapabilityError`, `HostInfo` (`cdp`, `webdriver`, `webdriver_firefox_bidi`, `embedded`), `HostKind` (`Cdp`, `WebDriverChromium`, `WebDriverFirefoxBidi`, `WebDriverOther`, `Embedded`), `switch_policy`, and `cert_trust` (`seleniumbase-rs-cert-trust`: `spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`, `validate_spki_sha256_pin`). Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`).
 
 </Visibility>
 
@@ -128,6 +128,7 @@ pub enum Capability {
     PageEvaluate,
     PageNavigate,
     Cdp(Cow<'static, str>),
+    Bidi(&'static str),
     NetObserve,
     NetSensitive,
     NetBodies,
@@ -170,6 +171,7 @@ One thing a plugin may do. Every variant has a string form (`Display` and
 | `PageEvaluate`: evaluate JavaScript in pages | `page.evaluate` | Medium | yes | enforced |
 | `PageNavigate`: navigate pages | `page.navigate` | Medium | yes | enforced |
 | `Cdp(domain)`: use one DevTools domain | `cdp:Network` | Medium; Critical for `Target` and `Browser` | yes, unless Critical | enforced |
+| `Bidi(module)`: use one W3C WebDriver BiDi module (`browser`, `browsingContext`, `emulation`, `input`, `log`, `network`, `script`, `session`, `storage`, `webExtension`) | `bidi:emulation` | Medium; Critical for `browser` | yes, unless Critical (`browser`) | enforced |
 | `NetObserve`: observe requests and responses | `net.observe` | Low | yes | enforced |
 | `NetSensitive`: see cookies and authorization headers | `net.sensitive` | High | yes | enforced |
 | `NetBodies`: read response bodies | `net.bodies` | High | yes | enforced |
@@ -194,7 +196,7 @@ One thing a plugin may do. Every variant has a string form (`Display` and
 | `Raw(RawKind::Cdp)`: any DevTools command | `raw:cdp` | Critical | no | enforced |
 | `Raw(RawKind::Switches)`: any switch not refused for everyone | `raw:switches` | Critical | no | enforced |
 
-"WASM" is `wasm_grantable()`; "Native" is `enforcement(false)`.
+"WASM" is `wasm_grantable()`; "Native" is `enforcement(RuntimeKind::Native)`.
 
 ## Capability::risk
 
@@ -231,29 +233,44 @@ Whether a WASM module or manifest may be granted it: not when it is
 
 </ResponseField>
 
+## RuntimeKind
+
+<Badge color="orange">enum</Badge> <Badge color="gray" stroke>non_exhaustive</Badge> `seleniumbase_rs_plugin::RuntimeKind`
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RuntimeKind {
+    Native,
+    Wasm,
+}
+```
+
+Implements `From<bool>` (`true` maps to `RuntimeKind::Wasm`, `false` maps to `RuntimeKind::Native`).
+
 ## Capability::enforcement
 
 <Badge color="green">fn</Badge>
 
 ```rust
 #[must_use]
-pub fn enforcement(&self, wasm: bool) -> Enforcement
+pub fn enforcement(&self, runtime: impl Into<RuntimeKind>) -> Enforcement
 ```
 
-<ParamField body="wasm" type="bool" required>
+<ParamField body="runtime" type="impl Into<RuntimeKind>" required>
 
-Whether the plugin is a WASM module (`true`) or native Rust (`false`).
+Execution runtime: `RuntimeKind::Native` / `RuntimeKind::Wasm` (also accepts `bool` via `From<bool>`).
 
 </ParamField>
 
 <ResponseField name="return" type="Enforcement">
 
 `DeclaredOnly` for `host.net`, `host.fs.read`, `host.fs.write` and
-`host.process` on a native plugin; `Enforced` otherwise.
+`host.process` on `RuntimeKind::Native`; `Enforced` otherwise.
 
 </ResponseField>
 
-`PluginSet::audit` and `sbrs plugin info` report `enforcement(false)`.
+`PluginSet::audit` and `sbrs plugin info` report `enforcement(RuntimeKind::Native)`.
 
 ## Capability::covers
 
@@ -308,6 +325,7 @@ The grammar is `HEAD` or `HEAD:ARG`, split at the first `:`:
 - `page.script:*` is every site; `page.script:a.com,b.com` is a host list
   (empty entries are dropped); `page.script:` alone is refused.
 - `cdp:DOMAIN` needs a domain; the domain is kept as written.
+- `bidi:MODULE` accepts one of the 10 canonical W3C WebDriver BiDi module names (`browser`, `browsingContext`, `emulation`, `input`, `log`, `network`, `script`, `session`, `storage`, `webExtension`).
 - `host.fs.read:SCOPE` and `host.fs.write:SCOPE` take `temp`, `run-output`, or
   comma-separated paths.
 - `host.net:` takes `loopback` or `any`; `state:` takes `persist`; `raw:` takes
@@ -661,12 +679,13 @@ What the host that runs a set supports, passed to
 plugin whose required capabilities the host cannot provide
 (`PluginError::Unsupported`).
 
-| Capabilities | `cdp()` | `webdriver(Chromium)` | `webdriver(Firefox or Safari)` | `embedded()` |
-|---|---|---|---|---|
-| `page.script`, `page.evaluate`, `test.hooks`, `clock`, `random` | yes | yes | yes | yes |
-| `cdp:*`, `raw:*` | yes | yes | no | no |
-| `net.*`, `contexts` | yes | no | no | no |
-| Every other capability (`launch.*`, `page.navigate`, `cookies.*`, `storage.clear`, `task`, `artifacts.write`, `host.*`, `state`) | yes | yes | yes | no |
+| Capabilities | `cdp()` | `webdriver(Chromium)` | `webdriver_firefox_bidi()` | `webdriver(Firefox or Safari)` | `embedded()` |
+|---|---|---|---|---|---|
+| `page.script`, `page.evaluate`, `test.hooks`, `clock`, `random` | yes | yes | yes | yes | yes |
+| `cdp:*`, `raw:*` | yes | yes | no | no | no |
+| `bidi:*` | yes | no | yes | no | no |
+| `net.*`, `contexts`, `task` | yes | no | no | no | no |
+| Every other capability (`launch.*`, `page.navigate`, `cookies.*`, `storage.clear`, `artifacts.write`, `host.*`, `state`) | yes | yes | yes | yes | no |
 
 ## HostInfo::cdp
 
@@ -702,6 +721,21 @@ The browser's family.
 
 `HostKind::WebDriverChromium` for `Chromium`, `HostKind::WebDriverOther` for
 any other family.
+
+</ResponseField>
+
+## HostInfo::webdriver_firefox_bidi
+
+<Badge color="green">fn</Badge> <Badge color="gray" stroke>const</Badge>
+
+```rust
+#[must_use]
+pub const fn webdriver_firefox_bidi() -> Self
+```
+
+<ResponseField name="return" type="HostInfo">
+
+`HostKind::WebDriverFirefoxBidi`: WebDriver driving Firefox with W3C WebDriver BiDi enabled. Supports `Capability::Bidi(...)`, `TestHooks`, `Launch*`, and page capabilities while refusing `Capability::Cdp`, `Capability::Raw`, `Contexts`, `Net*`, and `Task`.
 
 </ResponseField>
 
@@ -748,7 +782,7 @@ pub const fn name(&self) -> &'static str
 <ResponseField name="return" type="&'static str">
 
 A short name for messages: `the CDP engine`, `WebDriver with Chromium`,
-`WebDriver with Firefox or Safari`, `an embedded webview`.
+`WebDriver with Firefox BiDi`, `WebDriver with Firefox or Safari`, `an embedded webview`.
 
 </ResponseField>
 
@@ -783,6 +817,7 @@ Whether the host can provide it, as in the table under [HostInfo](#hostinfo).
 pub enum HostKind {
     Cdp,
     WebDriverChromium,
+    WebDriverFirefoxBidi,
     WebDriverOther,
     Embedded,
 }
@@ -796,7 +831,9 @@ pub enum HostKind {
 
 <ResponseField name="WebDriverChromium" type="unit variant">WebDriver with a Chromium browser.</ResponseField>
 
-<ResponseField name="WebDriverOther" type="unit variant">WebDriver with Firefox or Safari.</ResponseField>
+<ResponseField name="WebDriverFirefoxBidi" type="unit variant">WebDriver with Firefox and WebDriver BiDi enabled.</ResponseField>
+
+<ResponseField name="WebDriverOther" type="unit variant">WebDriver with classic Firefox or Safari.</ResponseField>
 
 <ResponseField name="Embedded" type="unit variant">A Tauri webview.</ResponseField>
 
@@ -912,3 +949,21 @@ A feature name, as in `--disable-features=`; anything after a `:` is ignored.
 Whether the feature is in `REFUSED_FEATURES`, compared in lower case.
 
 </ResponseField>
+
+## cert_trust (`seleniumbase-rs-cert-trust`)
+
+<Badge color="gray">mod</Badge> <Badge color="green">no unsafe · WASM-safe</Badge> `seleniumbase_rs_plugin::cert_trust`
+
+Standalone zero-dependency pure-Rust X.509 ASN.1 SPKI SHA-256 pin extractor and validator (`crates/cert-trust`, shared by `seleniumbase-rs-plugin` and `seleniumbase-rs` core, re-exported as `cert_trust` and at the crate root) supporting `Capability::LaunchCertTrust` (`launch.cert-trust`):
+
+| Item | Signature / Value | Purpose |
+|---|---|---|
+| `SPKI_SHA256_PIN_LEN` | `44` | Canonical length of a standard-Base64 SHA-256 SPKI pin |
+| `validate_spki_sha256_pin` | `fn(&str) -> Result<(), CertTrustError>` | Validates length, Base64 alphabet, `=` padding, and canonical trailing bits |
+| `is_valid_spki_sha256_pin` | `fn(&str) -> bool` | Boolean check wrapping `validate_spki_sha256_pin` |
+| `spki_sha256_pin_from_der` | `fn(&[u8]) -> Result<String, CertTrustError>` | Extracts SPKI TLV from a raw DER X.509 certificate and returns its Base64 SHA-256 pin |
+| `spki_sha256_pin_from_pem` | `fn(&str) -> Result<String, CertTrustError>` | Extracts the first `CERTIFICATE` block from PEM text |
+| `spki_sha256_pins_from_pem` | `fn(&str) -> Result<Vec<String>, CertTrustError>` | Extracts deduplicated SPKI pins for every `CERTIFICATE` block in a multi-cert PEM bundle, preserving first-seen order |
+| `spki_sha256_pin_from_cert_bytes` | `fn(&[u8]) -> Result<String, CertTrustError>` | Auto-detects PEM or DER bytes for a single certificate |
+| `spki_sha256_pins_from_bytes` | `fn(&[u8]) -> Result<Vec<String>, CertTrustError>` | Auto-detects a multi-cert PEM bundle or single DER certificate and returns deduplicated SPKI pins |
+| `merge_spki_pins` | `fn(impl IntoIterator<Item = String>) -> Result<Vec<String>, CertTrustError>` | Validates, sorts, and deduplicates SPKI pins deterministically |

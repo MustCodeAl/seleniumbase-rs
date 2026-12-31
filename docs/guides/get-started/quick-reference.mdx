@@ -9,13 +9,13 @@ If you are coming from Python SeleniumBase or Playwright, most compiler errors i
 
 <Visibility for="agents">
 
-Code-generation rules for AI agents (v0.18.3):
+Code-generation rules for AI agents (v0.19.1):
 1. Import via `use seleniumbase_rs::prelude::*;` (or `use seleniumbase_rs_cdp::prelude::*;`). Always pull `tokio`, `json`, `drivers`, and `testing::{fixture, rstest, sb, Sb, sb_cdp, SbCdp}` through `seleniumbase_rs::` instead of adding separate direct imports of those crates.
 2. Never invent `get_*` methods: use `text()`, `title()`, `url()` (on `sb_cdp::Page`) or `current_url()` (on `BaseCase`), `attribute(name)`, `html()`, `cookies()`, `window_size()`.
 3. Three call shapes exist:
    - **Sync (no `.await`)**: builders (`BrowserConfig::builder()`, `LaunchOptions::builder()`, `PoolOptions::builder()`), lazy handles (`page.locator(sel)`, `loc.first()`, `loc.nth(i)`, `loc.strict()`, `page.expect()`, `loc.expect().not()`, `page.cookies()`, `page.local_storage()`, `page.window()`, `page.emulation()`, `page.api()`, `page.clock()`), local state checks (`sb.is_headless()`, `sb.is_headed()`, `sb.browser_name()`, `sb.timeout()`, `page.timeout()`), and `ApiResponse` methods (`resp.status()`, `resp.json()?`, `resp.assert_status_ok()?`).
    - **Fallible async (`.await?`)**: every call that launches a browser, navigates, reads the DOM, sends input, evaluates JS, or runs a retrying assertion (`Browser::launch(opts).await?`, `BaseCase::new(cfg).await?`, `page.goto(url).await?`, `loc.click().await?`, `loc.fill(v).await?`, `loc.text().await?`, `loc.expect().to_be_visible().await?`, `sb.open(url).await?`, `sb.click(sel).await?`, `sb.assert_text(t, sel).await?`).
-   - **Infallible async (`.await`, no `?`)**: `sb.sleep(secs).await`, `pool.stats().await`, `pool.close().await`, `lease.release().await`, and `events.next().await`.
+   - **Infallible async (`.await`, no `?`)**: `sb.sleep(duration).await`, `pool.stats().await`, `pool.close().await`, `lease.release().await`, and `events.next().await`.
 4. Every `.await` call must sit inside `#[tokio::main] async fn main() -> Result<()>` or `#[rstest] #[tokio::test] async fn my_test(...) -> Result<()>`.
 
 </Visibility>
@@ -28,7 +28,7 @@ Every method in `seleniumbase-rs` follows a predictable rule based on whether it
 | --- | --- | --- |
 | **Sync** (`call()` or `call()?`) | Building options, narrowing a `Locator`, grabbing a sub-handle on `Page`, reading local config, or inspecting an already-fetched `ApiResponse`. | `let loc = page.locator("#submit").strict();`<br />`let api = page.api().base_url("https://example.com");`<br />`let headless = sb.is_headless();`<br />`let opts = LaunchOptions::builder().headless(true).build()?;`<br />`resp.assert_status_ok()?;` |
 | **Fallible async** (`call().await?`) | Anything that talks to Chrome, WebDriver, or the network: launching, navigating, clicking, reading text, evaluating JS, or asserting on the page. | `page.goto("https://example.com").await?;`<br />`loc.fill("ada@example.com").await?;`<br />`loc.expect().to_be_visible().await?;`<br />`let title = page.title().await?;`<br />`sb.assert_text("Welcome", "h1").await?;` |
-| **Infallible async** (`call().await`) | Waiting on a timer or releasing a `BrowserPool` resource where cleanup cannot return a protocol error. Do **not** add `?`. | `sb.sleep(0.5).await;`<br />`lease.release().await;`<br />`let stats = pool.stats().await;`<br />`pool.close().await;` |
+| **Infallible async** (`call().await`) | Waiting on a timer or releasing a `BrowserPool` resource where cleanup cannot return a protocol error. Do **not** add `?`. | `sb.sleep(Duration::from_millis(500)).await;`<br />`lease.release().await;`<br />`let stats = pool.stats().await;`<br />`pool.close().await;` |
 
 <Tip>
 

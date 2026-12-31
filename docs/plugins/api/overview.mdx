@@ -95,7 +95,7 @@ sb.quit().await?;
 
 **Quick reference**
 
-- API crate: `seleniumbase-rs-plugin` (Rust 2024, MSRV 1.100, MIT); from
+- API crate: `seleniumbase-rs-plugin` (Rust 2024, MSRV 1.101, MIT); from
   seleniumbase-rs it is `seleniumbase_rs::plugin_api`, feature `plugins`.
 - Required: `fn name(&self) -> &str`. Hooks: `before_launch`, `on_browser`,
   `on_page_created`, `on_close`, plus navigation, network, context,
@@ -110,7 +110,7 @@ sb.quit().await?;
 
 <Visibility for="agents">
 
-Summary for AI agents. Crate `seleniumbase-rs-plugin` 0.19.1 (git https://github.com/MustCodeAl/seleniumbase-rs-plugins, rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52), re-exported by seleniumbase-rs as `seleniumbase_rs::plugin_api` (feature `plugins`). Items: `Plugin` (trait; only `name` required; hooks `before_launch(&mut LaunchSettings)`, `on_browser(&dyn BrowserHandle)`, `on_page_created(&dyn PageHandle)`, `on_close()`, `before_context`, `on_context_created`, `on_context_closed`, `before_navigate`, `after_navigate`, `on_request`, `on_response`, `on_protocol_event`, `before_close`, `on_test_start`, `on_test_end`; declarations `dependencies`, `requirements`, `metadata`, `per_launch`, `packages`, `network`, `protocol_events`, `task`, `job_runner`; see the plugin-trait page), `Result<T>`, `PluginError`, `PluginSet`, `AuditRow`, `LaunchContext`, `LaunchSettings` (including `trusted_ca_spkis`), `ProfileView`, `Engine`, `BrowserFamily`, `WebRtcPolicy`, `BrowserHandle`, `PageHandle`, `Requirements`, `Package`, `Configurable`, `Descriptor`, `PluginSpec`, `Registry`, `Metadata`, `Category`, `Phase`, `Seals`, `Budgets`, `Capability` (including `LaunchCertTrust`), `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `Enforcement`, `ParseCapabilityError`, `HostInfo`, `HostKind`, `ExtensionWorker`, module `switch_policy`, module `cert_trust`, and the `async_trait` macro. Test crate `seleniumbase-rs-plugin-testing`: `RecordingPage`, `RecordingBrowser`, `Call`, `block_on`, `block_on_advancing`, `ManualTimer`, `VecSink`. Host side in seleniumbase-rs: `LaunchOptionsBuilder::plugins`/`plugins_named`/`plugin_selection`, `BrowserConfigBuilder::plugins`/`plugins_named`/`plugin_selection`, `Browser::connect_with_plugins`, `plugin_host::builtin_registry`/`build`/`build_with`, `config::plugins::PluginSelection`, `PLUGINS_ENV` (`SB_PLUGINS`), `cli::plugin_cmd`, `ErrorKind::Plugin`.
+Summary for AI agents. Crate `seleniumbase-rs-plugin` 0.19.1 (git https://github.com/MustCodeAl/seleniumbase-rs-plugins, rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52), re-exported by seleniumbase-rs as `seleniumbase_rs::plugin_api` (feature `plugins`). Items: `Plugin` (trait; only `name` required; hooks `before_launch(&mut LaunchSettings)`, `on_browser(&dyn BrowserHandle)`, `on_page_created(&dyn PageHandle)`, `on_close()`, `before_context`, `on_context_created`, `on_context_closed`, `before_navigate`, `after_navigate`, `on_request`, `on_response`, `on_protocol_event`, `before_close`, `on_test_start`, `on_test_end`; declarations `dependencies`, `requirements`, `metadata`, `per_launch`, `packages`, `network`, `protocol_events`, `task`, `job_runner`), `Result<T>`, `PluginError`, `PluginSet`, `AuditRow`, `LaunchContext`, `LaunchSettings` (`trusted_ca_spkis`, `family`, `set_family`, `firefox_pref`, `user_data_dir`, `set_user_data_dir`), `ProfileView`, `Engine`, `BrowserFamily`, `WebRtcPolicy`, `BrowserHandle`, `PageHandle` (including `PageHandle::family(&self) -> BrowserFamily`), `Requirements`, `Package`, `Configurable`, `Descriptor`, `PluginSpec`, `Registry`, `Metadata`, `Category`, `Phase`, `Seals`, `Budgets`, `OptionSpec`, `OptionType`, `OptionRequirement`, `Capability` (including `Bidi(&'static str)` and `LaunchCertTrust`), `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `RuntimeKind`, `Enforcement`, `ParseCapabilityError`, `HostInfo` (including `webdriver_firefox_bidi()`), `HostKind` (including `WebDriverFirefoxBidi`), `NavigationKind`, `BodyTruncation`, `FulfilledResponse`, `ExtensionWorker`, shared WASM-safe helpers (`http_origin`, `url_origin`, `format_http_origin`, `HttpScheme`, `OriginError`, `glob_match`, `try_join_all`, plus non-wasm32 `write_atomic_private`/`PrivateFilePolicy`), module `switch_policy`, module `cert_trust` (`seleniumbase-rs-cert-trust`: `spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`), and `async_trait`. Workspace semantic enums (`v0.19.1`, `From<bool>` compatible): `RuntimeKind`, `OptionRequirement`, `NavigationKind`, `BodyTruncation`, `PageToggle`, `OutputShape`, `LinkHandling`, `ImageHandling`, `MetadataExtraction`, `ManifestIdentityPolicy`, `SampleLabel`. Test crate `seleniumbase-rs-plugin-testing`: `RecordingPage` (`with_family`), `RecordingPageBuilder` (`family`), `RecordingBrowser`, `Call`, `block_on`, `block_on_advancing`, `ManualTimer`, `VecSink`. Host side in seleniumbase-rs: `LaunchOptionsBuilder::plugins`/`plugins_named`/`plugin_selection`, `BrowserConfigBuilder::plugins`/`plugins_named`/`plugin_selection`, `Browser::connect_with_plugins`, `plugin_host::builtin_registry`/`build`/`build_with`, `config::plugins::PluginSelection`, `PLUGINS_ENV` (`SB_PLUGINS`), `cli::plugin_cmd`, `ErrorKind::Plugin`.
 
 </Visibility>
 
@@ -170,13 +170,14 @@ test-reporting plugins.
 
 ## Stability
 
-The API crate is at `0.13.x` and changes by addition. Items marked
+The API crate is at `0.19.x` and changes by addition. Items marked
 `#[non_exhaustive]` can grow:
 
 - enums `PluginError`, `Engine`, `BrowserFamily`, `ProfileView`, `WebRtcPolicy`,
-  `Category`, `Phase`, `Capability`, `HostKind`, `NavOrigin`, `NavDecision`,
-  `ResourceKind`, `RuleAction`, `RequestDecision` and `Outcome`: a `match` on
-  one needs a wildcard arm;
+  `Category`, `Phase`, `Capability`, `RuntimeKind`, `OptionRequirement`,
+  `HostKind`, `NavOrigin`, `NavDecision`, `ResourceKind`, `NavigationKind`,
+  `BodyTruncation`, `RuleAction`, `RequestDecision`, `Outcome`, `HttpScheme`,
+  `OriginError`, and `PrivateFilePolicy`: a `match` on one needs a wildcard arm;
 - structs `LaunchSettings`, `Metadata`, `Budgets`, `AuditRow`, `Navigation`,
   `NavOutcome`, `RequestFilter`, `NetRule`, `NetworkInterest`, `RequestView`,
   `ResponseView`, `ProtocolEvent` and `TaskContext`: their public fields can be
@@ -275,28 +276,45 @@ Cargo features, the launch builders, `plugin_host`, the request guard and `Error
 
 </Columns>
 
+## Shared WASM-safe primitives & typed semantic enums
+
+`seleniumbase-rs-plugin` (`v0.19.0+`) exports canonical helper primitives so plugins and downstream crates (`seleniumbase-rs-web`) do not duplicate parsers or I/O routines:
+
+| Primitive | Signature / Type | Notes |
+|---|---|---|
+| `http_origin` | `fn(&str) -> Result<String, OriginError>` | Strict lowercased `scheme://host[:port]` extraction rejecting whitespace, control chars, non-HTTP(S), and embedded credentials (WASM-safe) |
+| `url_origin` | `fn(&str) -> Option<String>` | Canonical `scheme://host[:port]`, stripping credentials and eliding default ports (`:80`, `:443`) (WASM-safe) |
+| `format_http_origin` | `fn(HttpScheme, &str, u16) -> String` | Formats an already-parsed host and port, eliding default ports (WASM-safe) |
+| `glob_match` | `fn(&str, &str) -> bool` | Pure-Rust `*`/`?` glob matcher (WASM-safe) |
+| `try_join_all` | `async fn<T, E, F>(Vec<F>) -> Result<(), E>` | Concurrent polling of `Unpin` fallible futures without pulling in `futures` (WASM-safe) |
+| `write_atomic_private` | `fn(&Path, &Path, &[u8], PrivateFilePolicy) -> io::Result<()>` | Sibling temp file + `0600` Unix permissions + `sync_all()` + rename (`#[cfg(not(target_arch = "wasm32"))]`) |
+| `cert_trust` (`seleniumbase-rs-cert-trust`) | `spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`, `validate_spki_sha256_pin`, `merge_spki_pins`, ... | Zero-dependency pure-Rust X.509 SPKI SHA-256 extractor (WASM-safe) |
+
+Across `seleniumbase-rs-plugins` `v0.19.1`, boolean builder parameters and toggles use `#[non_exhaustive]` semantic enums that implement `From<bool>` so existing `bool` call sites keep compiling:
+
+- Core API (`seleniumbase-rs-plugin`): `RuntimeKind` (`Native`/`Wasm`), `OptionRequirement` (`Optional`/`Required`), `NavigationKind` (`Subresource`/`Navigation`), `BodyTruncation` (`Complete`/`Truncated`).
+- Built-in & community crates: `PageToggle` (`Disabled`/`Enabled`), `OutputShape` (`Object`/`Array`), `LinkHandling` (`Preserve`/`Strip`), `ImageHandling` (`Preserve`/`Strip`) in `extractor`; `MetadataExtraction` (`Extract`/`Skip`) in `langchain`; `ManifestIdentityPolicy` (`AnyManifestV3`/`RequirePtk`) in `owasp`; and `SampleLabel` (`Human`/`Bot`) in `behavior-dataset`.
+
 ## Module map
 
 The API crate, `crates/seleniumbase-rs-plugin/src/` in the plugins repository:
 
 | File | Public items | Page |
 |---|---|---|
-| `lib.rs` | `Plugin`, `Result`, `PluginError`, `async_trait` | [The Plugin trait](/plugins/api/plugin-trait) |
-| `lib.rs` | `LaunchContext`, `LaunchSettings`, `ProfileView`, `Engine`, `BrowserFamily`, `WebRtcPolicy` | [Launch settings](/plugins/api/launch) |
-| `lib.rs` | `BrowserHandle`, `PageHandle` | [Handles](/plugins/api/handles) |
-| `context.rs` | `ExtensionWorker` (beside `LoadedExtension`) | [Handles](/plugins/api/handles#browserhandleextension_workers) |
-| `nav.rs` | `Navigation`, `NavOrigin`, `NavDecision`, `NavOutcome`, `MAX_REDIRECTS` | [Navigation](/plugins/api/navigation) |
-| `network.rs` | `ResourceKind`, `RequestFilter`, `RuleAction`, `NetRule`, `NetworkInterest`, `RequestView`, `REDACTED`, `RequestDecision`, `Outcome`, `ResponseView`, `ProtocolEvent` | [Network](/plugins/api/network) |
-| `task.rs` | `Sink`, `NullSink`, `Prompt`, `NoPrompt`, `TaskContext`, `Task`, `JobRunner` | [Tasks](/plugins/api/tasks) |
-| `timer.rs` | `Timer`, `Clock` | [Tasks](/plugins/api/tasks#clock) |
-| `lib.rs` | `PluginSet`, `AuditRow` | [PluginSet](/plugins/api/plugin-set) |
-| `lib.rs` | `Requirements`, `Package` | [Requirements and packages](/plugins/api/requirements) |
+| `set/` | `Plugin`, `PluginSet`, `PluginSetBuilder`, `AuditRow`, `http_origin`, `url_origin`, `format_http_origin`, `HttpScheme`, `OriginError`, `write_atomic_private`, `PrivateFilePolicy` | [The Plugin trait](/plugins/api/plugin-trait), [PluginSet](/plugins/api/plugin-set) |
+| `launch.rs` | `LaunchContext`, `LaunchSettings`, `ProfileView`, `Requirements`, `Package`, `WebRtcPolicy` | [Launch settings](/plugins/api/launch), [Requirements and packages](/plugins/api/requirements) |
+| `handles.rs` | `Engine`, `BrowserFamily`, `BrowserId`, `PageId`, `ContextId`, `ContextSettings`, `LoadedExtension`, `ExtensionWorker`, `ContextHandle`, `BrowserHandle`, `PageHandle` | [Handles](/plugins/api/handles) |
+| `set/nav.rs` | `Navigation`, `NavOrigin`, `NavDecision`, `NavOutcome`, `MAX_REDIRECTS` | [Navigation](/plugins/api/navigation) |
+| `network/` | `ResourceKind`, `NavigationKind`, `BodyTruncation`, `RequestFilter`, `RuleAction`, `NetRule`, `NetworkInterest`, `RequestView`, `REDACTED`, `FulfilledResponse`, `RequestDecision`, `Outcome`, `ResponseView`, `ProtocolEvent`, `glob_match` | [Network](/plugins/api/network) |
+| `set/task_io.rs` | `Sink`, `NullSink`, `Prompt`, `NoPrompt`, `TaskContext`, `Task`, `JobRunner`, `ArtifactWriter` | [Tasks](/plugins/api/tasks) |
+| `timer.rs` | `Timer`, `Clock`, `try_join_all` | [Tasks](/plugins/api/tasks#clock) |
 | `config.rs` | `Configurable`, `Descriptor`, `PluginSpec`, `Registry` | [Configuration](/plugins/api/configuration) |
-| `metadata.rs` | `Metadata`, `Category`, `Phase`, `Seals`, `Budgets` | [Metadata](/plugins/api/metadata) |
-| `capability.rs` | `Capability`, `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `Enforcement`, `ParseCapabilityError` | [Capabilities](/plugins/api/capabilities) |
+| `metadata.rs` | `Metadata`, `Category`, `Phase`, `Seals`, `Budgets`, `OptionSpec`, `OptionType`, `OptionRequirement` | [Metadata](/plugins/api/metadata) |
+| `capability/` | `Capability`, `CapabilitySet`, `HostScope`, `NetScope`, `PathScope`, `RawKind`, `Risk`, `RuntimeKind`, `Enforcement`, `ParseCapabilityError` | [Capabilities](/plugins/api/capabilities) |
 | `host.rs` | `HostInfo`, `HostKind` | [Capabilities](/plugins/api/capabilities#hostinfo) |
 | `switch_policy.rs` | module `switch_policy`: `REFUSED_SWITCHES`, `REFUSED_FEATURES`, `switch_name`, `refusal`, `feature_refused` | [Capabilities](/plugins/api/capabilities#switch_policy) |
-| `order.rs` | nothing public: the resolver behind the run order | [PluginSet](/plugins/api/plugin-set#run-order) |
+| `crates/cert-trust` | re-exported as `cert_trust` + root SPKI pin helpers | [Capabilities](/plugins/api/capabilities#cert_trust-seleniumbase-rs-cert-trust) |
+| `policy/order.rs` | nothing public: the resolver behind the run order | [PluginSet](/plugins/api/plugin-set#run-order) |
 
 The testing crate, `crates/seleniumbase-rs-plugin-testing/src/` (all re-exported
 from its root): `RecordingPage`, `RecordingBrowser`, `Call`, `block_on`,

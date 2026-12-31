@@ -6,7 +6,7 @@ description: "Reference for BrowserHandle and PageHandle, the two traits through
 
 <Visibility for="agents">
 
-Summary for AI exports (Browser and Page Handles): Reference for BrowserHandle and PageHandle, the two traits through which a plugin reaches the browser and its tabs, and what the pure CDP engine, the WebDriver engine and the test fakes do behind each method. Topics covered: Who implements them; BrowserHandle; BrowserHandle::engine; BrowserHandle::family; BrowserHandle::send; BrowserHandle::extension_workers. Key APIs/items on this page: `sb_cdp::Browser`, `Page`, `BaseCase`, `BrowserHandle`, `PageHandle`, `seleniumbase_rs_plugin`, `async_trait`, `BrowserLink`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Browser and Page Handles): Reference for BrowserHandle and PageHandle, the two traits through which a plugin reaches the browser and its tabs, and what the pure CDP engine, the WebDriver engine and the test fakes do behind each method. Topics covered: Who implements them; BrowserHandle; BrowserHandle::engine; BrowserHandle::family; BrowserHandle::send; BrowserHandle::extension_workers. Key APIs/items on this page: `sb_cdp::Browser`, `Page`, `BaseCase`, `BrowserHandle`, `PageHandle`, `seleniumbase_rs_plugin`, `async_trait`, `BrowserLink`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes `PageHandle::family(&self) -> BrowserFamily` (default `BrowserFamily::Chromium`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -284,6 +284,9 @@ does not hold it gets `None`. The clock is the plugin set's, when the set has on
 #[async_trait]
 pub trait PageHandle: Send + Sync {
     fn engine(&self) -> Engine;
+    fn family(&self) -> BrowserFamily {
+        BrowserFamily::Chromium
+    }
     async fn send(&self, method: &str, params: Value) -> Result<Value>;
     async fn add_init_script(&self, source: &str) -> Result<()>;
     async fn evaluate(&self, expression: &str) -> Result<Value>;
@@ -304,10 +307,27 @@ fn engine(&self) -> Engine;
 
 <ResponseField name="return" type="Engine">
 
-The engine that runs the tab. A page has no `family()`: read the family in
-`on_browser`, or from `LaunchContext`, if the plugin needs it.
+The engine that runs the tab (`Engine::Cdp` or `Engine::WebDriver`). Use [`PageHandle::family`](#pagehandlefamily) to distinguish Chromium WebDriver tabs from Firefox or Safari tabs.
 
 </ResponseField>
+
+## PageHandle::family
+
+<Badge color="green">fn</Badge> <Badge color="gray" stroke>provided</Badge>
+
+```rust
+fn family(&self) -> BrowserFamily {
+    BrowserFamily::Chromium
+}
+```
+
+<ResponseField name="return" type="BrowserFamily">
+
+The browser family running this tab (`Chromium`, `Firefox`, `Safari`, or `Embedded`). Defaults to `BrowserFamily::Chromium` and is forwarded through `Guarded` and internal counting wrappers (`CountedPage`).
+
+</ResponseField>
+
+Multi-browser plugins (such as `shield`) check `page.family() == BrowserFamily::Chromium` inside `on_page_created` and `on_test_end` to keep CDP hooks working on Chromium WebDriver sessions (via `chromedriver`) while falling back cleanly on Firefox and Safari. In tests, configure the fake tab's family with `RecordingPage::with_family` or `RecordingPageBuilder::family`.
 
 ## PageHandle::send
 
@@ -382,7 +402,8 @@ own scripts.
 | Engine | What happens |
 |---|---|
 | Pure CDP, and WebDriver with Chromium | `Page.addScriptToEvaluateOnNewDocument`, then `Runtime.evaluate` of the same source in the document already loaded |
-| WebDriver, Firefox or Safari | A WebDriver script now, and again after each navigation of the session, so it runs after the page's own scripts. It runs as a function body: its top-level declarations stay local, so assign to `window` to share a value |
+| WebDriver, Firefox with BiDi (`HostKind::WebDriverFirefoxBidi`) | `script.addPreloadScript`, executing before the page's own scripts on every navigation |
+| WebDriver, classic Firefox or Safari | A WebDriver script now, and again after each navigation of the session, so it runs after the page's own scripts. It runs as a function body: its top-level declarations stay local, so assign to `window` to share a value |
 
 ## PageHandle::evaluate
 

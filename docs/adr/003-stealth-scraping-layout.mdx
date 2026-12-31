@@ -3,10 +3,10 @@ title: "ADR 003: Stealth Scraping Layout"
 sidebarTitle: "003: Stealth scraping layout"
 ---
 
-> **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`, plus standalone `h3d/`). The paths below are kept as design history from this repository. The current guide is [Stealth scraping](/stealth/session/overview).
+> **Moved:** on 2026-10-15 (version 0.3.0) this code moved to [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth). In v0.10.0 those crates unified into the single 4-layer `seleniumbase-rs-stealth` crate (`identity`, `client`, `network`, `session`), and in v0.19.0 HTTP/1.1, HTTP/2, and HTTP/3 unified in-process onto `phantom-http 0.8.1` + `phantom-btls`. The original ADR body below is preserved as design history. The current guide is [Stealth scraping](/stealth/session/overview).
 
 ## Status
-Accepted (2026-10-11), moved to `seleniumbase-rs-stealth` in v0.3.0, unified into the 4-layer crate (`identity`, `client`, `network`, `session`, plus `h3d/`) in v0.10.0, and extended to multi-browser wire/BiDi/HTTP3 parity and live-version alignment through v0.17.0.
+Accepted (2026-10-11), moved to `seleniumbase-rs-stealth` in v0.3.0, unified into the 4-layer crate (`identity`, `client`, `network`, `session`) in v0.10.0, extended to multi-browser wire/BiDi/HTTP3 parity in v0.17.0, and unified onto in-process `phantom-http 0.8.1` in v0.19.0.
 
 ## Context
 ADR 001 covers what a page can read inside the browser. Stealth scraping adds the
@@ -132,6 +132,13 @@ The single-browser limitation noted in the original consequences is resolved in
   Firefox, Safari, Edge, and Chrome WebDriver sessions alongside Pure CDP
   `HttpSession::from_page`.
 
+## v0.19.0 outcome
+
+In `seleniumbase-rs-stealth` `v0.19.0` (pinned to `seleniumbase-rs` `v0.19.1` and `antibot-detector` `v0.19.1`):
+
+- **Unified in-process BoringSSL stack**: replaced `wreq`, standalone `btls`, and the separate `h3d/` subprocess workspace with unified in-process `phantom-http = "=0.8.1"`, `phantom-net = "=0.8.1"`, `phantom-profile 0.8.1`, `phantom-btls = "=0.5.6-phantom.19"`, and `phantom-tokio-btls = "=0.5.6-phantom.19"` across `WireFormat`, `MitmProxy`, `HttpSession`, `HybridSession`, and native `Http3Client` / `Http3Pool` (`DEFAULT_PROFILE = "chrome-159-macos"`, 30 catalog entries, `Http3Request::alt_port(u16)`).
+- **Single-source pipelines & hardening**: consolidated `StealthScriptBundle` onto the 34-pass `EvasionRegistry`, extracted internal `SessionDriver` (`session::driver`) and unified `UserAgentInfo::parse` (`identity::ua`), delegated challenge detection to `antibot-detector::challenge`, replaced boolean header casing with `HeaderCasing::{Preserve, Lowercase}`, added opt-in SSRF redirect protection (`RedirectTargetPolicy::{AllowAll, PublicOnly}`), removed unused `client::reactor` and `client::uc` wrappers, and replaced crate-root glob re-exports with explicit feature-gated item re-exports.
+
 ---
 
-Originally verified against commit 4184e74; v0.17.0 outcome verified against `seleniumbase-rs-stealth` `Cargo.toml`, `h3d/Cargo.toml`, `src/network/spec/measured/`, and `tests/session_domain_purity.rs`.
+Originally verified against commit 4184e74; v0.19.0 outcome verified against `seleniumbase-rs-stealth` `Cargo.toml`, `src/lib.rs`, `src/network/`, `src/session/`, and `tests/session_domain_purity.rs`.

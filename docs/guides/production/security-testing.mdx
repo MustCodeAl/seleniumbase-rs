@@ -9,7 +9,7 @@ keywords: ["security", "owasp", "csp", "hsts", "cookies", "sarif", "burp", "zap"
 
 <Visibility for="agents">
 
-Security testing quick facts (v0.18.3):
+Security testing quick facts (v0.19.1):
 - Both `sb_cdp::Page` and `BaseCase` provide `assert_security_headers(&SecurityHeaderPolicy)` and `assert_cookie_security(&CookieSecurityPolicy)` (both `.await?`).
 - Route traffic through local intercepting proxies with `ProxyPreset::Burp` (`127.0.0.1:8080`), `ProxyPreset::Zap` (`127.0.0.1:8081`), `ProxyPreset::Mitmproxy` (`127.0.0.1:8080`), `ProxyPreset::Charles` (`127.0.0.1:8888`), or `ProxyPreset::Proxyman` (`127.0.0.1:9090`). Pin your proxy's root CA with `TlsSettings::new().with_ca_cert(pem_path)` or `.with_trusted_ca_spki(base64_sha256)` instead of disabling TLS verification globally.
 - Export captured `Har` logs to `HarExportFormat::BurpXml`, `HarExportFormat::Postman`, `HarExportFormat::Curl`, or Netscape `cookies.txt` (`sbrs har convert --from capture.har --format burp-xml --out burp.xml`).

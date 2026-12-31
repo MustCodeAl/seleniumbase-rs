@@ -6596,10 +6596,10 @@
     ]
   },
   "seleniumbase": {
-    "commit": "2bfd82a36c6aebd8631cf75a5a351380f614bd61",
-    "version": "4.60.4"
+    "commit": "3b7e6dd877c7627cf13eb356e378dc5fd120282a",
+    "version": "4.60.5"
   },
   "seleniumbase_mcp": {
-    "commit": "1d7571a947939536dd0313fd93ae317fe3190950"
+    "commit": "8cc1a4341e47741e9f50e9fec2ac9e7315d50bd3"
   }
 }

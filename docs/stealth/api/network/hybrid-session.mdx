@@ -6,15 +6,15 @@ description: "HybridSession: one identity in plain HTTP or in Chromium CDP / Fir
 
 <Visibility for="agents">
 
-Summary for AI exports (session::hybrid): HybridSession: one identity in plain HTTP or in Chromium CDP / Firefox WebDriver BiDi. Badges/requirements: Experimental, Feature: network, struct, method. Topics covered: Constants and type aliases; `session::hybrid`; `session::hybrid::builder`; `session::hybrid::error`; `session::hybrid::fetch`; Related. Key APIs/items on this page: `HybridSession`, `Identity`, `HttpSession`, `MitmProxy`, `BiDi`, `DEFAULT_ATTEMPTS`, `MITM_SHUTDOWN_GRACE`, `session::hybrid`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session::hybrid): HybridSession: one identity moving between plain HTTP and Chromium CDP or Firefox WebDriver BiDi behind MitmProxy, with EscalationMode, Http3Policy, QuicMitmPolicy, and NetworkAccess. Badges/requirements: Experimental, Feature: network, struct, method. Topics covered: Constants and type aliases; `session::hybrid`; `session::hybrid::builder`; `session::hybrid::error`; `session::hybrid::fetch`; Related. Key APIs/items on this page: `HybridSession`, `HybridSessionBuilder`, `StealthSession`, `EscalationMode`, `Identity`, `HttpSession`, `MitmProxy`, `BiDi`, `DEFAULT_ATTEMPTS`, `MITM_SHUTDOWN_GRACE`, `session::hybrid`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`HybridSession` keeps one `Identity` and moves it between `HttpSession` and a real browser behind `MitmProxy` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`). A challenge escalates to the browser. A clearance demotes back to plain HTTP.
+`HybridSession` keeps one `Identity` and moves it between `HttpSession` and a real browser behind `MitmProxy` (supporting Chromium-family browsers over CDP and **Firefox** over WebDriver/`BiDi` behind `webdriver`), sharing internal `SessionDriver` orchestration with `CdpSession` and forwarding `Http3Policy`, `QuicMitmPolicy`, and `NetworkAccess` to both legs (`HybridFetch::protocol()` exposes the negotiated `Option<WireProtocol>`). A challenge escalates to the browser; a clearance demotes back to plain HTTP.
 
-The guide is [HybridSession](/stealth/advanced/session/hybrid-session).
+For everyday code, prefer [`StealthSession`](/stealth/api/session/overview) in `prelude::*`, which wraps `HybridSession` with progressive-disclosure presets (`fast`, `balanced`, `strict`) and per-request overrides (`.get().via_browser()`, `.via_http()`, `.protocol()`). Reach for `HybridSession` directly from `session` or `advanced::*` when building custom session wrappers. The guide is [HybridSession](/stealth/advanced/session/hybrid-session).
 
 <Accordion title="Example: Start the builder" icon="code">
 
@@ -129,23 +129,40 @@ pub fn launcher<F, Fut>(mut self, launch: F) -> Self
     where
         F: Fn(LaunchOptions) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Browser, SeleniumBaseError>> + Send + 'static,
+pub fn proxy(mut self, spec: impl AsRef<str>) -> Result<Self, HybridError>
+pub fn proxies<I, S>(mut self, proxies: I) -> Result<Self, HybridError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+pub fn geo_proxy(mut self, spec: impl AsRef<str>, country: CountryCode) -> Result<Self, HybridError>
 pub fn geo_proxies<I, S>(mut self, proxies: I) -> Result<Self, HybridError>
     where
         I: IntoIterator<Item = (S, CountryCode)>,
         S: AsRef<str>,
+pub fn proxy_pool(mut self, pool: ProxyPool) -> Self
+pub fn headless(mut self, headless: bool) -> Result<Self, HybridError>
 pub fn proxy_rotation(mut self, rotation: RotationStrategy) -> Self
 pub fn max_challenge_attempts(mut self, attempts: u32) -> Self
 pub fn mitigation(mut self, policy: MitigationPolicy) -> Self
 pub fn escalation_policy(mut self, policy: EscalationPolicy) -> Self
+pub fn escalation_mode(mut self, mode: EscalationMode) -> Self
+pub fn wire_format(mut self, format: WireFormat) -> Self
+pub fn cookie_jar(mut self, jar: CookieJar) -> Self
+pub fn script_options(mut self, options: StealthScriptOptions) -> Self
+pub fn evasion_provider(mut self, provider: Arc<dyn EvasionProvider>) -> Self
 pub fn ledger(mut self, store: Arc<dyn Ledger>) -> Self
 pub fn event_sink(mut self, sink: Arc<dyn EventSink>) -> Self
 pub fn geo_resolver(mut self, geo: Arc<dyn GeoResolver>) -> Self
 pub fn rate_limit(mut self, calls: usize, window: Duration) -> Self
+pub fn puzzle_solver(mut self, solver: Arc<dyn CaptchaPuzzleSolver>) -> Self
 pub fn seed(mut self, seed: u64) -> Self
 pub fn fingerprint(mut self, fingerprint: Fingerprint) -> Self
 pub fn identity(mut self, identity: Identity) -> Self
 pub fn http_session_options(mut self, options: HttpSessionOptions) -> Self
 pub fn mitm_options(mut self, options: MitmOptions) -> Self
+pub fn http3(mut self, policy: Http3Policy) -> Self
+pub fn quic_mitm(mut self, policy: QuicMitmPolicy) -> Self
+pub fn network_access(mut self, access: NetworkAccess) -> Self
 pub fn clock(mut self, clock: Clock) -> Self
 pub async fn build(self) -> Result<HybridSession, HybridError>
 pub async fn launch(self) -> Result<HybridSession, HybridError>
@@ -155,24 +172,22 @@ pub async fn launch(self) -> Result<HybridSession, HybridError>
 - `browser`: Selects the browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`, or `Firefox` behind `webdriver`).
 - `browser_config`: Base WebDriver `BrowserConfig` for Firefox sessions (`webdriver` feature).
 - `webdriver_launcher`: Custom WebDriver launcher closure for Firefox sessions (`webdriver` feature).
-- `launch_options`: The launch options of a Chromium-family browser, a built `LaunchOptions`. The session adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's. The proxy is the MITM proxy's, whatever is set here.
-- `launcher`: How a browser is started: a closure from the `LaunchOptions` to a `Browser`, as core's `BrowserPool::with_launcher` takes (see [`Launcher`](/stealth/api/session/cdp-session)). The default is core's `Browser::launch`.
-- `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the session presents while it leaves through that proxy.
-- `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
-- `max_challenge_attempts`: How many loads of one URL a fetch may make before it gives up. Zero is read as one.
-- `mitigation`: The whole mitigation policy: when to rotate, how long to cool down, and how long a solved challenge is waited for (its `solve` options: `SolveOptions::new().verify_timeout(..)`; the default policy waits `DEFAULT_VERIFY_TIMEOUT`, 30 s). The attempts set by `max_challenge_attempts` still apply on top; without either, the attempts are [`DEFAULT_ATTEMPTS`].
-- `escalation_policy`: When the session changes mode: the mode it prefers, whether HTTP needs a clearance, how close to its end a clearance may get, and whether a solve sends the session back to HTTP.
-- `ledger`: Where what is learned about each site is kept between fetches.
-- `event_sink`: Where the session reports what it does. The HTTP session and the MITM proxy report to it as well.
-- `geo_resolver`: How the country, time zone and language of an egress are found.
-- `rate_limit`: At most `calls` fetches of one site in `window`, in either mode. The limit is per site, not global.
-- `seed`: The seed of the first profile. The same seed gives the same profile, and each rotation derives the next seed from the last, so a run can be repeated.
-- `fingerprint`: The first profile itself, instead of one drawn from the seed. It must claim the measured Chrome. A rotation replaces it with a generated profile of the same operating system. The rotations derive from `seed`, not from the seed of this fingerprint.
-- `identity`: Starts from a saved identity: its fingerprint, its cookies and its clearances. It takes the place of `fingerprint` and `seed`.
-- `http_session_options`: The limits and plumbing of the HTTP leg: timeouts, body size, redirects, the trust store and the resolver entries. The clock and the event sink of the session replace the ones in these options.
-- `mitm_options`: The limits and custom inputs of the MITM proxy that carries the browser leg.
-- `clock`: The clock the session reads, in seconds since the Unix epoch. The default is the system clock.
-- `build` / `launch`: Builds the session and starts its first leg: an HTTP session, or a browser behind the MITM proxy when the policy prefers the browser (`launch` is an alias for `build`).
+- `launch_options`: The launch options of a Chromium-family browser, a built `LaunchOptions`. The session layers its fingerprint onto a copy via `LaunchOptions::with_stealth`, so explicit settings here win. The proxy is always pointed at `MitmProxy`.
+- `launcher`: Custom closure from `LaunchOptions` to `Browser` (defaults to `Browser::launch`).
+- `proxy` / `proxies` / `geo_proxy` / `geo_proxies` / `proxy_pool`: Configures single proxies, lists, geo-tagged proxies (which drive locale and timezone), or a pre-built `ProxyPool`.
+- `headless`: Toggles headless mode on the browser leg (Chromium CDP and Firefox WebDriver).
+- `proxy_rotation`: Selects how the pool rotates proxies (`RotationStrategy`).
+- `max_challenge_attempts` / `mitigation`: Controls challenge retry counts, cooldowns, and rotation behavior.
+- `escalation_mode` / `escalation_policy`: Sets high-level `EscalationMode` (`Auto`, `HttpOnly`, `BrowserOnly`, `Custom`) or a low-level `EscalationPolicy`.
+- `wire_format`: Injects a custom `WireFormat` shared by both the HTTP leg and `MitmProxy`.
+- `cookie_jar`: Pre-populates the session's initial `CookieJar`.
+- `script_options` / `evasion_provider`: Configures selective JS `StealthScriptOptions` or adds custom `EvasionProvider` hooks on the browser leg.
+- `ledger` / `event_sink` / `geo_resolver` / `rate_limit` / `puzzle_solver`: Injects per-site state, structured events, geo lookup, per-site pacing, and optional interactive `CaptchaPuzzleSolver` callbacks.
+- `seed` / `fingerprint` / `identity`: Seeds profile generation, pins an explicit starting `Fingerprint`, or restores a saved `Identity`.
+- `http_session_options` / `mitm_options`: Low-level configuration for the HTTP leg and `MitmProxy`.
+- `http3` / `quic_mitm` / `network_access`: Forwards `Http3Policy`, `QuicMitmPolicy`, and `NetworkAccess` (`PublicOnly` default) to both `HttpSession` and `MitmProxy`.
+- `clock`: Custom epoch-second clock (defaults to system time).
+- `build` / `launch`: Builds the session and starts its initial leg (`launch` is an alias for `build`).
 
 ## `session::hybrid::error`
 

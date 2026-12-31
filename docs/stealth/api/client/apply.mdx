@@ -6,7 +6,7 @@ description: "Complete API reference for seleniumbase_rs_stealth::client::apply:
 
 <Visibility for="agents">
 
-Summary for AI exports (StealthLayer, StealthPlan & Extension Traits): Complete API reference for seleniumbase_rs_stealth::client::apply: StealthLayer, StealthPlan, PageScriptTarget, LaunchOptionsFingerprintExt, BrowserConfigFingerprintExt, PageFingerprintExt, and BaseCaseFingerprintExt. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthLayer`; `StealthPlan`; `PageScriptTarget` & Engine Extension Traits. Key APIs/items on this page: `seleniumbase_rs_stealth::client::apply`, `Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`, `LaunchOptions`, `sb_cdp::Page`, `BrowserConfig`, `BaseCase`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (StealthLayer, StealthPlan & Extension Traits): Complete API reference for seleniumbase_rs_stealth::client::apply: StealthLayer, StealthPlan, PageScriptTarget, LaunchOptionsFingerprintExt, BrowserConfigFingerprintExt, PageFingerprintExt, and BaseCaseFingerprintExt. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthLayer`; `StealthPlan`; `PageScriptTarget` & Engine Extension Traits. Key APIs/items on this page: `seleniumbase_rs_stealth::client::apply`, `Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`, `LaunchOptions`, `sb_cdp::Page`, `BrowserConfig`, `BaseCase`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. `StealthLayer` implements `Default`, `balanced`/`strict`/`minimal`, and `From<Fingerprint|ProfileFingerprint|GeneratedFingerprint|StealthScriptBundle|StealthPreset>`. Both `LaunchOptions::with_stealth(impl Into<StealthLayer>)` / `BrowserConfig::with_stealth(impl Into<StealthLayer>)` (sync) and `page.apply_stealth(impl Into<StealthLayer>).await?` / `sb.apply_stealth(impl Into<StealthLayer>).await?` (async) accept any convertible stealth input directly.
 
 </Visibility>
 
@@ -41,13 +41,16 @@ assert!(!explicit.launch_args().is_empty() || explicit.plan().is_some());
 
 `StealthLayer` bundles deduplicated Chromium launch arguments, optional CDP overrides (`StealthPlan`), and a selective 42-surface JS script bundle (`StealthScriptBundle`). `StealthLayer::default()` returns a `balanced` layer matching the host OS (`Macos`, `Linux`, or `Windows`).
 
+`StealthLayer` implements `From` for `&StealthLayer`, `Fingerprint`, `&Fingerprint`, `ProfileFingerprint`, `&ProfileFingerprint`, `GeneratedFingerprint`, `&GeneratedFingerprint`, `StealthScriptBundle`, `&StealthScriptBundle`, and (with `features = ["network"]`) `StealthPreset`. Any of these values can be passed directly into `with_stealth(...)` or `apply_stealth(...)`.
+
 ### Constructors, configuration & inspectors
 
 | Signature | Behavior |
 |---|---|
 | `pub fn new(fingerprint: Fingerprint) -> Self` | Builds a layer from `Fingerprint`, precomputing its `StealthPlan`, `ProfileFingerprint`, and full `StealthScriptBundle`. |
-| `pub fn from_profile(profile: ProfileFingerprint) -> Self` | Wraps a flat `ProfileFingerprint` (`plan()` and `fingerprint()` are `None`). |
+| `pub fn from_profile(profile: ProfileFingerprint) -> Self` | Wraps a `ProfileFingerprint`, deriving `Fingerprint` and `StealthPlan` when valid (falling back to script-only if invalid). |
 | `pub fn from_generated(generated: GeneratedFingerprint) -> Self` | Wraps a `GeneratedFingerprint` from `FingerprintGenerator` or `BayesianSampler`. |
+| `pub fn from_bundle(bundle: StealthScriptBundle) -> Self` | Wraps a precompiled `StealthScriptBundle` (`plan()` and `fingerprint()` are `None`). |
 | `pub fn randomized(seed: u64) -> Self` | Builds a seeded Windows persona via `randomized_for(OsType::Windows, seed)`. |
 | `pub fn randomized_for(os: OsType, seed: u64) -> Self` | Generates a seeded persona for `os` with full bundle. |
 | `pub fn balanced(os: OsType, seed: u64) -> Self` | Builds `randomized_for(os, seed)` filtered by `StealthScriptOptions::balanced()`. |
@@ -60,7 +63,7 @@ assert!(!explicit.launch_args().is_empty() || explicit.plan().is_some());
 | `pub const fn fingerprint(&self) -> Option<&Fingerprint>` | Returns core `Fingerprint`, if available. |
 | `pub fn webrtc_policy(&self) -> Option<WebRtcPolicy>` | Active WebRTC IP handling policy from profile or core fingerprint. |
 | `pub fn launch_args(&self) -> Vec<String>` | Deduplicated Chromium flags (`--disable-blink-features=AutomationControlled`, `--user-agent`, `--lang`, `--window-size`, switches). |
-| `pub async fn inject_script<P: ?Sized + PageScriptTarget>(&self, page: &P) -> Result<(), SeleniumBaseError>` | Async: installs `self.bundle().script()` **only** (skips `StealthPlan` CDP overrides — prefer `page.apply_stealth_layer(&layer).await?` for full CDP + JS stealth). |
+| `pub async fn inject_script<P: ?Sized + PageScriptTarget>(&self, page: &P) -> Result<(), SeleniumBaseError>` | Async: installs `self.bundle().script()` **only** (skips `StealthPlan` CDP overrides; prefer `page.apply_stealth(&layer).await?` for full CDP + JS stealth). |
 | `pub fn client_hints_strip_rules(&self) -> Vec<sb_cdp::Rule>` | Returns the fallback `Rule` list used to strip `sec-ch-*` and legacy `Accept-CH` wire headers when `client_hints` is `Spoof::Off`. |
 
 ---
@@ -102,17 +105,19 @@ On **Firefox** (`BrowserConfigFingerprintExt` via `StealthLaunchHook`), `before_
 
 | Trait | Type | Methods |
 |---|---|---|
-| `LaunchOptionsFingerprintExt` | `sb_cdp::LaunchOptions` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<LaunchOptions, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<LaunchOptions, SeleniumBaseError>` (sync) |
-| `BrowserConfigFingerprintExt` | `BrowserConfig` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<BrowserConfig, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: &StealthLayer) -> Result<BrowserConfig, SeleniumBaseError>` (sync) |
+| `LaunchOptionsFingerprintExt` | `sb_cdp::LaunchOptions` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<LaunchOptions, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: impl Into<StealthLayer>) -> Result<LaunchOptions, SeleniumBaseError>` (sync) |
+| `BrowserConfigFingerprintExt` | `BrowserConfig` | `fn with_fingerprint(&self, fingerprint: &Fingerprint) -> Result<BrowserConfig, SeleniumBaseError>` (sync)<br/>`fn with_stealth(&self, layer: impl Into<StealthLayer>) -> Result<BrowserConfig, SeleniumBaseError>` (sync) |
 
 ### `PageFingerprintExt` & `BaseCaseFingerprintExt`
 
-Both `sb_cdp::Page` (pure CDP) and `BaseCase` (WebDriver/UC) implement the same 7 **async** methods (call with `.await?` inside an `async fn` / `#[tokio::main]`):
+Both `sb_cdp::Page` (pure CDP) and `BaseCase` (WebDriver/UC, behind `webdriver`) implement the same 9 **async** methods (call with `.await?` inside an `async fn` or `#[tokio::main]`):
 
-- `fn apply_fingerprint(&self, fingerprint: &Fingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — installs CDP overrides (`Page`) and/or stealth script (`BaseCase`).
-- `fn apply_profile(&self, profile: &ProfileFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — applies valid core overrides and installs `StealthScriptBundle::from_profile`.
-- `fn apply_generated(&self, generated: &GeneratedFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — applies `generated.fingerprint` and installs `StealthScriptBundle::from_generated`.
-- `fn apply_stealth(&self, bundle: &StealthScriptBundle) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — takes `&StealthScriptBundle` (not `&StealthLayer`) and installs `bundle.script()`.
-- `fn apply_stealth_layer(&self, layer: &StealthLayer) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send` — takes `&StealthLayer`; applies `layer.fingerprint()` (on `Page`) and `layer.bundle()`.
-- `fn capture_fingerprint(&self) -> impl Future<Output = Result<CapturedFingerprint, SeleniumBaseError>> + Send` — runs the identity probe and parses `CapturedFingerprint`.
-- `fn compare_fingerprint(&self, expected: &Fingerprint) -> impl Future<Output = Result<FingerprintComparison, SeleniumBaseError>> + Send` — captures live page values and compares them via `expected.compare_to(...)`.
+- `fn apply_stealth(&self, stealth: impl Into<StealthLayer>) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send`: unified front door accepting `StealthLayer`, `&StealthLayer`, `Fingerprint`, `ProfileFingerprint`, `GeneratedFingerprint`, `StealthScriptBundle`, or (with `network`) `StealthPreset`. Applies CDP overrides (`Page`) and the compiled script bundle.
+- `fn apply_stealth_layer(&self, layer: &StealthLayer) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send`: applies `layer.fingerprint()` / `layer.plan()` (on `Page`) and `layer.bundle()`.
+- `fn apply_fingerprint(&self, fingerprint: &Fingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send`: installs CDP overrides (`Page`) and/or stealth script (`BaseCase`).
+- `fn apply_profile(&self, profile: &ProfileFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send`: applies valid core overrides and installs `StealthScriptBundle::from_profile`.
+- `fn apply_generated(&self, generated: &GeneratedFingerprint) -> impl Future<Output = Result<(), SeleniumBaseError>> + Send`: applies `generated.fingerprint` and installs `StealthScriptBundle::from_generated`.
+- `fn detect_browser_version(&self) -> impl Future<Output = Result<Option<BrowserVersion>, SeleniumBaseError>> + Send`: queries `Browser.getVersion` (CDP) or `navigator.userAgent` (WebDriver) and parses the live `BrowserVersion`.
+- `fn apply_fingerprint_aligned(&self, fingerprint: &Fingerprint) -> impl Future<Output = Result<Fingerprint, SeleniumBaseError>> + Send`: aligns `fingerprint` to the live browser version before applying it, returning the applied `Fingerprint`.
+- `fn capture_fingerprint(&self) -> impl Future<Output = Result<CapturedFingerprint, SeleniumBaseError>> + Send`: runs the identity probe and parses `CapturedFingerprint`.
+- `fn compare_fingerprint(&self, expected: &Fingerprint) -> impl Future<Output = Result<FingerprintComparison, SeleniumBaseError>> + Send`: captures live page values and compares them via `expected.compare_to(...)`.

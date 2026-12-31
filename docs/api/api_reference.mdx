@@ -36,13 +36,13 @@ Summary for AI exports: `BaseCase` methods are grouped as lifecycle, navigation,
 ## Indexed API overview
 
 {/* auto-sync:START api-index-summary */}
-Current build index (`src/mcp/dev/api_index.json`): **995** public methods indexed for `find_api`, alongside **1377** tracked upstream SeleniumBase `4.60.4` entries (1090 implemented, 234 composed, 53 not-applicable, 0 planned).
+Current build index (`src/mcp/dev/api_index.json`): **1001** public methods indexed for `find_api`, alongside **1377** tracked upstream SeleniumBase `4.60.5` entries (1090 implemented, 234 composed, 53 not-applicable, 0 planned).
 
 | Type | Engine | Indexed public methods |
 | --- | --- | ---: |
-| `BaseCase` | WebDriver (`BaseCase`) | 735 |
-| `Page` | Pure CDP (`sb_cdp::Page`) | 120 |
-| `Locator` | Pure CDP (`sb_cdp::Locator`) | 75 |
+| `BaseCase` | WebDriver (`BaseCase`) | 741 |
+| `Page` | Pure CDP (`sb_cdp::Page`) | 119 |
+| `Locator` | Pure CDP (`sb_cdp::Locator`) | 76 |
 | `Browser` | Pure CDP (`sb_cdp::Browser`) | 56 |
 | `BrowserContext` | Pure CDP (`sb_cdp::BrowserContext`) | 9 |
 {/* auto-sync:END api-index-summary */}
@@ -108,7 +108,7 @@ On `BaseCase`, **every browser interaction, navigation, query, wait, assertion, 
 | Call pattern | Examples | Why |
 |---|---|---|
 | `sb.method(...).await?` *(fallible async, 98% of `BaseCase`)* | `BaseCase::new(cfg).await?`, `sb.open(url).await?`, `sb.click(sel).await?`, `sb.text(sel).await?`, `sb.assert_text(t, sel).await?`, `sb.emulate_media(opts).await?`, `sb.grant_permissions_for(origin, perms).await?`, `sb.js_errors().await?`, `sb.quit().await?` | Sends WebDriver, BiDi, or CDP commands over I/O |
-| `sb.sleep(seconds).await` *(infallible async, no `?`)* | `sb.sleep(0.5).await;` | Sleeps on the Tokio timer and cannot fail |
+| `sb.sleep(duration).await` *(infallible async, no `?`)* | `sb.sleep(Duration::from_millis(500)).await;` | Sleeps on the Tokio timer and cannot fail |
 | `sb.method()` *(sync, no `.await`)* | `BaseCase::without_session(cfg)`, `sb.is_headless()`, `sb.is_headed()`, `sb.browser_name()`, `sb.is_recorder_mode()`, `sb.is_reuse_session()`, `sb.is_uc_mode_active()`, `sb.is_cdp_mode_active()`, `sb.timeout_secs()`, `sb.api()` | Reads in-memory `BrowserConfig` / session flags |
 | `sb.method(path)?` *(sync fallible, no `.await`)* | `sb.pdf_text(path)?`, `sb.assert_pdf_text(path, expected)?` *(feature `pdf`)* | Parses a local PDF file on disk |
 
@@ -229,6 +229,10 @@ way.
 
 <Card color="#693acf" title="Playwright bridge API" icon="masks-theater" href="/api/playwright">
   `PlaywrightSidecar` and `PlaywrightTarget` (`seleniumbase-rs-playwright`): attach `rustwright` beside `sb_cdp::Page` or `BaseCase`.
+</Card>
+
+<Card color="#d47628" title="Test converter & codegen API" icon="code-compare" href="/api/converter">
+  `seleniumbase-rs-converter` & `converter-wasm`: parse Selenium IDE, Playwright, Puppeteer, and Python SeleniumBase scripts into Rust (`BaseCase` / `sb_cdp`) or DevTools Replay JSON.
 </Card>
 
 <Card color="#2f7d4a" title="Testing & BDD fixtures" icon="flask" href="/api/testing-fixtures">

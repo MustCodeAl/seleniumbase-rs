@@ -6,7 +6,7 @@ description: "Machine learning from scratch in plain words (training, models, in
 
 <Visibility for="agents">
 
-Summary for AI exports (AI, machine learning and the Model Context Protocol): Machine learning from scratch in plain words (training, models, inference, large language models), how websites use it and how to test them, how AI agents drive browsers through tool calling, the Model Context Protocol (hosts, clients and servers, tools, resources and prompts, JSON-RPC over stdio, what happens on a tool call), AI-assisted test writing and why its results must be checked, and the sbrs-mcp server, its cdp, driver, sb and dev toolsets and export_session_as_test. Topics covered: Machine learning in plain words; Large language models; How websites use ML; Testing a site that contains ML; AI agents that drive a browser; The problem MCP solves. Key APIs/items on this page: `open_url`, `click_element`, `HttpOptions::max_sessions`, `Host`, `Origin`, `SB_MCP_TOKEN`, `router_for_host`, `compose_routers`. Conceptual reference for `seleniumbase-rs` v0.18.3 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+Summary for AI exports (AI, machine learning and the Model Context Protocol): Machine learning from scratch in plain words (training, models, inference, large language models), how websites use it and how to test them, how AI agents drive browsers through tool calling, the Model Context Protocol (hosts, clients and servers, tools, resources and prompts, JSON-RPC over stdio, what happens on a tool call), AI-assisted test writing and why its results must be checked, and the sbrs-mcp server, its cdp, driver, sb and dev toolsets and export_session_as_test. Topics covered: Machine learning in plain words; Large language models; How websites use ML; Testing a site that contains ML; AI agents that drive a browser; The problem MCP solves. Key APIs/items on this page: `open_url`, `click_element`, `HttpOptions::max_sessions`, `Host`, `Origin`, `SB_MCP_TOKEN`, `router_for_host`, `compose_routers`. Conceptual reference for `seleniumbase-rs` v0.19.1 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
 
 </Visibility>
 
@@ -606,7 +606,7 @@ that a wrong password shows an error"), watch it work, then ask it to run
 The `dev` server helps with the writing and verification side. It knows the
 library's public methods (`find_api`, `parity_lookup`), the `sbrs` command line
 (`cli_help`), and plugins (`list_plugins`, `plugin_info`), converts Python tests,
-explains errors without opening a browser, and exposes `unsloppy_check`—a
+explains errors without opening a browser, and exposes `unsloppy_check`, a
 workspace-confined wrapper around `unsloppy check --format json` supporting
 `changed`, `strict`, and per-analyzer filtering (`unsloppy`, `tokensave`,
 `deslopfy`, `deslop-please`, `antislop`, `custom-rule`).

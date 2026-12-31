@@ -7,11 +7,11 @@ Start here if you are an AI agent working in the repository or using the crate.
 <!-- auto-sync:START llms-metadata -->
 ## Synced project metadata
 
-- **Version & toolchain:** `v0.19.1` · Rust edition `2024` · MSRV `Rust 1.101` · License `MIT`.
+- **Version & toolchain:** `v0.19.1` · Rust edition `2024` · MSRV `Rust 1.101` · License `MIT OR Apache-2.0`.
 - **Workspace crates (6):** `seleniumbase-rs` (`.`), `seleniumbase-rs-cdp` (`crates/cdp`), `seleniumbase-rs-cli` (`crates/cli`) [bins: sbrs, sbrs-mcp, sbrs-dev], `seleniumbase-rs-converter` (`crates/converter`), `seleniumbase-rs-own-imports` (`crates/own-imports`), `seleniumbase-rs-playwright` (`crates/playwright`).
-- **Cargo features (32 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`.
-- **Public API index (`api_index.json`):** `995` methods (`BaseCase`: `735`, Pure CDP: `260` across `Page` `120`, `Locator` `75`, `Browser` `56`, `BrowserContext` `9`).
-- **Upstream parity (`SeleniumBase 4.60.4`, synced `2026-12-21`):** `1090` implemented, `234` composed, `53` not-applicable, `0` planned (`1377` total).
+- **Cargo features (33 named, `default = ['webdriver']`):** `webdriver`, `cli`, `tui`, `gui`, `full-tracing`, `tokio-console`, `error-backtrace`, `mcp-server`, `mcp-client`, `test-util`, `turso`, `plugins`, `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`, `plugins-builtin`, `visual`, `pdf`, `testing`, `bdd`, `allure`, `profiling`.
+- **Public API index (`api_index.json`):** `1001` methods (`BaseCase`: `741`, Pure CDP: `260` across `Page` `119`, `Locator` `76`, `Browser` `56`, `BrowserContext` `9`).
+- **Upstream parity (`SeleniumBase 4.60.5`, synced `2026-12-30`):** `1090` implemented, `234` composed, `53` not-applicable, `0` planned (`1377` total).
 - **CLI (`sbrs`):** `113` top-level commands in `completions/sbrs.usage.kdl`.
 - **MCP servers (`sbrs-mcp`):** `cdp` (55), `sb` (114), `dev` (14) (`183` total default tools; `cdp` adds `wait_for_email` when `plugin-imap` is configured).
 <!-- auto-sync:END llms-metadata -->
@@ -33,8 +33,7 @@ Start here if you are an AI agent working in the repository or using the crate.
 
 ## Working on the repository
 
-- [AGENTS.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/AGENTS.md): commands, rules, boundaries.
-- [CLAUDE.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/CLAUDE.md): the module map and gotchas.
+- [GEMINI.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/GEMINI.md): commands, rules, boundaries, module map, and gotchas.
 - [CONTRIBUTING.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/CONTRIBUTING.md): the checks and how to add things.
 - [docs/guides/get-started/building.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/get-started/building.mdx): features, binaries, Docker.
 
@@ -52,7 +51,7 @@ Start here if you are an AI agent working in the repository or using the crate.
 - [docs/guides/special-pages/media-coverage-and-passkeys.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/special-pages/media-coverage-and-passkeys.mdx): MSSIM `VisualBaseline` snapshots, `VideoRecorder` screencasts, `JsCoverageRecorder` LCOV, `VirtualAuthenticator` passkeys, and `VirtualClock`.
 - [docs/guides/production/ci-and-scaling.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/production/ci-and-scaling.mdx): `BrowserPool` sizing, `SB_*` runtime environment variables, and GitHub Actions / GitLab CI templates.
 - [docs/guides/production/security-testing.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/production/security-testing.mdx): HTTP header and cookie security assertions, Burp/ZAP/mitmproxy SPKI CA pinning, HAR export, and passive OWASP Top 10 auditing with SARIF output.
-- [docs/guides/write-tests/best-practices.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/write-tests/best-practices.mdx): habits and rules for browser tests that do not flake, in terms of this crate's API (the rules are also in AGENTS.md).
+- [docs/guides/write-tests/best-practices.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/write-tests/best-practices.mdx): habits and rules for browser tests that do not flake, in terms of this crate's API (the rules are also in GEMINI.md).
 - [docs/guides/browser-engines/pure-cdp.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/guides/browser-engines/pure-cdp.mdx): the driver-free engine.
 - [docs/ecosystem/mcp/server.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/server.mdx): the MCP servers and their tools.
 - [docs/ecosystem/mcp/vibe-coding.mdx](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/docs/ecosystem/mcp/vibe-coding.mdx): explore a page, export a test, read a failure.

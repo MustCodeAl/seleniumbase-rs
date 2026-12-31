@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let mut sb = BaseCase::new(config).await?;
-    sb.set_timeout(15).await?;
+    sb.set_timeout(std::time::Duration::from_secs(15)).await?;
     sb.open("https://seleniumbase.io").await?;
     sb.quit().await?;
     Ok(())

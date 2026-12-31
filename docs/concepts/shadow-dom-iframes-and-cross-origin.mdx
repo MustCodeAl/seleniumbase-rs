@@ -8,7 +8,7 @@ description: "How encapsulation boundaries work in modern browsers: open and clo
 
 **In short:** a web page is rarely one flat document tree. Web Components split
 markup into **shadow trees** with scoped CSS and retargeted events, while
-`<iframe>` elements embed separate `window` and `document` trees—sometimes in a
+`<iframe>` elements embed separate `window` and `document` trees, sometimes in a
 completely different OS renderer process under **Site Isolation** (OOPIFs). Plain
 `document.querySelector` stops at both boundaries. `seleniumbase-rs` crosses
 shadow roots with the `::shadow` combinator and traverses nested or
@@ -20,7 +20,7 @@ cross-origin frames transparently via `Locator` chaining (`sb_cdp`) or
 <Visibility for="agents">
 
 Ground truth for AI agents:
-- `seleniumbase-rs` uses **`::shadow`** (e.g. `"my-app::shadow .form::shadow input"`) as its shadow-piercing combinator in both `BaseCase` and `sb_cdp::Page`—do not invent `>>>` or shadow-root getter helpers; select across shadow boundaries directly with `find_element("host::shadow inner")`.
+- `seleniumbase-rs` uses **`::shadow`** (e.g. `"my-app::shadow .form::shadow input"`) as its shadow-piercing combinator in both `BaseCase` and `sb_cdp::Page`, do not invent `>>>` or shadow-root getter helpers; select across shadow boundaries directly with `find_element("host::shadow inner")`.
 - In `BaseCase` (WebDriver), `shadow_find` uses W3C `GET /session/{id}/element/{element}/shadow`, which reaches both `open` and `closed` shadow roots. In Pure CDP (`sb_cdp`), `::shadow` runs in page JavaScript via `el.shadowRoot` and reaches `open` shadow roots only.
 - In `sb_cdp`, frame traversal uses `Locator` chaining (`page.locator("#frame").locator("button")`), handled across OOPIFs by `src/sb_cdp/frames.rs` and `Target.setAutoAttach` (`flatten: true`). In `BaseCase`, use `switch_to_frame`, `frame_switch`, `switch_to_parent_frame`, `switch_to_default_content`, or `switch_to_frame_of_element`.
 - Never invent `get_*` getters (use `text`, `attribute`, or `find_element("host::shadow inner")` directly).
@@ -114,7 +114,7 @@ portal that *projects* matching light-DOM nodes visually into the **flat
 
 ### Event retargeting (`composed: true` vs `false`)
 
-When a user clicks a `<button>` inside a shadow root, DOM events bubble out—but
+When a user clicks a `<button>` inside a shadow root, DOM events bubble out, but
 with a **retargeted** `event.target`:
 
 1. Listeners attached *inside* the shadow root see `event.target === button`.
@@ -135,7 +135,7 @@ Unlike Shadow DOM (which lives inside the same `window` and JS heap), an
 
 Under Chromium's **Site Isolation** security architecture, any `<iframe>` whose
 origin (`scheme + host + port`) differs from the embedding page is placed in an
-**Out-of-Process Iframe (OOPIF)**—a separate OS renderer process with its own
+**Out-of-Process Iframe (OOPIF)**, a separate OS renderer process with its own
 V8 isolate and its own CDP target:
 
 ```mermaid
@@ -306,7 +306,7 @@ Available frame helpers on `BaseCase`:
 **CAPTCHA and anti-bot iframes:** Third-party challenge widgets (reCAPTCHA,
 hCaptcha, Turnstile) run inside cross-origin OOPIFs specifically to isolate
 DOM state and verify user interaction telemetry. Never attempt to forge or
-bypass challenge tokens—use test keys in staging environments, see
+bypass challenge tokens, use test keys in staging environments, see
 [CAPTCHAs](/concepts/captchas) for supported test-key and explicit solver hooks.
 
 </Warning>
