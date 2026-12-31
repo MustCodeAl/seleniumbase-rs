@@ -103,9 +103,10 @@ mod base_tests {
     }
 
     #[test]
-    fn each_group_has_one_default_and_the_config_is_headless() {
-        assert!(!BrowserSettings::default().headless, "Python's default");
-        assert!(BrowserConfig::default().browser.headless);
+    fn each_group_has_one_default_and_matches_platform_headless() {
+        let expected_headless = cfg!(target_os = "linux");
+        assert_eq!(BrowserSettings::default().headless, expected_headless);
+        assert_eq!(BrowserConfig::default().browser.headless, expected_headless);
         assert!(SessionSettings::default().auto_start_driver);
         assert_eq!(
             BrowserConfig::default().session.webdriver_url(),
@@ -1652,6 +1653,7 @@ mod stealth_tests {
 
         let headless = options_for(
             &BrowserConfig::builder()
+                .headless(true)
                 .maximize(true)
                 .build()
                 .expect("a valid config"),

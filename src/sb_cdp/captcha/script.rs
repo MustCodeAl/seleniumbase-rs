@@ -17,7 +17,7 @@ use super::types::Captcha;
 
 /// The JavaScript every script begins with. `__DATA__` becomes the JSON of
 /// [`data`].
-const LIBRARY: &str = r"
+const LIBRARY: &str = r#"
 const DATA = __DATA__;
 
 function* roots(root, depth) {
@@ -103,6 +103,26 @@ function find(scroll, only) {
       }
     }
   }
+  // Cloudflare managed challenges randomize wrapper IDs and place the Turnstile
+  // iframe inside a closed shadow root beside the hidden response input.
+  if (only <= 0) {
+    for (const root of ALL) {
+      for (const input of root.querySelectorAll('input[name="cf-turnstile-response"],[id^="cf-chl-widget"]')) {
+        let host = input.parentElement;
+        for (let up = 0; up < 4 && host; up++, host = host.parentElement) {
+          let best = null;
+          for (const el of [host, ...host.querySelectorAll('div')]) {
+            if (!shown(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width >= 250 && r.width <= 420 && r.height >= 50 && r.height <= 90) {
+              best = el;
+            }
+          }
+          if (best) return place(best, 0, scroll);
+        }
+      }
+    }
+  }
   return null;
 }
 
@@ -136,7 +156,7 @@ function pending() {
   }
   return false;
 }
-";
+"#;
 
 /// The data the library reads, as JSON text.
 fn data() -> String {
@@ -327,5 +347,14 @@ mod tests {
             assert!(!marker.contains("/jsd/"), "{marker}");
         }
         assert!(MARKERS.iter().any(|m| m.contains("/orchestrate/")));
+    }
+
+    #[test]
+    fn turnstile_fallback_locates_randomized_closed_shadow_hosts_via_response_input() {
+        let script = probe(false);
+        assert!(
+            script.contains(r#"input[name="cf-turnstile-response"],[id^="cf-chl-widget"]"#),
+            "expected Turnstile response-input container fallback in probe script"
+        );
     }
 }
