@@ -637,7 +637,8 @@ async fn tables_and_forms_are_data_with_refs_that_continue_the_numbering() {
                 "selector": "table#prices", "ref_role": "table", "ref_name": "Prices",
             }],
         }),
-        "forms" => json!({
+        "forms" => serde_json::from_str(
+            r##"{
             "url": "https://example.test/", "title": "Shop", "more_forms": 0,
             "forms": [{
                 "action": "https://example.test/login", "method": "post",
@@ -648,12 +649,14 @@ async fn tables_and_forms_are_data_with_refs_that_continue_the_numbering() {
                       "ref_name": "Email" },
                     { "name": "plan", "type": "select", "label": "Plan", "required": false,
                       "options": [{ "value": "a", "label": "Free", "selected": true },
-                                  { "value": "b", "label": "Pro", "selected": false }] },
+                                  { "value": "b", "label": "Pro", "selected": false }] }
                 ],
                 "submit": { "label": "Sign in", "selector": "#go", "ref_role": "button",
-                            "ref_name": "Sign in" },
-            }],
-        }),
+                            "ref_name": "Sign in" }
+            }]
+        }"##,
+        )
+        .expect("valid forms JSON fixture"),
         _ => Value::Null,
     });
 

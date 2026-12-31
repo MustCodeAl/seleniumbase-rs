@@ -570,10 +570,13 @@ async fn a_session_cookie_has_no_expiry_and_a_persistent_one_keeps_it() {
     let (page, mock) = quick_page().await;
     mock.reply(
         "Network.getAllCookies",
-        json!({ "cookies": [
+        serde_json::from_str(
+            r#"{ "cookies": [
             { "name": "a", "value": "1", "domain": "x", "path": "/", "expires": -1 },
-            { "name": "b", "value": "2", "domain": "x", "path": "/", "expires": 1_900_000_000.0 },
-        ]}),
+            { "name": "b", "value": "2", "domain": "x", "path": "/", "expires": 1900000000.0 }
+        ]}"#,
+        )
+        .expect("valid cookies JSON fixture"),
     );
 
     let cookies = page.cookies().all().await.expect("all should succeed");

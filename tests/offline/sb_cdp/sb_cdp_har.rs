@@ -711,7 +711,8 @@ async fn bodies_are_kept_when_asked_up_to_the_size_limit() {
 async fn the_body_limit_stops_where_one_devtools_message_would_overflow() {
     let (page, mock) = page().await;
     mock.on("Network.getResponseBody", |_| {
-        Ok(json!({ "body": "", "base64Encoded": false }))
+        let empty = "";
+        Ok(json!({ "body": empty, "base64Encoded": false }))
     });
     let options = HarOptions::new()
         .content(true)

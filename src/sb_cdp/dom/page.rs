@@ -381,9 +381,15 @@ impl Page {
         }
         let params = build_screenshot_params(options);
         if options.omit_background {
+            let transparent = serde_json::Map::from_iter([
+                ("r".to_owned(), serde_json::Value::from(0)),
+                ("g".to_owned(), serde_json::Value::from(0)),
+                ("b".to_owned(), serde_json::Value::from(0)),
+                ("a".to_owned(), serde_json::Value::from(0)),
+            ]);
             self.execute(
                 "Emulation.setDefaultBackgroundColorOverride",
-                json!({ "color": { "r": 0, "g": 0, "b": 0, "a": 0 } }),
+                json!({ "color": transparent }),
             )
             .await?;
             let capture = self.execute("Page.captureScreenshot", params).await;

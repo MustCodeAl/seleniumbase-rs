@@ -619,11 +619,12 @@ async fn give_up(client: &Client, auth: &ProxyAuth, session: &str) {
     if let Err(error) = client.send("Fetch.disable", json!({}), Some(session)).await {
         tracing::debug!(session, %error, "Fetch.disable failed while releasing network router");
     }
+    let all_urls = "*";
     if auth.handles_auth(session)
         && let Err(error) = client
             .send(
                 "Fetch.enable",
-                json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": "*" }] }),
+                json!({ "handleAuthRequests": true, "patterns": [{ "urlPattern": all_urls }] }),
                 Some(session),
             )
             .await

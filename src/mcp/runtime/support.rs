@@ -260,7 +260,8 @@ mod tests {
 
     #[test]
     fn an_empty_string_counts_as_unset() {
-        let a = args(json!({ "url": "", "name": "x" }));
+        let empty = "";
+        let a = args(json!({ "url": empty, "name": "x" }));
         assert_eq!(nonempty(&a, "url").expect("nonempty should succeed"), None);
         assert_eq!(
             nonempty(&a, "name").expect("nonempty should succeed"),

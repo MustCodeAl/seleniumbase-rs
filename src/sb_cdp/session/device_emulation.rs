@@ -283,7 +283,11 @@ async fn restore_emulation(
         ));
     }
     if had_user_agent {
-        commands.push(("Emulation.setUserAgentOverride", json!({ "userAgent": "" })));
+        let clear_ua = "";
+        commands.push((
+            "Emulation.setUserAgentOverride",
+            json!({ "userAgent": clear_ua }),
+        ));
     }
     tab.execute_ordered(commands).await?;
     Ok(())
