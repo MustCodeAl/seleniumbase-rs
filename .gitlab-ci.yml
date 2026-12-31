@@ -999,6 +999,7 @@ release:github:
 # Runs automatically on scheduled pipelines and as a manual optional job otherwise.
 heavy-checks:
   stage: test
+  interruptible: false
   extends:
     - .rust
     - .mbx_cache
