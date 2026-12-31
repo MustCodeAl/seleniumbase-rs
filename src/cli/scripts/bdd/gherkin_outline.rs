@@ -152,14 +152,14 @@ mod tests {
 
     #[test]
     fn a_step_starts_with_a_whole_keyword() {
-        let step = Step::parse("  When I click \"Go\"").unwrap();
+        let step = Step::parse("  When I click \"Go\"").expect("parse value");
         assert_eq!(
             (step.keyword.as_str(), step.text.as_str()),
             ("When", "I click \"Go\"")
         );
         assert_eq!(step.full_text(), "When I click \"Go\"");
         assert!(Step::parse("Android is a phone").is_none());
-        assert_eq!(Step::parse("*").unwrap().text, "");
+        assert_eq!(Step::parse("*").expect("parse value").text, "");
     }
 
     #[test]

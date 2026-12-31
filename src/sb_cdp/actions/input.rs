@@ -23,6 +23,56 @@ const DRAG_STEPS: u32 = 5;
 /// Protocol command name for synthetic pointer events.
 const DISPATCH_MOUSE_EVENT: &str = "Input.dispatchMouseEvent";
 
+/// Protocol command name for synthetic keyboard events.
+const DISPATCH_KEY_EVENT: &str = "Input.dispatchKeyEvent";
+
+#[derive(serde::Serialize)]
+struct KeyEventParams<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    key: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
+    #[serde(
+        rename = "windowsVirtualKeyCode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    windows_virtual_key_code: Option<u32>,
+    #[serde(
+        rename = "nativeVirtualKeyCode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    native_virtual_key_code: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<&'a str>,
+    #[serde(rename = "unmodifiedText", skip_serializing_if = "Option::is_none")]
+    unmodified_text: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modifiers: Option<u8>,
+}
+
+const SHIFT_DOWN_PARAMS: KeyEventParams<'static> = KeyEventParams {
+    kind: "rawKeyDown",
+    key: "Shift",
+    code: Some("ShiftLeft"),
+    windows_virtual_key_code: Some(16),
+    native_virtual_key_code: Some(16),
+    text: None,
+    unmodified_text: None,
+    modifiers: Some(8),
+};
+
+const SHIFT_UP_PARAMS: KeyEventParams<'static> = KeyEventParams {
+    kind: "keyUp",
+    key: "Shift",
+    code: Some("ShiftLeft"),
+    windows_virtual_key_code: Some(16),
+    native_virtual_key_code: Some(16),
+    text: None,
+    unmodified_text: None,
+    modifiers: Some(0),
+};
+
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -197,7 +247,7 @@ impl Mouse {
             std::future::pending::<super::types::PendingDialog>().await
         };
         tokio::select! {
-            res = self.tab.execute_ordered_typed(commands) => {
+            res = self.tab.execute_ordered_typed_unit(commands) => {
                 res?;
             }
             dialog = dialog_opened => {
@@ -395,32 +445,39 @@ impl Keyboard {
         let (name, code, virtual_code) = key.descriptor();
         // Enter also produces a character, which is what submits a form.
         let text = (key == Key::Enter).then_some("\r");
-        let mut down = json!({
-            "type": if text.is_some() { "keyDown" } else { "rawKeyDown" },
-            "key": name,
-            "code": code,
-            "windowsVirtualKeyCode": virtual_code,
-            "nativeVirtualKeyCode": virtual_code,
-        });
-        if let Some(text) = text {
-            down["text"] = json!(text);
-        }
-        self.tab
-            .execute_ordered(vec![
-                ("Input.dispatchKeyEvent", down),
-                (
-                    "Input.dispatchKeyEvent",
-                    json!({
-                        "type": "keyUp",
-                        "key": name,
-                        "code": code,
-                        "windowsVirtualKeyCode": virtual_code,
-                        "nativeVirtualKeyCode": virtual_code,
-                    }),
-                ),
-            ])
-            .await?;
-        Ok(())
+        let commands = [
+            (
+                DISPATCH_KEY_EVENT,
+                KeyEventParams {
+                    kind: if text.is_some() {
+                        "keyDown"
+                    } else {
+                        "rawKeyDown"
+                    },
+                    key: name,
+                    code: Some(code),
+                    windows_virtual_key_code: Some(virtual_code),
+                    native_virtual_key_code: Some(virtual_code),
+                    text,
+                    unmodified_text: None,
+                    modifiers: None,
+                },
+            ),
+            (
+                DISPATCH_KEY_EVENT,
+                KeyEventParams {
+                    kind: "keyUp",
+                    key: name,
+                    code: Some(code),
+                    windows_virtual_key_code: Some(virtual_code),
+                    native_virtual_key_code: Some(virtual_code),
+                    text: None,
+                    unmodified_text: None,
+                    modifiers: None,
+                },
+            ),
+        ];
+        self.tab.execute_ordered_typed_unit(&commands).await
     }
 
     /// Types `text` one character at a time.
@@ -461,65 +518,48 @@ impl Keyboard {
             '\n' | '\r' => self.press(Key::Enter).await,
             '\t' => self.press(Key::Tab).await,
             _ => {
-                let typed = ch.to_string();
+                let mut typed_buf = [0_u8; 4];
+                let typed: &str = ch.encode_utf8(&mut typed_buf);
                 let is_upper = ch.is_uppercase();
-                let unmodified = if ch.is_ascii_uppercase() {
-                    ch.to_ascii_lowercase().to_string()
+                let mut unmodified_buf = [0_u8; 4];
+                let unmodified: &str = if ch.is_ascii_uppercase() {
+                    ch.to_ascii_lowercase().encode_utf8(&mut unmodified_buf)
                 } else {
-                    typed.clone()
+                    typed
                 };
                 let modifiers = if is_upper { 8 } else { 0 };
-
-                let mut commands = Vec::with_capacity(if is_upper { 4 } else { 2 });
+                let down = KeyEventParams {
+                    kind: "keyDown",
+                    key: typed,
+                    code: None,
+                    windows_virtual_key_code: None,
+                    native_virtual_key_code: None,
+                    text: Some(typed),
+                    unmodified_text: Some(unmodified),
+                    modifiers: Some(modifiers),
+                };
+                let up = KeyEventParams {
+                    kind: "keyUp",
+                    key: typed,
+                    code: None,
+                    windows_virtual_key_code: None,
+                    native_virtual_key_code: None,
+                    text: None,
+                    unmodified_text: None,
+                    modifiers: Some(modifiers),
+                };
                 if is_upper {
-                    commands.push((
-                        "Input.dispatchKeyEvent",
-                        json!({
-                            "type": "rawKeyDown",
-                            "key": "Shift",
-                            "code": "ShiftLeft",
-                            "windowsVirtualKeyCode": 16,
-                            "nativeVirtualKeyCode": 16,
-                            "modifiers": 8,
-                        }),
-                    ));
+                    let commands = [
+                        (DISPATCH_KEY_EVENT, SHIFT_DOWN_PARAMS),
+                        (DISPATCH_KEY_EVENT, down),
+                        (DISPATCH_KEY_EVENT, up),
+                        (DISPATCH_KEY_EVENT, SHIFT_UP_PARAMS),
+                    ];
+                    self.tab.execute_ordered_typed_unit(&commands).await
+                } else {
+                    let commands = [(DISPATCH_KEY_EVENT, down), (DISPATCH_KEY_EVENT, up)];
+                    self.tab.execute_ordered_typed_unit(&commands).await
                 }
-
-                commands.push((
-                    "Input.dispatchKeyEvent",
-                    json!({
-                        "type": "keyDown",
-                        "key": typed,
-                        "text": typed,
-                        "unmodifiedText": unmodified,
-                        "modifiers": modifiers,
-                    }),
-                ));
-                commands.push((
-                    "Input.dispatchKeyEvent",
-                    json!({
-                        "type": "keyUp",
-                        "key": typed,
-                        "modifiers": modifiers,
-                    }),
-                ));
-
-                if is_upper {
-                    commands.push((
-                        "Input.dispatchKeyEvent",
-                        json!({
-                            "type": "keyUp",
-                            "key": "Shift",
-                            "code": "ShiftLeft",
-                            "windowsVirtualKeyCode": 16,
-                            "nativeVirtualKeyCode": 16,
-                            "modifiers": 0,
-                        }),
-                    ));
-                }
-
-                self.tab.execute_ordered(commands).await?;
-                Ok(())
             }
         }
     }
@@ -679,7 +719,7 @@ mod dialog_input_tests {
             .expect("submits prompt");
         let handled = mock.calls_to("Page.handleJavaScriptDialog");
         assert_eq!(
-            handled.last().unwrap().params,
+            handled.last().expect("slice should be non-empty").params,
             json!({ "accept": true, "promptText": "inserted-answer" })
         );
 
@@ -833,7 +873,10 @@ mod drag_pipeline_tests {
             .into_iter()
             .map(|c| c.params)
             .collect();
-        assert_eq!(sent.len(), usize::try_from(DRAG_STEPS).unwrap() + 3);
+        assert_eq!(
+            sent.len(),
+            usize::try_from(DRAG_STEPS).expect("convert value") + 3
+        );
         assert_eq!(sent, expected_drag_params(from, to));
     }
 
@@ -870,7 +913,7 @@ mod drag_pipeline_tests {
     async fn drag_pipelines_all_events_over_websocket_before_first_reply() {
         let from = Point { x: 10.0, y: 20.0 };
         let to = Point { x: 110.0, y: 70.0 };
-        let total_expected = usize::try_from(DRAG_STEPS).unwrap() + 3;
+        let total_expected = usize::try_from(DRAG_STEPS).expect("convert value") + 3;
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -923,7 +966,7 @@ mod drag_pipeline_tests {
 
     #[tokio::test]
     async fn drag_unblocks_and_records_dialog_when_drop_opens_modal() {
-        let total_expected = usize::try_from(DRAG_STEPS).unwrap() + 3;
+        let total_expected = usize::try_from(DRAG_STEPS).expect("convert value") + 3;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind loopback");

@@ -1496,7 +1496,8 @@ impl<'s> Translator<'s> {
             return Err("`setOfflineMode()` expects a single boolean".to_owned());
         }
         let offline = self.boolean(args.need(0, "the offline flag")?)?;
-        Ok(code(format!("page.emulation().offline({offline}).await?;")))
+        let method = if offline { "go_offline" } else { "go_online" };
+        Ok(code(format!("page.emulation().{method}().await?;")))
     }
 
     fn page_set_geolocation(&mut self, args: &Args<'_>) -> TResult<Ev> {

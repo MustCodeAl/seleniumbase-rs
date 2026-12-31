@@ -19,14 +19,16 @@ fn env_settings(pairs: &[(&str, &str)]) -> Settings {
         .map(|(name, value)| (*name, (*value).to_owned()))
         .collect();
     let mut settings = Settings::default();
-    settings.apply_options(&pairs).unwrap();
+    settings
+        .apply_options(&pairs)
+        .expect("apply options should succeed");
     settings
 }
 
 fn args_of(settings: &Settings) -> Vec<String> {
     settings
         .to_launch_options()
-        .unwrap()
+        .expect("to launch options should succeed")
         .browser_args(std::path::Path::new("/tmp/profile"))
 }
 
@@ -172,7 +174,7 @@ fn a_value_that_does_not_parse_is_refused_when_it_is_read() {
     ] {
         let error = Settings::default()
             .apply_options(&[(pair.0, pair.1.to_owned())])
-            .unwrap_err()
+            .expect_err("apply options should fail")
             .to_string();
         assert!(error.contains(pair.0), "{error}");
     }
@@ -181,9 +183,9 @@ fn a_value_that_does_not_parse_is_refused_when_it_is_read() {
 
 #[test]
 fn capabilities_come_from_a_string_over_a_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("caps.json");
-    std::fs::write(&file, r#"{"name": "from-file", "extra": 1}"#).unwrap();
+    std::fs::write(&file, r#"{"name": "from-file", "extra": 1}"#).expect("write test file");
     let settings = env_settings(&[
         ("SB_CAP_FILE", &file.display().to_string()),
         ("SB_CAP_STRING", r#"{"name": "from-text"}"#),
@@ -211,7 +213,7 @@ fn run_settings_come_from_the_demo_slow_and_timeout_options() {
             ("SB_TIMEOUT", "4".to_owned()),
             ("SB_REC_SLEEP", "true".to_owned()),
         ])
-        .unwrap();
+        .expect("apply options should succeed");
     let expected = RunSettings::builder()
         .default_timeout(Duration::from_secs(4))
         .demo_mode(true)
@@ -240,7 +242,7 @@ fn the_run_settings_of_the_fixture_come_from_the_settings() {
             ("SB_TIMEOUT_MULTIPLIER", "2".to_owned()),
             ("SB_TIMEOUT", "10".to_owned()),
         ])
-        .unwrap();
+        .expect("apply options should succeed");
     let expected = RunSettings::builder()
         .default_timeout(Duration::from_secs(10))
         .highlights(3)
@@ -253,14 +255,17 @@ fn the_run_settings_of_the_fixture_come_from_the_settings() {
         .build();
     let config = settings.to_browser_config();
     assert_eq!(config.run_settings(), &expected);
-    assert_eq!(config.run_settings().scale_timeout(10), 20);
+    assert_eq!(
+        config.run_settings().scale_timeout(Duration::from_secs(10)),
+        Duration::from_secs(20)
+    );
 }
 
 #[test]
 fn a_multiplier_below_the_minimum_is_raised_and_a_negative_pause_is_refused() {
     let mut slow = Settings::default();
     slow.apply_options(&[("SB_TIMEOUT_MULTIPLIER", "0.1".to_owned())])
-        .unwrap();
+        .expect("apply options should succeed");
     let config = slow.to_browser_config();
     assert_eq!(config.run_settings().timeout_multiplier(), Some(0.5));
     let wrong = Settings::default().apply_options(&[("SB_INTERVAL", "-1".to_owned())]);
@@ -316,7 +321,9 @@ fn the_cdp_options_carry_the_chromium_settings() {
         ("SB_WINDOW_POSITION", "5,6"),
         ("SB_NO_SANDBOX", "true"),
     ]);
-    let options = settings.to_launch_options().unwrap();
+    let options = settings
+        .to_launch_options()
+        .expect("to launch options should succeed");
     assert!(options.is_headless());
     assert_eq!(options.url(), Some("https://example.test/"));
     assert_eq!(options.user_agent(), Some("tests/1.0"));
@@ -369,7 +376,9 @@ fn the_cdp_options_carry_the_chromium_settings() {
 #[test]
 fn the_cdp_options_carry_the_profile_preferences_of_the_switches() {
     let settings = env_settings(&[("SB_BLOCK_IMAGES", "true"), ("SB_DO_NOT_TRACK", "true")]);
-    let options = settings.to_launch_options().unwrap();
+    let options = settings
+        .to_launch_options()
+        .expect("to launch options should succeed");
     assert_eq!(
         options.prefs["profile.managed_default_content_settings.images"],
         serde_json::json!(2)
@@ -386,10 +395,12 @@ fn a_phone_a_pac_file_a_bypass_list_and_block_images_in_the_settings_reach_the_l
     settings.browser.mobile = true;
     settings.browser.device_metrics = Some(DeviceMetrics::new(412, 732, 3.0));
     settings.browser.proxy.pac_url = Some("http://pac.example/proxy.pac".to_owned());
-    settings.browser.proxy.bypass_list = "*.example.test;localhost".parse().unwrap();
+    settings.browser.proxy.bypass_list = "*.example.test;localhost".parse().expect("parse value");
     settings.browser.set(LaunchSwitch::BlockImages, true);
 
-    let options = settings.to_launch_options().unwrap();
+    let options = settings
+        .to_launch_options()
+        .expect("to launch options should succeed");
     // The phone: a mobile user agent.
     assert!(options.user_agent().is_some());
     // The proxy's PAC file and bypass list reach the command line.
@@ -413,7 +424,10 @@ fn a_phone_a_pac_file_a_bypass_list_and_block_images_in_the_settings_reach_the_l
 #[test]
 fn a_browser_the_engine_cannot_start_is_refused_unless_a_program_is_named() {
     let mut firefox = env_settings(&[("SB_BROWSER", "firefox")]);
-    let error = firefox.to_launch_options().unwrap_err().to_string();
+    let error = firefox
+        .to_launch_options()
+        .expect_err("to launch options should fail")
+        .to_string();
     assert!(error.contains("set chrome_bin to run firefox"), "{error}");
     firefox.browser.executable_path = Some(PathBuf::from("/opt/other/chrome"));
     assert!(firefox.to_launch_options().is_ok());
@@ -423,9 +437,9 @@ fn settings_file(name: &str, text: &str) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::Builder::new()
         .prefix(&format!("sb-settings-{name}-"))
         .tempdir()
-        .unwrap();
+        .expect("create temp directory");
     let file = dir.path().join("run.toml");
-    std::fs::write(&file, text).unwrap();
+    std::fs::write(&file, text).expect("write test file");
     (dir, file)
 }
 
@@ -490,7 +504,10 @@ fn a_bad_value_in_the_file_is_reported_by_the_check_with_its_key() {
 #[test]
 fn the_cdp_engine_refuses_the_browsers_it_cannot_start() {
     let firefox = env_settings(&[("SB_BROWSER", "firefox")]);
-    let error = firefox.to_launch_options().unwrap_err().to_string();
+    let error = firefox
+        .to_launch_options()
+        .expect_err("to launch options should fail")
+        .to_string();
     assert!(error.contains("set chrome_bin to run firefox"), "{error}");
     let mut with_binary = env_settings(&[("SB_BROWSER", "brave")]);
     with_binary.browser.executable_path = Some(PathBuf::from("/opt/brave/brave"));
@@ -504,7 +521,7 @@ fn a_refused_variable_is_named_with_its_flag() {
     let refused = |name: &'static str, value: &str| {
         Settings::default()
             .apply_options(&[(name, value.to_owned())])
-            .unwrap_err()
+            .expect_err("apply options should fail")
             .to_string()
     };
 
@@ -536,9 +553,11 @@ fn default_settings_are_sensible() {
 
 /// The settings a TOML settings file with the text `text` gives.
 fn settings_of(text: &str) -> Settings {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(text.as_bytes()).unwrap();
-    Settings::from_file(file.path()).unwrap()
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(text.as_bytes())
+        .expect("write bytes to stream");
+    Settings::from_file(file.path()).expect("load from file")
 }
 
 fn with_vars(
@@ -562,7 +581,7 @@ fn the_webdriver_url_and_the_browser_binary_reach_the_browser_config() {
         ("SB_WEBDRIVER_URL", "http://grid.test:4444"),
         ("SB_CHROME_BIN", "/opt/chrome/chrome"),
     ])
-    .unwrap()
+    .expect("with vars should succeed")
     .to_browser_config();
     assert_eq!(config.session.webdriver_url(), "http://grid.test:4444");
     assert_eq!(
@@ -578,7 +597,7 @@ fn the_window_size_reaches_the_launch_settings_when_both_sides_are_set() {
         None
     );
     let config = with_vars(&[("SB_WINDOW_WIDTH", "1280"), ("SB_WINDOW_HEIGHT", "720")])
-        .unwrap()
+        .expect("with vars should succeed")
         .to_browser_config();
     assert_eq!(config.browser.window_size, Some(WindowSize::new(1280, 720)));
 }
@@ -599,7 +618,7 @@ fn the_timeout_reaches_the_run_settings() {
         None
     );
     let config = with_vars(&[("SB_TIMEOUT", "5")])
-        .unwrap()
+        .expect("with vars should succeed")
         .to_browser_config();
     assert_eq!(
         config.run_settings().default_timeout(),
@@ -616,7 +635,7 @@ fn a_blank_variable_counts_as_unset() {
         ("SB_WEBDRIVER_URL", ""),
         ("SB_TIMEOUT", ""),
     ])
-    .unwrap();
+    .expect("with vars should succeed");
     assert_eq!(settings.session.mode, None);
     assert_eq!(settings.browser.kind, Browser::Chrome);
     assert_eq!(settings.browser.executable_path, None);
@@ -626,14 +645,16 @@ fn a_blank_variable_counts_as_unset() {
 
 #[test]
 fn an_unknown_browser_or_mode_is_an_error_not_chrome() {
-    let browser = with_vars(&[("SB_BROWSER", "chrom")]).unwrap_err();
+    let browser = with_vars(&[("SB_BROWSER", "chrom")]).expect_err("with vars should fail");
     assert!(browser.to_string().contains("chrom"), "{browser}");
-    let mode = with_vars(&[("SB_MODE", "stealth")]).unwrap_err();
+    let mode = with_vars(&[("SB_MODE", "stealth")]).expect_err("with vars should fail");
     assert!(mode.to_string().contains("stealth"), "{mode}");
     assert!(with_vars(&[("SB_BROWSER", "Firefox"), ("SB_MODE", "UC")]).is_ok());
 
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"browser = \"chrom\"\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"browser = \"chrom\"\n")
+        .expect("write bytes to stream");
     assert!(Settings::from_file(file.path()).is_err());
 }
 
@@ -671,19 +692,20 @@ fn remote_webdriver_timeout_reaches_the_browser_config() {
 
 #[test]
 fn remote_webdriver_timeout_round_trips_through_json() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    let mut tmp = tempfile::NamedTempFile::new().expect("construct instance");
     tmp.write_all(br#"{"remote_webdriver_timeout_seconds":600}"#)
-        .unwrap();
-    let s = Settings::from_file(tmp.path()).unwrap();
+        .expect("write bytes to stream");
+    let s = Settings::from_file(tmp.path()).expect("load from file");
     assert_eq!(s.session.remote_webdriver_timeout_seconds, Some(600));
 }
 
 #[test]
 fn settings_from_file() {
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    let mut tmp = tempfile::NamedTempFile::new().expect("construct instance");
     let json = r#"{"browser":"firefox","headless":true,"timeout_seconds":60,"proxy":"http://proxy:8080","window_width":1280,"window_height":720,"user_data_dir":null}"#;
-    tmp.write_all(json.as_bytes()).unwrap();
-    let s = Settings::from_file(tmp.path()).unwrap();
+    tmp.write_all(json.as_bytes())
+        .expect("write bytes to stream");
+    let s = Settings::from_file(tmp.path()).expect("load from file");
     assert_eq!(s.browser.kind, Browser::Firefox);
     assert!(s.browser.headless);
     assert_eq!(s.run.default_timeout, Some(Duration::from_secs(60)));
@@ -698,7 +720,8 @@ fn settings_from_file() {
 
 #[test]
 fn settings_from_toml() {
-    let mut tmp = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut tmp = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     let toml = r#"
 browser = "edge"
 headless = true
@@ -707,8 +730,9 @@ mode = "uc"
 mobile = true
 threads = 4
 "#;
-    tmp.write_all(toml.as_bytes()).unwrap();
-    let s = Settings::from_file(tmp.path()).unwrap();
+    tmp.write_all(toml.as_bytes())
+        .expect("write bytes to stream");
+    let s = Settings::from_file(tmp.path()).expect("load from file");
     assert_eq!(s.browser.kind, Browser::Edge);
     assert!(s.browser.headless);
     assert_eq!(
@@ -743,9 +767,9 @@ fn to_browser_config_maps_fields() {
 
 /// A folder holding a fingerprint file, and the path of the file.
 fn fingerprint_file() -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("fp.json");
-    std::fs::write(&path, "{}").unwrap();
+    std::fs::write(&path, "{}").expect("write test file");
     (dir, path)
 }
 
@@ -784,7 +808,7 @@ fn reuse_follows_its_variables_and_reaches_the_browser_config() {
     let run = Settings::apply_overrides(Settings::default(), |name| {
         (name == "SB_REUSE_SESSION").then(|| "true".to_owned())
     })
-    .unwrap()
+    .expect("Settings::apply_overrides should succeed")
     .to_browser_config();
     assert!(run.session.reuse);
     assert_eq!(run.session.reuse_class, None, "--rs shares across the run");
@@ -792,7 +816,7 @@ fn reuse_follows_its_variables_and_reaches_the_browser_config() {
     let module = Settings::apply_overrides(Settings::default(), |name| {
         (name == "SB_REUSE_CLASS_SESSION").then(|| "1".to_owned())
     })
-    .unwrap()
+    .expect("Settings::apply_overrides should succeed")
     .to_browser_config();
     assert!(module.session.reuse, "--rcs implies --rs, as in Python");
     assert_eq!(module.session.reuse_class, Some(ReuseClass::TestModule));
@@ -809,7 +833,9 @@ fn reuse_follows_its_variables_and_reaches_the_browser_config() {
 fn overrides_that_are_set_replace_the_settings() {
     let (_dir, file) = fingerprint_file();
     let mut settings = Settings::default();
-    every_option(&file).try_apply(&mut settings).unwrap();
+    every_option(&file)
+        .try_apply(&mut settings)
+        .expect("try apply should succeed");
 
     assert_eq!(settings.fingerprint.file.as_deref(), Some(file.as_path()));
     let (browser, session) = (&settings.browser, &settings.session);
@@ -849,35 +875,45 @@ fn the_plugins_table_of_a_toml_file_reaches_the_settings() {
         level = "strict"
         "#,
     )
-    .unwrap();
+    .expect("parse serialized payload");
 
     assert!(settings.browser.headless);
     assert_eq!(settings.plugins.enabled(), ["shield", "crx"]);
     assert_eq!(
-        settings.plugins.options_of("shield").unwrap()["level"],
+        settings
+            .plugins
+            .options_of("shield")
+            .expect("options of should succeed")["level"],
         "strict"
     );
 }
 
 #[test]
 fn settings_without_plugins_write_no_plugins_key() {
-    let text = toml::to_string(&Settings::default()).unwrap();
+    let text = toml::to_string(&Settings::default()).expect("serialize to string");
     assert!(!text.contains("plugins"), "{text}");
-    let json = serde_json::to_string(&Settings::default()).unwrap();
+    let json = serde_json::to_string(&Settings::default()).expect("serialize JSON to string");
     assert!(!json.contains("plugins"), "{json}");
 
-    let with: Settings = toml::from_str("[plugins]\nenable = [\"shield\"]").unwrap();
-    let round_trip: Settings = toml::from_str(&toml::to_string(&with).unwrap()).unwrap();
+    let with: Settings =
+        toml::from_str("[plugins]\nenable = [\"shield\"]").expect("parse serialized payload");
+    let round_trip: Settings =
+        toml::from_str(&toml::to_string(&with).expect("serialize to string"))
+            .expect("parse serialized payload");
     assert_eq!(round_trip, with);
 
     // The options table comes after `enable` and the other keys on the way out.
     let with: Settings = toml::from_str(
         "headless = true\n[plugins]\nenable = [\"shield\"]\n[plugins.shield]\nlevel = \"strict\"\n",
     )
-    .unwrap();
-    let round_trip: Settings = toml::from_str(&toml::to_string(&with).unwrap()).unwrap();
+    .expect("parse serialized payload");
+    let round_trip: Settings =
+        toml::from_str(&toml::to_string(&with).expect("serialize to string"))
+            .expect("parse serialized payload");
     assert_eq!(round_trip, with);
-    let json_trip: Settings = serde_json::from_str(&serde_json::to_string(&with).unwrap()).unwrap();
+    let json_trip: Settings =
+        serde_json::from_str(&serde_json::to_string(&with).expect("serialize JSON to string"))
+            .expect("parse JSON string");
     assert_eq!(json_trip, with);
 }
 
@@ -886,12 +922,12 @@ fn settings_without_plugins_write_no_plugins_key() {
 fn sb_plugins_replaces_the_names_and_keeps_the_options_of_the_file() {
     let from_file: Settings =
         toml::from_str("[plugins]\nenable = [\"crx\"]\n[plugins.shield]\nlevel = \"strict\"\n")
-            .unwrap();
+            .expect("parse serialized payload");
 
     let settings = Settings::apply_overrides(from_file, |name| {
         (name == "SB_PLUGINS").then(|| "shield, block-resources".to_owned())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
 
     assert_eq!(settings.plugins.enabled(), ["shield", "block-resources"]);
     assert!(settings.plugins.options_of("shield").is_some());
@@ -902,18 +938,18 @@ fn sb_plugins_replaces_the_names_and_keeps_the_options_of_the_file() {
 fn an_sb_plugins_list_drops_the_options_of_the_names_it_no_longer_has() {
     let from_file: Settings =
         toml::from_str("[plugins]\nenable = [\"shield\"]\n[plugins.shield]\nlevel = \"strict\"\n")
-            .unwrap();
+            .expect("parse serialized payload");
 
     let off = Settings::apply_overrides(from_file.clone(), |name| {
         (name == "SB_PLUGINS").then(String::new)
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert!(off.plugins.is_empty(), "{:?}", off.plugins);
 
     let other = Settings::apply_overrides(from_file, |name| {
         (name == "SB_PLUGINS").then(|| "crx".to_owned())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert_eq!(other.plugins.enabled(), ["crx"]);
     assert!(other.plugins.options_of("shield").is_none());
 }
@@ -921,15 +957,17 @@ fn an_sb_plugins_list_drops_the_options_of_the_names_it_no_longer_has() {
 #[cfg(feature = "plugins")]
 #[test]
 fn an_empty_sb_plugins_turns_the_plugins_of_the_file_off() {
-    let from_file: Settings = toml::from_str("[plugins]\nenable = [\"shield\"]\n").unwrap();
+    let from_file: Settings =
+        toml::from_str("[plugins]\nenable = [\"shield\"]\n").expect("parse serialized payload");
 
     let settings = Settings::apply_overrides(from_file.clone(), |name| {
         (name == "SB_PLUGINS").then(String::new)
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert!(settings.plugins.enabled().is_empty());
 
-    let untouched = Settings::apply_overrides(from_file, |_| None).unwrap();
+    let untouched = Settings::apply_overrides(from_file, |_| None)
+        .expect("Settings::apply_overrides should succeed");
     assert_eq!(untouched.plugins.enabled(), ["shield"]);
 }
 
@@ -938,56 +976,81 @@ fn the_plugin_table_is_read_whatever_the_rest_of_the_file_holds() {
     // Not a valid `Settings` file: `headless` is not a boolean, `browser` is no browser.
     let body = "headless = \"maybe\"\nbrowser = \"nope\"\n[plugins]\nenable = [\"shield\"]\n\
                 [plugins.shield]\nlevel = \"strict\"\n";
-    let mut toml_file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    toml_file.write_all(body.as_bytes()).unwrap();
+    let mut toml_file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    toml_file
+        .write_all(body.as_bytes())
+        .expect("write bytes to stream");
     assert!(
         Settings::from_file(toml_file.path()).is_err(),
         "the file as a whole is wrong"
     );
 
-    let table = Settings::load_plugin_table(Some(toml_file.path())).unwrap();
+    let table = Settings::load_plugin_table(Some(toml_file.path()))
+        .expect("Settings::load_plugin_table should succeed");
     assert_eq!(table.enabled(), ["shield"]);
-    assert_eq!(table.options_of("shield").unwrap()["level"], "strict");
-    let selection = Settings::plugin_selection_with(Some(toml_file.path()), |_| None).unwrap();
+    assert_eq!(
+        table
+            .options_of("shield")
+            .expect("options of should succeed")["level"],
+        "strict"
+    );
+    let selection = Settings::plugin_selection_with(Some(toml_file.path()), |_| None)
+        .expect("Settings::plugin_selection_with should succeed");
     assert_eq!(selection, table);
 
-    let mut json_file = tempfile::NamedTempFile::with_suffix(".json").unwrap();
+    let mut json_file = tempfile::NamedTempFile::with_suffix(".json")
+        .expect("NamedTempFile::with_suffix should succeed");
     json_file
         .write_all(br#"{"headless":"maybe","plugins":{"enable":["crx"]}}"#)
-        .unwrap();
-    let table = Settings::load_plugin_table(Some(json_file.path())).unwrap();
+        .expect("write bytes to stream");
+    let table = Settings::load_plugin_table(Some(json_file.path()))
+        .expect("Settings::load_plugin_table should succeed");
     assert_eq!(table.enabled(), ["crx"]);
 
     // A file that is not TOML at all still cannot be read.
-    let mut broken = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    broken.write_all(b"[plugins\n").unwrap();
-    let error = Settings::load_plugin_table(Some(broken.path())).unwrap_err();
+    let mut broken = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    broken
+        .write_all(b"[plugins\n")
+        .expect("write bytes to stream");
+    let error = Settings::load_plugin_table(Some(broken.path()))
+        .expect_err("Settings::load_plugin_table should fail");
     assert!(error.to_string().contains("failed to parse"), "{error}");
 }
 
 #[test]
 fn a_settings_file_without_a_plugins_table_selects_nothing() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"headless = true\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"headless = true\n")
+        .expect("write bytes to stream");
     assert!(
         Settings::load_plugin_table(Some(file.path()))
-            .unwrap()
+            .expect("Settings::load_plugin_table should succeed")
             .is_empty()
     );
 }
 
 #[test]
 fn the_plugin_selection_alone_is_the_file_with_sb_plugins_on_top() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     file.write_all(
         b"headless = true\n[plugins]\nenable = [\"shield\", \"crx\"]\n\
           [plugins.shield]\nlevel = \"strict\"\n",
     )
-    .unwrap();
+    .expect("write bytes to stream");
 
-    let from_file = Settings::plugin_selection_with(Some(file.path()), |_| None).unwrap();
+    let from_file = Settings::plugin_selection_with(Some(file.path()), |_| None)
+        .expect("Settings::plugin_selection_with should succeed");
     assert_eq!(from_file.enabled(), ["shield", "crx"]);
-    assert_eq!(from_file.options_of("shield").unwrap()["level"], "strict");
+    assert_eq!(
+        from_file
+            .options_of("shield")
+            .expect("options of should succeed")["level"],
+        "strict"
+    );
 
     // The variable replaces the names and drops the options of the others;
     // another variable with a bad value is not read at all.
@@ -996,7 +1059,7 @@ fn the_plugin_selection_alone_is_the_file_with_sb_plugins_on_top() {
         "SB_HEADLESS" => Some("maybe".to_owned()),
         _ => None,
     })
-    .unwrap();
+    .expect("Settings::plugin_selection_with should succeed");
     assert_eq!(replaced.enabled(), ["crx"]);
     assert!(replaced.options_of("shield").is_none());
 
@@ -1004,30 +1067,32 @@ fn the_plugin_selection_alone_is_the_file_with_sb_plugins_on_top() {
     let off = Settings::plugin_selection_with(Some(file.path()), |name| {
         (name == "SB_PLUGINS").then(String::new)
     })
-    .unwrap();
+    .expect("Settings::plugin_selection_with should succeed");
     assert!(off.is_empty(), "{off:?}");
 
     // A file that is not there is an error, as it is for `load_from`.
-    let error =
-        Settings::plugin_selection_with(Some("no-such-settings.toml"), |_| None).unwrap_err();
+    let error = Settings::plugin_selection_with(Some("no-such-settings.toml"), |_| None)
+        .expect_err("Settings::plugin_selection_with should fail");
     assert!(error.to_string().contains("failed to read"), "{error}");
 }
 
 #[cfg(not(feature = "plugins"))]
 #[test]
 fn without_plugin_support_an_empty_sb_plugins_still_overrides_the_file() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     file.write_all(b"[plugins]\nenable = [\"shield\"]\n[plugins.shield]\nlevel = \"strict\"\n")
-        .unwrap();
+        .expect("write bytes to stream");
 
     let settings = Settings::load_with(Some(file.path()), |name| {
         (name == "SB_PLUGINS").then(String::new)
     })
-    .unwrap();
+    .expect("Settings::load_with should succeed");
     assert!(settings.plugins.is_empty());
 
     // Without the override the file's selection stops the load.
-    let error = Settings::load_with(Some(file.path()), |_| None).unwrap_err();
+    let error = Settings::load_with(Some(file.path()), |_| None)
+        .expect_err("Settings::load_with should fail");
     assert!(
         error.to_string().contains("--features plugins-builtin"),
         "{error}"
@@ -1041,20 +1106,21 @@ fn without_plugin_support_a_selection_stops_the_load() {
     let error = Settings::apply_overrides(Settings::default(), |name| {
         (name == "SB_PLUGINS").then(|| "shield".to_owned())
     })
-    .unwrap_err();
+    .expect_err("Settings::apply_overrides should fail");
     assert!(error.to_string().contains(hint), "{error}");
 
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     file.write_all(b"[plugins]\nenable = [\"shield\"]\n")
-        .unwrap();
-    let error = Settings::from_file(file.path()).unwrap_err();
+        .expect("write bytes to stream");
+    let error = Settings::from_file(file.path()).expect_err("Settings::from_file should fail");
     assert!(error.to_string().contains(hint), "{error}");
 
     // Asking for nothing is fine.
     Settings::apply_overrides(Settings::default(), |name| {
         (name == "SB_PLUGINS").then(String::new)
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
 }
 
 fn variables(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -1068,8 +1134,10 @@ fn variables(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) ->
 
 #[test]
 fn check_reports_every_bad_variable_and_keeps_the_good_ones() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"locale = \"de-DE\"\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"locale = \"de-DE\"\n")
+        .expect("write bytes to stream");
 
     let check = Settings::check_with(
         Some(file.path()),
@@ -1105,13 +1173,15 @@ fn check_reports_every_bad_variable_and_keeps_the_good_ones() {
 
 #[test]
 fn check_finds_nothing_in_good_settings_and_load_agrees() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     file.write_all(b"browser = \"edge\"\nthreads = 2\n")
-        .unwrap();
+        .expect("write bytes to stream");
     let pairs: &'static [(&str, &str)] = &[("SB_HEADLESS", "true"), ("SB_TIMEOUT", "7")];
 
     let check = Settings::check_with(Some(file.path()), variables(pairs));
-    let loaded = Settings::load_with(Some(file.path()), variables(pairs)).unwrap();
+    let loaded = Settings::load_with(Some(file.path()), variables(pairs))
+        .expect("Settings::load_with should succeed");
 
     assert!(check.problems.is_empty(), "{:?}", check.problems);
     assert_eq!(check.settings, loaded);
@@ -1119,8 +1189,10 @@ fn check_finds_nothing_in_good_settings_and_load_agrees() {
 
 #[test]
 fn check_names_a_file_that_cannot_be_read_and_still_checks_the_variables() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"headless = \"maybe\"\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"headless = \"maybe\"\n")
+        .expect("write bytes to stream");
 
     let broken = Settings::check_with(Some(file.path()), variables(&[("SB_THREADS", "x")]));
     let missing = Settings::check_with(Some("no-such-settings.toml"), variables(&[]));
@@ -1147,8 +1219,10 @@ fn check_names_a_file_that_cannot_be_read_and_still_checks_the_variables() {
 
 #[test]
 fn the_first_problem_check_reports_is_the_error_load_returns() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"browser = \"firefox\"\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"browser = \"firefox\"\n")
+        .expect("write bytes to stream");
     for pairs in [
         &[("SB_HEADLESS", "maybe"), ("SB_THREADS", "x")][..],
         &[("SB_BROWSER", "chrom")][..],
@@ -1156,7 +1230,8 @@ fn the_first_problem_check_reports_is_the_error_load_returns() {
     ] {
         let pairs: &'static [(&str, &str)] = Box::leak(pairs.to_vec().into_boxed_slice());
         let check = Settings::check_with(Some(file.path()), variables(pairs));
-        let error = Settings::load_with(Some(file.path()), variables(pairs)).unwrap_err();
+        let error = Settings::load_with(Some(file.path()), variables(pairs))
+            .expect_err("Settings::load_with should fail");
         assert_eq!(
             check.problems[0].error.to_string(),
             error.to_string(),
@@ -1168,11 +1243,14 @@ fn the_first_problem_check_reports_is_the_error_load_returns() {
 /// The settings of a TOML settings file with the text `file` and the variables `vars` over
 /// it, read by `load` and by `check`, which must agree.
 fn layered(file: &str, vars: &'static [(&'static str, &'static str)]) -> Settings {
-    let mut tmp = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    tmp.write_all(file.as_bytes()).unwrap();
+    let mut tmp = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    tmp.write_all(file.as_bytes())
+        .expect("write bytes to stream");
     let check = Settings::check_with(Some(tmp.path()), variables(vars));
     assert!(check.problems.is_empty(), "{:?}", check.problems);
-    let loaded = Settings::load_with(Some(tmp.path()), variables(vars)).unwrap();
+    let loaded = Settings::load_with(Some(tmp.path()), variables(vars))
+        .expect("Settings::load_with should succeed");
     assert_eq!(check.settings, loaded);
     loaded
 }
@@ -1287,16 +1365,18 @@ fn a_pair_works_out_the_display_and_the_events_over_the_settings_it_is_laid_on()
     settings.browser.virtual_display = Some(VirtualDisplay::default());
     settings
         .apply_options(&[pair("SB_XVFB_METRICS", "1920,1080")])
-        .unwrap();
+        .expect("apply options should succeed");
     let big = Some(VirtualDisplay::new(1920, 1080));
     assert_eq!(settings.browser.virtual_display, big);
     // The switch again does not forget the size the settings already hold.
-    settings.apply_options(&[pair("SB_XVFB", "true")]).unwrap();
+    settings
+        .apply_options(&[pair("SB_XVFB", "true")])
+        .expect("apply options should succeed");
     assert_eq!(settings.browser.virtual_display, big);
     settings.session.cdp_events = CdpEventCapture::Always;
     settings
         .apply_options(&[pair("SB_UC_CDP_EVENTS", "false")])
-        .unwrap();
+        .expect("apply options should succeed");
     assert_eq!(settings.session.cdp_events, CdpEventCapture::Always);
 }
 
@@ -1306,23 +1386,26 @@ fn a_pair_for_sb_plugins_names_the_plugins_as_the_variable_does() {
     settings.plugins.set_enabled_from_list("first,second");
     settings
         .apply_options(&[("SB_PLUGINS", "shield".to_owned())])
-        .unwrap();
+        .expect("apply options should succeed");
     assert_eq!(settings.plugins.enabled(), ["shield"]);
     // An empty value is an answer: no plugin at all.
     settings
         .apply_options(&[("SB_PLUGINS", String::new())])
-        .unwrap();
+        .expect("apply options should succeed");
     assert!(settings.plugins.enabled().is_empty());
 }
 
 #[test]
 fn load_meets_the_problems_of_the_file_and_of_the_variables_in_the_order_check_lists_them() {
     // The refused value of the file is at a later row than the refused variable.
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"window_width = \"wide\"\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"window_width = \"wide\"\n")
+        .expect("write bytes to stream");
     let pairs: &'static [(&str, &str)] = &[("SB_HEADLESS", "maybe")];
     let check = Settings::check_with(Some(file.path()), variables(pairs));
-    let error = Settings::load_with(Some(file.path()), variables(pairs)).unwrap_err();
+    let error = Settings::load_with(Some(file.path()), variables(pairs))
+        .expect_err("Settings::load_with should fail");
     assert_eq!(check.problems.len(), 2, "{:?}", check.problems);
     assert_eq!(check.problems[0].source, "SB_HEADLESS");
     assert_eq!(check.problems[0].error.to_string(), error.to_string());
@@ -1335,10 +1418,13 @@ fn a_lone_window_side_of_the_file_is_completed_by_a_variable() {
         .window_size;
     assert_eq!(size, Some(WindowSize::new(800, 600)));
     // With nothing to complete it, it is refused by both.
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(b"window_width = 800\n").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(b"window_width = 800\n")
+        .expect("write bytes to stream");
     let check = Settings::check_with(Some(file.path()), variables(&[]));
-    let error = Settings::load_with(Some(file.path()), variables(&[])).unwrap_err();
+    let error = Settings::load_with(Some(file.path()), variables(&[]))
+        .expect_err("Settings::load_with should fail");
     assert_eq!(check.problems[0].error.to_string(), error.to_string());
 }
 
@@ -1386,7 +1472,9 @@ fn laying_no_option_over_loaded_settings_changes_nothing() {
     settings.plugins.set_enabled_from_list("shield");
     settings.test.data.account = Some("account".to_owned());
     let before = settings.clone();
-    settings.apply_options(&[]).unwrap();
+    settings
+        .apply_options(&[])
+        .expect("apply options should succeed");
     assert_eq!(settings, before);
 }
 
@@ -1399,9 +1487,13 @@ fn a_refused_value_of_a_table_is_not_repeated_in_the_error() {
         ("[test]\nthreads = \"hunter2\"\n", "threads"),
         ("[report]\ndashboard = \"hunter2\"\n", "dashboard"),
     ] {
-        let mut tmp = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-        tmp.write_all(file.as_bytes()).unwrap();
-        let error = Settings::from_file(tmp.path()).unwrap_err().to_string();
+        let mut tmp = tempfile::NamedTempFile::with_suffix(".toml")
+            .expect("NamedTempFile::with_suffix should succeed");
+        tmp.write_all(file.as_bytes())
+            .expect("write bytes to stream");
+        let error = Settings::from_file(tmp.path())
+            .expect_err("Settings::from_file should fail")
+            .to_string();
         assert!(error.contains(key), "{error}");
         assert!(!error.contains("hunter2"), "{error}");
         let check = Settings::check_with(Some(tmp.path()), variables(&[]));
@@ -1418,9 +1510,18 @@ fn a_driver_mode_that_was_asked_for_is_told_from_none_even_when_it_is_webdriver(
     // `sbrs` gives a command its own mode only when none was asked for, so asking for
     // WebDriver must not read as asking for nothing.
     assert_eq!(Settings::default().session.mode, None);
-    assert_eq!(with_vars(&[("SB_MODE", "  ")]).unwrap().session.mode, None);
     assert_eq!(
-        with_vars(&[("SB_MODE", "webdriver")]).unwrap().session.mode,
+        with_vars(&[("SB_MODE", "  ")])
+            .expect("with vars should succeed")
+            .session
+            .mode,
+        None
+    );
+    assert_eq!(
+        with_vars(&[("SB_MODE", "webdriver")])
+            .expect("with vars should succeed")
+            .session
+            .mode,
         Some(DriverMode::WebDriver)
     );
     assert_eq!(
@@ -1431,7 +1532,7 @@ fn a_driver_mode_that_was_asked_for_is_told_from_none_even_when_it_is_webdriver(
     let mut settings = Settings::default();
     settings
         .apply_options(&[("SB_MODE", "webdriver".to_owned())])
-        .unwrap();
+        .expect("apply options should succeed");
     assert_eq!(settings.session.mode, Some(DriverMode::WebDriver));
     assert_eq!(settings.session.driver_mode(), DriverMode::WebDriver);
     assert_eq!(
@@ -1447,7 +1548,7 @@ fn rec_sb_cdp_is_off_by_default_and_follows_its_variable_and_key() {
     let settings = Settings::apply_overrides(Settings::default(), |name| {
         (name == "SB_REC_SB_CDP").then(|| "yes".to_owned())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert!(settings.browser.has(LaunchSwitch::RecSbCdp));
     assert!(settings.to_browser_config().recording_sb_cdp());
     assert!(!settings.to_browser_config().esc_end());
@@ -1474,7 +1575,7 @@ fn the_esc_end_variable_and_the_config_file_key_turn_it_on() {
         let settings = Settings::apply_overrides(Settings::default(), |name| {
             (name == "SB_ESC_END").then(|| value.to_owned())
         })
-        .unwrap();
+        .expect("Settings::apply_overrides should succeed");
         assert_eq!(
             settings.browser.has(LaunchSwitch::EscEnd),
             expected,
@@ -1494,7 +1595,8 @@ fn the_esc_end_variable_and_the_config_file_key_turn_it_on() {
             .has(LaunchSwitch::EscEnd)
     );
     let old: Settings =
-        serde_json::from_value(serde_json::json!({"browser": {"kind": Browser::Edge}})).unwrap();
+        serde_json::from_value(serde_json::json!({"browser": {"kind": Browser::Edge}}))
+            .expect("deserialize JSON value");
     assert!(
         !old.browser.has(LaunchSwitch::EscEnd),
         "a file without the key leaves it off"
@@ -1518,7 +1620,9 @@ fn overrides_that_are_not_set_leave_the_settings_alone() {
     before.test.threads = Some(2);
     let mut after = before.clone();
 
-    SettingsOverrides::default().try_apply(&mut after).unwrap();
+    SettingsOverrides::default()
+        .try_apply(&mut after)
+        .expect("try apply should succeed");
 
     assert_eq!(after, before);
 }
@@ -1531,7 +1635,7 @@ fn an_explicit_false_beats_a_true_in_the_settings() {
         options: vec![("SB_HEADLESS", "false".to_owned())],
     }
     .try_apply(&mut settings)
-    .unwrap();
+    .expect("try apply should succeed");
     assert!(!settings.browser.headless);
 }
 
@@ -1542,10 +1646,12 @@ fn the_environment_form_means_the_same_as_applying_directly() {
     let vars: std::collections::HashMap<_, _> = overrides.env().into_iter().collect();
     assert_eq!(vars.len(), 18, "one variable per option");
 
-    let via_env =
-        Settings::apply_overrides(Settings::default(), |name| vars.get(name).cloned()).unwrap();
+    let via_env = Settings::apply_overrides(Settings::default(), |name| vars.get(name).cloned())
+        .expect("Settings::apply_overrides should succeed");
     let mut direct = Settings::default();
-    overrides.try_apply(&mut direct).unwrap();
+    overrides
+        .try_apply(&mut direct)
+        .expect("try apply should succeed");
 
     assert_eq!(via_env, direct);
 }
@@ -1564,7 +1670,8 @@ fn an_override_lookup_that_finds_nothing_changes_nothing() {
     let mut original = Settings::default();
     original.browser.kind = Browser::Edge;
     original.browser.mobile = true;
-    let same = Settings::apply_overrides(original.clone(), |_| None).unwrap();
+    let same = Settings::apply_overrides(original.clone(), |_| None)
+        .expect("Settings::apply_overrides should succeed");
     assert_eq!(same, original);
 }
 
@@ -1579,25 +1686,29 @@ fn a_bad_override_value_is_an_error() {
 #[test]
 fn the_settings_file_names_its_fingerprint_in_a_table_and_a_default_writes_none() {
     let from_toml: Settings =
-        toml::from_str("headless = true\n[fingerprint]\nfile = \"profiles/real.json\"\n").unwrap();
+        toml::from_str("headless = true\n[fingerprint]\nfile = \"profiles/real.json\"\n")
+            .expect("parse serialized payload");
     let from_json: Settings =
-        serde_json::from_str(r#"{"fingerprint": {"file": "profiles/real.json"}}"#).unwrap();
+        serde_json::from_str(r#"{"fingerprint": {"file": "profiles/real.json"}}"#)
+            .expect("parse JSON string");
 
     assert_eq!(
         from_toml.fingerprint.file.as_deref(),
         Some(Path::new("profiles/real.json"))
     );
     assert_eq!(from_json.fingerprint, from_toml.fingerprint);
-    let round_trip: Settings = toml::from_str(&toml::to_string(&from_toml).unwrap()).unwrap();
+    let round_trip: Settings =
+        toml::from_str(&toml::to_string(&from_toml).expect("serialize to string"))
+            .expect("parse serialized payload");
     assert_eq!(round_trip, from_toml);
     assert!(
         !toml::to_string(&Settings::default())
-            .unwrap()
+            .expect("serialize to string")
             .contains("fingerprint")
     );
     assert!(
         !serde_json::to_string(&Settings::default())
-            .unwrap()
+            .expect("serialize JSON to string")
             .contains("fingerprint")
     );
     assert!(Settings::default().fingerprint.is_empty());
@@ -1614,19 +1725,20 @@ fn a_misspelt_key_of_the_fingerprint_table_is_an_error() {
 fn the_fingerprint_variable_beats_the_table_of_the_file() {
     let (dir, from_variable) = fingerprint_file();
     let from_table = dir.path().join("table.json");
-    std::fs::write(&from_table, "{}").unwrap();
+    std::fs::write(&from_table, "{}").expect("write test file");
     let file: Settings = toml::from_str(&format!(
         "[fingerprint]\nfile = '{}'\n",
         from_table.display()
     ))
-    .unwrap();
+    .expect("parse serialized payload");
     let variable = from_variable.display().to_string();
 
-    let untouched = Settings::apply_overrides(file.clone(), |_| None).unwrap();
+    let untouched = Settings::apply_overrides(file.clone(), |_| None)
+        .expect("Settings::apply_overrides should succeed");
     let replaced = Settings::apply_overrides(file, |name| {
         (name == FINGERPRINT_ENV).then(|| variable.clone())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
 
     assert_eq!(
         untouched.fingerprint.file.as_deref(),
@@ -1642,12 +1754,12 @@ fn the_fingerprint_variable_beats_the_table_of_the_file() {
 fn the_command_line_beats_the_variable_and_the_table() {
     let (dir, from_flag) = fingerprint_file();
     let from_variable = dir.path().join("variable.json");
-    std::fs::write(&from_variable, "{}").unwrap();
+    std::fs::write(&from_variable, "{}").expect("write test file");
     let variable = from_variable.display().to_string();
     let mut settings = Settings::apply_overrides(Settings::default(), |name| {
         (name == FINGERPRINT_ENV).then(|| variable.clone())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert_eq!(
         settings.fingerprint.file.as_deref(),
         Some(from_variable.as_path())
@@ -1657,7 +1769,7 @@ fn the_command_line_beats_the_variable_and_the_table() {
         options: vec![(FINGERPRINT_ENV, from_flag.display().to_string())],
     }
     .try_apply(&mut settings)
-    .unwrap();
+    .expect("try apply should succeed");
 
     assert_eq!(
         settings.fingerprint.file.as_deref(),
@@ -1667,20 +1779,20 @@ fn the_command_line_beats_the_variable_and_the_table() {
 
 #[test]
 fn a_fingerprint_file_that_cannot_be_used_stops_the_settings_from_loading() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let missing = dir.path().join("missing.json").display().to_string();
     let garbage = dir.path().join("garbage.json");
-    fs::write(&garbage, "{ not valid json").unwrap();
+    fs::write(&garbage, "{ not valid json").expect("write test file");
     let garbage = garbage.display().to_string();
 
     let not_there = Settings::apply_overrides(Settings::default(), |name| {
         (name == FINGERPRINT_ENV).then(|| missing.clone())
     })
-    .unwrap_err();
+    .expect_err("Settings::apply_overrides should fail");
     let not_a_fingerprint = Settings::apply_overrides(Settings::default(), |name| {
         (name == FINGERPRINT_ENV).then(|| garbage.clone())
     })
-    .unwrap_err();
+    .expect_err("Settings::apply_overrides should fail");
 
     assert!(
         matches!(not_there.kind(), ErrorKind::InvalidConfig(_)),
@@ -1699,18 +1811,19 @@ fn a_fingerprint_file_that_cannot_be_used_stops_the_settings_from_loading() {
 
 #[test]
 fn a_settings_file_with_a_wrong_fingerprint_path_does_not_load() {
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
     file.write_all(b"[fingerprint]\nfile = \"/no/such/fingerprint.json\"\n")
-        .unwrap();
+        .expect("write bytes to stream");
 
-    let error = Settings::from_file(file.path()).unwrap_err();
+    let error = Settings::from_file(file.path()).expect_err("Settings::from_file should fail");
 
     assert!(error.to_string().contains("fingerprint.json"), "{error}");
 }
 
 #[test]
 fn a_blank_fingerprint_variable_counts_as_unset() {
-    let settings = with_vars(&[("SB_FINGERPRINT", "   ")]).unwrap();
+    let settings = with_vars(&[("SB_FINGERPRINT", "   ")]).expect("with vars should succeed");
 
     assert!(settings.fingerprint.is_empty());
 }
@@ -1731,13 +1844,16 @@ fn the_override_is_exported_as_its_variable() {
 fn the_fingerprint_file_a_command_presents_comes_from_the_flag_then_the_variable_then_the_table() {
     // Not a valid `Settings` file: `headless` is not a boolean. Only the table is read.
     let body = "headless = \"maybe\"\n[fingerprint]\nfile = \"from-table.json\"\n";
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(body.as_bytes()).unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(body.as_bytes())
+        .expect("write bytes to stream");
     let variable = |name: &str| (name == FINGERPRINT_ENV).then(|| "from-variable.json".to_owned());
     let flag = Path::new("from-flag.json");
 
     let resolved = |flag, var: &dyn Fn(&str) -> Option<String>| {
-        Settings::fingerprint_file_with(Some(file.path()), flag, var).unwrap()
+        Settings::fingerprint_file_with(Some(file.path()), flag, var)
+            .expect("Settings::fingerprint_file_with should succeed")
     };
 
     assert_eq!(resolved(Some(flag), &variable).as_deref(), Some(flag));
@@ -1754,26 +1870,29 @@ fn the_fingerprint_file_a_command_presents_comes_from_the_flag_then_the_variable
         Some(Path::new("from-table.json"))
     );
     // Nothing is named anywhere.
-    let mut empty = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    empty.write_all(b"headless = true\n").unwrap();
+    let mut empty = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    empty
+        .write_all(b"headless = true\n")
+        .expect("write bytes to stream");
     assert!(
         Settings::fingerprint_file_with(Some(empty.path()), None, |_| None)
-            .unwrap()
+            .expect("Settings::fingerprint_file_with should succeed")
             .is_none()
     );
     // A settings file that is not there is an error, as it is for the plugins.
-    let error =
-        Settings::fingerprint_file_with(Some("no-such-settings.toml"), None, |_| None).unwrap_err();
+    let error = Settings::fingerprint_file_with(Some("no-such-settings.toml"), None, |_| None)
+        .expect_err("Settings::fingerprint_file_with should fail");
     assert!(error.to_string().contains("failed to read"), "{error}");
 }
 
 #[test]
 fn parse_bool_values() {
-    assert!(crate::config::text::parse_bool("true").unwrap());
-    assert!(crate::config::text::parse_bool("YES").unwrap());
-    assert!(crate::config::text::parse_bool("1").unwrap());
-    assert!(!crate::config::text::parse_bool("false").unwrap());
-    assert!(!crate::config::text::parse_bool("OFF").unwrap());
+    assert!(crate::config::text::parse_bool("true").expect("text::parse_bool should succeed"));
+    assert!(crate::config::text::parse_bool("YES").expect("text::parse_bool should succeed"));
+    assert!(crate::config::text::parse_bool("1").expect("text::parse_bool should succeed"));
+    assert!(!crate::config::text::parse_bool("false").expect("text::parse_bool should succeed"));
+    assert!(!crate::config::text::parse_bool("OFF").expect("text::parse_bool should succeed"));
     assert!(crate::config::text::parse_bool("not-a-bool").is_err());
 }
 
@@ -1784,7 +1903,8 @@ fn the_start_page_comes_from_the_variable_the_file_or_the_command_line() {
     assert_eq!(Settings::default().to_browser_config().browser.url, None);
 
     // The variable, a blank one counting as unset.
-    let from_variable = with_vars(&[("SB_START_PAGE", "https://start.test/")]).unwrap();
+    let from_variable =
+        with_vars(&[("SB_START_PAGE", "https://start.test/")]).expect("with vars should succeed");
     assert_eq!(
         from_variable.browser.url.as_deref(),
         Some("https://start.test/")
@@ -1794,7 +1914,10 @@ fn the_start_page_comes_from_the_variable_the_file_or_the_command_line() {
         Some("https://start.test/")
     );
     assert_eq!(
-        with_vars(&[("SB_START_PAGE", "  ")]).unwrap().browser.url,
+        with_vars(&[("SB_START_PAGE", "  ")])
+            .expect("with vars should succeed")
+            .browser
+            .url,
         None
     );
 
@@ -1804,7 +1927,7 @@ fn the_start_page_comes_from_the_variable_the_file_or_the_command_line() {
     let both = Settings::apply_overrides(from_file, |name| {
         (name == START_PAGE_ENV).then(|| "https://start.test/".to_owned())
     })
-    .unwrap();
+    .expect("Settings::apply_overrides should succeed");
     assert_eq!(both.browser.url.as_deref(), Some("https://start.test/"));
 
     // The command line over both, and on to the tests as the variable.
@@ -1812,7 +1935,8 @@ fn the_start_page_comes_from_the_variable_the_file_or_the_command_line() {
     let flag = SettingsOverrides {
         options: vec![(START_PAGE_ENV, "https://flag.test/".to_owned())],
     };
-    flag.try_apply(&mut settings).unwrap();
+    flag.try_apply(&mut settings)
+        .expect("try apply should succeed");
     assert_eq!(settings.browser.url.as_deref(), Some("https://flag.test/"));
     assert_eq!(
         flag.env(),
@@ -1820,7 +1944,7 @@ fn the_start_page_comes_from_the_variable_the_file_or_the_command_line() {
     );
     // A settings file that does not name one writes none.
     assert!(
-        serde_json::to_value(Settings::default()).unwrap()["browser"]
+        serde_json::to_value(Settings::default()).expect("serialize to JSON value")["browser"]
             .get("url")
             .is_none()
     );
@@ -1831,6 +1955,6 @@ fn the_variable_of_chromium_arg_is_split_at_commas() {
     let mut settings = Settings::default();
     settings
         .apply_options(&[("SB_CHROMIUM_ARG", "--a, --b".to_owned())])
-        .unwrap();
+        .expect("apply options should succeed");
     assert_eq!(settings.browser.chromium.args, ["--a", "--b"]);
 }

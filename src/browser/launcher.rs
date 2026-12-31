@@ -103,7 +103,7 @@ mod driver_process_tests {
         let child = std::process::Command::new("sleep")
             .arg("30")
             .spawn()
-            .unwrap();
+            .expect("spawn task or process");
         let pid = child.id();
         let driver = DriverProcess {
             url: "http://127.0.0.1:1".to_owned(),
@@ -1162,7 +1162,7 @@ mod driver_program_tests {
     #[test]
     fn a_driver_version_pins_the_driver() {
         let config = BrowserConfig::builder()
-            .driver_version("126".parse().unwrap())
+            .driver_version("126".parse().expect("parse value"))
             .build()
             .expect("a valid config");
         assert_eq!(
@@ -1266,7 +1266,7 @@ mod driver_program_tests {
 
     #[test]
     fn a_downloaded_driver_wins_over_the_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let on_path = |name: &str| {
             (name == "geckodriver").then(|| PathBuf::from("/opt/homebrew/bin/geckodriver"))
         };
@@ -1281,8 +1281,8 @@ mod driver_program_tests {
         );
         // A download in its versioned folder wins.
         let folder = dir.path().join("geckodriver-v0.37.1");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("geckodriver"), b"x").unwrap();
+        std::fs::create_dir_all(&folder).expect("create directory");
+        std::fs::write(folder.join("geckodriver"), b"x").expect("write test file");
         assert_eq!(
             find_downloaded_or_on_path(DriverProgram::Geckodriver, dir.path(), &on_path),
             Some(folder.join("geckodriver"))
@@ -1355,7 +1355,8 @@ mod driver_program_tests {
     fn the_remote_debugger_keeps_a_free_port_and_moves_only_the_default_one() {
         // A free port is kept, whoever asked for it.
         assert_eq!(
-            choose_debug_port(9222, DebugPortFallback::ExactOnly, |_| true, || Ok(1)).unwrap(),
+            choose_debug_port(9222, DebugPortFallback::ExactOnly, |_| true, || Ok(1))
+                .expect("choose debug port should succeed"),
             9222
         );
         // The default port gives way to another.
@@ -1366,7 +1367,7 @@ mod driver_program_tests {
                 |_| false,
                 || Ok(40000)
             )
-            .unwrap(),
+            .expect("choose debug port should succeed"),
             40000
         );
         // A named port that is busy is an error, and nothing else is asked.
@@ -1376,15 +1377,18 @@ mod driver_program_tests {
             |_| false,
             || panic!("no other port may be picked"),
         )
-        .unwrap_err()
+        .expect_err("choose debug port should fail")
         .to_string();
         assert!(error.contains("port 9333 is already in use"), "{error}");
     }
 
     #[test]
     fn a_port_somebody_listens_on_is_not_free() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let busy = listener.local_addr().unwrap().port();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let busy = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
         assert!(!port_is_free(busy));
         drop(listener);
         // Not checked once the listener is gone: another test may take the port.
@@ -1398,14 +1402,15 @@ mod driver_program_tests {
     fn stand_in(dir: &Path, name: &str, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
 
-        std::fs::create_dir_all(dir).unwrap();
+        std::fs::create_dir_all(dir).expect("create directory");
         let path = dir.join(name);
         std::fs::write(
             &path,
             format!("#!/bin/sh\n[ \"$1\" = \"--warm\" ] && exit 0\n{body}\n"),
         )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        .expect("write test file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         let _ = std::process::Command::new(&path).arg("--warm").output();
         path
     }
@@ -1422,7 +1427,7 @@ mod driver_program_tests {
 
     #[tokio::test]
     async fn a_downloaded_driver_is_used_when_it_fits_and_otherwise_nothing_is_on_hand() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = dir.path().join("downloaded_drivers").join("chromedriver");
         assert_eq!(chromedriver_on_hand(&missing, Some(155)).await, None);
         #[cfg(unix)]
@@ -1511,14 +1516,14 @@ mod driver_program_tests {
 
     #[tokio::test]
     async fn uc_or_cdp_mode_auto_patches_chromedriver_and_msedgedriver_only() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let make_driver = |name: &str| {
             let path = dir.path().join(name);
             std::fs::write(
                 &path,
                 b"window.cdc_abcdef1234567890abcdef_Array = window.Array;",
             )
-            .unwrap();
+            .expect("write test file");
             path
         };
 
@@ -1575,11 +1580,14 @@ mod driver_program_tests {
 
     #[test]
     fn launch_chromedriver_at_port_rejects_busy_explicit_port() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let busy_port = listener.local_addr().unwrap().port();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let busy_port = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
         let err =
             launch_chromedriver_at_port(Path::new("/nonexistent/chromedriver"), busy_port, None)
-                .unwrap_err();
+                .expect_err("launch chromedriver at port should fail");
         assert!(
             matches!(err.kind(), ErrorKind::InvalidConfig(_)),
             "expected ErrorKind::InvalidConfig for busy explicit port, got {err:?}"
@@ -1604,7 +1612,7 @@ mod driver_program_tests {
             0,
             None,
         )
-        .unwrap_err();
+        .expect_err("launch chromedriver at port should fail");
         assert!(
             matches!(err.kind(), ErrorKind::BrowserLaunch { .. }),
             "expected ErrorKind::BrowserLaunch after ephemeral port allocation, got {err:?}"

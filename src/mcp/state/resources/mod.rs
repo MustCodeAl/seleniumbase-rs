@@ -392,8 +392,14 @@ mod tests {
 
     #[test]
     fn escapes_are_decoded_and_bad_ones_refused() {
-        assert_eq!(percent_decode("a%20b%2Fc").unwrap(), "a b/c");
-        assert_eq!(percent_decode("plain.txt").unwrap(), "plain.txt");
+        assert_eq!(
+            percent_decode("a%20b%2Fc").expect("percent decode should succeed"),
+            "a b/c"
+        );
+        assert_eq!(
+            percent_decode("plain.txt").expect("percent decode should succeed"),
+            "plain.txt"
+        );
         for bad in ["%", "%2", "%zz", "%+1", "%ff"] {
             assert!(
                 matches!(percent_decode(bad), Err(ResourceError::Invalid(_))),
@@ -404,10 +410,11 @@ mod tests {
 
     #[tokio::test]
     async fn text_files_come_back_as_text_and_others_as_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("shots")).unwrap();
-        std::fs::write(dir.path().join("note.txt"), "hello").unwrap();
-        std::fs::write(dir.path().join("shots/a.png"), [0x89, b'P', 0xff, 0x00]).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::create_dir_all(dir.path().join("shots")).expect("create directory");
+        std::fs::write(dir.path().join("note.txt"), "hello").expect("write test file");
+        std::fs::write(dir.path().join("shots/a.png"), [0x89, b'P', 0xff, 0x00])
+            .expect("write test file");
 
         let text = read_output(&settings(dir.path()), "note.txt", 1000).await;
         let image = read_output(&settings(dir.path()), "shots/a.png", 1000).await;
@@ -424,10 +431,10 @@ mod tests {
 
     #[tokio::test]
     async fn paths_that_leave_the_directory_are_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let root = dir.path().join("out");
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(dir.path().join("secret.txt"), "no").unwrap();
+        std::fs::create_dir_all(&root).expect("create directory");
+        std::fs::write(dir.path().join("secret.txt"), "no").expect("write test file");
         let settings = settings(&root);
 
         for path in [
@@ -449,14 +456,17 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_link_that_leaves_the_directory_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let root = dir.path().join("out");
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(dir.path().join("secret.txt"), "no").unwrap();
-        std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt")).unwrap();
-        std::os::unix::fs::symlink(dir.path(), root.join("up")).unwrap();
-        std::fs::write(root.join("inside.txt"), "yes").unwrap();
-        std::os::unix::fs::symlink(root.join("inside.txt"), root.join("ok.txt")).unwrap();
+        std::fs::create_dir_all(&root).expect("create directory");
+        std::fs::write(dir.path().join("secret.txt"), "no").expect("write test file");
+        std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt"))
+            .expect("fs::symlink should succeed");
+        std::os::unix::fs::symlink(dir.path(), root.join("up"))
+            .expect("fs::symlink should succeed");
+        std::fs::write(root.join("inside.txt"), "yes").expect("write test file");
+        std::os::unix::fs::symlink(root.join("inside.txt"), root.join("ok.txt"))
+            .expect("fs::symlink should succeed");
         let settings = settings(&root);
 
         for path in ["link.txt", "up/secret.txt"] {
@@ -475,9 +485,9 @@ mod tests {
 
     #[tokio::test]
     async fn missing_big_and_non_file_paths_are_told_apart() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("folder")).unwrap();
-        std::fs::write(dir.path().join("big.txt"), "0123456789").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::create_dir_all(dir.path().join("folder")).expect("create directory");
+        std::fs::write(dir.path().join("big.txt"), "0123456789").expect("write test file");
         let settings = settings(dir.path());
 
         assert!(matches!(

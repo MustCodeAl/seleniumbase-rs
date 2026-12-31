@@ -132,18 +132,28 @@ impl BrowserSession {
         Ok(())
     }
 
-    /// The position and size of the window, as `(x, y, width, height)`.
+    /// The position and size of the window.
     ///
     /// # Errors
     ///
     /// The engine's error.
-    pub async fn window_rect(&self) -> Result<(i64, i64, i64, i64), SeleniumBaseError> {
+    pub async fn window_rect(&self) -> Result<crate::base::options::WindowRect, SeleniumBaseError> {
         if let Some(page) = self.external_page.get() {
             let bounds = page.window().bounds().await?;
-            return Ok((bounds.x, bounds.y, bounds.width, bounds.height));
+            return Ok(crate::base::options::WindowRect::new(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+            ));
         }
         let rect = self.webdriver()?.get_window_rect().await?;
-        Ok((rect.x, rect.y, rect.width, rect.height))
+        Ok(crate::base::options::WindowRect::new(
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+        ))
     }
 
     /// Moves and resizes the window.

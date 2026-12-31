@@ -82,10 +82,15 @@ async fn open(base: &str) -> (Browser, Page) {
         .no_sandbox(std::env::var_os("CI").is_some())
         .window_size(1000, 800)
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     (browser, page.with_timeout(Duration::from_secs(15)))
 }
 
@@ -95,10 +100,10 @@ async fn open(base: &str) -> (Browser, Page) {
 async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
     let base = serve();
     let (browser, page) = open(&base).await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     // Without the `\\?\` prefix Windows' canonical paths have: the crate hands
     // Chrome, and reports, plain `C:\...` paths.
-    let canonical = folder.path().canonicalize().unwrap();
+    let canonical = folder.path().canonicalize().expect("canonicalize path");
     let dir = canonical
         .to_str()
         .and_then(|text| text.strip_prefix(r"\\?\"))
@@ -110,7 +115,10 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .await
         .expect("the notes download");
     assert_eq!(notes, dir.join("notes.txt"));
-    assert_eq!(fs::read_to_string(&notes).unwrap(), "plain notes");
+    assert_eq!(
+        fs::read_to_string(&notes).expect("read file to string"),
+        "plain notes"
+    );
 
     // ... and from the server's header when it does.
     let export = page
@@ -118,19 +126,25 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .await
         .expect("the export downloads");
     assert_eq!(export, dir.join("export-3.csv"));
-    assert_eq!(fs::read_to_string(&export).unwrap(), "id\n3\n");
+    assert_eq!(
+        fs::read_to_string(&export).expect("read file to string"),
+        "id\n3\n"
+    );
 
     // A name already taken is replaced: Chrome does not number a download it
     // was told to allow.
-    fs::write(&notes, "stale").unwrap();
+    fs::write(&notes, "stale").expect("write test file");
     let again = page
         .download_file(&format!("{base}/files/notes.txt"), &dir)
         .await
         .expect("the notes download again");
     assert_eq!(again, notes);
-    assert_eq!(fs::read_to_string(&notes).unwrap(), "plain notes");
     assert_eq!(
-        fs::read_dir(&dir).unwrap().count(),
+        fs::read_to_string(&notes).expect("read file to string"),
+        "plain notes"
+    );
+    assert_eq!(
+        fs::read_dir(&dir).expect("read directory").count(),
         2,
         "notes.txt and export-3.csv, nothing numbered"
     );
@@ -142,13 +156,24 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .await
         .expect("the copy is saved");
     assert_eq!(saved, copy);
-    assert_eq!(fs::read_to_string(&copy).unwrap(), "plain notes");
-    fs::write(&copy, "stale").unwrap();
+    assert_eq!(
+        fs::read_to_string(&copy).expect("read file to string"),
+        "plain notes"
+    );
+    fs::write(&copy, "stale").expect("write test file");
     page.save_file_as(&format!("{base}/files/notes.txt"), &copy)
         .await
         .expect("the copy is saved over");
-    assert_eq!(fs::read_to_string(&copy).unwrap(), "plain notes");
-    assert_eq!(fs::read_dir(dir.join("kept")).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_to_string(&copy).expect("read file to string"),
+        "plain notes"
+    );
+    assert_eq!(
+        fs::read_dir(dir.join("kept"))
+            .expect("read directory")
+            .count(),
+        1
+    );
 
     // By click: the server's header names the file.
     let invoice = page
@@ -156,10 +181,13 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         .await
         .expect("the invoice downloads");
     assert_eq!(invoice, dir.join("invoice.txt"));
-    assert_eq!(fs::read_to_string(&invoice).unwrap(), "invoice body");
+    assert_eq!(
+        fs::read_to_string(&invoice).expect("read file to string"),
+        "invoice body"
+    );
 
     // The page is still the page it was.
-    assert_eq!(page.title().await.unwrap(), "Downloads");
+    assert_eq!(page.title().await.expect("read page title"), "Downloads");
 
     // Files are found in the folder the browser saves to.
     let found = page
@@ -176,7 +204,7 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
         "{missing:?}"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -185,7 +213,7 @@ async fn files_are_downloaded_by_address_by_click_and_under_a_chosen_name() {
 async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
     let base = serve();
     let (browser, page) = open(&base).await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
 
     let error = page
         .download_file(&format!("{base}/no/such/file.bin"), folder.path())
@@ -206,7 +234,10 @@ async fn a_missing_file_and_a_click_that_downloads_nothing_are_reported() {
         matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
     );
-    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_dir(folder.path()).expect("read directory").count(),
+        0
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }

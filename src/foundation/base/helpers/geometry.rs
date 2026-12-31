@@ -104,8 +104,12 @@ mod tests {
             assert!(script.contains(&format!("window.{property}")), "{property}");
         }
         // Chrome is the outer size minus the inner size, width then height.
-        let chrome_width = script.find("outerWidth - window.innerWidth").unwrap();
-        let chrome_height = script.find("outerHeight - window.innerHeight").unwrap();
+        let chrome_width = script
+            .find("outerWidth - window.innerWidth")
+            .expect("matching item should exist");
+        let chrome_height = script
+            .find("outerHeight - window.innerHeight")
+            .expect("matching item should exist");
         assert!(chrome_width < chrome_height);
         assert_eq!(script.split(',').count(), 6, "{script}");
     }

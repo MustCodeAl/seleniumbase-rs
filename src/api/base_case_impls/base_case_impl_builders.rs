@@ -5,7 +5,7 @@ impl crate::api::deferred::AssertTarget for BaseCase {
         &'a mut self,
         css: &'a Selector,
     ) -> crate::api::call::CallFuture<'a, ()> {
-        let wait = crate::api::deferred::DEFERRED_WAIT_SECS;
+        let wait = crate::api::deferred::DEFERRED_WAIT;
         Box::pin(async move {
             Self::wait_for_element_visible(self, css, wait)
                 .await
@@ -13,8 +13,9 @@ impl crate::api::deferred::AssertTarget for BaseCase {
                     if error.invalid_selector_reason().is_some() {
                         error
                     } else {
+                        let shown = format_timeout_short(wait);
                         SeleniumBaseError::assertion_failed(format!(
-                            "element '{css}' was not visible after {wait}s"
+                            "element '{css}' was not visible after {shown}"
                         ))
                     }
                 })
@@ -25,7 +26,7 @@ impl crate::api::deferred::AssertTarget for BaseCase {
         &'a mut self,
         css: &'a Selector,
     ) -> crate::api::call::CallFuture<'a, ()> {
-        let wait = crate::api::deferred::DEFERRED_WAIT_SECS;
+        let wait = crate::api::deferred::DEFERRED_WAIT;
         Box::pin(async move {
             Self::wait_for_element_present(self, css, wait)
                 .await
@@ -33,8 +34,9 @@ impl crate::api::deferred::AssertTarget for BaseCase {
                     if error.invalid_selector_reason().is_some() {
                         error
                     } else {
+                        let shown = format_timeout_short(wait);
                         SeleniumBaseError::assertion_failed(format!(
-                            "element '{css}' was not present after {wait}s"
+                            "element '{css}' was not present after {shown}"
                         ))
                     }
                 })
@@ -46,7 +48,7 @@ impl crate::api::deferred::AssertTarget for BaseCase {
         text: &'a str,
         css: &'a Selector,
     ) -> crate::api::call::CallFuture<'a, ()> {
-        let wait = crate::api::deferred::DEFERRED_WAIT_SECS;
+        let wait = crate::api::deferred::DEFERRED_WAIT;
         Box::pin(async move { self.assert_shown_text(text, css, TextMatch::Contains, wait).await })
     }
 
@@ -55,7 +57,7 @@ impl crate::api::deferred::AssertTarget for BaseCase {
         text: &'a str,
         css: &'a Selector,
     ) -> crate::api::call::CallFuture<'a, ()> {
-        let wait = crate::api::deferred::DEFERRED_WAIT_SECS;
+        let wait = crate::api::deferred::DEFERRED_WAIT;
         Box::pin(async move { self.assert_shown_text(text, css, TextMatch::Exact, wait).await })
     }
 
@@ -63,7 +65,7 @@ impl crate::api::deferred::AssertTarget for BaseCase {
         &'a mut self,
         css: &'a Selector,
     ) -> crate::api::call::CallFuture<'a, ()> {
-        let wait = crate::api::deferred::DEFERRED_WAIT_SECS;
+        let wait = crate::api::deferred::DEFERRED_WAIT;
         Box::pin(async move {
             Self::wait_for_non_empty_text(self, css, wait)
                 .await
@@ -71,8 +73,9 @@ impl crate::api::deferred::AssertTarget for BaseCase {
                     if error.invalid_selector_reason().is_some() {
                         error
                     } else {
+                        let shown = format_timeout_short(wait);
                         SeleniumBaseError::assertion_failed(format!(
-                            "element '{css}' showed no text after {wait}s"
+                            "element '{css}' showed no text after {shown}"
                         ))
                     }
                 })
@@ -394,7 +397,7 @@ impl BaseCase {
     /// than `number` visible elements match.
     pub fn click_nth_visible_element<'a>(
         &'a mut self,
-        selector: &'a str,
+        selector: impl Into<Selector>,
         number: usize,
     ) -> crate::api::misc_calls::ClickNth<'a> {
         crate::api::misc_calls::ClickNth::new(self, selector, number)
@@ -431,8 +434,8 @@ impl BaseCase {
     /// keyword is [`crate::api::misc_calls::HoverAndClick::timeout`].
     pub fn hover_and_double_click<'a>(
         &'a mut self,
-        hover_selector: &'a str,
-        click_selector: &'a str,
+        hover_selector: impl Into<Selector>,
+        click_selector: impl Into<Selector>,
     ) -> crate::api::misc_calls::HoverAndClick<'a> {
         crate::api::misc_calls::HoverAndClick::new(self, hover_selector, click_selector, crate::api::misc_types::HoverClick::Double)
     }
@@ -442,8 +445,8 @@ impl BaseCase {
     /// click_by, timeout=None)`; the keyword is [`crate::api::misc_calls::HoverAndClick::timeout`].
     pub fn hover_and_js_click<'a>(
         &'a mut self,
-        hover_selector: &'a str,
-        click_selector: &'a str,
+        hover_selector: impl Into<Selector>,
+        click_selector: impl Into<Selector>,
     ) -> crate::api::misc_calls::HoverAndClick<'a> {
         crate::api::misc_calls::HoverAndClick::new(self, hover_selector, click_selector, crate::api::misc_types::HoverClick::Js)
     }
@@ -480,7 +483,7 @@ impl BaseCase {
     /// up and the WebDriver error if the offset is outside the page.
     pub fn click_with_offset<'a>(
         &'a mut self,
-        selector: &'a str,
+        selector: impl Into<Selector>,
         x: impl Into<f64>,
         y: impl Into<f64>,
     ) -> crate::api::misc_calls::ClickWithOffset<'a> {
@@ -491,7 +494,7 @@ impl BaseCase {
     /// [`click_with_offset`](Self::click_with_offset) for what `(0, 0)` is.
     pub fn double_click_with_offset<'a>(
         &'a mut self,
-        selector: &'a str,
+        selector: impl Into<Selector>,
         x: impl Into<f64>,
         y: impl Into<f64>,
     ) -> crate::api::misc_calls::ClickWithOffset<'a> {
@@ -509,7 +512,7 @@ impl BaseCase {
     /// up and the WebDriver error if the drag fails.
     pub fn drag_and_drop_with_offset<'a>(
         &'a mut self,
-        selector: &'a str,
+        selector: impl Into<Selector>,
         x: i64,
         y: i64,
     ) -> crate::api::misc_calls::DragByOffset<'a> {
@@ -524,7 +527,10 @@ impl BaseCase {
     /// in Python, where `wait_for_element` is its alias; use
     /// [`wait_for_element_present`](Self::wait_for_element_present) for an
     /// element that only has to be in the DOM.
-    pub fn wait_for_element<'a>(&'a self, css: &'a str) -> crate::api::misc_calls::WaitForElement<'a> {
+    pub fn wait_for_element<'a>(
+        &'a self,
+        css: impl Into<Selector>,
+    ) -> crate::api::misc_calls::WaitForElement<'a> {
         crate::api::misc_calls::WaitForElement::new(self, css)
     }
 
@@ -539,8 +545,8 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] naming the attribute and the
     /// selector if it is still absent after the timeout.
     pub fn wait_for_attribute<'a>(
-        &'a mut self,
-        selector: &'a str,
+        &'a self,
+        selector: impl Into<Selector>,
         attribute: &'a str,
     ) -> crate::api::misc_calls::WaitForAttribute<'a> {
         crate::api::misc_calls::WaitForAttribute::present(self, selector, attribute)
@@ -557,8 +563,8 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] naming the attribute and the
     /// selector if it is still present after the timeout.
     pub fn wait_for_attribute_not_present<'a>(
-        &'a mut self,
-        selector: &'a str,
+        &'a self,
+        selector: impl Into<Selector>,
         attribute: &'a str,
     ) -> crate::api::misc_calls::WaitForAttribute<'a> {
         crate::api::misc_calls::WaitForAttribute::absent(self, selector, attribute)
@@ -624,7 +630,10 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::InvalidConfig`] for any other attribute, and
     /// an error if the element is missing or is not a `<select>`.
-    pub fn select_options<'a>(&'a mut self, css: &'a str) -> crate::api::misc_calls::GetSelectOptions<'a> {
+    pub fn select_options<'a>(
+        &'a mut self,
+        css: impl Into<Selector>,
+    ) -> crate::api::misc_calls::GetSelectOptions<'a> {
         crate::api::misc_calls::GetSelectOptions::new(self, css)
     }
 

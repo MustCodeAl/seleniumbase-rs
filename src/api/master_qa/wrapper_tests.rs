@@ -165,7 +165,7 @@ fn the_futures_of_the_calls_are_send() {
 async fn new_deletes_what_an_earlier_run_left_and_nothing_else() {
     let root = Root::new().await;
     let latest = root.latest();
-    std::fs::create_dir_all(&latest).unwrap();
+    std::fs::create_dir_all(&latest).expect("create directory");
     for name in [
         "failed_check_1.png",
         "automation_failure_1.png",
@@ -174,15 +174,21 @@ async fn new_deletes_what_an_earlier_run_left_and_nothing_else() {
         "keep.txt",
         "other.png",
     ] {
-        std::fs::write(latest.join(name), "x").unwrap();
+        std::fs::write(latest.join(name), "x").expect("write test file");
     }
     let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
 
-    MasterQA::try_new(sb).unwrap();
+    MasterQA::try_new(sb).expect("construct instance");
 
     let mut left: Vec<String> = std::fs::read_dir(&latest)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .expect("read directory")
+        .map(|entry| {
+            entry
+                .expect("entry should succeed")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
     left.sort();
     assert_eq!(left, ["keep.txt", "other.png"]);
@@ -194,10 +200,20 @@ async fn new_deletes_what_an_earlier_run_left_and_nothing_else() {
 async fn where_nobody_watches_a_check_is_skipped_and_asks_nothing() {
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::try_new(case(&driver, true).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, true).await).expect("construct instance");
 
-    assert_eq!(qa.verify("Is it blue?").await.unwrap(), None);
-    assert_eq!(qa.verify_default().await.unwrap(), None);
+    assert_eq!(
+        qa.verify("Is it blue?")
+            .await
+            .expect("verification should succeed"),
+        None
+    );
+    assert_eq!(
+        qa.verify_default()
+            .await
+            .expect("verify default should succeed"),
+        None
+    );
 
     assert_eq!(qa.counts.skipped, 2);
     assert_eq!(qa.counts.answered, 0);
@@ -214,7 +230,7 @@ async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
 
     let _root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).expect("construct instance");
     qa.case_mut().set_run_settings(
         RunSettings::builder()
             .verify_delay(Duration::from_secs(5))
@@ -238,8 +254,8 @@ async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
             std::future::poll_fn(|cx| std::task::Poll::Ready(verify.as_mut().poll(cx))).await;
         tokio::time::resume();
         match polled {
-            std::task::Poll::Ready(result) => result.unwrap(),
-            std::task::Poll::Pending => verify.await.unwrap(),
+            std::task::Poll::Ready(result) => result.expect("expected Ok result"),
+            std::task::Poll::Pending => verify.await.expect("verification should succeed"),
         }
     };
 
@@ -266,10 +282,20 @@ async fn a_passed_check_waits_the_verify_delay_and_is_recorded() {
 async fn a_failed_check_keeps_a_screenshot_and_does_not_fail_the_test() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!", "Failure!"], true, 0, "");
-    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).expect("construct instance");
 
-    assert_eq!(qa.verify("The logo is blue").await.unwrap(), Some(true));
-    assert_eq!(qa.verify("The footer is there").await.unwrap(), Some(false));
+    assert_eq!(
+        qa.verify("The logo is blue")
+            .await
+            .expect("verification should succeed"),
+        Some(true)
+    );
+    assert_eq!(
+        qa.verify("The footer is there")
+            .await
+            .expect("verification should succeed"),
+        Some(false)
+    );
 
     assert_eq!(
         qa.counts,
@@ -290,7 +316,7 @@ async fn a_failed_check_keeps_a_screenshot_and_does_not_fail_the_test() {
         .into_iter()
         .filter(|script| script.contains("jconfirm({"))
         .nth(1)
-        .unwrap();
+        .expect("expected nth iterator element");
     assert!(second.contains("Manual Check #2:"));
     assert!(
         second.contains(&escaped("The footer is there <> Approve?")),
@@ -304,12 +330,16 @@ async fn a_failed_check_keeps_a_screenshot_and_does_not_fail_the_test() {
 async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!", "Failure!"], true, 0, "");
-    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
-    qa.verify("Is it blue?").await.unwrap();
-    qa.verify("Is it round?").await.unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).expect("construct instance");
+    qa.verify("Is it blue?")
+        .await
+        .expect("verification should succeed");
+    qa.verify("Is it round?")
+        .await
+        .expect("verification should succeed");
     qa.auto_close_results();
 
-    let (mut sb, report) = qa.finish(None).await.unwrap();
+    let (mut sb, report) = qa.finish(None).await.expect("finish writer");
 
     assert_eq!(
         (
@@ -328,7 +358,7 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
         report.archive_dir.parent().map(|p| p.file_name()),
         Some(archived.file_name())
     );
-    let table = std::fs::read_to_string(&report.results_table).unwrap();
+    let table = std::fs::read_to_string(&report.results_table).expect("read file to string");
     let lines: Vec<&str> = table.lines().collect();
     assert_eq!(lines.len(), 3, "{table}");
     assert_eq!(lines[0], super::report::CSV_HEADER);
@@ -341,16 +371,17 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
     assert!(!root.latest().join(RESULTS_TABLE).exists());
     assert!(!root.latest().join("failed_check_2.png").exists());
     assert!(
-        report
-            .results_page
-            .starts_with(std::path::absolute(root.latest()).unwrap())
+        report.results_page.starts_with(
+            std::path::absolute(root.latest()).expect("path::absolute should succeed")
+        )
     );
-    let page = std::fs::read_to_string(&report.results_page).unwrap();
+    let page = std::fs::read_to_string(&report.results_page).expect("read file to string");
     assert!(page.contains("CHECKS PASSED: <td>1</tr>"), "{page}");
     assert!(page.contains("failed_check_2.png"));
     assert_eq!(
         page,
-        std::fs::read_to_string(report.archive_dir.join(RESULTS_PAGE)).unwrap()
+        std::fs::read_to_string(report.archive_dir.join(RESULTS_PAGE))
+            .expect("read file to string")
     );
     // The archived page was opened in the browser.
     let opened: Vec<String> = driver
@@ -364,7 +395,7 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
         opened.contains(&archived_page),
         "{opened:?} {archived_page}"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -373,16 +404,18 @@ async fn finish_writes_the_table_and_the_page_and_archives_the_run() {
 async fn an_error_in_the_test_adds_an_err_row_and_a_screenshot() {
     let root = Root::new().await;
     let driver = page_driver(vec!["Success!"], true, 0, "");
-    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
-    qa.verify("Is it blue?").await.unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).expect("construct instance");
+    qa.verify("Is it blue?")
+        .await
+        .expect("verification should succeed");
     qa.auto_close_results();
     let error = SeleniumBaseError::wait_timeout("the page never loaded".to_owned(), None);
 
-    let (_sb, report) = qa.finish(Some(&error)).await.unwrap();
+    let (_sb, report) = qa.finish(Some(&error)).await.expect("finish writer");
 
     assert_eq!((report.checks, report.incomplete_runs), (1, 1));
-    let table = std::fs::read_to_string(&report.results_table).unwrap();
-    let err_line = table.lines().last().unwrap();
+    let table = std::fs::read_to_string(&report.results_table).expect("read file to string");
+    let err_line = table.lines().last().expect("slice should be non-empty");
     assert!(
         err_line.starts_with(
             r#""ERR","ERROR!","automation_failure_1.png","https://page.test/a","chrome","#
@@ -410,9 +443,12 @@ async fn a_page_that_cannot_load_jquery_confirm_is_asked_with_confirm() {
     // The libraries do not load; the box is open for two polls; it was
     // answered "Failure!".
     let driver = page_driver(vec!["Success!"], false, 2, "Failure!");
-    let mut qa = MasterQA::try_new(case(&driver, false).await).unwrap();
+    let mut qa = MasterQA::try_new(case(&driver, false).await).expect("construct instance");
 
-    let verdict = qa.verify("Is it blue?").await.unwrap();
+    let verdict = qa
+        .verify("Is it blue?")
+        .await
+        .expect("verification should succeed");
 
     assert_eq!(verdict, Some(false));
     let sent = scripts(&driver);
@@ -433,7 +469,7 @@ async fn nobody_answering_the_confirm_box_quits_the_browser_and_fails() {
     let error = sb
         .masterqa_confirm("Is it blue?", Duration::from_millis(200))
         .await
-        .unwrap_err();
+        .expect_err("masterqa confirm should fail");
 
     assert_eq!(
         message_of(&error),
@@ -459,6 +495,6 @@ async fn an_alert_that_is_not_the_question_is_not_waited_for() {
     assert!(
         sb.masterqa_confirm("Is it blue?", Duration::from_secs(5))
             .await
-            .unwrap()
+            .expect("masterqa confirm should succeed")
     );
 }

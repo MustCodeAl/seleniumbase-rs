@@ -109,20 +109,19 @@
 #![cfg_attr(not(test), warn(clippy::allow_attributes_without_reason))]
 
 /// The version of Python SeleniumBase whose API this crate tracks.
-pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.60.4";
+pub const UPSTREAM_SELENIUMBASE_VERSION: &str = "4.60.5";
 
 pub mod api;
 #[path = "foundation/artifacts.rs"]
 pub mod artifacts;
 
+#[path = "foundation/base/mod.rs"]
+mod base;
 pub mod browser;
 pub mod cli;
 #[path = "foundation/common/mod.rs"]
 pub mod common;
 pub mod config;
-// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
-#[path = "foundation/base/mod.rs"]
-mod base;
 #[warn(
     clippy::pedantic,
     clippy::allow_attributes_without_reason,
@@ -139,7 +138,6 @@ mod base;
 )]
 #[path = "foundation/cookie.rs"]
 mod cookie;
-// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[warn(
     clippy::pedantic,
     clippy::allow_attributes_without_reason,
@@ -167,7 +165,6 @@ pub mod js_code;
 pub mod json;
 #[path = "foundation/macros.rs"]
 mod macros;
-// The Microsoft Pragmatic Rust Guidelines lint set, held to for this module.
 #[cfg(feature = "mcp-server")]
 #[warn(
     clippy::pedantic,
@@ -300,7 +297,9 @@ pub use tokio;
 
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
-pub use api::base_case::{BaseCase, CdpNode, CookieExpiry, DriverId, PolicyHandle};
+pub use api::base_case::{
+    BaseCase, CdpNode, CookieExpiry, DriverId, PolicyHandle, SavedRecordingLogs,
+};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use api::chart::{Chart, ChartType};
@@ -333,7 +332,8 @@ pub use browser::config::{
 pub use browser::element::Element;
 #[doc(inline)]
 pub use browser::options::{
-    NetworkThrottle, ProxyPreset, TlsSettings, WebRtcPolicy, is_loopback_host, is_public_ip,
+    NetworkThrottle, ProxyPreset, ScreenSize, TlsSettings, WebRtcPolicy, WindowPosition,
+    WindowRect, WindowSize, is_loopback_host, is_public_ip,
 };
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
@@ -343,8 +343,8 @@ pub use browser::reuse::shutdown_reused_sessions;
 pub use browser::session::BrowserSession;
 #[cfg(feature = "webdriver")]
 pub use browser::session::{
-    AuthAction, AuthCredentials, ForcedColorsModeTheme, GeolocationCoordinates, InterceptGuard,
-    InterceptPhase, PreloadScriptId, RequestId, WebDriverBidiPolicyHandle,
+    AuthAction, AuthCredentials, BidiUrlPattern, ForcedColorsModeTheme, GeolocationCoordinates,
+    InterceptGuard, InterceptPhase, PreloadScriptId, RequestId, WebDriverBidiPolicyHandle,
 };
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
@@ -366,7 +366,7 @@ pub use error::{
 #[doc(inline)]
 pub use sb_cdp::ResilientLocator;
 #[doc(inline)]
-pub use sb_cdp::{Key, Proxy, SelectBy};
+pub use sb_cdp::{CheckState, Key, Proxy, ScreenRect, SelectBy};
 #[cfg(feature = "webdriver")]
 #[doc(inline)]
 pub use thirtyfour::bidi::BiDi;

@@ -64,7 +64,7 @@ async fn text_of(host: &Host<BaseCase>, tool: &str, v: Value) -> String {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 async fn a_model_can_drive_a_page_through_the_sb_server() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = sb::host(Settings::new(dir.path()));
     let base = serve();
 
@@ -116,12 +116,12 @@ async fn a_model_can_drive_a_page_through_the_sb_server() {
         json!({ "script": "return document.getElementById('country').value" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
     assert_eq!(chosen.as_json(), Some(&json!("de")));
 
     let count = call(&host, "find_elements_count", json!({ "selector": "li" }))
         .await
-        .unwrap();
+        .expect("invoke call");
     assert_eq!(count.as_json(), Some(&json!(3)));
     text_of(
         &host,
@@ -140,7 +140,7 @@ async fn a_model_can_drive_a_page_through_the_sb_server() {
 
     let missing = call(&host, "is_element_present", json!({ "selector": "#nope" }))
         .await
-        .unwrap();
+        .expect("invoke call");
     assert_eq!(missing.as_json(), Some(&json!(false)));
     let gone = call(
         &host,
@@ -151,7 +151,7 @@ async fn a_model_can_drive_a_page_through_the_sb_server() {
     assert!(gone.is_err(), "asserting a missing element must fail");
 
     text_of(&host, "save_screenshot", json!({})).await;
-    let png = std::fs::read(dir.path().join("screenshot.png")).unwrap();
+    let png = std::fs::read(dir.path().join("screenshot.png")).expect("read file bytes");
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 
     assert_eq!(

@@ -335,7 +335,7 @@ impl BaseCase {
             return Ok(());
         };
         if self
-            .wait_for_element_present(selector, tours::FIRST_STEP_TIMEOUT_SECS)
+            .wait_for_element_present(selector, Duration::from_secs(tours::FIRST_STEP_TIMEOUT_SECS))
             .await
             .is_ok()
         {
@@ -439,7 +439,7 @@ impl BaseCase {
     async fn skip_missing_shepherd_step(&self, element: &str) -> bool {
         if !element.is_empty()
             && self
-                .wait_for_element_present(element, tours::FIRST_STEP_TIMEOUT_SECS)
+                .wait_for_element_present(element, Duration::from_secs(tours::FIRST_STEP_TIMEOUT_SECS))
                 .await
                 .is_err()
         {
@@ -789,15 +789,15 @@ mod tests_tours {
     #[tokio::test]
     async fn each_constructor_makes_a_tour_with_its_own_library() {
         let mut sb = offline();
-        sb.create_tour().await.unwrap();
-        sb.create_tour().name("b").theme(TourTheme::Bootstrap).await.unwrap();
-        sb.create_tour().name("light").theme(ShepherdTheme::Square).await.unwrap();
-        sb.create_shepherd_tour().name("s").await.unwrap();
-        sb.create_shepherd_tour().name("dark").theme(ShepherdTheme::Dark).await.unwrap();
-        sb.create_bootstrap_tour().name("bt").await.unwrap();
-        sb.create_driverjs_tour().name("d").await.unwrap();
-        sb.create_hopscotch_tour().name("h").await.unwrap();
-        sb.create_introjs_tour().name("i").await.unwrap();
+        sb.create_tour().await.expect("create tour should succeed");
+        sb.create_tour().name("b").theme(TourTheme::Bootstrap).await.expect("theme should succeed");
+        sb.create_tour().name("light").theme(ShepherdTheme::Square).await.expect("theme should succeed");
+        sb.create_shepherd_tour().name("s").await.expect("name should succeed");
+        sb.create_shepherd_tour().name("dark").theme(ShepherdTheme::Dark).await.expect("theme should succeed");
+        sb.create_bootstrap_tour().name("bt").await.expect("name should succeed");
+        sb.create_driverjs_tour().name("d").await.expect("name should succeed");
+        sb.create_hopscotch_tour().name("h").await.expect("name should succeed");
+        sb.create_introjs_tour().name("i").await.expect("name should succeed");
 
         // The default library is IntroJS, as in Python, under the name
         // `default`.
@@ -816,9 +816,9 @@ mod tests_tours {
     #[tokio::test]
     async fn a_tour_created_under_a_name_in_use_starts_again() {
         let mut sb = offline();
-        sb.create_shepherd_tour().name("t").await.unwrap();
-        sb.add_tour_step("one").name("t").await.unwrap();
-        sb.create_introjs_tour().name("t").await.unwrap();
+        sb.create_shepherd_tour().name("t").await.expect("name should succeed");
+        sb.add_tour_step("one").name("t").await.expect("name should succeed");
+        sb.create_introjs_tour().name("t").await.expect("name should succeed");
         assert_eq!(theme_of(&sb, "t"), TourTheme::IntroJs);
         assert!(sb.tours["t"].steps().is_empty());
     }
@@ -826,8 +826,8 @@ mod tests_tours {
     #[tokio::test]
     async fn steps_go_to_the_named_tour_and_a_missing_tour_is_made_with_introjs() {
         let mut sb = offline();
-        sb.create_bootstrap_tour().name("boot").await.unwrap();
-        sb.add_tour_step("first").name("boot").await.unwrap();
+        sb.create_bootstrap_tour().name("boot").await.expect("name should succeed");
+        sb.add_tour_step("first").name("boot").await.expect("name should succeed");
         sb.add_tour_step("second")
             .name("boot")
             .selector("#go")
@@ -835,11 +835,11 @@ mod tests_tours {
             .alignment(TourAlignment::Left)
             .duration(Duration::from_secs(2))
             .await
-            .unwrap();
+            .expect("duration should succeed");
         // No tour of this name: Python makes an IntroJS one.
-        sb.add_tour_step("lonely").name("new").await.unwrap();
+        sb.add_tour_step("lonely").name("new").await.expect("name should succeed");
         // No name at all: the tour called `default`.
-        sb.add_tour_step("plain").await.unwrap();
+        sb.add_tour_step("plain").await.expect("add tour step should succeed");
 
         let steps = sb.tours["boot"].steps();
         assert_eq!(steps.len(), 2);
@@ -857,9 +857,9 @@ mod tests_tours {
     #[tokio::test]
     async fn a_step_selector_is_made_css_and_a_bad_xpath_is_refused() {
         let mut sb = offline();
-        sb.add_tour_step("a").selector("name=q").await.unwrap();
-        sb.add_tour_step("b").selector("//div[@id='x']").await.unwrap();
-        sb.add_tour_step("c").selector("").await.unwrap();
+        sb.add_tour_step("a").selector("name=q").await.expect("selector should succeed");
+        sb.add_tour_step("b").selector("//div[@id='x']").await.expect("selector should succeed");
+        sb.add_tour_step("c").selector("").await.expect("selector should succeed");
         let selectors: Vec<_> = sb.tours["default"]
             .steps()
             .iter()
@@ -873,7 +873,7 @@ mod tests_tours {
             .add_tour_step("d")
             .selector("//div[text()='x']")
             .await
-            .unwrap_err();
+            .expect_err("selector should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidSelector(_)), "{error:?}");
         assert_eq!(sb.tours["default"].steps().len(), 3, "the bad step was not added");
     }
@@ -882,11 +882,11 @@ mod tests_tours {
     async fn the_introjs_colours_belong_to_the_case_and_are_checked() {
         let mut sb = offline();
         assert_eq!(sb.introjs_colors, IntroJsColors::default());
-        sb.set_introjs_colors(Some("#f26721"), Some("#db5409")).unwrap();
+        sb.set_introjs_colors(Some("#f26721"), Some("#db5409")).expect("set introjs colors should succeed");
         assert_eq!(sb.introjs_colors.theme_color(), "#f26721");
         assert_eq!(sb.introjs_colors.hover_color(), "#db5409");
 
-        let error = sb.set_introjs_colors(Some("#123456"), Some("blue")).unwrap_err();
+        let error = sb.set_introjs_colors(Some("#123456"), Some("blue")).expect_err("set introjs colors should fail");
         assert_eq!(
             error.to_string(),
             "invalid configuration: Expecting a hex value color that starts with \"#\"!"
@@ -894,10 +894,10 @@ mod tests_tours {
         assert_eq!(sb.introjs_colors.theme_color(), "#f26721", "nothing changed");
 
         // None puts a colour back; nothing at all resets both.
-        sb.set_introjs_colors(None, Some("#000")).unwrap();
+        sb.set_introjs_colors(None, Some("#000")).expect("set introjs colors should succeed");
         assert_eq!(sb.introjs_colors.theme_color(), tours::DEFAULT_THEME_COLOR);
         assert_eq!(sb.introjs_colors.hover_color(), "#000");
-        sb.set_introjs_colors(None, None).unwrap();
+        sb.set_introjs_colors(None, None).expect("set introjs colors should succeed");
         assert_eq!(sb.introjs_colors, IntroJsColors::default());
         assert_eq!(offline().introjs_colors, IntroJsColors::default());
     }
@@ -908,11 +908,11 @@ mod tests_tours {
         // would panic, so this shows that none is made.
         let config = BrowserConfig::default();
         let mut sb = BaseCase::with_session(config, BrowserSession::disconnected());
-        sb.add_tour_step("hello").await.unwrap();
-        sb.play_tour().await.unwrap();
-        sb.start_tour().interval(Duration::from_secs(1)).await.unwrap();
+        sb.add_tour_step("hello").await.expect("add tour step should succeed");
+        sb.play_tour().await.expect("play tour should succeed");
+        sb.start_tour().interval(Duration::from_secs(1)).await.expect("interval should succeed");
         // Python returns before it looks for the tour, too.
-        sb.play_tour().name("missing").await.unwrap();
+        sb.play_tour().name("missing").await.expect("name should succeed");
     }
 
     /// A page that shows the tours a test starts: it has every element, loads
@@ -960,9 +960,9 @@ mod tests_tours {
 
     async fn two_step_shepherd_tour(driver: &MockWebDriver) -> BaseCase {
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.create_shepherd_tour().theme(ShepherdTheme::Dark).await.unwrap();
-        sb.add_tour_step("Look here").selector("#go").await.unwrap();
-        sb.add_tour_step("And then here").await.unwrap();
+        sb.create_shepherd_tour().theme(ShepherdTheme::Dark).await.expect("theme should succeed");
+        sb.add_tour_step("Look here").selector("#go").await.expect("selector should succeed");
+        sb.add_tour_step("And then here").await.expect("add tour step should succeed");
         sb
     }
 
@@ -978,11 +978,11 @@ mod tests_tours {
     async fn playing_a_tour_that_does_not_exist_names_it() {
         let driver = tour_page(Arc::default(), 0, true);
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.add_tour_step("only").name("other").await.unwrap();
-        let error = sb.play_tour().name("mine").await.unwrap_err();
+        sb.add_tour_step("only").name("other").await.expect("name should succeed");
+        let error = sb.play_tour().name("mine").await.expect_err("name should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
         assert!(error.to_string().contains("Tour {mine} does not exist!"), "{error}");
-        let error = sb.play_tour().await.unwrap_err();
+        let error = sb.play_tour().await.expect_err("play tour should fail");
         assert!(error.to_string().contains("Tour {default} does not exist!"), "{error}");
     }
 
@@ -990,8 +990,8 @@ mod tests_tours {
     async fn playing_a_tour_without_steps_is_refused() {
         let driver = tour_page(Arc::default(), 0, true);
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.create_tour().await.unwrap();
-        let error = sb.play_tour().await.unwrap_err();
+        sb.create_tour().await.expect("create tour should succeed");
+        let error = sb.play_tour().await.expect_err("play tour should fail");
         assert!(error.to_string().contains("Tour {default} has no steps!"), "{error}");
     }
 
@@ -1004,7 +1004,7 @@ mod tests_tours {
         sb.set_run_settings(
             RunSettings::builder().timeout_multiplier(0.1).message_duration(Duration::from_millis(30)).build(),
         );
-        let error = sb.play_tour().await.unwrap_err();
+        let error = sb.play_tour().await.expect_err("play tour should fail");
         assert!(
             error.to_string().contains(
                 "Tour Error: {'#go'} was not found! Exiting due to failure on first tour step!"
@@ -1053,7 +1053,7 @@ mod tests_tours {
         let started_at = scripts
             .iter()
             .position(|script| script.contains("// Shepherd Tour"))
-            .unwrap();
+            .expect("matching element position should exist");
         assert!(style < started_at);
         // Every library file was loaded, from the CDNs of Python.
         let loaded: Vec<String> = driver
@@ -1072,8 +1072,8 @@ mod tests_tours {
         let driver = tour_page(Arc::clone(&taken), 1, true);
         let mut sb = driver.base_case().await.somebody_watching();
         sb.set_run_settings(RunSettings::builder().interval(Duration::from_millis(500)).build());
-        sb.create_shepherd_tour().await.unwrap();
-        sb.add_tour_step("only step").await.unwrap();
+        sb.create_shepherd_tour().await.expect("create shepherd tour should succeed");
+        sb.add_tour_step("only step").await.expect("add tour step should succeed");
         sb.play_tour().await.expect("the tour plays to its end");
         assert_eq!(taken.load(Ordering::SeqCst), 1);
     }
@@ -1082,12 +1082,12 @@ mod tests_tours {
     async fn the_introjs_colours_are_applied_when_the_tour_is_played() {
         let driver = tour_page(Arc::default(), 0, true);
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.set_introjs_colors(Some("#aa3300"), Some("#882200")).unwrap();
-        sb.create_introjs_tour().await.unwrap();
-        sb.add_tour_step("A step").await.unwrap();
+        sb.set_introjs_colors(Some("#aa3300"), Some("#882200")).expect("set introjs colors should succeed");
+        sb.create_introjs_tour().await.expect("create introjs tour should succeed");
+        sb.add_tour_step("A step").await.expect("add tour step should succeed");
         // The page has no IntroJS tour to ask about, so the player sees that
         // the tour is over; the style went in before that.
-        sb.play_tour().await.unwrap();
+        sb.play_tour().await.expect("play tour should succeed");
         let scripts = executed(&driver);
         assert!(
             scripts.iter().any(|script| script.contains("background-color: #aa3300 !important;")),
@@ -1099,22 +1099,22 @@ mod tests_tours {
     async fn an_exported_tour_is_a_js_file_in_the_folder_and_checks_its_arguments() {
         let driver = tour_page(Arc::default(), 0, true);
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.create_hopscotch_tour().name("hops").await.unwrap();
-        sb.add_tour_step("Hello <b>there</b>").name("hops").selector("#go").await.unwrap();
+        sb.create_hopscotch_tour().name("hops").await.expect("name should succeed");
+        sb.add_tour_step("Hello <b>there</b>").name("hops").selector("#go").await.expect("selector should succeed");
 
         // The checks come first, in the order of Python's.
-        let error = sb.export_tour().name("nope").await.unwrap_err();
+        let error = sb.export_tour().name("nope").await.expect_err("name should fail");
         assert!(error.to_string().contains("Tour {nope} does not exist!"), "{error}");
-        let error = sb.export_tour().name("hops").filename("tour.html").await.unwrap_err();
+        let error = sb.export_tour().name("hops").filename("tour.html").await.expect_err("filename should fail");
         assert!(error.to_string().contains("Tour file must end in \".js\"!"), "{error}");
 
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let path = sb
             .write_tour_export(folder.path(), "hops", "my_tour.js", "https://example.test/a")
             .await
-            .unwrap();
+            .expect("write tour export should succeed");
         assert_eq!(path, folder.path().join("my_tour.js"));
-        let script = std::fs::read_to_string(&path).unwrap();
+        let script = std::fs::read_to_string(&path).expect("read file to string");
         assert!(script.contains("if (window.location.href != \"https://example.test/a\") {"));
         assert!(script.contains("hopscotch@0.3.1/dist/js/hopscotch.min.js"));
         assert!(script.contains("function loadTour() { if ( typeof hopscotch !== \"undefined\" ) {"));
@@ -1126,18 +1126,18 @@ mod tests_tours {
     async fn the_default_export_goes_below_the_working_directory_and_starts_on_the_current_page() {
         let driver = tour_page(Arc::default(), 0, true);
         let mut sb = driver.base_case().await.somebody_watching();
-        sb.add_tour_step("Hello").await.unwrap();
-        let path = tempfile::tempdir().unwrap();
+        sb.add_tour_step("Hello").await.expect("add tour step should succeed");
+        let path = tempfile::tempdir().expect("create temp directory");
         // The folder is a relative one; build the file in a temporary folder
         // through the same code, and ask for the url the way the call does.
-        let url = sb.current_url().await.unwrap();
+        let url = sb.current_url().await.expect("current url should succeed");
         assert_eq!(url, "https://example.test/start?x=1");
         let written = sb
             .write_tour_export(&path.path().join(tours::EXPORT_FOLDER), "default", tours::DEFAULT_FILENAME, &url)
             .await
-            .unwrap();
+            .expect("write tour export should succeed");
         assert!(written.ends_with("tours_exported/my_tour.js"), "{}", written.display());
-        assert!(std::fs::read_to_string(written).unwrap().contains("example.test/start?x=1"));
+        assert!(std::fs::read_to_string(written).expect("read file to string").contains("example.test/start?x=1"));
     }
 
     #[tokio::test]
@@ -1153,8 +1153,8 @@ mod tests_tours {
         sb.add_tour_step("Look")
             .selector(r#"[data-x="<img src=x onerror=alert(1)>"]"#)
             .await
-            .unwrap();
-        let _ = sb.play_tour().await.unwrap_err();
+            .expect("selector should succeed");
+        let _ = sb.play_tour().await.expect_err("play tour should fail");
         let scripts = executed(&driver);
         assert!(
             scripts
@@ -1213,7 +1213,7 @@ mod tests_call_future {
                 self.ran.fetch_add(loops, Ordering::SeqCst);
                 // The borrowed case is held across this await, which is what
                 // makes the future `Send` or not.
-                self.sb.sleep(0.0).await;
+                self.sb.sleep(std::time::Duration::ZERO).await;
                 Ok(loops)
             })
         }

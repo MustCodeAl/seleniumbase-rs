@@ -121,7 +121,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::WaitTimeout`] naming the selector and the
     /// state it never reached.
     async fn await_ready(&self, css: &Selector, ready: Ready) -> Result<(), SeleniumBaseError> {
-        self.await_ready_within(css, ready, self.default_wait_secs())
+        self.await_ready_within(css, ready, self.default_wait())
             .await
     }
 
@@ -132,31 +132,31 @@ impl BaseCase {
         css: &Selector,
         ready: Ready,
     ) -> Result<crate::browser::element::Element, SeleniumBaseError> {
-        self.await_element_within(css, ready, self.default_wait_secs())
+        self.await_element_within(css, ready, self.default_wait())
             .await
     }
-    
-    /// [`await_ready`](Self::await_ready) for up to `timeout` seconds, for the
+
+    /// [`await_ready`](Self::await_ready) for up to `timeout`, for the
     /// calls that take a timeout of their own.
     async fn await_ready_within(
         &self,
         css: &Selector,
         ready: Ready,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.await_element_within(css, ready, timeout)
             .await
             .map(drop)
     }
 
-    /// Waits for `css` to reach `ready` within `timeout` seconds and returns
+    /// Waits for `css` to reach `ready` within `timeout` and returns
     /// the located [`Element`] so the caller can act on it directly without a
     /// redundant `POST /element` lookup.
     async fn await_element_within(
         &self,
         css: &Selector,
         ready: Ready,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<crate::browser::element::Element, SeleniumBaseError> {
         self.check_time_limit()?;
         let selector = shadow_find::checked(css)?;
@@ -174,11 +174,8 @@ impl BaseCase {
             }
         };
         reached.map_err(|error| {
-            SeleniumBaseError::wait_timeout(
-                format!("'{css}' to be {ready}"),
-                Some(Duration::from_secs(timeout)),
-            )
-            .with_source(error)
+            SeleniumBaseError::wait_timeout(format!("'{css}' to be {ready}"), Some(timeout))
+                .with_source(error)
         })
     }
 
@@ -382,12 +379,13 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns [`ErrorKind::WaitTimeout`] if requests are still
-    /// pending after `timeout_secs`.
-    pub async fn wait_for_angularjs(&self, timeout_secs: u64) -> Result<(), SeleniumBaseError> {
+    /// pending after `timeout`.
+    pub async fn wait_for_angularjs(&self, timeout: Duration) -> Result<(), SeleniumBaseError> {
         const SCRIPT: &str = "if (typeof angular === 'undefined') return true; \
             const injector = angular.element(document.body).injector(); \
             return !injector || injector.get('$http').pendingRequests.length === 0;";
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(timeout_secs);
+        let timeout = self.effective_timeout(timeout);
+        let deadline = tokio::time::Instant::now() + timeout;
         loop {
             if self.execute_script(SCRIPT).await?.as_bool().unwrap_or(true) {
                 return Ok(());
@@ -395,7 +393,7 @@ impl BaseCase {
             if tokio::time::Instant::now() >= deadline {
                 return Err(SeleniumBaseError::wait_timeout(
                     "AngularJS requests to finish",
-                    Some(Duration::from_secs(timeout_secs)),
+                    Some(timeout),
                 ));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -547,11 +545,11 @@ mod parity_tests {
 
     #[test]
     fn saved_cookies_are_read_back_without_a_browser() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("cookies.txt");
-        std::fs::write(&path, "  [{\"name\":\"sid\",\"value\":\"abc\"}]\n").unwrap();
+        std::fs::write(&path, "  [{\"name\":\"sid\",\"value\":\"abc\"}]\n").expect("write test file");
 
-        let cookies = read_saved_cookies(&path).unwrap();
+        let cookies = read_saved_cookies(&path).expect("read saved cookies should succeed");
 
         assert_eq!(cookies[0]["name"], "sid");
         assert_eq!(cookies[0]["value"], "abc");
@@ -559,12 +557,12 @@ mod parity_tests {
 
     #[test]
     fn a_missing_or_malformed_cookie_file_is_an_error_not_a_panic() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = dir.path().join("missing.txt");
         assert!(matches!(read_saved_cookies(&missing).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(m)) if m.contains("missing.txt")));
 
         let bad = dir.path().join("bad.txt");
-        std::fs::write(&bad, "not json").unwrap();
+        std::fs::write(&bad, "not json").expect("write test file");
         assert!(matches!(read_saved_cookies(&bad).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(m)) if m.contains("bad.txt")));
     }
 
@@ -572,7 +570,7 @@ mod parity_tests {
     fn cookie_files_live_in_saved_cookies_under_the_last_part_of_the_name() {
         // Python's rule: keep the last path part and add `.txt` if missing.
         let base = Path::new("work");
-        let file = |name: &str| saved_cookies_path(base, name).unwrap();
+        let file = |name: &str| saved_cookies_path(base, name).expect("saved cookies path should succeed");
         let expected = base.join("saved_cookies").join("passwd.txt");
         assert_eq!(file("../../etc/passwd"), expected);
         assert_eq!(file("passwd.txt"), expected);
@@ -684,12 +682,12 @@ mod tests_cookies {
     async fn saved_cookies_are_loaded_the_way_python_loads_them() {
         let driver = page_with_a_cookie();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // The folder of the file is made.
         let file = dir.path().join("saved").join("cookies.txt");
 
-        sb.save_cookies_to_path(&file).await.unwrap();
-        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        sb.save_cookies_to_path(&file).await.expect("save cookies to path should succeed");
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("read file to string")).expect("parse JSON string");
         assert_eq!(saved[0]["name"], "sid");
         assert_eq!(saved[0]["expiry"], 4_102_444_800_i64);
 
@@ -697,7 +695,7 @@ mod tests_cookies {
         // Python's `load_cookies`, it waits for the page to finish loading.
         sb.load_cookies_from_path(&file, CookieExpiry::default())
             .await
-            .unwrap();
+            .expect("load cookies from path should succeed");
         let asked_ready_state = driver.requests("/execute/sync").iter().any(|request| {
             request.body["script"]
                 .as_str()
@@ -713,7 +711,7 @@ mod tests_cookies {
         // The saved expiry can be kept.
         sb.load_cookies_from_path(&file, CookieExpiry::Saved)
             .await
-            .unwrap();
+            .expect("load cookies from path should succeed");
         assert_eq!(added(&driver)[1]["expiry"], 4_102_444_800_i64);
     }
 
@@ -721,14 +719,14 @@ mod tests_cookies {
     async fn a_file_that_is_not_a_list_of_cookies_is_refused() {
         let driver = page_with_a_cookie();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for (name, text) in [
             ("object.txt", r#"{"name": "sid"}"#),
             ("scalar.txt", "[1]"),
             ("nameless.txt", r#"[{"value": "abc"}]"#),
         ] {
             let file = dir.path().join(name);
-            std::fs::write(&file, text).unwrap();
+            std::fs::write(&file, text).expect("write test file");
             let error = sb
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
@@ -743,7 +741,7 @@ mod tests_cookies {
     async fn a_good_cookie_before_a_bad_one_is_not_added() {
         let driver = page_with_a_cookie();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // The first entry of each file is fine. The whole file is read before the first
         // cookie goes in, so the bad second entry stops the load with nothing added.
         for (name, text) in [
@@ -759,7 +757,7 @@ mod tests_cookies {
             ),
         ] {
             let file = dir.path().join(name);
-            std::fs::write(&file, text).unwrap();
+            std::fs::write(&file, text).expect("write test file");
             let error = sb
                 .load_cookies_from_path(&file, CookieExpiry::Saved)
                 .await
@@ -796,7 +794,7 @@ mod tests_cookies {
         let mut sb = driver.base_case().await;
 
         let before = driver.requests("/element").len();
-        assert_eq!(sb.text("#para").await.unwrap(), "hello");
+        assert_eq!(sb.text("#para").await.expect("read HTTP response text"), "hello");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -804,7 +802,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.type_text("#field", "hi").await.unwrap();
+        sb.type_text("#field", "hi").await.expect("type text should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -812,7 +810,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.clear("#field").await.unwrap();
+        sb.clear("#field").await.expect("clear state");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -820,7 +818,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.hover("#btn").await.unwrap();
+        sb.hover("#btn").await.expect("hover should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -828,7 +826,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.double_click("#btn").await.unwrap();
+        sb.double_click("#btn").await.expect("double click should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -836,7 +834,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.context_click("#btn").await.unwrap();
+        sb.context_click("#btn").await.expect("context click should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -844,7 +842,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.js_click("#btn").await.unwrap();
+        sb.js_click("#btn").await.expect("js click should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -852,7 +850,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.add_text("#field", "more").await.unwrap();
+        sb.add_text("#field", "more").await.expect("add text should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -860,7 +858,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        let _ = sb.attribute("#btn", "id").await.unwrap();
+        let _ = sb.attribute("#btn", "id").await.expect("attribute should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             1,
@@ -868,7 +866,7 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        sb.drag_and_drop("#src", "#dst").await.unwrap();
+        sb.drag_and_drop("#src", "#dst").await.expect("drag and drop should succeed");
         assert_eq!(
             driver.requests("/element").len() - before,
             2,
@@ -877,7 +875,7 @@ mod tests_cookies {
 
         // First click returns stale element reference -> retries once via session.click.
         let before = driver.requests("/element").len();
-        sb.click("#btn").await.unwrap();
+        sb.click("#btn").await.expect("click element");
         assert_eq!(
             driver.requests("/element").len() - before,
             2,

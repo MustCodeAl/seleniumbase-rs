@@ -251,7 +251,7 @@ mod tests {
 
         let (method, params) = auth
             .reply("S1", "Fetch.authRequired", &challenge())
-            .unwrap();
+            .expect("send reply");
 
         assert_eq!(method, "Fetch.continueWithAuth");
         assert_eq!(params["authChallengeResponse"]["username"], "mine");
@@ -269,7 +269,7 @@ mod tests {
 
         let (_, params) = auth
             .reply("S2", "Fetch.authRequired", &challenge())
-            .unwrap();
+            .expect("send reply");
 
         assert_eq!(params["authChallengeResponse"]["username"], "launch");
     }
@@ -297,7 +297,7 @@ mod tests {
 
         let (method, params) = auth
             .reply("S1", "Fetch.requestPaused", &challenge())
-            .unwrap();
+            .expect("send reply");
         assert_eq!(
             (method, params),
             ("Fetch.continueRequest", json!({ "requestId": "R1" }))

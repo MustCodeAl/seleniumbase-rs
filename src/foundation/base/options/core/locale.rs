@@ -111,7 +111,10 @@ mod tests {
             (" en-us ", "en-US"),
             ("fil", "fil"),
         ] {
-            assert_eq!(python.parse::<LocaleCode>().unwrap().as_str(), chrome);
+            assert_eq!(
+                python.parse::<LocaleCode>().expect("parse value").as_str(),
+                chrome
+            );
             assert_eq!(LocaleCode::normalise(python), chrome);
         }
     }
@@ -128,7 +131,10 @@ mod tests {
 
     #[test]
     fn display_round_trips() {
-        let code: LocaleCode = "zh_Hant_TW".parse().unwrap();
-        assert_eq!(code.to_string().parse::<LocaleCode>().unwrap(), code);
+        let code: LocaleCode = "zh_Hant_TW".parse().expect("parse value");
+        assert_eq!(
+            code.to_string().parse::<LocaleCode>().expect("parse value"),
+            code
+        );
     }
 }

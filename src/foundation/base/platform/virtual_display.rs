@@ -296,8 +296,9 @@ mod tests {
             "#!/bin/sh\nn=\"${{1#:}}\"\n: > '{}'/X$n\nexec sleep 30\n",
             socket_dir.display()
         );
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&path, script).expect("write test file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         // The first run of a freshly written script can be slow on macOS.
         let _ = Command::new(&path).arg(":0").output();
         path
@@ -306,17 +307,17 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn xvfb_is_started_on_a_free_display_and_stopped_with_its_value() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let sockets = dir.path().join("sockets");
-        std::fs::create_dir_all(&sockets).unwrap();
+        std::fs::create_dir_all(&sockets).expect("create directory");
         let xvfb = fake_xvfb(dir.path(), &sockets);
         // :99 and :100 are taken, by a socket and by a lock file.
-        std::fs::write(sockets.join("X99"), b"").unwrap();
-        std::fs::write(dir.path().join(".X100-lock"), b"").unwrap();
+        std::fs::write(sockets.join("X99"), b"").expect("write test file");
+        std::fs::write(dir.path().join(".X100-lock"), b"").expect("write test file");
 
         let mut process =
             XvfbProcess::start_with(&xvfb, &sockets, dir.path(), VirtualDisplay::new(800, 600))
-                .unwrap();
+                .expect("XvfbProcess::start_with should succeed");
         assert_eq!(process.display(), ":101");
         assert!(sockets.join("X101").exists());
         let pid = process.child.as_ref().expect("started").id();
@@ -344,28 +345,29 @@ mod tests {
     #[test]
     fn an_xvfb_that_exits_at_once_is_an_error_that_names_it() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("Xvfb");
-        std::fs::write(&path, "#!/bin/sh\nexit 3\n").unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&path, "#!/bin/sh\nexit 3\n").expect("write test file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         let _ = Command::new(&path).output();
 
         let error =
             XvfbProcess::start_with(&path, dir.path(), dir.path(), VirtualDisplay::default())
-                .unwrap_err();
+                .expect_err("XvfbProcess::start_with should fail");
         assert!(error.to_string().contains("exited"), "{error}");
     }
 
     #[test]
     fn a_missing_program_is_a_launch_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = XvfbProcess::start_with(
             Path::new("/no/such/Xvfb"),
             dir.path(),
             dir.path(),
             VirtualDisplay::default(),
         )
-        .unwrap_err();
+        .expect_err("XvfbProcess::start_with should fail");
         assert!(error.to_string().contains("/no/such/Xvfb"), "{error}");
     }
 }

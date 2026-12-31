@@ -17,7 +17,10 @@ use serde_json::{Value, json};
 /// The first tab of a mocked browser.
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (page, mock)
 }
 
@@ -47,7 +50,10 @@ fn the_expression(mock: &MockCtrl, needle: &str) -> String {
         json!(true),
         "the tag is waited for"
     );
-    calls[0].params["expression"].as_str().unwrap().to_owned()
+    calls[0].params["expression"]
+        .as_str()
+        .expect("JSON value should be a string")
+        .to_owned()
 }
 
 /// Makes every evaluation that contains `needle` throw `description`.
@@ -70,11 +76,14 @@ async fn an_init_script_is_added_to_this_tab_and_removed_by_its_identifier() {
         json!({ "identifier": "7" }),
     );
 
-    let id = page.add_init_script("window.early = 1;").await.unwrap();
+    let id = page
+        .add_init_script("window.early = 1;")
+        .await
+        .expect("add init script to page");
 
     assert_eq!(id.as_str(), "7");
     let added = mock.calls_to("Page.addScriptToEvaluateOnNewDocument");
-    let ours = added.last().unwrap();
+    let ours = added.last().expect("slice should be non-empty");
     assert_eq!(ours.params, json!({ "source": "window.early = 1;" }));
     assert_eq!(ours.session_id.as_deref(), Some("S1"), "for this tab only");
     assert!(
@@ -82,7 +91,9 @@ async fn an_init_script_is_added_to_this_tab_and_removed_by_its_identifier() {
         "the document already loaded is left as it is, as in Playwright"
     );
 
-    page.remove_init_script(&id).await.unwrap();
+    page.remove_init_script(&id)
+        .await
+        .expect("remove init script should succeed");
 
     let removed = mock.calls_to("Page.removeScriptToEvaluateOnNewDocument");
     assert_eq!(removed.len(), 1);
@@ -94,14 +105,20 @@ async fn an_init_script_is_added_to_this_tab_and_removed_by_its_identifier() {
 async fn an_init_script_without_an_identifier_or_refused_is_an_error() {
     let (page, mock) = page().await;
     // The mock answers `{}` unless told otherwise: nothing to remove it by.
-    let error = page.add_init_script("1").await.unwrap_err();
+    let error = page
+        .add_init_script("1")
+        .await
+        .expect_err("add init script should fail");
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("identifier")),
         "{error:?}"
     );
 
     mock.fail("Page.addScriptToEvaluateOnNewDocument", "no such target");
-    let error = page.add_init_script("1").await.unwrap_err();
+    let error = page
+        .add_init_script("1")
+        .await
+        .expect_err("add init script should fail");
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("no such target")),
         "{error:?}"
@@ -114,11 +131,13 @@ async fn a_script_tag_from_a_url_waits_for_the_file_to_load_or_fail() {
     let page = page.with_timeout(Duration::from_millis(1500));
     let url = "https://cdn.example.com/lib@1.2.3/lib.min.js";
 
-    page.add_script_tag(TagSource::url(url)).await.unwrap();
+    page.add_script_tag(TagSource::url(url))
+        .await
+        .expect("add script tag should succeed");
 
     let expression = the_expression(&mock, "lib.min.js");
     assert!(
-        expression.contains(&serde_json::to_string(url).unwrap()),
+        expression.contains(&serde_json::to_string(url).expect("serialize JSON to string")),
         "{expression}"
     );
     assert!(
@@ -146,7 +165,7 @@ async fn a_script_file_that_does_not_load_is_an_error() {
     let error = page
         .add_script_tag(TagSource::url("https://example.com/missing.js"))
         .await
-        .unwrap_err();
+        .expect_err("add script tag should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("did not load")),
@@ -159,11 +178,13 @@ async fn script_content_reaches_the_tag_as_a_string_and_its_error_comes_back() {
     let (page, mock) = page().await;
     let code = r#"window.quoted = "a</script>'b\n";"#;
 
-    page.add_script_tag(TagSource::content(code)).await.unwrap();
+    page.add_script_tag(TagSource::content(code))
+        .await
+        .expect("add script tag should succeed");
 
     let expression = the_expression(&mock, "window.quoted");
     assert!(
-        expression.contains(&serde_json::to_string(code).unwrap()),
+        expression.contains(&serde_json::to_string(code).expect("serialize JSON to string")),
         "the code is a JSON string literal in the expression: {expression}"
     );
     assert!(expression.contains("textContent"), "{expression}");
@@ -173,7 +194,7 @@ async fn script_content_reaches_the_tag_as_a_string_and_its_error_comes_back() {
     let error = page
         .add_script_tag(TagSource::content("boom();"))
         .await
-        .unwrap_err();
+        .expect_err("add script tag should fail");
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("boom is not defined")),
         "{error:?}"
@@ -185,11 +206,13 @@ async fn a_style_tag_from_a_url_is_a_stylesheet_link_that_is_waited_for() {
     let (page, mock) = page().await;
     let url = "https://cdn.example.com/intro.js@7.2.0/introjs.min.css";
 
-    page.add_style_tag(TagSource::url(url)).await.unwrap();
+    page.add_style_tag(TagSource::url(url))
+        .await
+        .expect("add style tag should succeed");
 
     let expression = the_expression(&mock, "introjs.min.css");
     assert!(
-        expression.contains(&serde_json::to_string(url).unwrap()),
+        expression.contains(&serde_json::to_string(url).expect("serialize JSON to string")),
         "{expression}"
     );
     assert!(expression.contains("createElement('link')"), "{expression}");
@@ -205,7 +228,7 @@ async fn a_style_tag_from_a_url_is_a_stylesheet_link_that_is_waited_for() {
     let error = page
         .add_style_tag(TagSource::url("https://example.com/gone.css"))
         .await
-        .unwrap_err();
+        .expect_err("add style tag should fail");
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("did not load")),
         "{error:?}"
@@ -217,11 +240,13 @@ async fn style_content_goes_into_a_style_element() {
     let (page, mock) = page().await;
     let css = "body { zoom: 0.9 } /* \"quoted\" */";
 
-    page.add_style_tag(TagSource::content(css)).await.unwrap();
+    page.add_style_tag(TagSource::content(css))
+        .await
+        .expect("add style tag should succeed");
 
     let expression = the_expression(&mock, "zoom: 0.9");
     assert!(
-        expression.contains(&serde_json::to_string(css).unwrap()),
+        expression.contains(&serde_json::to_string(css).expect("serialize JSON to string")),
         "{expression}"
     );
     assert!(

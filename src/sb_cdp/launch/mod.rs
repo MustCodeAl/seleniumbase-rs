@@ -461,7 +461,7 @@ mod launch_tests {
     fn args_for(builder: LaunchOptionsBuilder) -> Vec<String> {
         builder
             .build()
-            .unwrap()
+            .expect("build instance")
             .browser_args(Path::new("/tmp/profile"))
     }
 
@@ -471,7 +471,7 @@ mod launch_tests {
         let error = LaunchOptions::builder()
             .plugins_named(["no-such-plugin"])
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
@@ -488,7 +488,7 @@ mod launch_tests {
         let named = LaunchOptions::builder()
             .plugins_named(["shield"])
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(named.plugins.names(), ["shield"]);
 
         let selection = PluginSelection::new()
@@ -497,7 +497,7 @@ mod launch_tests {
         let selected = LaunchOptions::builder()
             .plugin_selection(&selection)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(selected.plugins.names(), ["shield"]);
 
         let typo = PluginSelection::new()
@@ -506,7 +506,7 @@ mod launch_tests {
         let error = LaunchOptions::builder()
             .plugin_selection(&typo)
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
             "{error:?}"
@@ -516,7 +516,7 @@ mod launch_tests {
             .plugins_named(["shield"])
             .plugin_selection(&PluginSelection::new().enable("shield"))
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(twice.to_string().contains("already in the set"), "{twice}");
     }
 
@@ -535,10 +535,14 @@ mod launch_tests {
         }
 
         let options = LaunchOptions::builder()
-            .plugins(PluginSet::new().with(Mine).unwrap())
+            .plugins(
+                PluginSet::new()
+                    .with(Mine)
+                    .expect("register plugin in PluginSet"),
+            )
             .plugins_named(["shield"])
             .build()
-            .unwrap();
+            .expect("build instance");
 
         assert_eq!(options.plugins.names(), ["mine", "shield"]);
     }
@@ -637,14 +641,14 @@ mod launch_tests {
             LaunchOptions::builder()
                 .headless(true)
                 .build()
-                .unwrap()
+                .expect("build instance")
                 .is_headless()
         );
         assert!(
             !LaunchOptions::builder()
                 .headless(false)
                 .build()
-                .unwrap()
+                .expect("build instance")
                 .is_headless()
         );
     }
@@ -700,22 +704,22 @@ mod launch_tests {
 
     #[test]
     fn credentials_are_split_from_the_server_and_scheme_is_kept() {
-        let plain = Proxy::parse("proxy.example.com:8080").unwrap();
+        let plain = Proxy::parse("proxy.example.com:8080").expect("parse value");
         assert_eq!(plain.server(), "proxy.example.com:8080");
         assert!(!plain.has_credentials());
 
-        let socks = Proxy::parse("socks5://u:p@10.0.0.1:1080").unwrap();
+        let socks = Proxy::parse("socks5://u:p@10.0.0.1:1080").expect("parse value");
         assert_eq!(socks.server(), "socks5://10.0.0.1:1080");
         assert_eq!(socks.credentials(), Some(("u", "p")));
     }
 
     #[test]
     fn debug_and_display_never_reveal_credentials() {
-        let proxy = Proxy::parse("alice:s3cret@proxy.example.com:8080").unwrap();
+        let proxy = Proxy::parse("alice:s3cret@proxy.example.com:8080").expect("parse value");
         let options = LaunchOptions::builder()
             .proxy("alice:s3cret@proxy.example.com:8080")
             .build()
-            .unwrap();
+            .expect("build instance");
         for rendered in [
             format!("{proxy:?}"),
             format!("{proxy}"),
@@ -769,20 +773,21 @@ mod launch_tests {
     }
 
     fn read_preferences(profile: &Path) -> Value {
-        let text = std::fs::read_to_string(profile.join("Default").join("Preferences")).unwrap();
-        serde_json::from_str(&text).unwrap()
+        let text = std::fs::read_to_string(profile.join("Default").join("Preferences"))
+            .expect("read file to string");
+        serde_json::from_str(&text).expect("parse JSON string")
     }
 
     #[test]
     fn preferences_are_merged_into_the_profiles_own() {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = tempfile::tempdir().expect("create temp directory");
         let default = profile.path().join("Default");
-        std::fs::create_dir_all(&default).unwrap();
+        std::fs::create_dir_all(&default).expect("create directory");
         std::fs::write(
             default.join("Preferences"),
             r#"{"profile":{"name":"Work","exit_type":"Normal"},"keep":1}"#,
         )
-        .unwrap();
+        .expect("write test file");
         let options = LaunchOptions::builder()
             .preference("profile.exit_type", "Crashed")
             .preference("webkit", json!({ "webprefs": { "default_font_size": 22 } }))
@@ -791,9 +796,10 @@ mod launch_tests {
                 json!({ "content_settings": { "exceptions": { "https://a.test:443,*": 1 } } }),
             )
             .build()
-            .unwrap();
+            .expect("build instance");
 
-        write_preferences(profile.path(), &options.prefs).unwrap();
+        write_preferences(profile.path(), &options.prefs)
+            .expect("write preferences should succeed");
 
         let written = read_preferences(profile.path());
         assert_eq!(written["keep"], 1, "what was there stays");
@@ -814,23 +820,27 @@ mod launch_tests {
         let mut prefs = Map::new();
         prefs.insert("intl.accept_languages".to_owned(), json!("de-DE"));
 
-        let fresh = tempfile::tempdir().unwrap();
-        write_preferences(fresh.path(), &prefs).unwrap();
+        let fresh = tempfile::tempdir().expect("create temp directory");
+        write_preferences(fresh.path(), &prefs).expect("write preferences should succeed");
         assert_eq!(
             read_preferences(fresh.path()),
             json!({ "intl": { "accept_languages": "de-DE" } })
         );
 
-        let damaged = tempfile::tempdir().unwrap();
+        let damaged = tempfile::tempdir().expect("create temp directory");
         let file = damaged.path().join("Default").join("Preferences");
-        std::fs::create_dir_all(damaged.path().join("Default")).unwrap();
-        std::fs::write(&file, "not json").unwrap();
-        let error = write_preferences(damaged.path(), &prefs).unwrap_err();
+        std::fs::create_dir_all(damaged.path().join("Default")).expect("create directory");
+        std::fs::write(&file, "not json").expect("write test file");
+        let error =
+            write_preferences(damaged.path(), &prefs).expect_err("write preferences should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
         );
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read file to string"),
+            "not json"
+        );
     }
 
     fn password_prompts_are_off(written: &Value) -> bool {
@@ -909,7 +919,7 @@ mod launch_tests {
         let options = LaunchOptions::builder()
             .executable_path("/definitely/not/a/browser")
             .build()
-            .unwrap();
+            .expect("build instance");
         assert!(matches!(
             options
                 .resolve_binary()

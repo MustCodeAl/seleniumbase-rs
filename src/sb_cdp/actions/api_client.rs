@@ -74,8 +74,8 @@ impl ApiClient {
 
     /// Creates an API client pre-populated with `cookies`.
     #[must_use]
-    pub fn from_cookies(cookies: Vec<Cookie>) -> Self {
-        Self::with_source(CookieSource::Static(cookies))
+    pub fn from_cookies(cookies: impl IntoIterator<Item = Cookie>) -> Self {
+        Self::with_source(CookieSource::Static(cookies.into_iter().collect()))
     }
 
     fn shared_client() -> Result<reqwest::Client, SeleniumBaseError> {

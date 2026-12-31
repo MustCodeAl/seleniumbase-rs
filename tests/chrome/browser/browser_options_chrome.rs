@@ -69,9 +69,15 @@ async fn mobile_alone_gives_the_default_phone() {
     .await;
     assert_eq!(seen["width"], 390, "{seen}");
     assert_eq!(seen["ratio"], 3.0, "{seen}");
-    assert!(seen["touch"].as_u64().unwrap() > 0, "{seen}");
     assert!(
-        seen["agent"].as_str().unwrap().contains("Android"),
+        seen["touch"].as_u64().expect("JSON value should be u64") > 0,
+        "{seen}"
+    );
+    assert!(
+        seen["agent"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("Android"),
         "{seen}"
     );
 }
@@ -90,7 +96,10 @@ async fn metrics_choose_the_screen_and_turn_mobile_on() {
     .await;
     assert_eq!(seen["width"], 360, "{seen}");
     assert_eq!(seen["ratio"], 2.0, "{seen}");
-    assert!(seen["touch"].as_u64().unwrap() > 0, "{seen}");
+    assert!(
+        seen["touch"].as_u64().expect("JSON value should be u64") > 0,
+        "{seen}"
+    );
 }
 
 #[tokio::test]
@@ -108,9 +117,15 @@ async fn the_undetected_mode_gets_the_same_phone_over_devtools() {
     .await;
     assert_eq!(seen["width"], 390, "{seen}");
     assert_eq!(seen["ratio"], 3.0, "{seen}");
-    assert!(seen["touch"].as_u64().unwrap() > 0, "{seen}");
     assert!(
-        seen["agent"].as_str().unwrap().contains("Android"),
+        seen["touch"].as_u64().expect("JSON value should be u64") > 0,
+        "{seen}"
+    );
+    assert!(
+        seen["agent"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("Android"),
         "{seen}"
     );
 }
@@ -120,9 +135,15 @@ async fn the_undetected_mode_gets_the_same_phone_over_devtools() {
 #[serial_test::serial(chrome)]
 async fn a_desktop_session_is_not_a_phone() {
     let seen = probe(test_config()).await;
-    assert!(seen["width"].as_u64().unwrap() > 390, "{seen}");
     assert!(
-        !seen["agent"].as_str().unwrap().contains("Android"),
+        seen["width"].as_u64().expect("JSON value should be u64") > 390,
+        "{seen}"
+    );
+    assert!(
+        !seen["agent"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("Android"),
         "{seen}"
     );
 }

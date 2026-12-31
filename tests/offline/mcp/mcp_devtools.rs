@@ -88,7 +88,7 @@ fn script_page(
 
 #[test_log::test(tokio::test)]
 async fn a_failed_click_is_reported_with_the_page_and_the_tools_to_try_next() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -110,7 +110,7 @@ async fn a_failed_click_is_reported_with_the_page_and_the_tools_to_try_next() {
             arguments(json!({ "selector": "#buy", "timeout": 0.1 })),
         )
         .await
-        .unwrap_err();
+        .expect_err("call explained should fail");
 
     assert_eq!(report.kind, "element_not_found");
     let page = report.page.as_ref().expect("the page was read");
@@ -139,14 +139,14 @@ async fn a_failed_click_is_reported_with_the_page_and_the_tools_to_try_next() {
 
 #[test_log::test(tokio::test)]
 async fn a_bad_argument_is_reported_without_touching_the_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     let before = mock.calls_to("Runtime.evaluate").len();
 
     let report = host
         .call_explained("click_element", arguments(json!({})))
         .await
-        .unwrap_err();
+        .expect_err("call explained should fail");
 
     assert_eq!(report.kind, "invalid_argument");
     assert!(report.page.is_none());
@@ -155,12 +155,12 @@ async fn a_bad_argument_is_reported_without_touching_the_page() {
 
 #[test_log::test(tokio::test)]
 async fn a_mistyped_choice_suggests_the_nearest_option() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(&host, "manage_history", json!({ "action": "bakc" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         error.to_string().ends_with("did you mean \"back\"?"),
@@ -174,7 +174,7 @@ async fn a_mistyped_choice_suggests_the_nearest_option() {
 
 #[test_log::test(tokio::test)]
 async fn inspect_page_passes_its_bounds_to_the_page_and_returns_the_outline() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, json!([]), |op, expression| match op {
         "inspect" => json!({
@@ -206,7 +206,7 @@ async fn inspect_page_passes_its_bounds_to_the_page_and_returns_the_outline() {
 
 #[test_log::test(tokio::test)]
 async fn a_scope_that_matches_nothing_is_an_argument_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -216,7 +216,7 @@ async fn a_scope_that_matches_nothing_is_an_argument_error() {
 
     let error = call(&host, "inspect_page", json!({ "scope": "#none" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "scope"),
@@ -226,7 +226,7 @@ async fn a_scope_that_matches_nothing_is_an_argument_error() {
 
 #[test_log::test(tokio::test)]
 async fn diagnose_selector_says_the_element_is_in_a_frame_and_what_to_do() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, json!([]), |_, _| {
         json!({
@@ -242,18 +242,25 @@ async fn diagnose_selector_says_the_element_is_in_a_frame_and_what_to_do() {
     assert!(
         report["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("inside the frame \"iframe#pay\""),
         "{report}"
     );
-    let steps = report["next_steps"].as_array().unwrap();
+    let steps = report["next_steps"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert!(!steps.is_empty() && steps.len() <= 3, "{steps:?}");
-    assert!(steps[0].as_str().unwrap().contains("top document only"));
+    assert!(
+        steps[0]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("top document only")
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn diagnose_selector_points_out_a_contains_selector_and_a_mistyped_prefix() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -277,7 +284,7 @@ async fn diagnose_selector_points_out_a_contains_selector_and_a_mistyped_prefix(
     assert!(
         contains["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .starts_with("The browser cannot parse this selector")
     );
     assert!(
@@ -294,7 +301,7 @@ async fn diagnose_selector_points_out_a_contains_selector_and_a_mistyped_prefix(
 
 #[test_log::test(tokio::test)]
 async fn suggest_selectors_needs_something_to_look_for_and_says_when_nothing_matched() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -307,7 +314,12 @@ async fn suggest_selectors_needs_something_to_look_for_and_says_when_nothing_mat
         Err(ToolError::InvalidArgument { .. })
     ));
     let found = json_of(&host, "suggest_selectors", json!({ "text": "Checkout" })).await;
-    assert!(found["advice"].as_str().unwrap().contains("inspect_page"));
+    assert!(
+        found["advice"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("inspect_page")
+    );
 }
 
 // ----------------------------------------------------------------------
@@ -316,7 +328,7 @@ async fn suggest_selectors_needs_something_to_look_for_and_says_when_nothing_mat
 
 #[test_log::test(tokio::test)]
 async fn console_messages_include_the_errors_the_engine_saw_without_recording() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -338,7 +350,12 @@ async fn console_messages_include_the_errors_the_engine_saw_without_recording() 
         "ReferenceError: x is not defined"
     );
     assert_eq!(messages["install_seen"], true, "recording is opt-in");
-    assert!(messages["note"].as_str().unwrap().contains("start true"));
+    assert!(
+        messages["note"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("start true")
+    );
     assert!(
         mock.calls_to("Runtime.enable").is_empty(),
         "Runtime.enable would show the page it is automated"
@@ -347,7 +364,7 @@ async fn console_messages_include_the_errors_the_engine_saw_without_recording() 
 
 #[test_log::test(tokio::test)]
 async fn failed_requests_are_recorded_once_the_tab_is_watched() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -393,7 +410,9 @@ async fn failed_requests_are_recorded_once_the_tab_is_watched() {
     .expect("failed requests recorded");
 
     assert_eq!(recorded["total"], 2, "{recorded}");
-    let failures = recorded["failures"].as_array().unwrap();
+    let failures = recorded["failures"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(failures[0]["url"], "https://cdn.test/app.js");
     assert_eq!(failures[0]["error"], "net::ERR_NAME_NOT_RESOLVED");
     assert_eq!(failures[1]["status"], 503);
@@ -412,7 +431,7 @@ async fn failed_requests_are_recorded_once_the_tab_is_watched() {
 
 #[test_log::test(tokio::test)]
 async fn a_debug_bundle_holds_the_evidence_but_no_secrets() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, json!([]), |op, _| match op {
         "environment" => {
@@ -436,7 +455,7 @@ async fn a_debug_bundle_holds_the_evidence_but_no_secrets() {
         json!({ "expression": "login('hunter2-token')" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
 
     let saved = json_of(
         &host,
@@ -445,19 +464,23 @@ async fn a_debug_bundle_holds_the_evidence_but_no_secrets() {
     )
     .await;
 
-    let folder = Path::new(saved["folder"].as_str().unwrap());
+    let folder = Path::new(
+        saved["folder"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    );
     assert!(folder.starts_with(dir.path()), "{}", folder.display());
     assert!(
         folder
             .file_name()
-            .unwrap()
+            .expect("path should have file name")
             .to_string_lossy()
             .starts_with("______cart_bug_")
     );
     for file in ["screenshot.png", "page.html", "bundle.json"] {
         assert!(folder.join(file).is_file(), "{file} is missing: {saved}");
     }
-    let bundle = std::fs::read_to_string(folder.join("bundle.json")).unwrap();
+    let bundle = std::fs::read_to_string(folder.join("bundle.json")).expect("read file to string");
     assert!(
         !bundle.contains("hunter2"),
         "a script argument leaked:\n{bundle}"
@@ -466,10 +489,12 @@ async fn a_debug_bundle_holds_the_evidence_but_no_secrets() {
         !bundle.contains("s3cret"),
         "a cookie value leaked:\n{bundle}"
     );
-    let bundle: Value = serde_json::from_str(&bundle).unwrap();
+    let bundle: Value = serde_json::from_str(&bundle).expect("parse JSON string");
     assert_eq!(bundle["page"]["title"], "Shop");
     assert_eq!(bundle["cookie_names"], json!(["session"]));
-    let recent = bundle["tool_calls"]["recent"].as_array().unwrap();
+    let recent = bundle["tool_calls"]["recent"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(recent[0]["tool"], "run_javascript");
     assert_eq!(
         recent[0]["arguments"]["expression"],
@@ -479,7 +504,7 @@ async fn a_debug_bundle_holds_the_evidence_but_no_secrets() {
 
 #[test_log::test(tokio::test)]
 async fn a_debug_bundle_does_not_repeat_a_value_an_earlier_tool_returned() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, json!([]), |op, _| match op {
         "environment" => json!({ "url": "https://shop.test/", "title": "Shop" }),
@@ -502,21 +527,27 @@ async fn a_debug_bundle_does_not_repeat_a_value_an_earlier_tool_returned() {
     );
 
     let saved = json_of(&host, "capture_debug_bundle", json!({ "name": "login" })).await;
-    let folder = Path::new(saved["folder"].as_str().unwrap());
-    let bundle = std::fs::read_to_string(folder.join("bundle.json")).unwrap();
+    let folder = Path::new(
+        saved["folder"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    );
+    let bundle = std::fs::read_to_string(folder.join("bundle.json")).expect("read file to string");
     assert!(
         !bundle.contains("s3cret"),
         "a cookie value from an earlier call leaked:\n{bundle}"
     );
-    let bundle: Value = serde_json::from_str(&bundle).unwrap();
-    let recent = bundle["tool_calls"]["recent"].as_array().unwrap();
+    let bundle: Value = serde_json::from_str(&bundle).expect("parse JSON string");
+    let recent = bundle["tool_calls"]["recent"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(recent[0]["tool"], "manage_cookies");
     assert_eq!(recent[0]["ok"], true);
 }
 
 #[test_log::test(tokio::test)]
 async fn the_session_is_exported_as_a_test_inside_the_output_directory() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     assert!(
@@ -528,10 +559,10 @@ async fn the_session_is_exported_as_a_test_inside_the_output_directory() {
     );
     call(&host, "open_url", json!({ "url": "seleniumbase.io" }))
         .await
-        .unwrap();
+        .expect("invoke call");
     call(&host, "scroll_page", json!({ "direction": "up" }))
         .await
-        .unwrap();
+        .expect("invoke call");
 
     let exported = json_of(
         &host,
@@ -541,7 +572,7 @@ async fn the_session_is_exported_as_a_test_inside_the_output_directory() {
     .await;
 
     let path = dir.path().join("exported_tests").join("home_page_opens.rs");
-    let code = std::fs::read_to_string(&path).unwrap();
+    let code = std::fs::read_to_string(&path).expect("read file to string");
     assert!(code.contains("async fn home_page_opens()"), "{code}");
     assert!(
         code.contains("sb.open(\"seleniumbase.io\").await?;"),
@@ -563,7 +594,7 @@ async fn the_session_is_exported_as_a_test_inside_the_output_directory() {
 
 #[test_log::test(tokio::test)]
 async fn diagnose_environment_needs_no_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let report = json_of(&host, "diagnose_environment", json!({})).await;

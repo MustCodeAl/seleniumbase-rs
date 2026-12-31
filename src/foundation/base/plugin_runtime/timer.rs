@@ -55,7 +55,9 @@ mod tests {
 
     #[test]
     fn a_set_gets_a_timer_once() {
-        let plain = PluginSet::new().with(Idle).unwrap();
+        let plain = PluginSet::new()
+            .with(Idle)
+            .expect("register plugin in PluginSet");
         assert!(plain.clock().is_none());
 
         let timed_set = timed(plain);

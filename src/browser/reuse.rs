@@ -827,13 +827,13 @@ mod tests {
         }
 
         fn advance(&self, by: Duration) {
-            *self.0.lock().unwrap() += by;
+            *self.0.lock().expect("acquire mutex lock") += by;
         }
     }
 
     impl Clock for FakeClock {
         fn now(&self) -> Duration {
-            *self.0.lock().unwrap()
+            *self.0.lock().expect("acquire mutex lock")
         }
     }
 
@@ -906,7 +906,7 @@ mod tests {
                 .expect("a valid config"),
             base.clone()
                 .into_builder()
-                .window_size("1280,720".parse().unwrap())
+                .window_size("1280,720".parse().expect("parse value"))
                 .build()
                 .expect("a valid config"),
         ];
@@ -1001,9 +1001,9 @@ mod tests {
             std::thread::Builder::new()
                 .name(thread.to_owned())
                 .spawn(move || ReuseKey::of(&config))
-                .unwrap()
+                .expect("spawn task or process")
                 .join()
-                .unwrap()
+                .expect("join worker thread")
         };
         assert_eq!(key_on("login::tests::a"), key_on("login::tests::b"));
         assert_ne!(key_on("login::tests::a"), key_on("cart::tests::a"));
@@ -1090,7 +1090,7 @@ mod tests {
         let id = insert(&mut registry, &config, "s1");
         registry.release(id);
         clock.advance(Duration::from_secs(4));
-        registry.lease(&key(&config)).unwrap();
+        registry.lease(&key(&config)).expect("lease should succeed");
         clock.advance(Duration::from_secs(4));
         registry.release(id);
         clock.advance(Duration::from_secs(4));
@@ -1126,14 +1126,23 @@ mod tests {
 
     #[test]
     fn the_idle_timeout_is_read_in_whole_seconds() {
-        assert_eq!(parse_idle_timeout(None).unwrap(), DEFAULT_IDLE_TIMEOUT);
-        assert_eq!(parse_idle_timeout(Some(" ")).unwrap(), DEFAULT_IDLE_TIMEOUT);
         assert_eq!(
-            parse_idle_timeout(Some("12")).unwrap(),
+            parse_idle_timeout(None).expect("operation should complete before timeout"),
+            DEFAULT_IDLE_TIMEOUT
+        );
+        assert_eq!(
+            parse_idle_timeout(Some(" ")).expect("operation should complete before timeout"),
+            DEFAULT_IDLE_TIMEOUT
+        );
+        assert_eq!(
+            parse_idle_timeout(Some("12")).expect("operation should complete before timeout"),
             Duration::from_secs(12)
         );
-        assert_eq!(parse_idle_timeout(Some("0")).unwrap(), Duration::ZERO);
-        let error = parse_idle_timeout(Some("1.5")).unwrap_err();
+        assert_eq!(
+            parse_idle_timeout(Some("0")).expect("operation should complete before timeout"),
+            Duration::ZERO
+        );
+        let error = parse_idle_timeout(Some("1.5")).expect_err("operation should time out");
         assert!(error.to_string().contains(IDLE_TIMEOUT_VAR), "{error}");
     }
 
@@ -1157,7 +1166,7 @@ mod tests {
                 .method(method)
                 .uri(uri)
                 .body(())
-                .unwrap()
+                .expect("build HTTP request")
         };
         assert!(is_new_session(&request(
             "POST",
@@ -1227,7 +1236,7 @@ mod tests {
                     name: "alpha",
                     with_net: false,
                 })
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         );
         let a_two = make(
             PluginSet::new()
@@ -1235,7 +1244,7 @@ mod tests {
                     name: "alpha",
                     with_net: false,
                 })
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         );
         let a_with_cap = make(
             PluginSet::new()
@@ -1243,7 +1252,7 @@ mod tests {
                     name: "alpha",
                     with_net: true,
                 })
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         );
         let b_one = make(
             PluginSet::new()
@@ -1251,7 +1260,7 @@ mod tests {
                     name: "beta",
                     with_net: false,
                 })
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         );
 
         assert_eq!(key(&a_one), key(&a_two));
@@ -1309,7 +1318,7 @@ mod shutdown_driver_tests {
             .build()
             .expect("a valid config");
         {
-            let mut registry = registry.lock().unwrap();
+            let mut registry = registry.lock().expect("acquire mutex lock");
             let address = SessionAddress {
                 server_url: format!("{}/", driver.url()),
                 session_id: "mock".to_owned(),
@@ -1322,10 +1331,13 @@ mod shutdown_driver_tests {
 
         let closed = tokio::task::spawn_blocking(move || {
             let closed = shutdown(&registry);
-            (closed, registry.lock().unwrap().entries.len())
+            (
+                closed,
+                registry.lock().expect("acquire mutex lock").entries.len(),
+            )
         })
         .await
-        .unwrap();
+        .expect("task::spawn_blocking should succeed");
 
         assert_eq!(closed, (1, 1), "the held session stays");
         assert_eq!(ended_sessions(&driver), 1);

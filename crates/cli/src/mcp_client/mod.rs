@@ -105,12 +105,13 @@ pub fn tools(args: ToolsArgs) -> i32 {
             Ok(listed) => listed,
             Err(error) => return fail(&error),
         };
-        let color = TerminalCaps::detect_stdout().supports_color();
+        let style =
+            output::OutputStyle::from_cli(raw, TerminalCaps::detect_stdout().supports_color());
         let mut out = io::stdout().lock();
         match &tool {
-            None => finish(output::write_tools_styled(&listed, raw, color, &mut out)),
+            None => finish(output::write_tools_styled(&listed, style, &mut out)),
             Some(name) => match listed.iter().find(|candidate| &candidate.name == name) {
-                Some(found) => finish(output::write_tool_styled(found, raw, color, &mut out)),
+                Some(found) => finish(output::write_tool_styled(found, style, &mut out)),
                 None => {
                     eprintln!(
                         "sbrs-mcp: the server has no tool {name}; `sbrs-mcp tools` lists them"
@@ -135,11 +136,13 @@ async fn report(
     dir: Option<&Path>,
     counter: &mut usize,
 ) -> i32 {
-    let color = TerminalCaps::detect_stdout().supports_color();
+    let style = output::OutputStyle::from_cli(
+        format == OutcomeFormat::Raw,
+        TerminalCaps::detect_stdout().supports_color(),
+    );
     let written = finish(output::write_outcome_styled(
         outcome,
-        format == OutcomeFormat::Raw,
-        color,
+        style,
         &mut io::stdout().lock(),
     ));
     if written != OK {
@@ -301,12 +304,12 @@ pub fn resources(args: ListArgs) -> i32 {
         if !offers(client, "resources") {
             return MISTAKE;
         }
-        let color = TerminalCaps::detect_stdout().supports_color();
+        let style =
+            output::OutputStyle::from_cli(raw, TerminalCaps::detect_stdout().supports_color());
         match client.list_resources().await {
             Ok(listed) => finish(output::write_resources_styled(
                 &listed,
-                raw,
-                color,
+                style,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),
@@ -359,12 +362,12 @@ pub fn prompts(args: ListArgs) -> i32 {
         if !offers(client, "prompts") {
             return MISTAKE;
         }
-        let color = TerminalCaps::detect_stdout().supports_color();
+        let style =
+            output::OutputStyle::from_cli(raw, TerminalCaps::detect_stdout().supports_color());
         match client.list_prompts().await {
             Ok(listed) => finish(output::write_prompts_styled(
                 &listed,
-                raw,
-                color,
+                style,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),
@@ -385,12 +388,12 @@ pub fn prompt(args: PromptArgs) -> i32 {
         if !offers(client, "prompts") {
             return MISTAKE;
         }
-        let color = TerminalCaps::detect_stdout().supports_color();
+        let style =
+            output::OutputStyle::from_cli(raw, TerminalCaps::detect_stdout().supports_color());
         match client.prompt(&name, arguments).await {
             Ok(rendered) => finish(output::write_prompt_styled(
                 &rendered,
-                raw,
-                color,
+                style,
                 &mut io::stdout().lock(),
             )),
             Err(error) => fail(&error),

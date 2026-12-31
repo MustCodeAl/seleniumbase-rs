@@ -75,7 +75,7 @@ async fn text_assertions_read_the_value_of_an_input_and_a_textarea() -> Result<(
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
         sb.type_text("#name", "This is Automated").await?;
         sb.type_text("#notes", "Testing Time!\n").await?;
 
@@ -139,7 +139,7 @@ async fn get_attribute_falls_back_to_the_dom_property() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
 
         // A select has no value attribute: Selenium gives the chosen value.
         let chosen = sb.attribute("#pick", "value").await?;
@@ -173,7 +173,7 @@ async fn get_attribute_gives_what_a_field_holds_now_not_the_value_of_its_markup(
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
 
         // Before any typing the property is the markup's text.
         assert_eq!(
@@ -233,7 +233,7 @@ async fn get_select_options_gives_the_text_the_value_or_the_index_of_each_option
         assert_eq!(indexes, ["0", "1", "2"]);
         assert!(sb.select_options("#pick").attribute("title").await.is_err());
         // Not a select.
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
         assert!(sb.select_options("#name").await.is_err());
         Ok(())
     })
@@ -247,7 +247,7 @@ async fn checkboxes_at_zero_opacity_or_not_displayed_can_be_checked_and_unchecke
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(2).await?;
+        sb.set_timeout(std::time::Duration::from_secs(2)).await?;
         let first = "ul.todo-list li:nth-child(1) input.toggle";
         let second = "ul.todo-list li:nth-child(2) input.toggle";
 
@@ -283,7 +283,7 @@ async fn js_click_reads_contains_and_xpath_selectors_and_waits_for_the_element()
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(4).await?;
+        sb.set_timeout(std::time::Duration::from_secs(4)).await?;
 
         // `:contains()` and XPath: document.querySelector reads neither.
         sb.js_click("nav a:contains(\"Coffee Cart\")").await?;
@@ -308,7 +308,7 @@ async fn set_value_moves_the_mouse_over_a_range_input_and_presses_enter_for_a_ne
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(2).await?;
+        sb.set_timeout(std::time::Duration::from_secs(2)).await?;
 
         // The page's progress bar follows the slider on `mousemove` only.
         sb.assert_element("progress[value=\"50\"]").await?;

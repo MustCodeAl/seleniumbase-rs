@@ -69,6 +69,29 @@ impl Repairs {
     }
 }
 
+impl std::fmt::Display for Repairs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut first = true;
+        for (applied, label) in [
+            (self.made_executable, "chmod+x"),
+            (self.quarantine_removed, "unquarantined"),
+            (self.signed, "signed"),
+        ] {
+            if applied {
+                if !first {
+                    f.write_str(",")?;
+                }
+                f.write_str(label)?;
+                first = false;
+            }
+        }
+        if first {
+            f.write_str("none")?;
+        }
+        Ok(())
+    }
+}
+
 /// Makes `path` something the system will start.
 ///
 /// With [`CodeSignature::Resign`], on macOS the binary is signed again ad hoc; do that after
@@ -85,7 +108,7 @@ pub fn make_runnable(path: &Path, signature: CodeSignature) -> Result<Repairs, S
         signed: signature == CodeSignature::Resign && ad_hoc_sign(path)?,
     };
     if repairs.any() {
-        tracing::info!(path = %path.display(), ?repairs, "repaired a driver the system would not start");
+        tracing::info!(path = %path.display(), repairs = %repairs, "repaired a driver the system would not start");
     }
     Ok(repairs)
 }
@@ -267,50 +290,57 @@ mod tests {
 
     fn script(dir: &Path, mode: u32) -> std::path::PathBuf {
         let path = dir.join("driver");
-        fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        fs::write(&path, "#!/bin/sh\nexit 0\n").expect("write test file");
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("set file permissions");
         path
     }
 
     fn mode(path: &Path) -> u32 {
-        fs::metadata(path).unwrap().permissions().mode() & 0o777
+        fs::metadata(path)
+            .expect("read file metadata")
+            .permissions()
+            .mode()
+            & 0o777
     }
 
     #[test]
     fn a_driver_without_the_execute_bit_is_made_executable_once() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = script(dir.path(), 0o644);
 
-        let first = make_runnable(&path, CodeSignature::Keep).unwrap();
+        let first =
+            make_runnable(&path, CodeSignature::Keep).expect("make runnable should succeed");
         assert!(first.made_executable);
         assert_eq!(mode(&path), 0o755);
 
-        let second = make_runnable(&path, CodeSignature::Keep).unwrap();
+        let second =
+            make_runnable(&path, CodeSignature::Keep).expect("make runnable should succeed");
         assert!(!second.made_executable, "nothing was left to fix");
     }
 
     #[test]
     fn group_and_other_get_execute_only_where_they_can_read() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = script(dir.path(), 0o640);
-        make_runnable(&path, CodeSignature::Keep).unwrap();
+        make_runnable(&path, CodeSignature::Keep).expect("make runnable should succeed");
         assert_eq!(mode(&path), 0o750);
     }
 
     #[test]
     fn a_script_that_lost_its_execute_bit_is_repaired_and_started() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = script(dir.path(), 0o644);
-        let refused = Command::new(&path).spawn().unwrap_err();
+        let refused = Command::new(&path).spawn().expect_err("spawn should fail");
         assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
 
         let mut child = spawn_repairing(&path, |_| {}).expect("repaired, then started");
-        assert!(child.wait().unwrap().success());
+        assert!(child.wait().expect("wait for completion").success());
     }
 
     #[test]
     fn a_driver_that_is_not_there_is_a_launch_error() {
-        let error = spawn_repairing(Path::new("/no/such/driver"), |_| {}).unwrap_err();
+        let error = spawn_repairing(Path::new("/no/such/driver"), |_| {})
+            .expect_err("spawn repairing should fail");
         assert!(error.to_string().contains("/no/such/driver"), "{error}");
     }
 
@@ -319,9 +349,12 @@ mod tests {
         let killed = Command::new("sh")
             .args(["-c", "kill -9 $$"])
             .status()
-            .unwrap();
+            .expect("wait for child process");
         assert!(killed_by_the_system(killed));
-        let exited = Command::new("sh").args(["-c", "exit 3"]).status().unwrap();
+        let exited = Command::new("sh")
+            .args(["-c", "exit 3"])
+            .status()
+            .expect("wait for child process");
         assert!(!killed_by_the_system(exited));
     }
 
@@ -333,18 +366,26 @@ mod tests {
         // A copy of this test program: a single-architecture Mach-O that the
         // linker signed. (System binaries are universal, so their first bytes
         // are a table of architectures, not a Mach-O header.)
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("driver-copy");
-        fs::copy(std::env::current_exe().unwrap(), &path).unwrap();
-        let mut bytes = fs::read(&path).unwrap();
+        fs::copy(
+            std::env::current_exe().expect("read current executable path"),
+            &path,
+        )
+        .expect("copy file");
+        let mut bytes = fs::read(&path).expect("read file bytes");
         // The `reserved` field of the Mach-O header, which nothing reads, but
         // which is covered by the signature of the first page.
         bytes[28] ^= 0xff;
-        fs::write(&path, bytes).unwrap();
+        fs::write(&path, bytes).expect("write test file");
 
-        let tampered = Command::new(&path).arg("--help").output().unwrap();
+        let tampered = Command::new(&path)
+            .arg("--help")
+            .output()
+            .expect("run child process");
         if killed_by_the_system(tampered.status) {
-            let repairs = make_runnable(&path, CodeSignature::Resign).unwrap();
+            let repairs =
+                make_runnable(&path, CodeSignature::Resign).expect("make runnable should succeed");
             assert!(repairs.signed);
         } else {
             assert!(
@@ -352,9 +393,12 @@ mod tests {
                 "tampered binary neither killed nor succeeded: {:?}",
                 tampered.status
             );
-            make_runnable(&path, CodeSignature::Resign).unwrap();
+            make_runnable(&path, CodeSignature::Resign).expect("make runnable should succeed");
         }
-        let again = Command::new(&path).arg("--help").output().unwrap();
+        let again = Command::new(&path)
+            .arg("--help")
+            .output()
+            .expect("run child process");
         assert!(
             again.status.success(),
             "still refused after signing: {:?}",

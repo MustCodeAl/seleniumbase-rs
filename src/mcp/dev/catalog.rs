@@ -234,11 +234,11 @@ mod tests {
 
     fn rendered(prompt: &PromptDef, args: &Value) -> String {
         let map = args.as_object().cloned().expect("JSON object");
-        let messages = prompt.render(&map).unwrap();
+        let messages = prompt.render(&map).expect("render page");
         assert_eq!(messages.len(), 1);
-        serde_json::to_value(&messages[0]).unwrap()["content"]["text"]
+        serde_json::to_value(&messages[0]).expect("serialize to JSON value")["content"]["text"]
             .as_str()
-            .unwrap()
+            .expect("serialize to JSON value")
             .to_owned()
     }
 
@@ -285,21 +285,27 @@ mod tests {
             ]
         );
 
-        let features = list[0].read(ctx.clone(), DEV_FEATURES_URI).await.unwrap();
+        let features = list[0]
+            .read(ctx.clone(), DEV_FEATURES_URI)
+            .await
+            .expect("read from stream");
         let ResourceBody::Text { text, mime_type } = features else {
             panic!("expected JSON text for features resource");
         };
         assert_eq!(mime_type, "application/json");
-        let parsed: Value = serde_json::from_str(&text).unwrap();
+        let parsed: Value = serde_json::from_str(&text).expect("parse JSON string");
         assert!(parsed["features"].is_array());
 
-        let parity = list[1].read(ctx.clone(), DEV_PARITY_URI).await.unwrap();
+        let parity = list[1]
+            .read(ctx.clone(), DEV_PARITY_URI)
+            .await
+            .expect("read from stream");
         let ResourceBody::Text { text, mime_type } = parity else {
             panic!("expected JSON text for parity resource");
         };
         assert_eq!(mime_type, "application/json");
-        let parsed: Value = serde_json::from_str(&text).unwrap();
-        assert!(parsed["total"].as_u64().unwrap() > 100);
+        let parsed: Value = serde_json::from_str(&text).expect("parse JSON string");
+        assert!(parsed["total"].as_u64().expect("JSON value should be u64") > 100);
 
         let plugins = list[2]
             .read(ctx.clone(), DEV_PLUGINS_URI)

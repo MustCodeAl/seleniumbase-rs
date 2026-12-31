@@ -406,13 +406,14 @@ pub(crate) struct FileEntries {
     pub(crate) written: BTreeMap<String, String>,
 }
 
-/// The rows `sbrs options` lists: the options of the browser and the page, or with `all` the
-/// ones of the test run too. A row that is accepted and ignored, or that is no option of
-/// the settings, is left out.
-pub fn listed_options(all: bool) -> impl Iterator<Item = &'static OptionSpec> {
+/// The rows `sbrs options` lists: the options of the browser and the page, or with
+/// [`OptionsScope::All`] the ones of the test run too. A row that is accepted and ignored,
+/// or that is no option of the settings, is left out.
+pub fn listed_options(scope: OptionsScope) -> impl Iterator<Item = &'static OptionSpec> {
+    let include_all = scope.includes_all();
     TEST_OPTIONS.iter().filter(move |row| match row.kind {
         OptionKind::Cli(_) | OptionKind::NotAFlag(_) | OptionKind::NoOp(_) => false,
-        _ => all || !is_test_run_row(row),
+        _ => include_all || !is_test_run_row(row),
     })
 }
 
@@ -489,23 +490,48 @@ fn variable_cell(row: &OptionSpec) -> &'static str {
     if row.env.is_empty() { "-" } else { row.env }
 }
 
-/// The options as a text table: the flag, the `SB_*` variable, the key of the settings
-/// file, what it applies to and the help. `all` adds the options of the test run.
+/// Which subset of options [`listed_options`], [`render_options`], and
+/// [`render_options_markdown`] include.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum OptionsScope {
+    /// Common browser and session options (default `sbrs options` output).
+    #[default]
+    Common,
+    /// All options, including test-run, reporting, and recorder settings (`sbrs options --all`).
+    All,
+}
+
+impl OptionsScope {
+    /// Converts a boolean `--all` flag into an [`OptionsScope`].
+    #[must_use]
+    pub const fn from_all(all: bool) -> Self {
+        if all { Self::All } else { Self::Common }
+    }
+
+    /// Returns `true` when test-run and recorder options are included.
+    #[must_use]
+    pub const fn includes_all(self) -> bool {
+        matches!(self, Self::All)
+    }
+}
+
+/// Renders the option table as aligned plain text for `sbrs options`.
 ///
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::config::browser_options::render_options;
+/// use seleniumbase_rs::config::browser_options::{OptionsScope, render_options};
 ///
-/// let text = render_options(false);
+/// let text = render_options(OptionsScope::Common);
 /// assert!(text.contains("--block-images"));
 /// assert!(text.contains("SB_BLOCK_IMAGES"));
 /// assert!(!text.contains("SB_SBDB"));
 /// ```
 #[must_use]
-pub fn render_options(all: bool) -> String {
+pub fn render_options(scope: OptionsScope) -> String {
     let header = ["FLAG", "VARIABLE", "SETTINGS KEY", "APPLIES TO", "HELP"];
-    let rows: Vec<[String; 5]> = listed_options(all)
+    let rows: Vec<[String; 5]> = listed_options(scope)
         .map(|row| {
             [
                 flag_cell(row),
@@ -541,25 +567,25 @@ pub fn render_options(all: bool) -> String {
     out
 }
 
-/// The options as a Markdown table, for the documentation. `all` adds the options of the
-/// test run.
+/// The options as a Markdown table, for the documentation. [`OptionsScope::All`] adds the
+/// options of the test run.
 ///
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::config::browser_options::render_options_markdown;
+/// use seleniumbase_rs::config::browser_options::{OptionsScope, render_options_markdown};
 ///
-/// let text = render_options_markdown(false);
+/// let text = render_options_markdown(OptionsScope::Common);
 /// assert!(text.starts_with("| Flag | Variable | Settings key | Applies to | What it does |"));
 /// assert!(text.contains("`SB_DARK_MODE`"));
 /// ```
 #[must_use]
-pub fn render_options_markdown(all: bool) -> String {
+pub fn render_options_markdown(scope: OptionsScope) -> String {
     let mut out = String::from(
         "| Flag | Variable | Settings key | Applies to | What it does |\n\
          |---|---|---|---|---|\n",
     );
-    for row in listed_options(all) {
+    for row in listed_options(scope) {
         let code = |text: &str| {
             if text == "-" {
                 "-".to_owned()
@@ -632,23 +658,34 @@ mod tests {
 
     #[test]
     fn the_listing_has_a_line_for_each_browser_option() {
-        let text = render_options(false);
-        assert_eq!(text.lines().count(), listed_options(false).count() + 1);
-        assert!(text.lines().next().unwrap().starts_with("FLAG"));
+        let text = render_options(OptionsScope::Common);
+        assert_eq!(
+            text.lines().count(),
+            listed_options(OptionsScope::Common).count() + 1
+        );
+        assert!(
+            text.lines()
+                .next()
+                .expect("iterator should yield item")
+                .starts_with("FLAG")
+        );
         assert!(text.contains("--dark-mode, --dark"));
         assert!(text.contains("--metrics") || text.contains("--device-metrics <METRICS>"));
         assert!(text.contains("browser = firefox"));
-        for row in listed_options(false) {
+        for row in listed_options(OptionsScope::Common) {
             assert!(!row.field.starts_with("test."), "{}", row.long);
         }
         assert!(!text.contains("SB_SBDB"));
-        assert!(render_options(true).contains("SB_SBDB"));
+        assert!(render_options(OptionsScope::All).contains("SB_SBDB"));
     }
 
     #[test]
     fn the_markdown_listing_is_a_table_of_the_same_rows() {
-        let text = render_options_markdown(false);
-        assert_eq!(text.lines().count(), listed_options(false).count() + 2);
+        let text = render_options_markdown(OptionsScope::Common);
+        assert_eq!(
+            text.lines().count(),
+            listed_options(OptionsScope::Common).count() + 2
+        );
         assert!(text.contains("| `--block-images` | `SB_BLOCK_IMAGES` | `block_images` | all |"));
         for line in text.lines() {
             assert!(line.starts_with('|') && line.ends_with('|'), "{line}");

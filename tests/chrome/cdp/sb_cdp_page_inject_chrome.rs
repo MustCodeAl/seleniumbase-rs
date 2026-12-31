@@ -66,54 +66,69 @@ async fn tags_and_init_scripts_reach_the_documents_they_should() {
         .headless(true)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
 
     // Script tags: a file is waited for, a missing one and a throwing one are errors.
     page.add_script_tag(TagSource::url(format!("{base}/lib.js")))
         .await
-        .unwrap();
-    assert_eq!(page.evaluate("window.fromFile").await.unwrap(), "loaded");
+        .expect("add script tag should succeed");
+    assert_eq!(
+        page.evaluate("window.fromFile")
+            .await
+            .expect("evaluate script on page"),
+        "loaded"
+    );
     let missing = page
         .add_script_tag(TagSource::url(format!("{base}/missing.js")))
         .await
-        .unwrap_err();
+        .expect_err("add script tag should fail");
     assert!(missing.to_string().contains("did not load"), "{missing}");
     page.add_script_tag(TagSource::content("window.inline = 2;"))
         .await
-        .unwrap();
-    assert_eq!(page.evaluate("window.inline").await.unwrap(), 2);
+        .expect("add script tag should succeed");
+    assert_eq!(
+        page.evaluate("window.inline")
+            .await
+            .expect("evaluate script on page"),
+        2
+    );
     let thrown = page
         .add_script_tag(TagSource::content("throw new Error('inline boom');"))
         .await
-        .unwrap_err();
+        .expect_err("add script tag should fail");
     assert!(thrown.to_string().contains("inline boom"), "{thrown}");
 
     // Style tags: the file and the inline CSS both apply.
     page.add_style_tag(TagSource::url(format!("{base}/style.css")))
         .await
-        .unwrap();
+        .expect("add style tag should succeed");
     assert_eq!(
         page.evaluate("getComputedStyle(document.body).marginLeft")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         "33px"
     );
     page.add_style_tag(TagSource::content("body { margin-top: 44px; }"))
         .await
-        .unwrap();
+        .expect("add style tag should succeed");
     assert_eq!(
         page.evaluate("getComputedStyle(document.body).marginTop")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         "44px"
     );
     let missing = page
         .add_style_tag(TagSource::url(format!("{base}/missing.css")))
         .await
-        .unwrap_err();
+        .expect_err("add style tag should fail");
     assert!(missing.to_string().contains("did not load"), "{missing}");
 
     // An init script: not in the current document, in the next ones before
@@ -121,19 +136,34 @@ async fn tags_and_init_scripts_reach_the_documents_they_should() {
     let id = page
         .add_init_script("window.early = !window.pageScriptRan;")
         .await
-        .unwrap();
+        .expect("add init script to page");
     assert_eq!(
-        page.evaluate("typeof window.early").await.unwrap(),
+        page.evaluate("typeof window.early")
+            .await
+            .expect("evaluate script on page"),
         "undefined"
     );
-    page.goto(format!("{base}/")).await.unwrap();
-    assert_eq!(page.evaluate("window.early").await.unwrap(), true);
-    page.remove_init_script(&id).await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     assert_eq!(
-        page.evaluate("typeof window.early").await.unwrap(),
+        page.evaluate("window.early")
+            .await
+            .expect("evaluate script on page"),
+        true
+    );
+    page.remove_init_script(&id)
+        .await
+        .expect("remove init script should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
+    assert_eq!(
+        page.evaluate("typeof window.early")
+            .await
+            .expect("evaluate script on page"),
         "undefined"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }

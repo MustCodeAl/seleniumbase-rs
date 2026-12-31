@@ -50,7 +50,7 @@ fn three_tests(finished: bool) -> RunSnapshot {
     let at = date(2026, 10, 22)
         .at(15, 24, 1, 0)
         .to_zoned_datetime(TimeZone::system())
-        .unwrap();
+        .expect("to zoned datetime should succeed");
     let folder = "latest_logs/login_chrome.tests.test_bad_password";
     let mut failed = TestResult::new(
         "login_chrome::tests::test_bad_password",
@@ -167,36 +167,37 @@ fn count_in(dashboard: &str, label: &str) -> usize {
         .take_while(char::is_ascii_digit)
         .collect::<String>()
         .parse()
-        .unwrap()
+        .expect("parse value")
 }
 
 fn run_three(run: &TestRun) {
     run.start(TestId::named("suite_a::tests::passes"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("suite_a::tests::fails"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(SeleniumBaseError::assertion_failed(
             "title".to_owned(),
         )))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("suite_b::skips"))
-        .unwrap()
+        .expect("start session or service")
         .skip("no browser")
-        .unwrap();
+        .expect("skip should succeed");
 }
 
 #[test]
 fn the_dashboard_the_report_and_the_junit_xml_of_a_run_agree() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         dashboard: true,
         html: Some("reports/report.html".into()),
         junit_xml: Some("reports/junit.xml".into()),
         ..ReportSettings::default()
     };
-    let run = TestRun::open(root.path(), settings, RunKey::new("renderers")).unwrap();
+    let run = TestRun::open(root.path(), settings, RunKey::new("renderers"))
+        .expect("open file or resource");
     run_three(&run);
 
     let live = read(&root.path().join("dashboard.html"));
@@ -210,7 +211,7 @@ fn the_dashboard_the_report_and_the_junit_xml_of_a_run_agree() {
         "no last report while the run goes on"
     );
 
-    run.finalize().unwrap();
+    run.finalize().expect("finalize should succeed");
 
     let dashboard = read(&root.path().join("dashboard.html"));
     assert!(!dashboard.contains("http-equiv=\"refresh\""));
@@ -241,7 +242,12 @@ fn the_dashboard_the_report_and_the_junit_xml_of_a_run_agree() {
     let xml = read(&root.path().join("reports/junit.xml"));
     let doc = roxmltree::Document::parse(&xml).unwrap_or_else(|e| panic!("{e}\n{xml}"));
     let top = doc.root_element();
-    let attr = |name: &str| -> usize { top.attribute(name).unwrap().parse().unwrap() };
+    let attr = |name: &str| -> usize {
+        top.attribute(name)
+            .expect("attribute should succeed")
+            .parse()
+            .expect("parse value")
+    };
     assert_eq!(attr("tests"), count_in(&dashboard, "Total"));
     assert_eq!(attr("failures"), count_in(&dashboard, "Failed"));
     assert_eq!(attr("skipped"), count_in(&dashboard, "Skipped"));
@@ -262,17 +268,18 @@ fn the_dashboard_the_report_and_the_junit_xml_of_a_run_agree() {
 
 #[test]
 fn a_report_in_the_dashboards_file_leaves_one_final_dashboard() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         dashboard: true,
         html: Some("dashboard.html".into()),
         ..ReportSettings::default()
     };
-    let run = TestRun::open(root.path(), settings, RunKey::new("same-file")).unwrap();
+    let run = TestRun::open(root.path(), settings, RunKey::new("same-file"))
+        .expect("open file or resource");
     run_three(&run);
     assert!(read(&root.path().join("dashboard.html")).contains("Awaiting results"));
 
-    run.finalize().unwrap();
+    run.finalize().expect("finalize should succeed");
 
     let page = read(&root.path().join("dashboard.html"));
     assert!(page.contains("Test Run Complete"), "{page}");
@@ -283,18 +290,22 @@ fn a_report_in_the_dashboards_file_leaves_one_final_dashboard() {
 
 #[test]
 fn a_test_that_never_finished_is_unreported_everywhere() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         dashboard: true,
         junit_xml: Some("junit.xml".into()),
         ..ReportSettings::default()
     };
-    let run = TestRun::open(root.path(), settings, RunKey::new("killed")).unwrap();
-    std::mem::forget(run.start(TestId::named("k::killed")).unwrap());
+    let run =
+        TestRun::open(root.path(), settings, RunKey::new("killed")).expect("open file or resource");
+    std::mem::forget(
+        run.start(TestId::named("k::killed"))
+            .expect("start session or service"),
+    );
     run.start(TestId::named("k::ok"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
 
     let live_xml = read(&root.path().join("junit.xml"));
     assert!(
@@ -302,7 +313,7 @@ fn a_test_that_never_finished_is_unreported_everywhere() {
         "an untested test is left out while the run is live: {live_xml}"
     );
 
-    run.finalize().unwrap();
+    run.finalize().expect("finalize should succeed");
 
     let dashboard = read(&root.path().join("dashboard.html"));
     assert!(
@@ -311,7 +322,7 @@ fn a_test_that_never_finished_is_unreported_everywhere() {
     assert!(dashboard.contains(">UNREPORTED<"));
     let xml = read(&root.path().join("junit.xml"));
     assert!(xml.contains("<error message=\"the test did not finish\" type=\"unreported\"/>"));
-    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let doc = roxmltree::Document::parse(&xml).expect("parse value");
     assert_eq!(doc.root_element().attribute("errors"), Some("1"));
     assert_eq!(doc.root_element().attribute("tests"), Some("2"));
 }

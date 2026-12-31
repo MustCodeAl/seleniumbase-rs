@@ -38,12 +38,12 @@ async fn launch() -> (Browser, Page) {
         .no_sandbox(std::env::var_os("CI").is_some())
         .window_size(800, 600)
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(15));
     (browser, page)
 }
@@ -68,7 +68,7 @@ async fn score(baselines: &VisualBaseline, name: &str, page: &Page) -> f64 {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let baselines = VisualBaseline::new(dir.path());
     let (browser, page) = launch().await;
 
@@ -78,12 +78,18 @@ async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
     ))
     .await
     .expect("the page opens");
-    let created = baselines.check_page("page", &page).await.unwrap();
+    let created = baselines
+        .check_page("page", &page)
+        .await
+        .expect("check page should succeed");
     assert!(
         matches!(created, VisualOutcome::Created { .. }),
         "{created:?}"
     );
-    let same = baselines.check_page("page", &page).await.unwrap();
+    let same = baselines
+        .check_page("page", &page)
+        .await
+        .expect("check page should succeed");
     let VisualOutcome::Matched { score: same } = same else {
         panic!("the unchanged page matches: {same:?}");
     };
@@ -95,7 +101,7 @@ async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
         "The small print stays the safe.",
     ))
     .await
-    .unwrap();
+    .expect("goto should succeed");
     let one_word = score(&baselines, "page", &page).await;
     eprintln!("one word of 16px text changed: {one_word}");
 
@@ -104,11 +110,14 @@ async fn a_page_matches_its_baseline_and_a_rewritten_heading_does_not() {
         "The small print stays the same.",
     ))
     .await
-    .unwrap();
+    .expect("goto should succeed");
     let heading = score(&baselines, "page", &page).await;
     eprintln!("48px heading rewritten: {heading}");
-    let error = baselines.check_page("page", &page).await.unwrap_err();
-    browser.close().await.unwrap();
+    let error = baselines
+        .check_page("page", &page)
+        .await
+        .expect_err("check page should fail");
+    browser.close().await.expect("close handle");
 
     assert!(same >= DEFAULT_THRESHOLD, "unchanged page scored {same}");
     assert!(

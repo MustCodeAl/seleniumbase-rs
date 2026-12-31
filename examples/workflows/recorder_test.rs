@@ -73,7 +73,11 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     }
 
     // Both forms of the whole session, written in one call.
-    let (json, rust) = sb.save_recording_to_logs()?;
-    println!("saved {} and {}", json.display(), rust.display());
+    let saved = sb.save_recording_to_logs()?;
+    println!(
+        "saved {} and {}",
+        saved.json_path.display(),
+        saved.rust_path.display()
+    );
     Ok(())
 }

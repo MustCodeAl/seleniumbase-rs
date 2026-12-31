@@ -27,21 +27,25 @@ struct Fleet {
 
 impl Fleet {
     fn count(&self) -> usize {
-        self.launched.lock().unwrap().len()
+        self.launched.lock().expect("acquire mutex lock").len()
     }
 
     fn mock(&self, index: usize) -> MockCtrl {
-        self.launched.lock().unwrap()[index].1.clone()
+        self.launched.lock().expect("acquire mutex lock")[index]
+            .1
+            .clone()
     }
 
     fn browser(&self, index: usize) -> Browser {
-        self.launched.lock().unwrap()[index].0.clone()
+        self.launched.lock().expect("acquire mutex lock")[index]
+            .0
+            .clone()
     }
 
     fn total_calls(&self, method: &str) -> usize {
         self.launched
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .iter()
             .map(|(_, mock)| mock.calls_to(method).len())
             .sum()
@@ -68,7 +72,7 @@ fn pool(fleet: &Fleet, options: PoolOptions) -> BrowserPool {
         let fleet = fleet.clone();
         async move {
             let fail = {
-                let mut remaining = fleet.failures.lock().unwrap();
+                let mut remaining = fleet.failures.lock().expect("acquire mutex lock");
                 let fail = *remaining > 0;
                 *remaining = remaining.saturating_sub(1);
                 fail
@@ -77,7 +81,11 @@ fn pool(fleet: &Fleet, options: PoolOptions) -> BrowserPool {
                 return Err(SeleniumBaseError::browser_launch("chrome", "no display"));
             }
             let (browser, mock) = mocked_browser();
-            fleet.launched.lock().unwrap().push((browser.clone(), mock));
+            fleet
+                .launched
+                .lock()
+                .expect("acquire mutex lock")
+                .push((browser.clone(), mock));
             Ok(browser)
         }
     })
@@ -89,7 +97,7 @@ fn options(browsers: usize, contexts: usize) -> PoolOptions {
         .contexts_per_browser(contexts)
         .acquire_timeout(Duration::from_secs(5))
         .build()
-        .unwrap()
+        .expect("operation should complete before timeout")
 }
 
 #[test_log::test(tokio::test)]
@@ -98,10 +106,10 @@ async fn nothing_launches_until_the_first_lease_and_a_browser_is_reused() {
     let pool = pool(&fleet, options(2, 2));
     assert_eq!(fleet.count(), 0);
 
-    let first = pool.acquire().await.unwrap();
+    let first = pool.acquire().await.expect("acquire should succeed");
     assert_eq!(fleet.count(), 1);
     first.release().await;
-    let second = pool.acquire().await.unwrap();
+    let second = pool.acquire().await.expect("acquire should succeed");
     second.release().await;
 
     assert_eq!(
@@ -116,10 +124,10 @@ async fn leases_fill_one_browser_before_launching_the_next() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(3, 2));
 
-    let a = pool.acquire().await.unwrap();
-    let b = pool.acquire().await.unwrap();
+    let a = pool.acquire().await.expect("acquire should succeed");
+    let b = pool.acquire().await.expect("acquire should succeed");
     assert_eq!(fleet.count(), 1, "two contexts fit in one browser");
-    let c = pool.acquire().await.unwrap();
+    let c = pool.acquire().await.expect("acquire should succeed");
     assert_eq!(fleet.count(), 2);
 
     let stats = pool.stats().await;
@@ -148,7 +156,7 @@ async fn many_workers_never_exceed_the_pools_capacity() {
             Arc::clone(&first_wave_done),
         );
         workers.spawn(async move {
-            let lease = pool.acquire().await.unwrap();
+            let lease = pool.acquire().await.expect("acquire should succeed");
             let now = current.fetch_add(1, Ordering::SeqCst) + 1;
             peak.fetch_max(now, Ordering::SeqCst);
             if worker_idx < 4 {
@@ -162,7 +170,7 @@ async fn many_workers_never_exceed_the_pools_capacity() {
         });
     }
     while let Some(done) = workers.join_next().await {
-        done.unwrap();
+        done.expect("done should succeed");
     }
 
     assert_eq!(
@@ -179,9 +187,9 @@ async fn every_lease_gets_its_own_context_and_it_is_disposed_on_release() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 3));
 
-    let a = pool.acquire().await.unwrap();
-    let b = pool.acquire().await.unwrap();
-    let c = pool.acquire().await.unwrap();
+    let a = pool.acquire().await.expect("acquire should succeed");
+    let b = pool.acquire().await.expect("acquire should succeed");
+    let c = pool.acquire().await.expect("acquire should succeed");
     let ids = [a.context().id(), b.context().id(), c.context().id()];
     assert_eq!(
         ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
@@ -202,8 +210,11 @@ async fn the_tab_of_a_lease_is_opened_inside_its_context() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
 
-    let lease = pool.acquire().await.unwrap();
-    let extra = lease.new_page_at("https://example.com").await.unwrap();
+    let lease = pool.acquire().await.expect("acquire should succeed");
+    let extra = lease
+        .new_page_at("https://example.com")
+        .await
+        .expect("new page at should succeed");
 
     let creations = fleet.mock(0).calls_to("Target.createTarget");
     assert_eq!(creations.len(), 2);
@@ -232,11 +243,15 @@ async fn a_browser_is_retired_after_serving_its_quota_and_replaced() {
         .contexts_per_browser(1)
         .retire_after(3)
         .build()
-        .unwrap();
+        .expect("build instance");
     let pool = pool(&fleet, quota);
 
     for _ in 0..7 {
-        pool.acquire().await.unwrap().release().await;
+        pool.acquire()
+            .await
+            .expect("acquire should succeed")
+            .release()
+            .await;
     }
 
     assert_eq!(
@@ -256,11 +271,15 @@ async fn a_browser_is_retired_after_serving_its_quota_and_replaced() {
 async fn a_browser_that_died_is_replaced_on_the_next_lease() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
-    pool.acquire().await.unwrap().release().await;
+    pool.acquire()
+        .await
+        .expect("acquire should succeed")
+        .release()
+        .await;
 
     fleet.mock(0).disconnect(); // the process crashes
 
-    let lease = pool.acquire().await.unwrap();
+    let lease = pool.acquire().await.expect("acquire should succeed");
     assert_eq!(
         fleet.count(),
         2,
@@ -278,11 +297,11 @@ async fn waiting_gives_up_after_the_timeout_and_a_freed_slot_is_usable_again() {
         .contexts_per_browser(1)
         .acquire_timeout(Duration::from_millis(100))
         .build()
-        .unwrap();
+        .expect("operation should complete before timeout");
     let pool = pool(&fleet, tight);
-    let holder = pool.acquire().await.unwrap();
+    let holder = pool.acquire().await.expect("acquire should succeed");
 
-    let error = pool.acquire().await.unwrap_err();
+    let error = pool.acquire().await.expect_err("acquire should fail");
     assert!(
         matches!(error.kind(), ErrorKind::WaitTimeout { .. }),
         "{error}"
@@ -290,14 +309,18 @@ async fn waiting_gives_up_after_the_timeout_and_a_freed_slot_is_usable_again() {
     assert!(error.to_string().contains("pool"), "{error}");
 
     holder.release().await;
-    pool.acquire().await.unwrap().release().await;
+    pool.acquire()
+        .await
+        .expect("acquire should succeed")
+        .release()
+        .await;
 }
 
 #[test_log::test(tokio::test)]
 async fn a_waiting_worker_is_served_when_a_lease_ends() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
-    let holder = pool.acquire().await.unwrap();
+    let holder = pool.acquire().await.expect("acquire should succeed");
 
     let started = Arc::new(tokio::sync::Notify::new());
     let waiter = {
@@ -320,7 +343,7 @@ async fn a_waiting_worker_is_served_when_a_lease_ends() {
     );
 
     holder.release().await;
-    assert!(waiter.await.unwrap().is_ok());
+    assert!(waiter.await.expect("waiter should succeed").is_ok());
 }
 
 #[test_log::test(tokio::test)]
@@ -329,7 +352,7 @@ async fn dropping_a_lease_frees_its_slot_in_the_background() {
     let pool = pool(&fleet, options(1, 1));
 
     {
-        let _lease = pool.acquire().await.unwrap();
+        let _lease = pool.acquire().await.expect("acquire should succeed");
     } // dropped without release()
 
     pool.acquire()
@@ -347,10 +370,10 @@ async fn dropping_a_lease_frees_its_slot_in_the_background() {
 #[test_log::test(tokio::test)]
 async fn a_failed_launch_is_reported_and_does_not_leak_a_slot() {
     let fleet = Fleet::default();
-    *fleet.failures.lock().unwrap() = 1;
+    *fleet.failures.lock().expect("acquire mutex lock") = 1;
     let pool = pool(&fleet, options(1, 1));
 
-    let error = pool.acquire().await.unwrap_err();
+    let error = pool.acquire().await.expect_err("acquire should fail");
     assert!(
         matches!(error.kind(), ErrorKind::BrowserLaunch { .. }),
         "{error}"
@@ -368,12 +391,16 @@ async fn a_failed_launch_is_reported_and_does_not_leak_a_slot() {
 async fn a_closed_pool_closes_its_browsers_and_refuses_new_leases() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(2, 2));
-    pool.acquire().await.unwrap().release().await;
+    pool.acquire()
+        .await
+        .expect("acquire should succeed")
+        .release()
+        .await;
 
     pool.close().await;
 
     assert!(!fleet.browser(0).is_connected());
-    let error = pool.acquire().await.unwrap_err();
+    let error = pool.acquire().await.expect_err("acquire should fail");
     assert!(
         matches!(error.kind(), ErrorKind::BrowserDisconnected { .. }),
         "{error}"
@@ -385,7 +412,7 @@ async fn a_closed_pool_closes_its_browsers_and_refuses_new_leases() {
 async fn closing_wakes_workers_that_were_waiting() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
-    let _holder = pool.acquire().await.unwrap();
+    let _holder = pool.acquire().await.expect("acquire should succeed");
     let started = Arc::new(tokio::sync::Notify::new());
     let waiter = {
         let pool = pool.clone();
@@ -402,7 +429,7 @@ async fn closing_wakes_workers_that_were_waiting() {
 
     pool.close().await;
 
-    let result = waiter.await.unwrap();
+    let result = waiter.await.expect("waiter should succeed");
     assert!(matches!(
         result.as_ref().map_err(SeleniumBaseError::kind),
         Err(ErrorKind::BrowserDisconnected { .. })
@@ -422,17 +449,24 @@ async fn a_session_saved_by_one_worker_is_loaded_by_another_in_a_different_brows
     // One context per browser, so two simultaneous leases use two browsers.
     let pool = pool(&fleet, options(2, 1));
 
-    let alice = pool.acquire().await.unwrap();
-    let bob = pool.acquire().await.unwrap();
+    let alice = pool.acquire().await.expect("acquire should succeed");
+    let bob = pool.acquire().await.expect("acquire should succeed");
     assert_eq!(fleet.count(), 2);
 
     let signed_in = fleet.mock(0);
     signed_in.reply("Network.getAllCookies", session_cookie_reply());
     signed_in.reply("Runtime.evaluate", value(json!("null"))); // about:blank has no origin
-    alice.save_session("alice").await.unwrap();
+    alice
+        .save_session("alice")
+        .await
+        .expect("save session should succeed");
     assert_eq!(pool.sessions().names(), ["alice"]);
 
-    assert!(bob.load_session("alice").await.unwrap());
+    assert!(
+        bob.load_session("alice")
+            .await
+            .expect("load session should succeed")
+    );
     let sent = fleet.mock(1).calls_to("Network.setCookies");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].params["cookies"][0]["name"], "sid");
@@ -445,9 +479,14 @@ async fn a_session_saved_by_one_worker_is_loaded_by_another_in_a_different_brows
 async fn loading_an_unknown_session_changes_nothing() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
-    let lease = pool.acquire().await.unwrap();
+    let lease = pool.acquire().await.expect("acquire should succeed");
 
-    assert!(!lease.load_session("nobody").await.unwrap());
+    assert!(
+        !lease
+            .load_session("nobody")
+            .await
+            .expect("load session should succeed")
+    );
 
     assert_eq!(fleet.total_calls("Network.setCookies"), 0);
     lease.release().await;
@@ -457,20 +496,28 @@ async fn loading_an_unknown_session_changes_nothing() {
 async fn expired_cookies_are_not_loaded() {
     let fleet = Fleet::default();
     let pool = pool(&fleet, options(1, 1));
-    let lease = pool.acquire().await.unwrap();
+    let lease = pool.acquire().await.expect("acquire should succeed");
     let stale = seleniumbase_rs::sb_cdp::Cookie::new("old", "x").expires(1.0);
     let fresh = seleniumbase_rs::sb_cdp::Cookie::new("new", "y");
     pool.sessions()
         .save("mixed", Session::new(vec![stale, fresh]));
 
-    lease.load_session("mixed").await.unwrap();
+    lease
+        .load_session("mixed")
+        .await
+        .expect("load session should succeed");
 
     let sent = &fleet.mock(0).calls_to("Network.setCookies")[0].params["cookies"];
     let names: Vec<_> = sent
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|c| c["name"].as_str().unwrap().to_owned())
+        .map(|c| {
+            c["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(names, ["new"]);
     lease.release().await;
@@ -487,7 +534,7 @@ async fn the_pool_and_a_lease_never_print_cookie_values() {
             "hunter2-secret",
         )]),
     );
-    let lease = pool.acquire().await.unwrap();
+    let lease = pool.acquire().await.expect("acquire should succeed");
 
     let shown = format!("{pool:?} {lease:?} {:?}", pool.sessions());
 
@@ -516,7 +563,7 @@ fn pool_options_reject_nonsense() {
         .max_browsers(3)
         .contexts_per_browser(5)
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(
         (ok.max_browsers(), ok.contexts_per_browser(), ok.capacity()),
         (3, 5, 15)

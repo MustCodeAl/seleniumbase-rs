@@ -120,9 +120,15 @@ impl Server {
 
     async fn send(&mut self, message: &Value) {
         let line = message.to_string();
-        self.stdin.write_all(line.as_bytes()).await.unwrap();
-        self.stdin.write_all(b"\n").await.unwrap();
-        self.stdin.flush().await.unwrap();
+        self.stdin
+            .write_all(line.as_bytes())
+            .await
+            .expect("write bytes to stream");
+        self.stdin
+            .write_all(b"\n")
+            .await
+            .expect("write bytes to stream");
+        self.stdin.flush().await.expect("flush writer");
     }
 
     /// Sends a request and returns the reply that has its id.
@@ -136,7 +142,7 @@ impl Server {
             let read = timeout(STEP, self.stdout.read_line(&mut line))
                 .await
                 .expect("the server answered in time")
-                .unwrap();
+                .expect("operation should complete before timeout");
             assert!(
                 read > 0,
                 "the server closed its output before answering {method}"
@@ -195,7 +201,7 @@ async fn with_imap(dir: &Path, profile: &str, port: u16) -> Server {
 
 #[tokio::test]
 async fn no_server_offers_the_tool_unless_the_imap_plugin_is_on() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for profile in ["cdp", "sb", "dev"] {
         let args = vec!["--server".to_owned(), profile.to_owned()];
         let mut server = Server::start(dir.path(), &[], &args).await;
@@ -217,7 +223,7 @@ async fn no_server_offers_the_tool_unless_the_imap_plugin_is_on() {
 
 #[tokio::test]
 async fn the_cdp_server_offers_the_tool_with_the_imap_plugin_and_describes_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server = with_imap(dir.path(), "cdp", closed_port()).await;
 
     let tools = server.tools().await;
@@ -263,7 +269,7 @@ async fn the_cdp_server_offers_the_tool_with_the_imap_plugin_and_describes_it() 
 #[tokio::test]
 async fn the_other_servers_do_not_offer_it_even_with_the_plugin_on() {
     // The plugin is a task, which WebDriver hosts refuse, and the dev server starts no browser.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for profile in ["sb", "dev"] {
         let mut server = with_imap(dir.path(), profile, closed_port()).await;
 
@@ -279,7 +285,7 @@ async fn the_other_servers_do_not_offer_it_even_with_the_plugin_on() {
 
 #[tokio::test]
 async fn a_call_with_no_filter_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server = with_imap(dir.path(), "cdp", closed_port()).await;
 
     for arguments in [json!({}), json!({ "extract": "code" })] {
@@ -295,7 +301,7 @@ async fn a_call_with_no_filter_is_refused() {
 
 #[tokio::test]
 async fn a_server_that_cannot_be_reached_is_a_tool_error_and_the_password_stays_unsaid() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let port = closed_port();
     let mut server = with_imap(dir.path(), "cdp", port).await;
 
@@ -345,7 +351,7 @@ async fn live_a_real_mailbox_answers_with_its_newest_unread_email() {
         "--plugin-opt".to_owned(),
         format!(r#"imap.password_env="{password_variable}""#),
     ];
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server = Server::start(
         dir.path(),
         &[(password_variable.as_str(), password.as_str())],
@@ -374,7 +380,7 @@ async fn live_a_real_mailbox_answers_with_its_newest_unread_email() {
 fn an_unset_password_variable_stops_the_server_before_it_listens_and_names_the_variable() {
     // The operator's options are checked when the server starts, the password variable
     // included, so the mistake shows at once and not at the first call of the tool.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut args = vec!["--server".to_owned(), "cdp".to_owned()];
     args.extend(imap_flags(closed_port(), "IMAP_MCP_TEST_UNSET"));
 
@@ -393,7 +399,7 @@ fn an_unset_password_variable_stops_the_server_before_it_listens_and_names_the_v
 #[test]
 fn a_password_variable_outside_imap_mail_and_sb_stops_the_server_and_is_not_read() {
     // The variable is set, so the refusal is the rule on its name and not an unset variable.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut args = vec!["--server".to_owned(), "cdp".to_owned()];
     args.extend(imap_flags(closed_port(), "GITHUB_TOKEN"));
 
@@ -414,7 +420,7 @@ fn a_password_variable_outside_imap_mail_and_sb_stops_the_server_and_is_not_read
 
 #[test]
 fn the_plugin_without_a_host_stops_the_server_with_the_plugins_message() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let output = command_in(MCP, dir.path(), &[])
         .args(["--server", "cdp", "--plugin", "imap"])

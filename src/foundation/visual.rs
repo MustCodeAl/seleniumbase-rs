@@ -564,7 +564,7 @@ mod tests {
     /// stripes of "text", so every channel has structure to compare.
     fn page_image(width: u32, height: u32) -> RgbImage {
         RgbImage::from_fn(width, height, |x, y| {
-            let shade = u8::try_from(200 + (y * 40 / height)).unwrap();
+            let shade = u8::try_from(200 + (y * 40 / height)).expect("convert value");
             if (10..50).contains(&x) && (10..26).contains(&y) {
                 Rgb([20, 60, 160])
             } else if y % 10 < 2 && x > 60 && x < width - 10 {
@@ -576,7 +576,7 @@ mod tests {
     }
 
     fn png(image: &RgbImage) -> Vec<u8> {
-        encode(image).unwrap()
+        encode(image).expect("encode payload")
     }
 
     fn baselines(dir: &Path) -> VisualBaseline {
@@ -592,10 +592,12 @@ mod tests {
 
     #[test]
     fn the_first_check_saves_the_screenshot_as_the_baseline() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let shot = png(&page_image(120, 80));
 
-        let outcome = baselines(dir.path()).check("home", &shot).unwrap();
+        let outcome = baselines(dir.path())
+            .check("home", &shot)
+            .expect("plugin compatibility check should succeed");
 
         let saved = dir.path().join("baselines").join("home.png");
         assert_eq!(
@@ -604,17 +606,25 @@ mod tests {
                 baseline: saved.clone()
             }
         );
-        assert_eq!(fs::read(saved).unwrap(), shot, "saved byte for byte");
+        assert_eq!(
+            fs::read(saved).expect("read file bytes"),
+            shot,
+            "saved byte for byte"
+        );
     }
 
     #[test]
     fn an_identical_screenshot_matches_with_a_score_of_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let shot = png(&page_image(120, 80));
-        checks.check("home", &shot).unwrap();
+        checks
+            .check("home", &shot)
+            .expect("plugin compatibility check should succeed");
 
-        let outcome = checks.check("home", &shot).unwrap();
+        let outcome = checks
+            .check("home", &shot)
+            .expect("plugin compatibility check should succeed");
 
         let VisualOutcome::Matched { score } = outcome else {
             panic!("expected a match, got {outcome:?}");
@@ -624,10 +634,12 @@ mod tests {
 
     #[test]
     fn a_few_slightly_changed_pixels_still_match() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let original = page_image(120, 80);
-        checks.check("home", &png(&original)).unwrap();
+        checks
+            .check("home", &png(&original))
+            .expect("plugin compatibility check should succeed");
 
         // Anti-aliasing noise: three pixels off by a few levels.
         let mut noisy = original.clone();
@@ -636,7 +648,9 @@ mod tests {
             noisy.put_pixel(x, y, Rgb([r.saturating_sub(4), g.saturating_add(3), b]));
         }
 
-        let outcome = checks.check("home", &png(&noisy)).unwrap();
+        let outcome = checks
+            .check("home", &png(&noisy))
+            .expect("plugin compatibility check should succeed");
 
         let VisualOutcome::Matched { score } = outcome else {
             panic!("expected a match, got {outcome:?}");
@@ -649,10 +663,12 @@ mod tests {
 
     #[test]
     fn a_very_different_screenshot_fails_and_leaves_the_actual_and_diff_images() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let original = page_image(120, 80);
-        checks.check("home", &png(&original)).unwrap();
+        checks
+            .check("home", &png(&original))
+            .expect("plugin compatibility check should succeed");
 
         // A banner painted over the lower half.
         let mut changed = original.clone();
@@ -663,7 +679,8 @@ mod tests {
         }
         let shot = png(&changed);
 
-        let message = assertion_message(checks.check("home", &shot).unwrap_err());
+        let message =
+            assertion_message(checks.check("home", &shot).expect_err("check should fail"));
 
         let folder = dir.path().join("baselines");
         let actual = folder.join("home.actual.png");
@@ -672,15 +689,16 @@ mod tests {
         assert!(message.contains("threshold 0.999"), "{message}");
         assert!(message.contains(&actual.display().to_string()), "{message}");
         assert!(message.contains(&diff.display().to_string()), "{message}");
-        assert_eq!(fs::read(&actual).unwrap(), shot);
+        assert_eq!(fs::read(&actual).expect("read file bytes"), shot);
         assert_eq!(
-            fs::read(folder.join("home.png")).unwrap(),
+            fs::read(folder.join("home.png")).expect("read file bytes"),
             png(&original),
             "the baseline is kept"
         );
 
         // The diff highlights the banner in red and leaves the rest grey.
-        let diff = decode(&fs::read(diff).unwrap(), "the diff").unwrap();
+        let diff =
+            decode(&fs::read(diff).expect("read file bytes"), "the diff").expect("read file bytes");
         assert_eq!(diff.dimensions(), (120, 80));
         let Rgba([r, g, b, _]) = *diff.get_pixel(60, 60);
         assert!(
@@ -693,35 +711,50 @@ mod tests {
 
     #[test]
     fn a_screenshot_of_another_size_fails_without_a_comparison() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
-        checks.check("home", &png(&page_image(120, 80))).unwrap();
+        checks
+            .check("home", &png(&page_image(120, 80)))
+            .expect("plugin compatibility check should succeed");
         let smaller = png(&page_image(100, 80));
 
-        let message = assertion_message(checks.check("home", &smaller).unwrap_err());
+        let message = assertion_message(
+            checks
+                .check("home", &smaller)
+                .expect_err("check should fail"),
+        );
 
         assert!(message.contains("100x80"), "{message}");
         assert!(message.contains("120x80"), "{message}");
         assert!(message.contains("nothing was compared"), "{message}");
         let folder = dir.path().join("baselines");
-        assert_eq!(fs::read(folder.join("home.actual.png")).unwrap(), smaller);
+        assert_eq!(
+            fs::read(folder.join("home.actual.png")).expect("read file bytes"),
+            smaller
+        );
         assert!(!folder.join("home.diff.png").exists());
     }
 
     #[test]
     fn a_match_removes_what_an_earlier_failure_left() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let page = page_image(120, 80);
         let original = png(&page);
-        checks.check("home", &original).unwrap();
+        checks
+            .check("home", &original)
+            .expect("plugin compatibility check should succeed");
         let inverted = png(&RgbImage::from_fn(120, 80, |x, y| {
             let Rgb([r, g, b]) = *page.get_pixel(x, y);
             Rgb([255 - r, 255 - g, 255 - b])
         }));
-        checks.check("home", &inverted).unwrap_err();
+        checks
+            .check("home", &inverted)
+            .expect_err("check should fail");
 
-        checks.check("home", &original).unwrap();
+        checks
+            .check("home", &original)
+            .expect("plugin compatibility check should succeed");
 
         let folder = dir.path().join("baselines");
         assert!(!folder.join("home.actual.png").exists());
@@ -730,18 +763,20 @@ mod tests {
 
     #[test]
     fn updating_baselines_replaces_the_old_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let first = png(&page_image(120, 80));
         let second = png(&page_image(100, 60));
-        baselines(dir.path()).check("home", &first).unwrap();
+        baselines(dir.path())
+            .check("home", &first)
+            .expect("plugin compatibility check should succeed");
 
         let outcome = baselines(dir.path())
             .into_builder()
             .update_baselines(true)
             .build()
-            .unwrap()
+            .expect("build instance")
             .check("home", &second)
-            .unwrap();
+            .expect("plugin compatibility check should succeed");
 
         let saved = dir.path().join("baselines").join("home.png");
         assert_eq!(
@@ -750,12 +785,12 @@ mod tests {
                 baseline: saved.clone()
             }
         );
-        assert_eq!(fs::read(saved).unwrap(), second);
+        assert_eq!(fs::read(saved).expect("read file bytes"), second);
     }
 
     #[test]
     fn a_lower_threshold_accepts_a_bigger_difference() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let original = page_image(120, 80);
         let mut changed = original.clone();
         for y in 60..80 {
@@ -765,14 +800,14 @@ mod tests {
         }
         baselines(dir.path())
             .check("home", &png(&original))
-            .unwrap();
+            .expect("plugin compatibility check should succeed");
 
         assert!(baselines(dir.path()).check("home", &png(&changed)).is_err());
         let lenient = baselines(dir.path())
             .into_builder()
             .threshold(0.5)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert!(matches!(
             lenient.check("home", &png(&changed)),
             Ok(VisualOutcome::Matched { .. })
@@ -781,15 +816,17 @@ mod tests {
 
     #[test]
     fn transparent_pixels_count_as_white() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let white = png(&RgbImage::from_pixel(16, 16, Rgb([255, 255, 255])));
-        checks.check("blank", &white).unwrap();
+        checks
+            .check("blank", &white)
+            .expect("plugin compatibility check should succeed");
 
         let mut transparent = Cursor::new(Vec::new());
         RgbaImage::from_pixel(16, 16, Rgba([0, 0, 0, 0]))
             .write_to(&mut transparent, ImageFormat::Png)
-            .unwrap();
+            .expect("write to should succeed");
 
         assert!(matches!(
             checks.check("blank", transparent.get_ref()),
@@ -799,11 +836,13 @@ mod tests {
 
     #[test]
     fn a_name_that_is_not_plain_is_refused_and_nothing_is_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let shot = png(&page_image(20, 20));
         let too_long = "x".repeat(81);
         for name in ["", "../escape", "a/b", "home.png", "with space", &too_long] {
-            let error = baselines(dir.path()).check(name, &shot).unwrap_err();
+            let error = baselines(dir.path())
+                .check(name, &shot)
+                .expect_err("check should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{name:?}: {error:?}"
@@ -815,14 +854,14 @@ mod tests {
 
     #[test]
     fn a_threshold_outside_zero_to_one_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // `build` is where a threshold is checked: no baselines hold a bad one.
         for threshold in [-0.1, 1.5, f64::NAN] {
             let error = baselines(dir.path())
                 .into_builder()
                 .threshold(threshold)
                 .build()
-                .unwrap_err();
+                .expect_err("build should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{threshold}: {error:?}"
@@ -832,10 +871,10 @@ mod tests {
 
     #[test]
     fn bytes_that_are_not_a_png_are_a_screenshot_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = baselines(dir.path())
             .check("home", b"not a png")
-            .unwrap_err();
+            .expect_err("check should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Screenshot(_)),
             "{error:?}"
@@ -848,7 +887,9 @@ mod tests {
         assert_eq!(checks.dir(), Path::new("visual_baseline"));
         assert!((checks.threshold() - 0.999).abs() < f64::EPSILON);
         assert_eq!(
-            checks.baseline_path("home").unwrap(),
+            checks
+                .baseline_path("home")
+                .expect("baseline path should succeed"),
             Path::new("visual_baseline").join("home.png")
         );
     }
@@ -869,19 +910,28 @@ mod tests {
 
     #[tokio::test]
     async fn check_page_compares_the_page_screenshot() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let checks = baselines(dir.path());
         let page = Painted(png(&page_image(120, 80)));
 
-        let first = checks.check_page("home", &page).await.unwrap();
-        let second = checks.check_page("home", &page).await.unwrap();
+        let first = checks
+            .check_page("home", &page)
+            .await
+            .expect("check page should succeed");
+        let second = checks
+            .check_page("home", &page)
+            .await
+            .expect("check page should succeed");
 
         assert!(matches!(first, VisualOutcome::Created { .. }), "{first:?}");
         assert!(
             matches!(second, VisualOutcome::Matched { .. }),
             "{second:?}"
         );
-        let refused = checks.check_page("../x", &page).await.unwrap_err();
+        let refused = checks
+            .check_page("../x", &page)
+            .await
+            .expect_err("check page should fail");
         assert!(matches!(refused.kind(), ErrorKind::InvalidConfig(_)));
     }
 }

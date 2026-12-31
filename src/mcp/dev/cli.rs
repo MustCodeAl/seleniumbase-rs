@@ -153,15 +153,21 @@ mod tests {
 
     async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))
-            .call(tool, arguments.as_object().cloned().unwrap())
+            .call(
+                tool,
+                arguments
+                    .as_object()
+                    .cloned()
+                    .expect("expected cloned option value"),
+            )
             .await
     }
 
     #[tokio::test]
     async fn the_plugin_list_is_the_one_sbrs_prints() {
-        let answer = call("list_plugins", json!({})).await.unwrap();
+        let answer = call("list_plugins", json!({})).await.expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         let expected = plugin_cmd::list(&crate::config::plugins::PluginSelection::new());
         assert_eq!(text, expected);
         if cfg!(feature = "plugins") && cfg!(feature = "plugin-shield") {
@@ -175,7 +181,7 @@ mod tests {
     async fn plugin_info_for_a_name_the_build_lacks_is_an_argument_error_that_lists_the_ways_on() {
         let error = call("plugin_info", json!({ "name": "no-such-plugin" }))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
 
         assert!(
             matches!(&error, ToolError::InvalidArgument { name, reason }
@@ -192,9 +198,9 @@ mod tests {
     async fn plugin_info_describes_a_built_in_plugin() {
         let answer = call("plugin_info", json!({ "name": "shield" }))
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.starts_with("shield"), "{text}");
         assert!(text.contains("capabilities"), "{text}");
     }
@@ -206,7 +212,10 @@ mod tests {
     fn recording(asked: &Asked, path: PathBuf) -> Installer {
         let asked = Arc::clone(asked);
         Arc::new(move |driver, version| {
-            asked.lock().unwrap().push((driver, version));
+            asked
+                .lock()
+                .expect("acquire mutex lock")
+                .push((driver, version));
             let path = path.clone();
             Box::pin(async move { Ok(path) })
         })
@@ -230,16 +239,16 @@ mod tests {
                 json!({ "browser": "firefox", "version": "0.36.0" })
                     .as_object()
                     .cloned()
-                    .unwrap(),
+                    .expect("expected cloned option value"),
             )
             .await
-            .unwrap();
+            .expect("invoke call");
 
         assert_eq!(
-            *asked.lock().unwrap(),
+            *asked.lock().expect("acquire mutex lock"),
             [(DriverName::Geckodriver, Some("0.36.0".to_owned()))]
         );
-        let answer = answer.as_json().unwrap();
+        let answer = answer.as_json().expect("as json should succeed");
         assert_eq!(answer["driver"], "geckodriver");
         assert_eq!(answer["path"], "/no/such/dir/chromedriver");
         assert_eq!(answer["requested_version"], "0.36.0");
@@ -247,7 +256,7 @@ mod tests {
         assert!(
             answer["note"]
                 .as_str()
-                .unwrap()
+                .expect("JSON value should be a string")
                 .contains("did not print a version"),
             "{answer}"
         );
@@ -260,9 +269,12 @@ mod tests {
 
         host.call("install_driver", serde_json::Map::new())
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        assert_eq!(*asked.lock().unwrap(), [(DriverName::Chromedriver, None)]);
+        assert_eq!(
+            *asked.lock().expect("acquire mutex lock"),
+            [(DriverName::Chromedriver, None)]
+        );
     }
 
     #[tokio::test]
@@ -275,13 +287,13 @@ mod tests {
             json!({ "browser": "edge", "version": "latest" })
                 .as_object()
                 .cloned()
-                .unwrap(),
+                .expect("expected cloned option value"),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
         assert_eq!(
-            *asked.lock().unwrap(),
+            *asked.lock().expect("acquire mutex lock"),
             [(DriverName::Msedgedriver, Some("latest".to_owned()))]
         );
     }
@@ -295,10 +307,13 @@ mod tests {
             let error = host
                 .call(
                     "install_driver",
-                    json!({ "version": version }).as_object().cloned().unwrap(),
+                    json!({ "version": version })
+                        .as_object()
+                        .cloned()
+                        .expect("expected cloned option value"),
                 )
                 .await
-                .unwrap_err();
+                .expect_err("call task should fail");
             assert!(
                 matches!(&error, ToolError::InvalidArgument { name, .. } if name == "version"),
                 "{version}: {error}"
@@ -307,15 +322,18 @@ mod tests {
         let error = host
             .call(
                 "install_driver",
-                json!({ "browser": "safari" }).as_object().cloned().unwrap(),
+                json!({ "browser": "safari" })
+                    .as_object()
+                    .cloned()
+                    .expect("expected cloned option value"),
             )
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::InvalidArgument { .. }),
             "{error}"
         );
-        assert!(asked.lock().unwrap().is_empty());
+        assert!(asked.lock().expect("acquire mutex lock").is_empty());
     }
 
     #[tokio::test]
@@ -332,7 +350,7 @@ mod tests {
         let error = fake_host(installer)
             .call("install_driver", serde_json::Map::new())
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
 
         assert!(matches!(error, ToolError::Failed(_)), "{error}");
         assert!(error.to_string().contains("connection refused"), "{error}");
@@ -382,8 +400,8 @@ mod tests {
             driver,
         );
 
-        a.unwrap();
-        b.unwrap();
+        a.expect("a should succeed");
+        b.expect("b should succeed");
         assert_eq!(overlapped.load(Ordering::SeqCst), 0);
     }
 
@@ -392,14 +410,15 @@ mod tests {
     async fn the_version_the_installed_driver_prints_is_reported() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let script = dir.path().join("chromedriver");
         std::fs::write(
             &script,
             "#!/bin/sh\necho 'ChromeDriver 155.0.7100.4 (abc)'\n",
         )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        .expect("write test file");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         // The first run of a freshly written file can be slow on macOS.
         let _ = std::process::Command::new(&script).arg("--warm").output();
 
@@ -407,9 +426,9 @@ mod tests {
         let answer = fake_host(recording(&asked, script.clone()))
             .call("install_driver", serde_json::Map::new())
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        let answer = answer.as_json().unwrap();
+        let answer = answer.as_json().expect("as json should succeed");
         assert_eq!(
             answer["installed_version"],
             "ChromeDriver 155.0.7100.4 (abc)"
@@ -424,8 +443,8 @@ mod tests {
             .describe_tools()
             .into_iter()
             .find(|tool| tool.name == "install_driver")
-            .unwrap();
-        let hints = tool.annotations.unwrap();
+            .expect("matching item should exist");
+        let hints = tool.annotations.expect("annotations should succeed");
         assert_eq!(hints.read_only_hint, Some(false));
         assert_eq!(hints.open_world_hint, Some(true));
         assert_eq!(hints.destructive_hint, Some(true));

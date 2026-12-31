@@ -343,14 +343,7 @@ fn markdown_under(dir: &Path, out: &mut Vec<PathBuf>) {
 fn pages() -> Vec<PathBuf> {
     let root = root();
     let mut pages = Vec::new();
-    for top in [
-        "README.md",
-        "AGENTS.md",
-        "CLAUDE.md",
-        "CONTRIBUTING.md",
-        "COPILOT.md",
-        "ROADMAP.md",
-    ] {
+    for top in ["README.md", "GEMINI.md", "CONTRIBUTING.md", "ROADMAP.md"] {
         let path = root.join(top);
         if path.exists() {
             pages.push(path);

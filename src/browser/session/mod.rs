@@ -38,8 +38,8 @@ mod pure_cdp;
 mod waits;
 
 pub use bidi::{
-    AuthAction, AuthCredentials, BidiNetworkEvent, DEFAULT_BIDI_BUFFER_SIZE, ForcedColorsModeTheme,
-    GeolocationCoordinates, InterceptGuard, InterceptPhase, PreloadScriptId, RequestId,
-    WebDriverBidiPolicyHandle,
+    AuthAction, AuthCredentials, BidiNetworkEvent, BidiUrlPattern, DEFAULT_BIDI_BUFFER_SIZE,
+    ForcedColorsModeTheme, GeolocationCoordinates, InterceptGuard, InterceptPhase, PreloadScriptId,
+    RequestId, WebDriverBidiPolicyHandle,
 };
 pub use browser_session::BrowserSession;

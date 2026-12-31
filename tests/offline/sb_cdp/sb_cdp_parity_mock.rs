@@ -22,7 +22,10 @@ fn value(v: Value) -> Value {
 /// A page on a mocked browser, with a short default wait.
 async fn quick_page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (page.with_timeout(Duration::from_millis(200)), mock)
 }
 
@@ -55,9 +58,11 @@ async fn a_contains_selector_is_sent_to_the_page_as_xpath() {
     page.locator("button:contains(\"Go on\")")
         .count()
         .await
-        .unwrap();
+        .expect("count should succeed");
 
-    let sent = evaluated(&mock).pop().unwrap();
+    let sent = evaluated(&mock)
+        .pop()
+        .expect("collection should be non-empty");
     assert!(sent.contains(r#""kind":"xpath""#), "{sent}");
     assert!(sent.contains("//button[contains(., 'Go on')]"), "{sent}");
 }
@@ -76,7 +81,7 @@ async fn a_role_selector_is_sent_to_the_page_as_a_path_from_the_context_node() {
     ))
     .count()
     .await
-    .unwrap();
+    .expect("count should succeed");
     page.locator("form")
         .locator(Selector::role(
             "button",
@@ -85,7 +90,7 @@ async fn a_role_selector_is_sent_to_the_page_as_a_path_from_the_context_node() {
         ))
         .count()
         .await
-        .unwrap();
+        .expect("count should succeed");
 
     let sent = evaluated(&mock);
     let role = r#""kind":"xpath","value":".//*[@role='button' or "#;
@@ -120,9 +125,11 @@ async fn an_xpath_with_a_branch_at_the_root_is_sent_to_the_page_to_stay_inside_i
             .locator(Selector::xpath(*xpath))
             .count()
             .await
-            .unwrap();
+            .expect("count should succeed");
 
-        let sent = evaluated(&mock).pop().unwrap();
+        let sent = evaluated(&mock)
+            .pop()
+            .expect("collection should be non-empty");
         let step = format!(
             r#"{{"selector":{{"kind":"xpath","value":{}}},"visible":false,"nth":null,"last":false,"confine":{}}}"#,
             json!(xpath),
@@ -132,8 +139,14 @@ async fn an_xpath_with_a_branch_at_the_root_is_sent_to_the_page_to_stay_inside_i
     }
 
     // A CSS step is never confined by path.
-    page.locator("#panel").locator("p").count().await.unwrap();
-    let sent = evaluated(&mock).pop().unwrap();
+    page.locator("#panel")
+        .locator("p")
+        .count()
+        .await
+        .expect("count should succeed");
+    let sent = evaluated(&mock)
+        .pop()
+        .expect("collection should be non-empty");
     assert!(sent.contains(r#""confine":false"#), "{sent}");
     assert!(!sent.contains(r#""confine":true"#), "{sent}");
 }
@@ -163,11 +176,13 @@ async fn a_locator_shows_the_selector_as_written_and_the_page_gets_xpath() {
     answer_every_script_with(&mock, json!(1));
 
     let locator = page.locator("button:contains(\"Go on\")");
-    locator.count().await.unwrap();
+    locator.count().await.expect("count should succeed");
 
     // `Display` is what errors and reports show: the text the user wrote.
     assert_eq!(locator.to_string(), "button:contains(\"Go on\")");
-    let sent = evaluated(&mock).pop().unwrap();
+    let sent = evaluated(&mock)
+        .pop()
+        .expect("collection should be non-empty");
     assert!(sent.contains(r#""kind":"xpath""#), "{sent}");
     assert!(!sent.contains(":contains("), "{sent}");
 }
@@ -227,12 +242,18 @@ async fn evaluate_drops_the_return_keyword_of_the_last_line_like_python() {
     let (page, mock) = quick_page().await;
     answer_every_script_with(&mock, json!(2));
 
-    page.evaluate("return document.title").await.unwrap();
+    page.evaluate("return document.title")
+        .await
+        .expect("evaluate script on page");
     page.evaluate("const a = 1;\n  return a + 1;\n")
         .await
-        .unwrap();
-    page.evaluate("document.title").await.unwrap();
-    page.evaluate("(() => {\n  return 5;\n})()").await.unwrap();
+        .expect("evaluate script on page");
+    page.evaluate("document.title")
+        .await
+        .expect("evaluate script on page");
+    page.evaluate("(() => {\n  return 5;\n})()")
+        .await
+        .expect("evaluate script on page");
 
     assert_eq!(
         evaluated(&mock),
@@ -261,8 +282,12 @@ async fn goto_if_not_url_stays_put_on_the_page_it_is_already_on() {
     let (page, mock) = quick_page().await;
     answer_every_script_with(&mock, json!("https://example.com/"));
 
-    page.goto_if_not_url("https://example.com").await.unwrap();
-    page.goto_if_not_url("example.com/").await.unwrap();
+    page.goto_if_not_url("https://example.com")
+        .await
+        .expect("goto if not url should succeed");
+    page.goto_if_not_url("example.com/")
+        .await
+        .expect("goto if not url should succeed");
 
     assert!(navigations(&mock).is_empty(), "{:?}", navigations(&mock));
 }
@@ -272,7 +297,9 @@ async fn goto_if_not_url_navigates_when_the_page_differs() {
     let (page, mock) = quick_page().await;
     answer_every_script_with(&mock, json!("https://example.com/a"));
 
-    page.goto_if_not_url("https://example.com/b").await.unwrap();
+    page.goto_if_not_url("https://example.com/b")
+        .await
+        .expect("goto if not url should succeed");
 
     assert_eq!(navigations(&mock), ["https://example.com/b"]);
 }
@@ -287,7 +314,7 @@ async fn goto_if_not_url_ignores_what_a_search_engine_tacks_on() {
 
     page.goto_if_not_url("https://www.bing.com/search?q=SeleniumBase")
         .await
-        .unwrap();
+        .expect("goto if not url should succeed");
 
     assert!(navigations(&mock).is_empty(), "{:?}", navigations(&mock));
 }
@@ -310,9 +337,17 @@ async fn the_active_element_is_named_by_a_selector_and_found_again_through_it() 
         )
     });
 
-    assert_eq!(page.active_element_css().await.unwrap(), "input#email");
     assert_eq!(
-        page.active_element().await.unwrap().to_string(),
+        page.active_element_css()
+            .await
+            .expect("active element css should succeed"),
+        "input#email"
+    );
+    assert_eq!(
+        page.active_element()
+            .await
+            .expect("active element should succeed")
+            .to_string(),
         "input#email"
     );
 
@@ -341,7 +376,11 @@ async fn the_viewport_rect_is_the_window_relative_rectangle() {
         })
     });
 
-    let rect = page.locator("#box").viewport_rect().await.unwrap();
+    let rect = page
+        .locator("#box")
+        .viewport_rect()
+        .await
+        .expect("viewport rect should succeed");
 
     assert_eq!(
         (rect.x, rect.y, rect.width, rect.height),
@@ -373,13 +412,18 @@ async fn click_and_hold_presses_waits_and_releases_at_the_centre() {
     page.locator("#drag")
         .click_and_hold(Duration::from_millis(250))
         .await
-        .unwrap();
+        .expect("click and hold should succeed");
 
     assert!(started.elapsed() >= Duration::from_millis(250));
     let events: Vec<_> = mock
         .calls_to("Input.dispatchMouseEvent")
         .into_iter()
-        .map(|call| call.params["type"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["type"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(events, ["mouseMoved", "mousePressed", "mouseReleased"]);
 }
@@ -411,7 +455,7 @@ async fn all_waiting_waits_for_the_first_match_and_then_returns_every_match() {
         .locator("li")
         .all_waiting()
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
 
     assert_eq!(found.len(), 3);
     assert_eq!(found[2].to_string(), "li [nth=2]");
@@ -429,7 +473,11 @@ async fn all_waiting_gives_an_empty_list_when_nothing_ever_matches() {
         })
     });
 
-    let found = page.locator("li").all_waiting().await.unwrap();
+    let found = page
+        .locator("li")
+        .all_waiting()
+        .await
+        .expect("all waiting should succeed");
 
     assert!(found.is_empty());
 }
@@ -453,9 +501,11 @@ async fn flash_with_passes_the_colour_and_the_duration_to_the_page() {
     page.locator("#logo")
         .flash_with("#44CC88", Duration::from_millis(1500))
         .await
-        .unwrap();
+        .expect("flash with should succeed");
 
-    let sent = evaluated(&mock).pop().unwrap();
+    let sent = evaluated(&mock)
+        .pop()
+        .expect("collection should be non-empty");
     assert!(
         sent.contains(r##"__sbcdp.flash(el, "#44CC88", 1500)"##),
         "{sent}"
@@ -520,10 +570,22 @@ fn every_permission_python_grants_is_known_and_named_once() {
 async fn grant_all_permissions_asks_for_every_kind_for_all_origins() {
     let (browser, mock) = Browser::new_mocked();
 
-    browser.grant_all_permissions().await.unwrap();
+    browser
+        .grant_all_permissions()
+        .await
+        .expect("grant all permissions should succeed");
 
-    let call = mock.calls_to("Browser.grantPermissions").pop().unwrap();
-    assert_eq!(call.params["permissions"].as_array().unwrap().len(), 23);
+    let call = mock
+        .calls_to("Browser.grantPermissions")
+        .pop()
+        .expect("collection should be non-empty");
+    assert_eq!(
+        call.params["permissions"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        23
+    );
     assert!(call.params.get("origin").is_none(), "{}", call.params);
 }
 
@@ -534,9 +596,12 @@ async fn permissions_can_be_granted_for_one_origin() {
     browser
         .grant_permissions_for("https://example.com", &[Permission::Camera])
         .await
-        .unwrap();
+        .expect("grant permissions for should succeed");
 
-    let call = mock.calls_to("Browser.grantPermissions").pop().unwrap();
+    let call = mock
+        .calls_to("Browser.grantPermissions")
+        .pop()
+        .expect("collection should be non-empty");
     assert_eq!(call.params["permissions"], json!(["videoCapture"]));
     assert_eq!(call.params["origin"], "https://example.com");
 }
@@ -553,14 +618,20 @@ async fn setting_the_locale_also_sets_the_accept_language_the_page_reports() {
     let reply = json!({ "userAgent": "Mozilla/5.0 Test", "metadata": metadata });
     mock.on("Runtime.evaluate", move |_| Ok(value(reply.clone())));
 
-    page.emulation().locale("de-DE").await.unwrap();
+    page.emulation()
+        .locale("de-DE")
+        .await
+        .expect("locale should succeed");
 
-    let locale = mock.calls_to("Emulation.setLocaleOverride").pop().unwrap();
+    let locale = mock
+        .calls_to("Emulation.setLocaleOverride")
+        .pop()
+        .expect("collection should be non-empty");
     assert_eq!(locale.params["locale"], "de-DE");
     let agent = mock
         .calls_to("Emulation.setUserAgentOverride")
         .pop()
-        .unwrap();
+        .expect("collection should be non-empty");
     assert_eq!(agent.params["userAgent"], "Mozilla/5.0 Test");
     assert_eq!(agent.params["acceptLanguage"], "de-DE");
     // The client hints the page had stay as they were.
@@ -576,12 +647,15 @@ async fn setting_the_locale_keeps_working_on_a_page_without_client_hints() {
         ))
     });
 
-    page.emulation().locale("fr-FR").await.unwrap();
+    page.emulation()
+        .locale("fr-FR")
+        .await
+        .expect("locale should succeed");
 
     let agent = mock
         .calls_to("Emulation.setUserAgentOverride")
         .pop()
-        .unwrap();
+        .expect("collection should be non-empty");
     assert_eq!(agent.params["acceptLanguage"], "fr-FR");
     assert!(agent.params.get("userAgentMetadata").is_none());
 }
@@ -594,9 +668,17 @@ async fn setting_the_locale_keeps_working_on_a_page_without_client_hints() {
 async fn the_origin_and_the_locale_code_are_what_the_page_reports() {
     let (page, mock) = quick_page().await;
     answer_every_script_with(&mock, json!("https://example.test"));
-    assert_eq!(page.origin().await.unwrap(), "https://example.test");
+    assert_eq!(
+        page.origin().await.expect("origin should succeed"),
+        "https://example.test"
+    );
     answer_every_script_with(&mock, json!("en-GB"));
-    assert_eq!(page.locale_code().await.unwrap(), "en-GB");
+    assert_eq!(
+        page.locale_code()
+            .await
+            .expect("locale code should succeed"),
+        "en-GB"
+    );
 
     let sent = evaluated(&mock);
     assert_eq!(sent[0], "window.location.origin");
@@ -618,7 +700,10 @@ async fn the_screen_rect_describes_the_display_not_the_window() {
         }),
     );
 
-    let screen = page.screen_rect().await.unwrap();
+    let screen = page
+        .screen_rect()
+        .await
+        .expect("screen rect should succeed");
 
     assert_eq!((screen.width, screen.height), (1920.0, 1080.0));
     assert_eq!((screen.avail_width, screen.avail_height), (1920.0, 1055.0));
@@ -632,7 +717,9 @@ async fn clicking_the_active_element_calls_click_on_the_focused_one() {
     let (page, mock) = quick_page().await;
     answer_every_script_with(&mock, Value::Null);
 
-    page.click_active_element().await.unwrap();
+    page.click_active_element()
+        .await
+        .expect("click active element should succeed");
 
     let sent = evaluated(&mock);
     assert_eq!(sent.len(), 1, "{sent:?}");
@@ -666,7 +753,7 @@ async fn numeric_text_waits_for_a_finite_number() {
         .with_timeout(Duration::from_secs(2))
         .numeric_text()
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert_eq!(got, "42.5");
 }
 
@@ -688,7 +775,7 @@ async fn highlight_if_visible_flashes_only_when_visible() {
             .locator("#hidden")
             .highlight_if_visible()
             .await
-            .unwrap()
+            .expect("highlight if visible should succeed")
     );
 
     mock.on("Runtime.evaluate", |params| {
@@ -704,18 +791,34 @@ async fn highlight_if_visible_flashes_only_when_visible() {
         }
         Ok(value(Value::Null))
     });
-    assert!(page.locator("#shown").highlight_if_visible().await.unwrap());
+    assert!(
+        page.locator("#shown")
+            .highlight_if_visible()
+            .await
+            .expect("highlight if visible should succeed")
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn headless_default_page_does_not_shift_evaluated_expressions() {
     let mock = MockCtrl::new();
-    let options = LaunchOptions::builder().headless(true).build().unwrap();
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
-    let page = browser.default_page().await.unwrap();
+    let options = LaunchOptions::builder()
+        .headless(true)
+        .build()
+        .expect("build instance");
+    let browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     answer_every_script_with(&mock, json!("Ready"));
 
-    let title = page.evaluate("document.title").await.unwrap();
+    let title = page
+        .evaluate("document.title")
+        .await
+        .expect("evaluate script on page");
     assert_eq!(title, json!("Ready"));
     assert!(
         mock.calls_to("Runtime.evaluate")
@@ -723,4 +826,46 @@ async fn headless_default_page_does_not_shift_evaluated_expressions() {
             .any(|call| call.params["expression"] == "navigator.userAgent")
     );
     assert_eq!(evaluated(&mock), ["document.title"]);
+}
+
+#[test_log::test(tokio::test)]
+async fn locator_text_content_and_single_round_trip_all_text_contents() {
+    let (page, mock) = quick_page().await;
+    mock.on("Runtime.evaluate", |params| {
+        let expr = params["expression"].as_str().unwrap_or_default();
+        if expr.contains("__sbcdp.resolve(") && expr.contains(".length > 0") {
+            return Ok(value(json!(true)));
+        }
+        if expr.contains("__sbcdp.resolve(") && expr.ends_with(".length") {
+            return Ok(value(json!(1)));
+        }
+        if expr.contains(".map(el => el.textContent ?? '')") {
+            return Ok(value(json!(["alpha", "hidden beta", "gamma"])));
+        }
+        if expr.contains("el.textContent ?? ''") {
+            return Ok(value(json!("hidden beta")));
+        }
+        Ok(value(Value::Null))
+    });
+
+    let one = page
+        .locator("#hidden")
+        .text_content()
+        .await
+        .expect("locator text_content should succeed");
+    assert_eq!(one, "hidden beta");
+
+    let before = mock.calls_to("Runtime.evaluate").len();
+    let all = page
+        .locator("li")
+        .all_text_contents()
+        .await
+        .expect("all_text_contents should succeed");
+    let after = mock.calls_to("Runtime.evaluate").len();
+    assert_eq!(all, vec!["alpha", "hidden beta", "gamma"]);
+    assert_eq!(
+        after - before,
+        1,
+        "all_text_contents must fetch all nodes in a single CDP round-trip"
+    );
 }

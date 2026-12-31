@@ -363,10 +363,13 @@ impl StepRunner for BaseCase {
             ScenarioStep::AssertText { css, contains } => sb.assert_text(contains, css).await,
             ScenarioStep::AssertElement { css } => sb.assert_element(css).await,
             ScenarioStep::WaitForText { css, text, timeout } => {
-                sb.wait_for_text(text, css, *timeout).await
+                sb.wait_for_text(text, css, std::time::Duration::from_secs(*timeout))
+                    .await
             }
             ScenarioStep::Sleep { seconds } => {
-                sb.sleep(*seconds).await;
+                let duration = std::time::Duration::try_from_secs_f64(*seconds)
+                    .unwrap_or(std::time::Duration::ZERO);
+                sb.sleep(duration).await;
                 Ok(())
             }
             ScenarioStep::Hover { css } => sb.hover(css).await,
@@ -583,17 +586,22 @@ mod tests {
 
     #[test]
     fn every_documented_action_parses_and_keeps_its_name() {
-        let scenario = Scenario::from_json(EVERY_STEP).unwrap();
+        let scenario = Scenario::from_json(EVERY_STEP).expect("parse from JSON");
         assert_eq!(scenario.name, "all");
         assert_eq!(scenario.steps.len(), 40);
         let names: Vec<String> = scenario.steps.iter().map(ScenarioStep::action).collect();
-        let written: Vec<String> =
-            serde_json::from_str::<serde_json::Value>(EVERY_STEP).unwrap()["steps"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|step| step["action"].as_str().unwrap().to_owned())
-                .collect();
+        let written: Vec<String> = serde_json::from_str::<serde_json::Value>(EVERY_STEP)
+            .expect("parse JSON string")["steps"]
+            .as_array()
+            .expect("parse JSON string")
+            .iter()
+            .map(|step| {
+                step["action"]
+                    .as_str()
+                    .expect("JSON value should be a string")
+                    .to_owned()
+            })
+            .collect();
         assert_eq!(names, written);
     }
 
@@ -601,18 +609,19 @@ mod tests {
     fn a_scenario_written_in_any_language_parses_to_the_same_steps() {
         use crate::utils::translate::{Language, scenario::translate_scenario};
 
-        let english = Scenario::from_json(EVERY_STEP).unwrap();
+        let english = Scenario::from_json(EVERY_STEP).expect("parse from JSON");
         for language in Language::ALL {
-            let written = translate_scenario(EVERY_STEP, language).unwrap();
+            let written = translate_scenario(EVERY_STEP, language)
+                .expect("translate scenario should succeed");
             assert!(
                 written.unknown.is_empty(),
                 "{language}: {:?}",
                 written.unknown
             );
-            let scenario = Scenario::from_json(&written.text).unwrap();
+            let scenario = Scenario::from_json(&written.text).expect("parse from JSON");
             assert_eq!(
-                serde_json::to_value(&scenario).unwrap(),
-                serde_json::to_value(&english).unwrap(),
+                serde_json::to_value(&scenario).expect("serialize to JSON value"),
+                serde_json::to_value(&english).expect("serialize to JSON value"),
                 "{language}"
             );
         }
@@ -620,11 +629,14 @@ mod tests {
 
     #[test]
     fn a_scenario_survives_a_trip_through_json() {
-        let scenario = Scenario::from_json(EVERY_STEP).unwrap();
-        let again = Scenario::from_json(&serde_json::to_string(&scenario).unwrap()).unwrap();
+        let scenario = Scenario::from_json(EVERY_STEP).expect("parse from JSON");
+        let again = Scenario::from_json(
+            &serde_json::to_string(&scenario).expect("serialize JSON to string"),
+        )
+        .expect("serialize JSON to string");
         assert_eq!(
-            serde_json::to_value(&scenario).unwrap(),
-            serde_json::to_value(&again).unwrap()
+            serde_json::to_value(&scenario).expect("serialize to JSON value"),
+            serde_json::to_value(&again).expect("serialize to JSON value")
         );
     }
 
@@ -636,7 +648,7 @@ mod tests {
                 {"action": "wait_for_text", "css": "h1", "text": "Hi", "timeout": 2}
             ]}"#,
         )
-        .unwrap();
+        .expect("parse from JSON");
         let timeouts: Vec<u64> = scenario
             .steps
             .iter()
@@ -651,12 +663,12 @@ mod tests {
     #[test]
     fn a_bad_scenario_is_rejected_with_a_message_that_names_the_problem() {
         let unknown = Scenario::from_json(r#"{"name": "n", "steps": [{"action": "levitate"}]}"#)
-            .unwrap_err()
+            .expect_err("Scenario::from_json should fail")
             .to_string();
         assert!(unknown.contains("levitate"), "{unknown}");
 
         let missing = Scenario::from_json(r#"{"name": "n", "steps": [{"action": "click"}]}"#)
-            .unwrap_err()
+            .expect_err("Scenario::from_json should fail")
             .to_string();
         assert!(missing.contains("css"), "{missing}");
 
@@ -675,7 +687,7 @@ mod tests {
                 {"action": "go_back"}
             ]}"##,
         )
-        .unwrap();
+        .expect("parse from JSON");
         let mut runner = FakeRunner::failing(&[2, 4]);
 
         let summary = run_steps(&mut runner, &scenario).await;
@@ -701,13 +713,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_scenario_where_everything_passes_is_a_success() {
-        let scenario =
-            Scenario::from_json(r#"{"name": "n", "steps": [{"action": "refresh"}]}"#).unwrap();
+        let scenario = Scenario::from_json(r#"{"name": "n", "steps": [{"action": "refresh"}]}"#)
+            .expect("parse from JSON");
         let summary = run_steps(&mut FakeRunner::failing(&[]), &scenario).await;
         assert!(summary.is_success());
         assert_eq!(summary.errors.len(), 0);
 
-        let empty = Scenario::from_json(r#"{"name": "none", "steps": []}"#).unwrap();
+        let empty =
+            Scenario::from_json(r#"{"name": "none", "steps": []}"#).expect("parse from JSON");
         let summary = run_steps(&mut FakeRunner::failing(&[]), &empty).await;
         assert_eq!((summary.total_steps, summary.passed_steps), (0, 0));
         assert!(summary.is_success());
@@ -726,10 +739,10 @@ mod tests {
             ],
             duration_secs: 1.5,
         };
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("dashboard.html");
-        write_dashboard(&summary, &path).unwrap();
-        let html = std::fs::read_to_string(&path).unwrap();
+        write_dashboard(&summary, &path).expect("write dashboard should succeed");
+        let html = std::fs::read_to_string(&path).expect("read file to string");
 
         assert!(html.contains("Scenario Dashboard"), "{html}");
         assert!(html.contains("&lt;b&gt;login&lt;/b&gt;"), "{html}");
@@ -763,13 +776,13 @@ mod tests {
 
     #[test]
     fn a_dashboard_that_cannot_be_written_names_the_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("file.txt");
-        std::fs::write(&file, "x").unwrap();
+        std::fs::write(&file, "x").expect("write test file");
         let path = file.join("d.html");
 
         let error = write_dashboard(&RunSummary::default(), &path)
-            .unwrap_err()
+            .expect_err("write dashboard should fail")
             .to_string();
         assert!(error.contains("d.html"), "{error}");
     }
@@ -787,8 +800,8 @@ mod tests {
         const PAGE: &str = r#"<!doctype html><title>Scenario</title>
             <h1 id="t">Welcome</h1><input id="name">
             <button id="go" onclick="document.getElementById('t').textContent='Hello '+document.getElementById('name').value">Go</button>"#;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let address = listener.local_addr().expect("read local socket address");
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { continue };
@@ -816,13 +829,15 @@ mod tests {
                 {{"action": "assert_element", "css": "#does-not-exist"}}
             ]}}"##
         ))
-        .unwrap();
+        .expect("parse from JSON");
 
         let mut sb = Box::pin(BaseCase::new(BrowserConfig::default()))
             .await
             .expect("Chrome starts");
-        let summary = run_scenario(&mut sb, &scenario).await.unwrap();
-        sb.quit().await.unwrap();
+        let summary = run_scenario(&mut sb, &scenario)
+            .await
+            .expect("run scenario should succeed");
+        sb.quit().await.expect("quit session");
 
         assert_eq!(summary.total_steps, 6);
         assert_eq!(summary.passed_steps, 5, "{:?}", summary.errors);

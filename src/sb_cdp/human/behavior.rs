@@ -760,7 +760,12 @@ mod tests {
     use crate::sb_cdp::human::behavior::*;
 
     fn person(seed: u64) -> Humanizer {
-        Humanizer::new(Behavior::builder().seed(seed).build().unwrap())
+        Humanizer::new(
+            Behavior::builder()
+                .seed(seed)
+                .build()
+                .expect("build instance"),
+        )
     }
 
     fn total(steps: &[Step]) -> Duration {
@@ -772,7 +777,11 @@ mod tests {
         for seed in 0..50 {
             let to = Point::new(612.5, 333.25);
             let path = person(seed).mouse_path(Point::new(10.0, 10.0), to, 60.0);
-            assert_eq!(path.last().unwrap().at, to, "seed {seed}");
+            assert_eq!(
+                path.last().expect("slice should be non-empty").at,
+                to,
+                "seed {seed}"
+            );
         }
     }
 
@@ -835,7 +844,7 @@ mod tests {
                     .overshoot(0.0)
                     .seed(seed)
                     .build()
-                    .unwrap(),
+                    .expect("build instance"),
             )
             .mouse_path(from, to, 60.0);
             let speeds: Vec<f64> = path
@@ -874,7 +883,7 @@ mod tests {
                     .overshoot(0.0)
                     .seed(seed)
                     .build()
-                    .unwrap(),
+                    .expect("build instance"),
             )
             .mouse_path(from, to, 60.0);
             let deviation = path.iter().map(|step| step.at.y.abs()).fold(0.0, f64::max);
@@ -897,7 +906,7 @@ mod tests {
                     .overshoot(0.0)
                     .seed(seed)
                     .build()
-                    .unwrap(),
+                    .expect("build instance"),
             )
             .mouse_path(Point::new(0.0, 0.0), to, 60.0);
             for step in &path[path.len() - 4..] {
@@ -908,7 +917,10 @@ mod tests {
 
     #[test]
     fn long_moves_sometimes_overshoot_and_short_ones_never_do() {
-        let always = Behavior::builder().overshoot(1.0).build().unwrap();
+        let always = Behavior::builder()
+            .overshoot(1.0)
+            .build()
+            .expect("build instance");
         let (from, far) = (Point::new(0.0, 0.0), Point::new(900.0, 0.0));
         let overshot = (0..20).filter(|seed| {
             let behavior = Behavior {
@@ -946,7 +958,7 @@ mod tests {
                 .overshoot(0.0)
                 .seed(5)
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         )
         .mouse_path(from, to, 60.0);
         let fast = Humanizer::new(
@@ -955,7 +967,7 @@ mod tests {
                 .overshoot(0.0)
                 .seed(5)
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         )
         .mouse_path(from, to, 60.0);
         assert!(total(&fast) < total(&slow));
@@ -1042,8 +1054,13 @@ mod tests {
     fn the_typing_speed_sets_the_mean_interval() {
         let text = "the quick brown fox jumps over the lazy dog ".repeat(60);
         for wpm in [30.0, 60.0, 120.0] {
-            let mut p =
-                Humanizer::new(Behavior::builder().typing_wpm(wpm).seed(9).build().unwrap());
+            let mut p = Humanizer::new(
+                Behavior::builder()
+                    .typing_wpm(wpm)
+                    .seed(9)
+                    .build()
+                    .expect("build instance"),
+            );
             let plan = p.typing_plan(&text);
             let (mean, _) = mean_and_deviation(&intervals(&plan, " ", &text));
             let expected = 12_000.0 / wpm;
@@ -1063,7 +1080,7 @@ mod tests {
                 .typing_variability(0.35)
                 .seed(1)
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         );
         let plan = p.typing_plan(&text);
         let (mean, deviation) = mean_and_deviation(&intervals(&plan, "", &text));
@@ -1079,7 +1096,7 @@ mod tests {
                 .typing_variability(0.0)
                 .seed(1)
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         );
         let (mean, deviation) = mean_and_deviation(&intervals(&p.typing_plan(&text), "", &text));
         assert!(deviation / mean < 0.35, "{}", deviation / mean);
@@ -1159,7 +1176,10 @@ mod tests {
     #[test]
     fn typos_are_corrected_so_the_result_is_always_the_original_text() {
         let text = "The Quick Brown Fox Jumps Over The Lazy Dog 0123 and so on";
-        let behavior = Behavior::builder().typo_rate(0.2).build().unwrap();
+        let behavior = Behavior::builder()
+            .typo_rate(0.2)
+            .build()
+            .expect("build instance");
         let mut typos = 0;
         for seed in 0..60 {
             let mut p = Humanizer::new(Behavior {
@@ -1181,7 +1201,11 @@ mod tests {
 
     #[test]
     fn a_typo_is_followed_by_a_pause_then_a_backspace_then_the_right_key() {
-        let behavior = Behavior::builder().typo_rate(0.2).seed(3).build().unwrap();
+        let behavior = Behavior::builder()
+            .typo_rate(0.2)
+            .seed(3)
+            .build()
+            .expect("build instance");
         let plan = Humanizer::new(behavior).typing_plan(&"abcdefghijklmnop".repeat(10));
         let at = plan
             .iter()
@@ -1274,7 +1298,10 @@ mod tests {
 
     #[test]
     fn a_wpm_becomes_the_mean_interval() {
-        let behavior = Behavior::builder().typing_wpm(60.0).build().unwrap();
+        let behavior = Behavior::builder()
+            .typing_wpm(60.0)
+            .build()
+            .expect("build instance");
         assert!((behavior.mean_keystroke_ms() - 200.0).abs() < 1e-9);
     }
 

@@ -381,14 +381,14 @@ mod tests {
             params: json!({}),
             session_id: None,
         };
-        let plain: Value = serde_json::from_str(&request.to_json()).unwrap();
+        let plain: Value = serde_json::from_str(&request.to_json()).expect("parse JSON string");
         assert_eq!(
             plain,
             json!({ "id": 7, "method": "Page.enable", "params": {} })
         );
 
         request.session_id = Some("S9".to_owned());
-        let addressed: Value = serde_json::from_str(&request.to_json()).unwrap();
+        let addressed: Value = serde_json::from_str(&request.to_json()).expect("parse JSON string");
         assert_eq!(addressed["sessionId"], "S9");
     }
 
@@ -403,11 +403,11 @@ mod tests {
             });
 
         link.hand_over("Page.enable", json!({}), Some(CHANNEL_SESSION))
-            .unwrap();
+            .expect("hand over should succeed");
         link.hand_over("DOM.enable", json!({}), Some("FRAME-SESSION"))
-            .unwrap();
+            .expect("hand over should succeed");
         link.hand_over("Browser.getVersion", json!({}), None)
-            .unwrap();
+            .expect("hand over should succeed");
 
         let sessions: Vec<Option<String>> =
             locked(&sent).iter().map(|r| r.session_id.clone()).collect();
@@ -423,13 +423,18 @@ mod tests {
         inbox.event("Page.loadEventFired", json!({}), None);
         inbox
             .deliver(r#"{"method":"Network.dataReceived","params":{"requestId":"1"}}"#)
-            .unwrap();
+            .expect("deliver should succeed");
         inbox
             .deliver(r#"{"method":"DOM.updated","params":{},"sessionId":"OTHER"}"#)
-            .unwrap();
+            .expect("deliver should succeed");
 
         let sessions: Vec<Option<String>> = (0..3)
-            .map(|_| events.try_recv().unwrap().session_id)
+            .map(|_| {
+                events
+                    .try_recv()
+                    .expect("receive channel message")
+                    .session_id
+            })
             .collect();
         assert_eq!(
             sessions,
@@ -502,13 +507,16 @@ mod tests {
                 None,
             )
             .await
-            .unwrap();
+            .expect("send ordered should succeed");
 
         assert_eq!(
             results,
             [json!({ "n": 1 }), json!({ "n": 2 }), json!({ "n": 3 })]
         );
-        assert_eq!(agent.await.unwrap(), ["A.one", "A.two", "A.three"]);
+        assert_eq!(
+            agent.await.expect("agent should succeed"),
+            ["A.one", "A.two", "A.three"]
+        );
         assert_eq!(most.load(Ordering::SeqCst), 1, "never two at once");
     }
 

@@ -32,7 +32,7 @@ fn all_46_clients_lifecycle_install_conflict_repair_upgrade_uninstall() {
                     .join("Google")
                     .join("AndroidStudio2025.1"),
             )
-            .unwrap();
+            .expect("create directory");
         }
         let user_path = client.user_path(&sb.env).expect("mac user_path");
         // Install
@@ -108,7 +108,8 @@ fn audited_client_formats_and_fallback_detection() {
 
     // OpenClaw nested mcp.servers
     assert_eq!(sb.install(&["openclaw"], |_| {}).code, 0);
-    let openclaw_json: Value = serde_json::from_str(&read(&sb.user(Client::Openclaw))).unwrap();
+    let openclaw_json: Value =
+        serde_json::from_str(&read(&sb.user(Client::Openclaw))).expect("parse JSON string");
     assert!(openclaw_json["mcp"]["servers"]["seleniumbase"].is_object());
 
     // Mistral Vibe TOML [[mcp_servers]] array
@@ -122,7 +123,8 @@ fn audited_client_formats_and_fallback_detection() {
 
     // Copilot CLI LayoutKind::Copilot
     assert_eq!(sb.install(&["copilot"], |_| {}).code, 0);
-    let copilot_json: Value = serde_json::from_str(&read(&sb.user(Client::Copilot))).unwrap();
+    let copilot_json: Value =
+        serde_json::from_str(&read(&sb.user(Client::Copilot))).expect("parse JSON string");
     assert_eq!(copilot_json["mcpServers"]["seleniumbase"]["type"], "local");
     assert_eq!(
         copilot_json["mcpServers"]["seleniumbase"]["tools"],
@@ -140,7 +142,8 @@ fn audited_client_formats_and_fallback_detection() {
     sb.put(&omp_legacy, "{}\n");
     assert_eq!(Client::Omp.user_path(&sb.env), Some(omp_legacy));
     assert_eq!(sb.install(&["omp"], |_| {}).code, 0);
-    let omp_json: Value = serde_json::from_str(&read(&sb.user(Client::Omp))).unwrap();
+    let omp_json: Value =
+        serde_json::from_str(&read(&sb.user(Client::Omp))).expect("parse JSON string");
     assert_eq!(omp_json["mcpServers"]["seleniumbase"]["type"], "stdio");
 
     // Kimi legacy ~/.kimi/mcp.json fallback
@@ -151,15 +154,17 @@ fn audited_client_formats_and_fallback_detection() {
     // Kiro detects kiro-cli on PATH
     let mut sb2 = Sandbox::mac();
     let bin_dir = sb2._dir.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
+    fs::create_dir_all(&bin_dir).expect("create directory");
     let kiro_cli = bin_dir.join("kiro-cli");
-    fs::write(&kiro_cli, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::write(&kiro_cli, "#!/bin/sh\nexit 0\n").expect("write test file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let mut perms = fs::metadata(&kiro_cli).unwrap().permissions();
+        let mut perms = fs::metadata(&kiro_cli)
+            .expect("read file metadata")
+            .permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(&kiro_cli, perms).unwrap();
+        fs::set_permissions(&kiro_cli, perms).expect("set file permissions");
     }
     sb2.env.path = Some(bin_dir.into_os_string());
     assert!(Client::Kiro.detected(&sb2.env));
@@ -346,8 +351,8 @@ fn run_audit(sb: &Sandbox, client_names: &[&str], json: bool) -> Outcome {
     let code = audit(&sb.env, &request, &mut out, &mut err);
     Outcome {
         code,
-        out: String::from_utf8(out).unwrap(),
-        err: String::from_utf8(err).unwrap(),
+        out: String::from_utf8(out).expect("decode UTF-8"),
+        err: String::from_utf8(err).expect("decode UTF-8"),
     }
 }
 
@@ -404,8 +409,18 @@ fn audit_reports_clean_machine_and_detects_missing_binary_and_malformed_config()
     let broken_json = run_audit(&sb, &[], true);
     assert_eq!(broken_json.code, 1, "{}", broken_json.out);
     let parsed: Value = serde_json::from_str(&broken_json.out).expect("valid audit JSON");
-    assert!(parsed["critical_count"].as_u64().unwrap() >= 1);
-    assert!(parsed["high_count"].as_u64().unwrap() >= 1);
+    assert!(
+        parsed["critical_count"]
+            .as_u64()
+            .expect("JSON value should be u64")
+            >= 1
+    );
+    assert!(
+        parsed["high_count"]
+            .as_u64()
+            .expect("JSON value should be u64")
+            >= 1
+    );
 
     let filtered_cursor = run_audit(&sb, &["cursor"], true);
     assert_eq!(filtered_cursor.code, 1);

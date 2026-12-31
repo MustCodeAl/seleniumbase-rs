@@ -30,7 +30,9 @@ async fn a_debug_bundle_lists_the_names_of_the_cookies_http_only_ones_too_and_no
     let driver = page_with_cookies();
     let mut sb = Box::pin(driver.base_case()).await;
 
-    let names = DevSession::cookie_names(&mut sb).await.unwrap();
+    let names = DevSession::cookie_names(&mut sb)
+        .await
+        .expect("DevSession::cookie_names should succeed");
 
     assert_eq!(names, ["sid", "theme"]);
 }
@@ -50,12 +52,15 @@ fn parse_plugins_subset_selects_operator_subset_and_refuses_unenabled() {
         .options("shield", json!({ "level": "strict" }));
 
     let omitted = Args::new(serde_json::Map::new());
-    assert_eq!(parse_plugins_subset(&omitted, &operator).unwrap(), None);
+    assert_eq!(
+        parse_plugins_subset(&omitted, &operator).expect("parse plugins subset should succeed"),
+        None
+    );
 
     let mut map = serde_json::Map::new();
     map.insert("plugins".to_owned(), json!(["shield", "shield"]));
     let subset = parse_plugins_subset(&Args::new(map), &operator)
-        .unwrap()
+        .expect("parse plugins subset should succeed")
         .expect("subset selected");
     assert_eq!(subset.enabled(), ["shield"]);
     assert_eq!(
@@ -66,13 +71,14 @@ fn parse_plugins_subset_selects_operator_subset_and_refuses_unenabled() {
     let mut empty_map = serde_json::Map::new();
     empty_map.insert("plugins".to_owned(), json!([]));
     let none = parse_plugins_subset(&Args::new(empty_map), &operator)
-        .unwrap()
+        .expect("parse plugins subset should succeed")
         .expect("empty subset");
     assert!(none.is_empty());
 
     let mut bad_map = serde_json::Map::new();
     bad_map.insert("plugins".to_owned(), json!(["tor"]));
-    let err = parse_plugins_subset(&Args::new(bad_map), &operator).unwrap_err();
+    let err = parse_plugins_subset(&Args::new(bad_map), &operator)
+        .expect_err("parse plugins subset should fail");
     assert!(
         matches!(&err, ToolError::InvalidArgument { name, .. } if name == "plugins"),
         "{err:?}"
@@ -179,7 +185,7 @@ async fn sb_with_pure_cdp(
 #[tokio::test]
 async fn sb_get_failed_requests_records_real_cdp_and_bidi_failures_and_errors_on_safari() {
     // 1. Pure CDP attached BaseCase records Network.* failures.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = sb_with_pure_cdp(dir.path()).await;
     mock.on("Runtime.evaluate", |_| {
         Ok(json!({ "result": { "value": { "supported": true, "checked": 0, "status_unknown": 0, "failed": [] } } }))
@@ -187,13 +193,13 @@ async fn sb_get_failed_requests_records_real_cdp_and_bidi_failures_and_errors_on
     let first = host
         .call(
             "get_failed_requests",
-            serde_json::from_value(json!({ "watch": true })).unwrap(),
+            serde_json::from_value(json!({ "watch": true })).expect("deserialize JSON value"),
         )
         .await
         .expect("watch succeeds on pure cdp BaseCase")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("deserialize JSON value");
     assert_eq!(first["watching"], true);
     mock.emit(
         "Network.loadingFailed",
@@ -205,10 +211,10 @@ async fn sb_get_failed_requests_records_real_cdp_and_bidi_failures_and_errors_on
             let res = host
                 .call("get_failed_requests", serde_json::Map::new())
                 .await
-                .unwrap()
+                .expect("invoke call")
                 .as_json()
                 .cloned()
-                .unwrap();
+                .expect("expected cloned option value");
             if res["recorded"]["total"] == 1 {
                 break res;
             }
@@ -227,7 +233,7 @@ async fn sb_get_failed_requests_records_real_cdp_and_bidi_failures_and_errors_on
 async fn sb_get_failed_requests_records_bidi_failures() {
     use crate::common::webdriver_mock::MockBidiServer;
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     // WebDriver BiDi BaseCase records network.responseCompleted >= 400 and network.fetchError.
     let bidi_server = MockBidiServer::start(|_| Ok(json!({}))).await;
     let bidi_driver = MockWebDriver::start(
@@ -258,13 +264,13 @@ async fn sb_get_failed_requests_records_bidi_failures() {
     let bidi_watch = bidi_host
         .call(
             "get_failed_requests",
-            serde_json::from_value(json!({ "watch": true })).unwrap(),
+            serde_json::from_value(json!({ "watch": true })).expect("deserialize JSON value"),
         )
         .await
         .expect("watch succeeds on BiDi BaseCase")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("deserialize JSON value");
     assert_eq!(bidi_watch["watching"], true);
     bidi_server.send_event(
         "network.responseCompleted",
@@ -280,10 +286,10 @@ async fn sb_get_failed_requests_records_bidi_failures() {
             let res = bidi_host
                 .call("get_failed_requests", serde_json::Map::new())
                 .await
-                .unwrap()
+                .expect("invoke call")
                 .as_json()
                 .cloned()
-                .unwrap();
+                .expect("expected cloned option value");
             if res["recorded"]["total"] == 1 {
                 break res;
             }
@@ -297,7 +303,7 @@ async fn sb_get_failed_requests_records_bidi_failures() {
 
 #[tokio::test]
 async fn sb_get_failed_requests_errors_on_plain_safari_webdriver() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     // Plain Safari WebDriver without CDP or BiDi returns a clear error on watch: true.
     let safari = MockWebDriver::start(json!({ "browserName": "safari" }), |request| {
         match (request.method.as_str(), request.path.as_str()) {
@@ -317,10 +323,10 @@ async fn sb_get_failed_requests_errors_on_plain_safari_webdriver() {
     let err = safari_host
         .call(
             "get_failed_requests",
-            serde_json::from_value(json!({ "watch": true })).unwrap(),
+            serde_json::from_value(json!({ "watch": true })).expect("deserialize JSON value"),
         )
         .await
-        .unwrap_err();
+        .expect_err("invalid JSON value should fail");
     assert!(
         err.to_string()
             .contains("Pure CDP, Chromium DevTools, or WebDriver BiDi"),
@@ -330,7 +336,7 @@ async fn sb_get_failed_requests_errors_on_plain_safari_webdriver() {
 
 #[tokio::test]
 async fn sb_and_driver_parity_tools_work_on_mocked_sessions() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = sb_with_pure_cdp(dir.path()).await;
     mock.reply("Page.captureScreenshot", json!({ "data": "UE5HIQ==" }));
     mock.reply("Page.printToPDF", json!({ "data": "JVBERg==" }));
@@ -346,12 +352,13 @@ async fn sb_and_driver_parity_tools_work_on_mocked_sessions() {
         .expect("get_devtools_endpoint")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("expected cloned option value");
     assert_eq!(endpoint["running"], true);
 
     host.call(
         "save_screenshot",
-        serde_json::from_value(json!({ "name": "full.png", "full_page": true })).unwrap(),
+        serde_json::from_value(json!({ "name": "full.png", "full_page": true }))
+            .expect("deserialize JSON value"),
     )
     .await
     .expect("full_page screenshot");
@@ -363,7 +370,7 @@ async fn sb_and_driver_parity_tools_work_on_mocked_sessions() {
     host.call(
         "print_to_pdf",
         serde_json::from_value(json!({ "name": "out.pdf", "landscape": true, "scale": 1.5 }))
-            .unwrap(),
+            .expect("deserialize JSON value"),
     )
     .await
     .expect("pdf with options");
@@ -377,18 +384,19 @@ async fn sb_and_driver_parity_tools_work_on_mocked_sessions() {
         .expect("web_vitals")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("expected cloned option value");
     assert_eq!(vitals["lcp_ms"], 900.0);
 }
 
 #[tokio::test]
 async fn sb_emulation_permissions_and_har_tools_work_on_mocked_cdp() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = sb_with_pure_cdp(dir.path()).await;
 
     host.call(
         "emulate_media",
-        serde_json::from_value(json!({ "media": "print", "color_scheme": "dark" })).unwrap(),
+        serde_json::from_value(json!({ "media": "print", "color_scheme": "dark" }))
+            .expect("deserialize JSON value"),
     )
     .await
     .expect("emulate_media");
@@ -399,7 +407,7 @@ async fn sb_emulation_permissions_and_har_tools_work_on_mocked_cdp() {
 
     host.call(
         "set_network_state",
-        serde_json::from_value(json!({ "state": "offline" })).unwrap(),
+        serde_json::from_value(json!({ "state": "offline" })).expect("deserialize JSON value"),
     )
     .await
     .expect("set_network_state");
@@ -410,7 +418,8 @@ async fn sb_emulation_permissions_and_har_tools_work_on_mocked_cdp() {
 
     host.call(
         "grant_permissions",
-        serde_json::from_value(json!({ "permissions": ["geolocation"] })).unwrap(),
+        serde_json::from_value(json!({ "permissions": ["geolocation"] }))
+            .expect("deserialize JSON value"),
     )
     .await
     .expect("grant_permissions");
@@ -425,20 +434,22 @@ async fn sb_emulation_permissions_and_har_tools_work_on_mocked_cdp() {
 
     host.call(
         "start_har",
-        serde_json::from_value(json!({ "include_content": false })).unwrap(),
+        serde_json::from_value(json!({ "include_content": false }))
+            .expect("deserialize JSON value"),
     )
     .await
     .expect("start_har");
     let stopped = host
         .call(
             "stop_har",
-            serde_json::from_value(json!({ "format": "har", "filename": "sb.har" })).unwrap(),
+            serde_json::from_value(json!({ "format": "har", "filename": "sb.har" }))
+                .expect("deserialize JSON value"),
         )
         .await
         .expect("stop_har")
         .as_json()
         .cloned()
-        .unwrap();
+        .expect("deserialize JSON value");
     assert_eq!(stopped["format"], "har");
 }
 

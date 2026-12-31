@@ -440,7 +440,7 @@ mod tests {
             kinds = ["image"]
             "#,
         )
-        .unwrap();
+        .expect("parse serialized payload");
 
         assert_eq!(selection.enabled(), ["shield", "block-resources"]);
         assert_eq!(
@@ -458,15 +458,20 @@ mod tests {
     fn a_json_object_reads_the_same_way() {
         let selection: PluginSelection =
             serde_json::from_str(r#"{"enable": ["shield"], "shield": {"level": "strict"}}"#)
-                .unwrap();
+                .expect("parse JSON string");
 
         assert_eq!(selection.enabled(), ["shield"]);
-        assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+        assert_eq!(
+            selection
+                .options_of("shield")
+                .expect("options of should succeed")["level"],
+            "strict"
+        );
     }
 
     #[test]
     fn an_empty_table_selects_nothing() {
-        let selection: PluginSelection = toml::from_str("").unwrap();
+        let selection: PluginSelection = toml::from_str("").expect("parse serialized payload");
         assert!(selection.is_empty());
         assert_eq!(selection, PluginSelection::new());
     }
@@ -522,7 +527,7 @@ mod tests {
             level = "strict"
             "#,
         )
-        .unwrap();
+        .expect("parse serialized payload");
 
         selection.set_enabled_keeping_options("crx");
         assert_eq!(selection.enabled(), ["crx"]);
@@ -531,11 +536,15 @@ mod tests {
             "the options wait for the flags"
         );
 
-        selection.apply_flags(&["shield"], &[] as &[&str]).unwrap();
+        selection
+            .apply_flags(&["shield"], &[] as &[&str])
+            .expect("apply flags should succeed");
         selection.prune_unused();
         assert_eq!(selection.enabled(), ["crx", "shield"]);
         assert_eq!(
-            selection.options_of("shield").unwrap()["level"],
+            selection
+                .options_of("shield")
+                .expect("options of should succeed")["level"],
             "strict",
             "the flag turned shield on again with the file's level"
         );
@@ -566,7 +575,12 @@ mod tests {
         selection.extend(&other);
 
         assert_eq!(selection.enabled(), ["shield", "crx"]);
-        assert_eq!(selection.options_of("shield").unwrap()["level"], "strict");
+        assert_eq!(
+            selection
+                .options_of("shield")
+                .expect("options of should succeed")["level"],
+            "strict"
+        );
     }
 
     #[test]
@@ -619,14 +633,14 @@ mod tests {
             extra_block_hosts = ["tracker.example"]
             "#,
         )
-        .unwrap();
+        .expect("parse serialized payload");
 
         selection
             .apply_flags(
                 &["crx", "shield"],
                 &[r#"shield.level="strict""#, "crx.keep=true"],
             )
-            .unwrap();
+            .expect("apply flags should succeed");
 
         assert_eq!(selection.enabled(), ["shield", "crx"]);
         assert_eq!(
@@ -645,7 +659,9 @@ mod tests {
     fn no_flags_change_nothing() {
         let mut selection = PluginSelection::from_list("shield");
         let before = selection.clone();
-        selection.apply_flags::<&str, &str>(&[], &[]).unwrap();
+        selection
+            .apply_flags::<&str, &str>(&[], &[])
+            .expect("apply flags should succeed");
         assert_eq!(selection, before);
     }
 
@@ -666,7 +682,7 @@ mod tests {
                     "p.negative=-4",
                 ],
             )
-            .unwrap();
+            .expect("apply flags should succeed");
 
         assert_eq!(
             selection.options_of("p"),
@@ -688,7 +704,7 @@ mod tests {
         let mut selection = PluginSelection::from_list("block-resources");
         selection
             .apply_flags(&[] as &[&str], &[r#"block-resources.a.b="x=y""#])
-            .unwrap();
+            .expect("apply flags should succeed");
         assert_eq!(
             selection.options_of("block-resources"),
             Some(&json!({ "a.b": "x=y" })),
@@ -699,7 +715,7 @@ mod tests {
     fn flag_error(selection: &mut PluginSelection, plugins: &[&str], options: &[&str]) -> String {
         match selection
             .apply_flags(plugins, options)
-            .unwrap_err()
+            .expect_err("apply flags should fail")
             .into_kind()
         {
             crate::error::ErrorKind::InvalidConfig(message) => message,
@@ -775,7 +791,7 @@ mod tests {
         let mut selection = PluginSelection::new();
         selection
             .apply_flags(&["shield"], &[r#"shield.level="strict""#])
-            .unwrap();
+            .expect("apply flags should succeed");
     }
 
     #[test]
@@ -822,19 +838,23 @@ mod tests {
         PluginSelection::new()
             .enable("shield")
             .ensure_supported()
-            .unwrap();
+            .expect("ensure supported should succeed");
     }
 
     #[cfg(not(feature = "plugins"))]
     #[test]
     fn without_the_feature_a_selection_fails_closed_naming_the_feature() {
-        PluginSelection::new().ensure_supported().unwrap();
+        PluginSelection::new()
+            .ensure_supported()
+            .expect("ensure supported should succeed");
 
         for selection in [
             PluginSelection::new().enable("shield"),
             PluginSelection::new().options("shield", json!({})),
         ] {
-            let error = selection.ensure_supported().unwrap_err();
+            let error = selection
+                .ensure_supported()
+                .expect_err("ensure supported should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(message)
                 if message.contains("--features plugins-builtin")

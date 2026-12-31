@@ -434,7 +434,7 @@ mod tests {
     use crate::sb_cdp::plugin_hooks::*;
 
     fn options(builder: crate::sb_cdp::launch::LaunchOptionsBuilder) -> LaunchOptions {
-        builder.build().unwrap()
+        builder.build().expect("build instance")
     }
 
     #[test]
@@ -473,7 +473,8 @@ mod tests {
         );
         let mut options = original.clone();
 
-        apply_settings(&mut options, settings_of(&original)).unwrap();
+        apply_settings(&mut options, settings_of(&original))
+            .expect("apply settings should succeed");
 
         assert_eq!(options.extra_args, original.extra_args);
         assert_eq!(
@@ -501,7 +502,7 @@ mod tests {
         settings.proxy = Some("socks5://bob:pw@10.0.0.1:1080".to_owned());
         settings.headless = false;
 
-        apply_settings(&mut options, settings).unwrap();
+        apply_settings(&mut options, settings).expect("apply settings should succeed");
 
         assert_eq!(options.extra_args, ["--lang=de"]);
         assert_eq!(
@@ -509,7 +510,7 @@ mod tests {
             [std::path::PathBuf::from("/opt/extensions/b")]
         );
         assert_eq!(options.prefs["webkit.webprefs.default_font_size"], 22);
-        let proxy = options.proxy.as_ref().unwrap();
+        let proxy = options.proxy.as_ref().expect("expected Some value");
         assert_eq!(proxy.server(), "socks5://10.0.0.1:1080");
         assert_eq!(proxy.credentials(), Some(("bob", "pw")));
         assert!(!options.is_headless());
@@ -520,12 +521,12 @@ mod tests {
         let mut options = options(LaunchOptions::builder().proxy("proxy.example.com:8080"));
         let mut settings = settings_of(&options);
         settings.proxy = None;
-        apply_settings(&mut options, settings).unwrap();
+        apply_settings(&mut options, settings).expect("apply settings should succeed");
         assert!(options.proxy.is_none());
 
         let mut settings = settings_of(&options);
         settings.proxy = Some("user:pass@".to_owned());
-        let error = apply_settings(&mut options, settings).unwrap_err();
+        let error = apply_settings(&mut options, settings).expect_err("apply settings should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
@@ -539,7 +540,7 @@ mod tests {
             LaunchOptions::builder()
                 .arg("--mute-audio")
                 .proxy_pac_url("user:s3cret@http://pac.example/proxy.pac")
-                .proxy_bypass_list("localhost;*.internal".parse().unwrap()),
+                .proxy_bypass_list("localhost;*.internal".parse().expect("parse value")),
         );
 
         let settings = settings_of(&original);
@@ -554,7 +555,7 @@ mod tests {
             "the login is not shown"
         );
         let mut kept = original.clone();
-        apply_settings(&mut kept, settings).unwrap();
+        apply_settings(&mut kept, settings).expect("apply settings should succeed");
         assert_eq!(
             kept.extra_args,
             ["--mute-audio"],
@@ -566,7 +567,7 @@ mod tests {
         let mut settings = settings_of(&original);
         settings.args.retain(|arg| !arg.starts_with("--proxy-"));
         let mut removed = original.clone();
-        apply_settings(&mut removed, settings).unwrap();
+        apply_settings(&mut removed, settings).expect("apply settings should succeed");
         assert!(removed.proxy_pac_url.is_none(), "a plugin removed it");
         assert!(removed.proxy_bypass_list.is_empty(), "a plugin removed it");
     }
@@ -577,15 +578,16 @@ mod tests {
         use crate::base::plugins::PluginSelection;
 
         let tor = || {
-            crate::base::plugin_host_runtime::build(&PluginSelection::new().enable("tor")).unwrap()
+            crate::base::plugin_host_runtime::build(&PluginSelection::new().enable("tor"))
+                .expect("build instance")
         };
         for builder in [
             LaunchOptions::builder().proxy_pac_url("http://pac.example/proxy.pac"),
-            LaunchOptions::builder().proxy_bypass_list("*.onion".parse().unwrap()),
+            LaunchOptions::builder().proxy_bypass_list("*.onion".parse().expect("parse value")),
         ] {
             let error = before_launch(options(builder.plugins(tor())))
                 .await
-                .unwrap_err();
+                .expect_err("before launch should fail");
 
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
@@ -620,8 +622,10 @@ mod tests {
         assert!(headed.connecting && !headed.headless);
         assert!(!connect_context(&json!({})).headless);
 
-        let set = PluginSet::new().with(LaunchOnly).unwrap();
-        let error = SeleniumBaseError::from(set.check(&headed).unwrap_err());
+        let set = PluginSet::new()
+            .with(LaunchOnly)
+            .expect("register plugin in PluginSet");
+        let error = SeleniumBaseError::from(set.check(&headed).expect_err("check should fail"));
         assert!(error.to_string().contains("attaches"), "{error}");
         assert!(
             set.check(&launch_context(false, ConnectionMode::Launch))
@@ -647,12 +651,14 @@ mod tests {
     async fn a_plugin_cannot_make_a_launch_break_another_plugins_requirement() {
         let plugins = PluginSet::new()
             .with(Headless)
-            .unwrap()
+            .expect("register plugin in PluginSet")
             .with(LaunchOnly)
-            .unwrap();
+            .expect("register plugin in PluginSet");
         let options = options(LaunchOptions::builder().headless(false).plugins(plugins));
 
-        let error = before_launch(options).await.unwrap_err();
+        let error = before_launch(options)
+            .await
+            .expect_err("before launch should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "launch-only"),
@@ -664,7 +670,9 @@ mod tests {
     async fn without_plugins_the_options_are_kept_as_they_are() {
         let original = options(LaunchOptions::builder().arg("--mute-audio"));
 
-        let options = before_launch(original.clone()).await.unwrap();
+        let options = before_launch(original.clone())
+            .await
+            .expect("before_launch hook should succeed");
 
         assert_eq!(options.extra_args, original.extra_args);
         assert_eq!(options.headless, None);
@@ -694,7 +702,7 @@ mod tests {
         settings.enable_features = vec!["Foo".to_owned(), "Bar".to_owned(), "Foo".to_owned()];
         settings.disable_quic = true;
 
-        apply_settings(&mut options, settings).unwrap();
+        apply_settings(&mut options, settings).expect("apply settings should succeed");
         let args = args_of(&options);
 
         assert_eq!(
@@ -705,7 +713,7 @@ mod tests {
         assert_eq!(disabled.len(), 1, "{disabled:?}");
         let disabled_items: Vec<_> = disabled[0]
             .strip_prefix("--disable-features=")
-            .unwrap()
+            .expect("expected prefix should match")
             .split(',')
             .collect();
         assert_eq!(
@@ -725,7 +733,7 @@ mod tests {
         assert_eq!(enabled.len(), 1, "{enabled:?}");
         let enabled_items: Vec<_> = enabled[0]
             .strip_prefix("--enable-features=")
-            .unwrap()
+            .expect("expected prefix should match")
             .split(',')
             .collect();
         assert!(enabled_items.contains(&"Foo"), "{enabled_items:?}");
@@ -749,14 +757,14 @@ mod tests {
         settings.enable_features = vec!["Foo".to_owned()];
         settings.webrtc_policy = Some(seleniumbase_rs_plugin::WebRtcPolicy::DisableNonProxiedUdp);
 
-        apply_settings(&mut options, settings).unwrap();
+        apply_settings(&mut options, settings).expect("apply settings should succeed");
         let args = args_of(&options);
 
         let disabled = switches(&args, "--disable-features");
         assert_eq!(disabled.len(), 1, "{disabled:?}");
         let disabled_items: Vec<_> = disabled[0]
             .strip_prefix("--disable-features=")
-            .unwrap()
+            .expect("expected prefix should match")
             .split(',')
             .collect();
         assert!(
@@ -774,7 +782,7 @@ mod tests {
         assert_eq!(enabled.len(), 1, "{enabled:?}");
         let enabled_items: Vec<_> = enabled[0]
             .strip_prefix("--enable-features=")
-            .unwrap()
+            .expect("expected prefix should match")
             .split(',')
             .collect();
         assert!(
@@ -824,7 +832,7 @@ mod tests {
             let mut options = options(LaunchOptions::builder());
             let mut settings = settings_of(&options);
             settings.webrtc_policy = Some(policy);
-            apply_settings(&mut options, settings).unwrap();
+            apply_settings(&mut options, settings).expect("apply settings should succeed");
             switches(&args_of(&options), "--force-webrtc-ip-handling-policy")
                 .into_iter()
                 .map(str::to_owned)
@@ -861,7 +869,7 @@ mod tests {
             settings.webrtc_policy,
             Some(seleniumbase_rs_plugin::WebRtcPolicy::DefaultPublicInterfaceOnly)
         );
-        apply_settings(&mut options, settings).unwrap();
+        apply_settings(&mut options, settings).expect("apply settings should succeed");
 
         assert_eq!(
             options.webrtc,
@@ -888,8 +896,8 @@ mod tests {
 
         fn shielded(config: ShieldConfig) -> PluginSet {
             PluginSet::strict()
-                .with(Shield::new(config).unwrap())
-                .unwrap()
+                .with(Shield::new(config).expect("construct instance"))
+                .expect("register plugin in PluginSet")
         }
 
         #[tokio::test]
@@ -899,7 +907,7 @@ mod tests {
                 LaunchOptions::builder().headless(true).plugins(plugins),
             ))
             .await
-            .unwrap();
+            .expect("before_launch hook should succeed");
 
             let args = args_of(&launched);
 
@@ -913,7 +921,7 @@ mod tests {
             assert_eq!(disabled.len(), 1, "{disabled:?}");
             let disabled_items: Vec<_> = disabled[0]
                 .strip_prefix("--disable-features=")
-                .unwrap()
+                .expect("expected prefix should match")
                 .split(',')
                 .collect();
             for feat in ["Translate", "OptimizationHints", "MediaRouter"] {
@@ -940,7 +948,9 @@ mod tests {
                     .plugins(shielded(ShieldConfig::new())),
             );
 
-            let error = before_launch(kept).await.unwrap_err();
+            let error = before_launch(kept)
+                .await
+                .expect_err("before launch should fail");
 
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "shield"),
@@ -954,7 +964,9 @@ mod tests {
                     .user_data_dir("/var/profile")
                     .plugins(shielded(ShieldConfig::new().ephemeral_profile(false))),
             );
-            before_launch(allowed).await.unwrap();
+            before_launch(allowed)
+                .await
+                .expect("before_launch hook should succeed");
         }
     }
 }

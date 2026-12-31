@@ -622,10 +622,10 @@ mod tests {
         let since_epoch = |time: std::time::SystemTime| {
             i64::try_from(
                 time.duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
+                    .expect("compute elapsed duration")
                     .as_millis(),
             )
-            .unwrap()
+            .expect("convert value")
         };
         let before = since_epoch(std::time::SystemTime::now());
         let read = now_ms();
@@ -656,7 +656,8 @@ mod tests {
     }
 
     fn sink(dir: &Path) -> AllureSink {
-        AllureSink::with_sources(dir, Arc::new(|| NOW), counting_ids()).unwrap()
+        AllureSink::with_sources(dir, Arc::new(|| NOW), counting_ids())
+            .expect("AllureSink::with_sources should succeed")
     }
 
     fn rust_test(display: &str, id: &str) -> TestId {
@@ -687,14 +688,17 @@ mod tests {
     /// Every result in `dir`, in the order of their names.
     fn results(dir: &Path) -> Vec<Value> {
         let mut files: Vec<PathBuf> = fs::read_dir(dir)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry should succeed").path())
             .filter(|path| path.to_string_lossy().ends_with("-result.json"))
             .collect();
         files.sort();
         files
             .iter()
-            .map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap())
+            .map(|path| {
+                serde_json::from_slice(&fs::read(path).expect("read file bytes"))
+                    .expect("parse JSON bytes")
+            })
             .collect()
     }
 
@@ -708,7 +712,10 @@ mod tests {
 
     #[test]
     fn a_passing_test_is_a_result_with_labels_and_no_status_details() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = rust_test(
             "login_chrome::tests::test_login",
             "login_chrome.tests.test_login",
@@ -752,14 +759,18 @@ mod tests {
 
     #[test]
     fn a_failed_test_carries_its_message_trace_page_and_three_attachments() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        fs::write(logs.path().join(SCREENSHOT_FILE), PNG).unwrap();
-        fs::write(logs.path().join(PAGE_SOURCE_FILE), "<html>Login</html>").unwrap();
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
+        fs::write(logs.path().join(SCREENSHOT_FILE), PNG).expect("write test file");
+        fs::write(logs.path().join(PAGE_SOURCE_FILE), "<html>Login</html>")
+            .expect("write test file");
         fs::write(
             logs.path().join(BASIC_INFO_FILE),
             "Last Page: https://example.com/login",
         )
-        .unwrap();
+        .expect("write test file");
         let test = rust_test("shop::checkout", "shop.checkout");
         let error = SeleniumBaseError::assertion_failed("title".to_owned());
         let mut result = TestResult::new(
@@ -834,12 +845,15 @@ mod tests {
         let copied = dir
             .path()
             .join("00000000-0000-4000-8000-000000000001-screenshot-attachment.png");
-        assert_eq!(fs::read(copied).unwrap(), PNG);
+        assert_eq!(fs::read(copied).expect("read file bytes"), PNG);
     }
 
     #[test]
     fn a_skip_is_skipped_with_its_reason_and_no_trace() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = rust_test("shop::coupon", "shop.coupon");
         let result = TestResult::new(
             test.display.clone(),
@@ -861,7 +875,10 @@ mod tests {
 
     #[test]
     fn a_scenario_gets_feature_story_and_tag_labels() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = TestId::scenario(
             "features/login.feature",
             12,
@@ -894,7 +911,7 @@ mod tests {
 
     #[test]
     fn the_status_follows_the_error() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let test = rust_test("t::x", "t.x");
         let status = |status: TestStatus, kind: Option<&str>, error: Option<&SeleniumBaseError>| {
             let mut result = TestResult::new("t::x", status, 0.1, "m");
@@ -945,7 +962,10 @@ mod tests {
 
     #[test]
     fn a_broken_test_is_written_as_broken_with_its_error() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = rust_test("t::slow", "t.slow");
         let error = SeleniumBaseError::invalid_config("no such file".to_owned());
         let result = TestResult::new("t::slow", TestStatus::Failed, 0.1, error.to_string());
@@ -958,7 +978,10 @@ mod tests {
 
     #[test]
     fn an_untested_test_writes_nothing() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = rust_test("t::never", "t.never");
         let result = TestResult::new("t::never", TestStatus::Untested, 0.0, "");
         sink(dir.path()).finished(&finished(&test, &result, None, logs.path()));
@@ -967,7 +990,10 @@ mod tests {
 
     #[test]
     fn two_sinks_and_two_finishes_write_one_result_and_a_restart_writes_another() {
-        let (dir, logs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (dir, logs) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let test = rust_test("t::once", "t.once");
         let result = TestResult::new("t::once", TestStatus::Passed, 0.1, "ok");
         let (first, second) = (sink(dir.path()), sink(dir.path()));
@@ -993,16 +1019,20 @@ mod tests {
 
     #[test]
     fn the_environment_is_written_once_and_a_persons_own_file_is_kept() {
-        let (fresh, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (fresh, kept) = (
+            tempfile::tempdir().expect("create temp directory"),
+            tempfile::tempdir().expect("create temp directory"),
+        );
         let _ = sink(fresh.path());
-        let text = fs::read_to_string(fresh.path().join(ENVIRONMENT_FILE)).unwrap();
+        let text =
+            fs::read_to_string(fresh.path().join(ENVIRONMENT_FILE)).expect("read file to string");
         assert!(text.starts_with("framework=seleniumbase-rs\nversion="));
         assert!(text.contains(&format!("\nos={OS}\n")));
 
-        fs::write(kept.path().join(ENVIRONMENT_FILE), "team=qa\n").unwrap();
+        fs::write(kept.path().join(ENVIRONMENT_FILE), "team=qa\n").expect("write test file");
         let _ = sink(kept.path());
         assert_eq!(
-            fs::read_to_string(kept.path().join(ENVIRONMENT_FILE)).unwrap(),
+            fs::read_to_string(kept.path().join(ENVIRONMENT_FILE)).expect("read file to string"),
             "team=qa\n"
         );
     }

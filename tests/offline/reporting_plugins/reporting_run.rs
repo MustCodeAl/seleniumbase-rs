@@ -20,11 +20,11 @@ use seleniumbase_rs::{Result, SeleniumBaseError};
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake";
 
 fn open(root: &Path, key: &str) -> TestRun {
-    TestRun::open(root, ReportSettings::default(), RunKey::new(key)).unwrap()
+    TestRun::open(root, ReportSettings::default(), RunKey::new(key)).expect("open file or resource")
 }
 
 fn open_with(root: &Path, key: &str, settings: ReportSettings) -> TestRun {
-    TestRun::open(root, settings, RunKey::new(key)).unwrap()
+    TestRun::open(root, settings, RunKey::new(key)).expect("open file or resource")
 }
 
 fn boom() -> SeleniumBaseError {
@@ -35,7 +35,8 @@ fn boom() -> SeleniumBaseError {
 fn console() -> (Console, Arc<Mutex<String>>) {
     let printed = Arc::new(Mutex::new(String::new()));
     let sink = Arc::clone(&printed);
-    let console: Console = Arc::new(move |text: &str| sink.lock().unwrap().push_str(text));
+    let console: Console =
+        Arc::new(move |text: &str| sink.lock().expect("acquire mutex lock").push_str(text));
     (console, printed)
 }
 
@@ -96,7 +97,7 @@ impl PageEvidence for Page {
 }
 
 fn read(path: &Path) -> String {
-    fs::read_to_string(path).unwrap()
+    fs::read_to_string(path).expect("read file to string")
 }
 
 // ---------------------------------------------------------------------------
@@ -105,27 +106,27 @@ fn read(path: &Path) -> String {
 
 #[test]
 fn processes_with_the_key_of_a_run_share_it_and_another_key_starts_a_new_one() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let old = root.path().join("latest_logs/old");
-    fs::create_dir_all(&old).unwrap();
-    fs::write(old.join("screenshot.png"), b"x").unwrap();
+    fs::create_dir_all(&old).expect("create directory");
+    fs::write(old.join("screenshot.png"), b"x").expect("write test file");
 
     let first = open(root.path(), "A");
     assert!(!old.exists(), "a new run clears the logs of the last one");
     first
         .start(TestId::named("a::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     // Another process of the same run.
     let second = open(root.path(), "A");
     second
         .start(TestId::named("b::two"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(boom()))
-        .unwrap();
+        .expect("finish writer");
 
-    let results = first.snapshot().unwrap().results;
+    let results = first.snapshot().expect("snapshot should succeed").results;
     let seen: Vec<(&str, TestStatus)> = results
         .iter()
         .map(|result| (result.name.as_str(), result.status))
@@ -145,19 +146,25 @@ fn processes_with_the_key_of_a_run_share_it_and_another_key_starts_a_new_one() {
 
     // The next `cargo test` has another key: a new run, and clean logs.
     let third = open(root.path(), "B");
-    assert!(third.snapshot().unwrap().results.is_empty());
+    assert!(
+        third
+            .snapshot()
+            .expect("snapshot should succeed")
+            .results
+            .is_empty()
+    );
     assert!(!root.path().join("latest_logs/b.two").exists());
 }
 
 #[test]
 fn a_new_run_archives_the_logs_of_the_last_one_when_asked() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let first = open(root.path(), "A");
     first
         .start(TestId::named("a::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(boom()))
-        .unwrap();
+        .expect("finish writer");
 
     let archiving = ReportSettings {
         archive_logs: true,
@@ -166,15 +173,15 @@ fn a_new_run_archives_the_logs_of_the_last_one_when_asked() {
     let _second = open_with(root.path(), "B", archiving);
 
     let archives: Vec<_> = fs::read_dir(root.path().join("archived_logs"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+        .expect("read directory")
+        .map(|entry| entry.expect("entry should succeed").path())
         .collect();
     assert_eq!(archives.len(), 1);
     let archive = &archives[0];
     assert!(
         archive
             .file_name()
-            .unwrap()
+            .expect("path should have file name")
             .to_string_lossy()
             .starts_with("logs_")
     );
@@ -183,7 +190,7 @@ fn a_new_run_archives_the_logs_of_the_last_one_when_asked() {
     assert!(read(&archive.join("results.jsonl")).contains("a::one"));
     assert_eq!(
         fs::read_dir(root.path().join("latest_logs"))
-            .unwrap()
+            .expect("read directory")
             .count(),
         0
     );
@@ -192,13 +199,14 @@ fn a_new_run_archives_the_logs_of_the_last_one_when_asked() {
 #[cfg(unix)]
 #[test]
 fn a_latest_logs_that_is_a_symbolic_link_stops_the_run_and_deletes_nothing() {
-    let root = tempfile::tempdir().unwrap();
-    let elsewhere = tempfile::tempdir().unwrap();
-    fs::write(elsewhere.path().join("precious"), b"keep").unwrap();
-    std::os::unix::fs::symlink(elsewhere.path(), root.path().join("latest_logs")).unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
+    let elsewhere = tempfile::tempdir().expect("create temp directory");
+    fs::write(elsewhere.path().join("precious"), b"keep").expect("write test file");
+    std::os::unix::fs::symlink(elsewhere.path(), root.path().join("latest_logs"))
+        .expect("fs::symlink should succeed");
 
     let error = TestRun::open(root.path(), ReportSettings::default(), RunKey::new("A"))
-        .unwrap_err()
+        .expect_err("TestRun::open should fail")
         .to_string();
 
     assert!(error.contains("symbolic link"), "{error}");
@@ -207,7 +215,7 @@ fn a_latest_logs_that_is_a_symbolic_link_stops_the_run_and_deletes_nothing() {
 
 #[test]
 fn many_threads_and_two_handles_write_one_run_without_losing_a_line() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let a = open(root.path(), "A");
     let b = open(root.path(), "A");
 
@@ -218,14 +226,14 @@ fn many_threads_and_two_handles_write_one_run_without_losing_a_line() {
                 for case in 0..25_u32 {
                     let recorder = run
                         .start(TestId::named(&format!("t{thread}::case{case}")))
-                        .unwrap();
-                    recorder.finish(&Ok(())).unwrap();
+                        .expect("start session or service");
+                    recorder.finish(&Ok(())).expect("finish writer");
                 }
             });
         }
     });
 
-    let results = a.snapshot().unwrap().results;
+    let results = a.snapshot().expect("snapshot should succeed").results;
     assert_eq!(results.len(), 200);
     assert!(
         results
@@ -235,20 +243,20 @@ fn many_threads_and_two_handles_write_one_run_without_losing_a_line() {
     let lines = read(&root.path().join(".sbrs_run/results.jsonl"));
     assert_eq!(lines.lines().count(), 400, "a start and an end for each");
     for line in lines.lines() {
-        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        let value: serde_json::Value = serde_json::from_str(line).expect("parse JSON string");
         assert_eq!(value["v"], 1);
     }
 }
 
 #[test]
 fn files_of_a_newer_format_are_refused_with_the_folder_named() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let state = root.path().join(".sbrs_run");
-    fs::create_dir_all(&state).unwrap();
-    fs::write(state.join("run.json"), r#"{"v":2,"key":"A"}"#).unwrap();
+    fs::create_dir_all(&state).expect("create directory");
+    fs::write(state.join("run.json"), r#"{"v":2,"key":"A"}"#).expect("write test file");
 
     let error = TestRun::open(root.path(), ReportSettings::default(), RunKey::new("A"))
-        .unwrap_err()
+        .expect_err("TestRun::open should fail")
         .to_string();
 
     assert!(error.contains("format 2"), "{error}");
@@ -261,17 +269,20 @@ fn files_of_a_newer_format_are_refused_with_the_folder_named() {
 
 #[tokio::test]
 async fn a_failure_leaves_the_three_files_and_prints_the_fail_page() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let (console, printed) = console();
     let settings = ReportSettings {
         list_fail_page: true,
         ..ReportSettings::default()
     };
-    let run = TestRun::open_with_console(root.path(), settings, RunKey::new("A"), console).unwrap();
-    let mut recorder = run.start(TestId::named("shop::checkout")).unwrap();
+    let run = TestRun::open_with_console(root.path(), settings, RunKey::new("A"), console)
+        .expect("TestRun::open_with_console should succeed");
+    let mut recorder = run
+        .start(TestId::named("shop::checkout"))
+        .expect("start session or service");
 
     recorder.on_failure(&boom(), &Page::working()).await;
-    recorder.finish(&Err(boom())).unwrap();
+    recorder.finish(&Err(boom())).expect("finish writer");
 
     let dir = root.path().join("latest_logs/shop.checkout");
     let info = read(&dir.join("basic_test_info.txt"));
@@ -289,7 +300,10 @@ async fn a_failure_leaves_the_three_files_and_prints_the_fail_page() {
         info.contains("Exception: assertion failed: title\r\n"),
         "{info}"
     );
-    assert_eq!(fs::read(dir.join("screenshot.png")).unwrap(), PNG);
+    assert_eq!(
+        fs::read(dir.join("screenshot.png")).expect("read file bytes"),
+        PNG
+    );
     assert!(PNG.starts_with(b"\x89PNG"));
     let source = read(&dir.join("page_source.html"));
     assert!(
@@ -299,15 +313,19 @@ async fn a_failure_leaves_the_three_files_and_prints_the_fail_page() {
     assert!(
         printed
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .contains("=> Fail Page: https://example.com/login")
     );
 
-    let result = run.snapshot().unwrap().results.remove(0);
+    let result = run
+        .snapshot()
+        .expect("snapshot should succeed")
+        .results
+        .remove(0);
     assert_eq!(result.status, TestStatus::Failed);
     assert_eq!(result.message, "assertion failed: title");
     assert_eq!(result.log_dir.as_deref(), Some("latest_logs/shop.checkout"));
-    let failure = result.failure.unwrap();
+    let failure = result.failure.expect("failure should succeed");
     assert_eq!(failure.url.as_deref(), Some("https://example.com/login"));
     assert_eq!(failure.title.as_deref(), Some("Login"));
     assert_eq!(
@@ -322,15 +340,18 @@ async fn a_failure_leaves_the_three_files_and_prints_the_fail_page() {
 
 #[tokio::test]
 async fn no_screenshot_leaves_out_the_png_only_and_nothing_is_printed_unasked() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let (console, printed) = console();
     let settings = ReportSettings {
         no_screenshot: true,
         save_screenshot: true,
         ..ReportSettings::default()
     };
-    let run = TestRun::open_with_console(root.path(), settings, RunKey::new("A"), console).unwrap();
-    let mut recorder = run.start(TestId::named("t::t")).unwrap();
+    let run = TestRun::open_with_console(root.path(), settings, RunKey::new("A"), console)
+        .expect("TestRun::open_with_console should succeed");
+    let mut recorder = run
+        .start(TestId::named("t::t"))
+        .expect("start session or service");
 
     recorder.on_failure(&boom(), &Page::working()).await;
 
@@ -339,7 +360,7 @@ async fn no_screenshot_leaves_out_the_png_only_and_nothing_is_printed_unasked() 
     assert!(dir.join("page_source.html").is_file());
     assert!(dir.join("basic_test_info.txt").is_file());
     assert!(
-        printed.lock().unwrap().is_empty(),
+        printed.lock().expect("acquire mutex lock").is_empty(),
         "--lfp was not asked for"
     );
     drop(recorder);
@@ -347,35 +368,44 @@ async fn no_screenshot_leaves_out_the_png_only_and_nothing_is_printed_unasked() 
 
 #[tokio::test]
 async fn a_passing_test_gets_a_screenshot_only_when_asked() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let asked = ReportSettings {
         save_screenshot: true,
         ..ReportSettings::default()
     };
     let run = open_with(root.path(), "A", asked);
-    let mut recorder = run.start(TestId::named("p::one")).unwrap();
+    let mut recorder = run
+        .start(TestId::named("p::one"))
+        .expect("start session or service");
     recorder.on_success(&Page::working()).await;
-    recorder.finish(&Ok(())).unwrap();
+    recorder.finish(&Ok(())).expect("finish writer");
     assert!(
         root.path()
             .join("latest_logs/p.one/screenshot.png")
             .is_file()
     );
 
-    let unasked = tempfile::tempdir().unwrap();
+    let unasked = tempfile::tempdir().expect("create temp directory");
     let run = open(unasked.path(), "A");
-    let mut recorder = run.start(TestId::named("p::one")).unwrap();
+    let mut recorder = run
+        .start(TestId::named("p::one"))
+        .expect("start session or service");
     recorder.on_success(&Page::working()).await;
-    recorder.finish(&Ok(())).unwrap();
+    recorder.finish(&Ok(())).expect("finish writer");
     assert!(!unasked.path().join("latest_logs/p.one").exists());
-    assert_eq!(run.snapshot().unwrap().results[0].log_dir, None);
+    assert_eq!(
+        run.snapshot().expect("snapshot should succeed").results[0].log_dir,
+        None
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_page_that_never_answers_is_given_up_after_five_seconds_an_item() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
-    let mut recorder = run.start(TestId::named("h::hang")).unwrap();
+    let mut recorder = run
+        .start(TestId::named("h::hang"))
+        .expect("start session or service");
     let began = tokio::time::Instant::now();
 
     recorder.on_failure(&boom(), &Page::hanging()).await;
@@ -392,13 +422,21 @@ async fn a_page_that_never_answers_is_given_up_after_five_seconds_an_item() {
 
 #[test]
 fn a_skip_is_recorded_with_its_reason_and_is_not_a_failure() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
-    let recorder = run.start(TestId::named("s::later")).unwrap();
+    let recorder = run
+        .start(TestId::named("s::later"))
+        .expect("start session or service");
 
-    recorder.skip("no browser here").unwrap();
+    recorder
+        .skip("no browser here")
+        .expect("skip should succeed");
 
-    let result = run.snapshot().unwrap().results.remove(0);
+    let result = run
+        .snapshot()
+        .expect("snapshot should succeed")
+        .results
+        .remove(0);
     assert_eq!(result.status, TestStatus::Skipped);
     assert_eq!(result.message, "no browser here");
     assert!(result.passed());
@@ -412,7 +450,7 @@ fn a_skip_is_recorded_with_its_reason_and_is_not_a_failure() {
 
 #[test]
 fn a_dropped_recorder_writes_nothing_and_abandon_records_unreported() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
 
     // The test drops a recorder during a panic and checks that the drop writes nothing.
@@ -421,13 +459,18 @@ fn a_dropped_recorder_writes_nothing_and_abandon_records_unreported() {
         reason = "the test drops a recorder while a panic is unwinding"
     )]
     let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _recorder = run.start(TestId::named("p::boom")).unwrap();
+        let _recorder = run
+            .start(TestId::named("p::boom"))
+            .expect("start session or service");
         panic!("the test body panicked");
     }));
     assert!(panicked.is_err());
-    drop(run.start(TestId::named("p::forgot")).unwrap());
+    drop(
+        run.start(TestId::named("p::forgot"))
+            .expect("start session or service"),
+    );
 
-    let results = run.snapshot().unwrap().results;
+    let results = run.snapshot().expect("snapshot should succeed").results;
     assert_eq!(results.len(), 2, "{results:?}");
     assert!(
         results
@@ -444,10 +487,10 @@ fn a_dropped_recorder_writes_nothing_and_abandon_records_unreported() {
     );
 
     run.start(TestId::named("p::left"))
-        .unwrap()
+        .expect("start session or service")
         .abandon()
-        .unwrap();
-    let results = run.snapshot().unwrap().results;
+        .expect("abandon should succeed");
+    let results = run.snapshot().expect("snapshot should succeed").results;
     let left = results
         .iter()
         .find(|result| result.name == "p::left")
@@ -473,20 +516,22 @@ fn a_dropped_recorder_writes_nothing_and_abandon_records_unreported() {
 
 #[test]
 fn a_rerun_replaces_the_result_and_keeps_its_place() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
-    let first = run.start(TestId::named("r::flaky")).unwrap();
-    first.finish(&Err(boom())).unwrap();
+    let first = run
+        .start(TestId::named("r::flaky"))
+        .expect("start session or service");
+    first.finish(&Err(boom())).expect("finish writer");
     run.start(TestId::named("r::other"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("r::flaky"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
 
-    let results = run.snapshot().unwrap().results;
+    let results = run.snapshot().expect("snapshot should succeed").results;
     let seen: Vec<(&str, TestStatus)> = results
         .iter()
         .map(|r| (r.name.as_str(), r.status))
@@ -502,33 +547,38 @@ fn a_rerun_replaces_the_result_and_keeps_its_place() {
 
 #[test]
 fn a_test_that_has_started_is_untested_until_it_ends() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
-    let recorder = run.start(TestId::named("u::running")).unwrap();
+    let recorder = run
+        .start(TestId::named("u::running"))
+        .expect("start session or service");
 
     assert_eq!(
-        run.snapshot().unwrap().results[0].status,
+        run.snapshot().expect("snapshot should succeed").results[0].status,
         TestStatus::Untested
     );
-    assert!(!run.snapshot().unwrap().finished);
-    recorder.finish(&Ok(())).unwrap();
+    assert!(!run.snapshot().expect("snapshot should succeed").finished);
+    recorder.finish(&Ok(())).expect("finish writer");
     assert_eq!(
-        run.snapshot().unwrap().results[0].status,
+        run.snapshot().expect("snapshot should succeed").results[0].status,
         TestStatus::Passed
     );
 }
 
 #[test]
 fn the_folder_of_the_running_test_is_where_the_basecase_helpers_write() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
-    let recorder = run.start(TestId::named("q::logs")).unwrap();
+    let recorder = run
+        .start(TestId::named("q::logs"))
+        .expect("start session or service");
 
-    let dir = seleniumbase_rs::artifacts::ensure_test_logs_dir().unwrap();
+    let dir = seleniumbase_rs::artifacts::ensure_test_logs_dir()
+        .expect("artifacts::ensure_test_logs_dir should succeed");
 
     assert_eq!(dir, recorder.log_dir());
     assert!(dir.is_dir());
-    recorder.finish(&Ok(())).unwrap();
+    recorder.finish(&Ok(())).expect("finish writer");
 }
 
 #[test]
@@ -538,11 +588,11 @@ fn a_sink_hears_about_every_test() {
         fn started(&self, test: &TestId) {
             self.0
                 .lock()
-                .unwrap()
+                .expect("acquire mutex lock")
                 .push(format!("start {}", test.display));
         }
         fn finished(&self, finished: &FinishedTest<'_>) {
-            self.0.lock().unwrap().push(format!(
+            self.0.lock().expect("acquire mutex lock").push(format!(
                 "end {} {} error={}",
                 finished.result.name,
                 finished.result.status,
@@ -551,22 +601,22 @@ fn a_sink_hears_about_every_test() {
         }
     }
 
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
     let notes = Arc::new(Notes(Mutex::new(Vec::new())));
     run.add_sink(Arc::clone(&notes) as Arc<dyn RunSink>);
 
     run.start(TestId::named("n::pass"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("n::fail"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(boom()))
-        .unwrap();
+        .expect("finish writer");
 
     assert_eq!(
-        *notes.0.lock().unwrap(),
+        *notes.0.lock().expect("acquire mutex lock"),
         [
             "start n::pass",
             "end n::pass passed error=false",
@@ -582,19 +632,22 @@ fn a_sink_hears_about_every_test() {
 
 #[test]
 fn finalizing_turns_unfinished_tests_into_unreported_and_can_be_repeated() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         dashboard: true,
         html: Some("report.html".into()),
         ..ReportSettings::default()
     };
     let run = open_with(root.path(), "A", settings);
-    std::mem::forget(run.start(TestId::named("k::killed")).unwrap());
+    std::mem::forget(
+        run.start(TestId::named("k::killed"))
+            .expect("start session or service"),
+    );
     run.start(TestId::named("k::ok"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
-    fs::create_dir_all(root.path().join("latest_logs/empty")).unwrap();
+        .expect("finish writer");
+    fs::create_dir_all(root.path().join("latest_logs/empty")).expect("create directory");
 
     let live = read(&root.path().join("dashboard.html"));
     assert!(
@@ -603,7 +656,7 @@ fn finalizing_turns_unfinished_tests_into_unreported_and_can_be_repeated() {
     );
     assert!(live.contains("UNTESTED"));
 
-    let first = run.finalize().unwrap();
+    let first = run.finalize().expect("finalize should succeed");
 
     assert_eq!(first.summary.total, 2);
     assert_eq!((first.summary.passed, first.summary.unreported), (1, 1));
@@ -625,49 +678,49 @@ fn finalizing_turns_unfinished_tests_into_unreported_and_can_be_repeated() {
         !root.path().join("latest_logs/empty").exists(),
         "empty folders are removed"
     );
-    assert!(run.snapshot().unwrap().finished);
+    assert!(run.snapshot().expect("snapshot should succeed").finished);
 
-    let second = run.finalize().unwrap();
+    let second = run.finalize().expect("finalize should succeed");
     assert_eq!(second.summary, first.summary);
 }
 
 #[test]
 fn a_test_after_finalize_re_opens_the_run() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = open(root.path(), "A");
     run.start(TestId::named("a::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
-    run.finalize().unwrap();
-    assert!(run.snapshot().unwrap().finished);
+        .expect("finish writer");
+    run.finalize().expect("finalize should succeed");
+    assert!(run.snapshot().expect("snapshot should succeed").finished);
 
     let joined = open(root.path(), "A");
     joined
         .start(TestId::named("a::two"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
 
-    let snapshot = run.snapshot().unwrap();
+    let snapshot = run.snapshot().expect("snapshot should succeed");
     assert!(!snapshot.finished);
     assert_eq!(snapshot.results.len(), 2);
 }
 
 #[test]
 fn finalizing_archives_the_logs_when_asked() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         archive_logs: true,
         ..ReportSettings::default()
     };
     let run = open_with(root.path(), "A", settings);
     run.start(TestId::named("a::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(boom()))
-        .unwrap();
+        .expect("finish writer");
 
-    let outcome = run.finalize().unwrap();
+    let outcome = run.finalize().expect("finalize should succeed");
     let archive = outcome.archived.expect("the logs were archived");
     assert!(archive.join("a.one/basic_test_info.txt").is_file());
     assert!(archive.join("results.jsonl").is_file());
@@ -677,10 +730,13 @@ fn finalizing_archives_the_logs_when_asked() {
     );
 
     // Once is enough.
-    assert_eq!(run.finalize().unwrap().archived, None);
+    assert_eq!(
+        run.finalize().expect("finalize should succeed").archived,
+        None
+    );
     assert_eq!(
         fs::read_dir(root.path().join("archived_logs"))
-            .unwrap()
+            .expect("read directory")
             .count(),
         1
     );
@@ -688,8 +744,8 @@ fn finalizing_archives_the_logs_when_asked() {
 
 #[test]
 fn a_report_that_cannot_be_written_is_a_warning_not_an_error() {
-    let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("blocker"), b"x").unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
+    fs::write(root.path().join("blocker"), b"x").expect("write test file");
     let settings = ReportSettings {
         html: Some("blocker/report.html".into()),
         ..ReportSettings::default()
@@ -697,10 +753,10 @@ fn a_report_that_cannot_be_written_is_a_warning_not_an_error() {
     let run = open_with(root.path(), "A", settings);
 
     run.start(TestId::named("w::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
-    let outcome = run.finalize().unwrap();
+        .expect("finish writer");
+    let outcome = run.finalize().expect("finalize should succeed");
 
     assert_eq!(outcome.html, None);
     assert!(
@@ -725,14 +781,14 @@ fn a_report_that_cannot_be_written_is_a_warning_not_an_error() {
 #[cfg(not(feature = "allure"))]
 #[test]
 fn an_allure_folder_without_the_feature_is_a_warning() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         allure_dir: Some("allure-results".into()),
         ..ReportSettings::default()
     };
     let run = open_with(root.path(), "A", settings);
 
-    let outcome = run.finalize().unwrap();
+    let outcome = run.finalize().expect("finalize should succeed");
 
     assert!(
         outcome
@@ -799,7 +855,7 @@ fn the_report_table_of_the_settings_file_is_read() {
         dashboard = true
         "#,
     )
-    .unwrap();
+    .expect("parse serialized payload");
 
     let report = ReportSettings::from_settings_with(&settings, |_| None);
 
@@ -822,7 +878,7 @@ fn a_run_key_is_its_text_or_the_recent_run() {
 async fn the_finished_run_is_recorded_in_the_results_database_once_asked_for() {
     use seleniumbase_rs::storage::ResultStore;
 
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let settings = ReportSettings {
         with_db_reporting: true,
         db: Some("reports/results.db".into()),
@@ -831,30 +887,33 @@ async fn the_finished_run_is_recorded_in_the_results_database_once_asked_for() {
     };
     let run = open_with(root.path(), "D", settings);
     run.start(TestId::named("d::passes"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("d::fails"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Err(boom()))
-        .unwrap();
+        .expect("finish writer");
     run.start(TestId::named("d::skips"))
-        .unwrap()
+        .expect("start session or service")
         .skip("no browser")
-        .unwrap();
-    std::mem::forget(run.start(TestId::named("d::killed")).unwrap());
-    run.finalize().unwrap();
+        .expect("skip should succeed");
+    std::mem::forget(
+        run.start(TestId::named("d::killed"))
+            .expect("start session or service"),
+    );
+    run.finalize().expect("finalize should succeed");
 
     let id = run
         .record_to_database()
         .await
-        .unwrap()
+        .expect("record to database should succeed")
         .expect("reporting is on");
 
     let store = ResultStore::open(root.path().join("reports/results.db"))
         .await
-        .unwrap();
-    let stored = store.results(id).await.unwrap();
+        .expect("open file or resource");
+    let stored = store.results(id).await.expect("results should succeed");
     let seen: Vec<(&str, TestStatus)> =
         stored.iter().map(|r| (r.name.as_str(), r.status)).collect();
     assert_eq!(
@@ -866,59 +925,88 @@ async fn the_finished_run_is_recorded_in_the_results_database_once_asked_for() {
             ("d::killed", TestStatus::Failed)
         ]
     );
-    assert_eq!(store.run(id).await.unwrap().unwrap().environment, "staging");
+    assert_eq!(
+        store
+            .run(id)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present")
+            .environment,
+        "staging"
+    );
 
-    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().expect("create temp directory");
     let off = open(elsewhere.path(), "E");
     assert!(
-        off.record_to_database().await.unwrap().is_none(),
+        off.record_to_database()
+            .await
+            .expect("record to database should succeed")
+            .is_none(),
         "off unless asked"
     );
 }
 
 #[test]
 fn a_process_id_that_comes_round_again_does_not_join_an_old_run() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let first = open(root.path(), "cargo-ppid-4242");
     first
         .start(TestId::named("a::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
     let joined = open(root.path(), "cargo-ppid-4242");
     assert_eq!(
-        joined.snapshot().unwrap().results.len(),
+        joined
+            .snapshot()
+            .expect("snapshot should succeed")
+            .results
+            .len(),
         1,
         "a recent run is joined"
     );
 
     // The run is days old.
     let file = root.path().join(".sbrs_run/run.json");
-    let mut saved: serde_json::Value = serde_json::from_str(&read(&file)).unwrap();
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&read(&file)).expect("parse JSON string");
     saved["updated_at"] = "2020-01-01T00:00:00.000+00:00".into();
-    fs::write(&file, saved.to_string()).unwrap();
+    fs::write(&file, saved.to_string()).expect("write test file");
 
     let second = open(root.path(), "cargo-ppid-4242");
-    assert!(second.snapshot().unwrap().results.is_empty());
+    assert!(
+        second
+            .snapshot()
+            .expect("snapshot should succeed")
+            .results
+            .is_empty()
+    );
 }
 
 #[test]
 fn a_run_can_be_resumed_with_its_saved_settings_or_new_ones() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let saved = ReportSettings {
         html: Some("report.html".into()),
         ..ReportSettings::default()
     };
     let run = open_with(root.path(), "K", saved.clone());
     run.start(TestId::named("r::one"))
-        .unwrap()
+        .expect("start session or service")
         .finish(&Ok(()))
-        .unwrap();
+        .expect("finish writer");
 
-    let resumed = TestRun::resume(root.path(), None).unwrap();
+    let resumed = TestRun::resume(root.path(), None).expect("resume from checkpoint");
     assert_eq!(resumed.settings(), &saved);
-    assert_eq!(resumed.snapshot().unwrap().results.len(), 1);
-    let outcome = resumed.finalize().unwrap();
+    assert_eq!(
+        resumed
+            .snapshot()
+            .expect("snapshot should succeed")
+            .results
+            .len(),
+        1
+    );
+    let outcome = resumed.finalize().expect("finalize should succeed");
     assert_eq!(outcome.summary.total, 1);
     assert!(root.path().join("report.html").is_file());
 
@@ -926,11 +1014,14 @@ fn a_run_can_be_resumed_with_its_saved_settings_or_new_ones() {
         dashboard: true,
         ..ReportSettings::default()
     };
-    let again = TestRun::resume(root.path(), Some(changed.clone())).unwrap();
+    let again =
+        TestRun::resume(root.path(), Some(changed.clone())).expect("resume from checkpoint");
     assert_eq!(again.settings(), &changed);
 
-    let empty = tempfile::tempdir().unwrap();
-    let error = TestRun::resume(empty.path(), None).unwrap_err().to_string();
+    let empty = tempfile::tempdir().expect("create temp directory");
+    let error = TestRun::resume(empty.path(), None)
+        .expect_err("TestRun::resume should fail")
+        .to_string();
     assert!(error.contains("there is no test run in"), "{error}");
     assert!(error.contains(".sbrs_run"), "{error}");
     assert!(!empty.path().join(".sbrs_run").exists(), "nothing was made");

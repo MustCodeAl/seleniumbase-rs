@@ -357,7 +357,8 @@ mod tests {
         let tokens = tokens(&printed);
         assert_eq!(tokens.len(), 1, "{}", printed.out);
         assert_eq!(
-            decrypt_with_passphrase(tokens[0], "key-1").unwrap(),
+            decrypt_with_passphrase(tokens[0], "key-1")
+                .expect("decrypt with passphrase should succeed"),
             "plain-secret"
         );
         assert!(
@@ -394,7 +395,11 @@ mod tests {
         );
         let tokens = tokens(&printed);
         assert_eq!(tokens.len(), 1);
-        assert_eq!(decrypt_with_passphrase(tokens[0], "key-1").unwrap(), "c");
+        assert_eq!(
+            decrypt_with_passphrase(tokens[0], "key-1")
+                .expect("decrypt with passphrase should succeed"),
+            "c"
+        );
     }
 
     #[test]
@@ -406,8 +411,16 @@ mod tests {
         );
         let tokens = tokens(&printed);
         assert_eq!(tokens.len(), 2, "{}", printed.out);
-        assert_eq!(decrypt_with_passphrase(tokens[0], "key-1").unwrap(), "one");
-        assert_eq!(decrypt_with_passphrase(tokens[1], "key-1").unwrap(), "two");
+        assert_eq!(
+            decrypt_with_passphrase(tokens[0], "key-1")
+                .expect("decrypt with passphrase should succeed"),
+            "one"
+        );
+        assert_eq!(
+            decrypt_with_passphrase(tokens[1], "key-1")
+                .expect("decrypt with passphrase should succeed"),
+            "two"
+        );
     }
 
     #[test]
@@ -430,7 +443,8 @@ mod tests {
         let tokens = tokens(&printed);
         assert_eq!(tokens.len(), 2);
         assert_eq!(
-            decrypt_with_passphrase(tokens[1], "hunter2-passphrase").unwrap(),
+            decrypt_with_passphrase(tokens[1], "hunter2-passphrase")
+                .expect("decrypt with passphrase should succeed"),
             "other-secret"
         );
         for text in [&printed.out, &printed.err] {
@@ -456,7 +470,8 @@ mod tests {
             printed.err
         );
         assert_eq!(
-            decrypt_with_passphrase(tokens(&printed)[0], "k").unwrap(),
+            decrypt_with_passphrase(tokens(&printed)[0], "k")
+                .expect("decrypt with passphrase should succeed"),
             "text"
         );
     }
@@ -482,7 +497,8 @@ mod tests {
 
     #[test]
     fn a_token_is_asked_for_on_the_screen_and_the_text_comes_back() {
-        let token = encrypt_with_passphrase("plain-secret", "key-1").unwrap();
+        let token = encrypt_with_passphrase("plain-secret", "key-1")
+            .expect("encrypt with passphrase should succeed");
         let printed = run(
             &mut Script::visible(&[&token, "  ", "not a token", &token]),
             Some("key-1"),
@@ -512,7 +528,8 @@ mod tests {
 
     #[test]
     fn the_wrong_passphrase_prints_an_error_and_no_text() {
-        let token = encrypt_with_passphrase("plain-secret", "right").unwrap();
+        let token = encrypt_with_passphrase("plain-secret", "right")
+            .expect("encrypt with passphrase should succeed");
         let printed = run(&mut Script::visible(&[&token]), Some("wrong"), true);
         assert!(printed.err.contains("passphrase"), "{}", printed.err);
         assert!(!printed.out.contains("plain-secret"), "{}", printed.out);
@@ -520,7 +537,8 @@ mod tests {
 
     #[test]
     fn decrypt_asks_for_a_missing_passphrase_once_without_verifying() {
-        let token = encrypt_with_passphrase("plain-secret", "key-1").unwrap();
+        let token = encrypt_with_passphrase("plain-secret", "key-1")
+            .expect("encrypt with passphrase should succeed");
         let mut script = Script::visible(&[&token]);
         script.hidden.push_back(Some("key-1".to_owned()));
         let printed = run(&mut script, None, true);

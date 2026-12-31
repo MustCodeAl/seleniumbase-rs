@@ -381,8 +381,8 @@ fn list_lists_the_tests_and_counts_them() {
 #[test]
 fn list_touches_no_folder() {
     let fixture = Fixture::new();
-    std::fs::create_dir(fixture.path("latest_logs")).unwrap();
-    std::fs::write(fixture.path("latest_logs/old.txt"), "old").unwrap();
+    std::fs::create_dir(fixture.path("latest_logs")).expect("create directory");
+    std::fs::write(fixture.path("latest_logs/old.txt"), "old").expect("write test file");
     let output = fixture.run(&["test", "--list", "--archive-logs"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(fixture.path("latest_logs/old.txt").is_file());
@@ -392,14 +392,15 @@ fn list_touches_no_folder() {
 #[test]
 fn a_run_empties_the_latest_logs_unless_they_are_archived() {
     let fixture = Fixture::new();
-    std::fs::create_dir_all(fixture.path("latest_logs/test_one")).unwrap();
-    std::fs::write(fixture.path("latest_logs/test_one/screenshot.png"), "png").unwrap();
+    std::fs::create_dir_all(fixture.path("latest_logs/test_one")).expect("create directory");
+    std::fs::write(fixture.path("latest_logs/test_one/screenshot.png"), "png")
+        .expect("write test file");
     let output = fixture.run(&["test"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(fixture.path("latest_logs").is_dir());
     assert!(
         std::fs::read_dir(fixture.path("latest_logs"))
-            .unwrap()
+            .expect("read directory")
             .next()
             .is_none()
     );
@@ -409,18 +410,18 @@ fn a_run_empties_the_latest_logs_unless_they_are_archived() {
 #[test]
 fn archive_logs_moves_them_to_a_folder_named_by_the_time() {
     let fixture = Fixture::new();
-    std::fs::create_dir(fixture.path("latest_logs")).unwrap();
-    std::fs::write(fixture.path("latest_logs/old.txt"), "old").unwrap();
+    std::fs::create_dir(fixture.path("latest_logs")).expect("create directory");
+    std::fs::write(fixture.path("latest_logs/old.txt"), "old").expect("write test file");
     let output = fixture.run(&["test", "--archive_logs"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let archives: Vec<_> = std::fs::read_dir(fixture.path("archived_logs"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+        .expect("read directory")
+        .map(|entry| entry.expect("entry should succeed").path())
         .collect();
     assert_eq!(archives.len(), 1, "{archives:?}");
     let name = archives[0]
         .file_name()
-        .unwrap()
+        .expect("path should have file name")
         .to_string_lossy()
         .into_owned();
     assert!(
@@ -431,7 +432,7 @@ fn archive_logs_moves_them_to_a_folder_named_by_the_time() {
     assert!(archives[0].join("old.txt").is_file());
     assert!(
         std::fs::read_dir(fixture.path("latest_logs"))
-            .unwrap()
+            .expect("read directory")
             .next()
             .is_none()
     );
@@ -440,13 +441,13 @@ fn archive_logs_moves_them_to_a_folder_named_by_the_time() {
 #[test]
 fn archive_downloads_does_the_same_for_the_downloads_folder() {
     let fixture = Fixture::new();
-    std::fs::create_dir(fixture.path("downloaded_files")).unwrap();
-    std::fs::write(fixture.path("downloaded_files/report.pdf"), "pdf").unwrap();
+    std::fs::create_dir(fixture.path("downloaded_files")).expect("create directory");
+    std::fs::write(fixture.path("downloaded_files/report.pdf"), "pdf").expect("write test file");
     let output = fixture.run(&["test", "--archive-downloads"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let archives: Vec<_> = std::fs::read_dir(fixture.path("archived_files"))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+        .expect("read directory")
+        .map(|entry| entry.expect("entry should succeed").path())
         .collect();
     assert_eq!(archives.len(), 1);
     assert!(archives[0].join("report.pdf").is_file());
@@ -456,7 +457,7 @@ fn archive_downloads_does_the_same_for_the_downloads_folder() {
 #[test]
 fn the_settings_file_reaches_the_tests_as_an_absolute_path() {
     let fixture = Fixture::new();
-    std::fs::write(fixture.path("conf.toml"), "").unwrap();
+    std::fs::write(fixture.path("conf.toml"), "").expect("write test file");
     for args in [
         &["-c", "conf.toml", "test"][..],
         &["--config", "conf.toml", "test"],

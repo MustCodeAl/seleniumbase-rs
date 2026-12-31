@@ -52,8 +52,8 @@ mod tests_rec_sb_cdp {
         let mut sb = BaseCase::new(config)
             .await
             .expect("the mock WebDriver accepts a session");
-        sb.open("https://example.test/").await.unwrap();
-        sb.click("#go").await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
+        sb.click("#go").await.expect("click element");
         sb
     }
 
@@ -62,7 +62,7 @@ mod tests_rec_sb_cdp {
         let sb = recorded(false).await;
         assert!(!sb.rec_sb_cdp());
 
-        let script = sb.export_recording_as_rust().unwrap();
+        let script = sb.export_recording_as_rust().expect("export recording as rust should succeed");
 
         assert!(script.contains("sb.open(\"https://example.test/\").await?;"), "{script}");
         assert!(script.contains("sb.click(\"#go\").await?;"), "{script}");
@@ -74,7 +74,7 @@ mod tests_rec_sb_cdp {
         let sb = recorded(true).await;
         assert!(sb.rec_sb_cdp());
 
-        let script = sb.export_recording_as_rust().unwrap();
+        let script = sb.export_recording_as_rust().expect("export recording as rust should succeed");
 
         assert!(script.starts_with("use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions};\n"), "{script}");
         assert!(
@@ -82,18 +82,18 @@ mod tests_rec_sb_cdp {
             "{script}"
         );
         assert!(!script.contains("sb.open"), "{script}");
-        assert_eq!(script, sb.export_recording_as_cdp_rust().unwrap());
+        assert_eq!(script, sb.export_recording_as_cdp_rust().expect("export recording as cdp rust should succeed"));
     }
 
     #[tokio::test]
     async fn the_pure_cdp_export_can_be_asked_for_by_name_without_the_setting() {
         let sb = recorded(false).await;
 
-        let script = sb.export_recording_as_cdp_rust().unwrap();
+        let script = sb.export_recording_as_cdp_rust().expect("export recording as cdp rust should succeed");
 
         assert!(script.contains("page.locator(\"#go\").click().await?;"), "{script}");
         assert!(
-            sb.export_recording_as_rust().unwrap().contains("sb.click"),
+            sb.export_recording_as_rust().expect("export recording as rust should succeed").contains("sb.click"),
             "the setting is still off"
         );
     }

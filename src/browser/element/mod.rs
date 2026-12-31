@@ -175,20 +175,6 @@ impl DriverElement<'_> {
             .map_err(|error| self.failed(error))
     }
 
-    /// The text the driver renders for the element, which is what
-    /// `BaseCase::text_content` returns. It is empty for an element that is
-    /// not displayed, where Python's `get_text_content` reads the `textContent`
-    /// property (the markup's text, shown or not), and for an `<input>`, whose
-    /// value [`text`](Self::text) reads.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorKind::StaleElement`] if the page replaced the element,
-    /// or the driver's error.
-    pub(crate) async fn rendered_text(self) -> Result<String, SeleniumBaseError> {
-        self.inner.text().await.map_err(|error| self.failed(error))
-    }
-
     /// The element's outer HTML.
     ///
     /// Like [`Locator::html`](crate::sb_cdp::Locator::html).
@@ -955,21 +941,6 @@ impl Element {
         match &self.engine {
             Engine::WebDriver(raw, meta) => meta.bind(raw).text().await,
             Engine::Cdp(loc, meta) => Box::pin(meta.bind(loc).text()).await,
-        }
-    }
-
-    /// The text the browser renders for the element, which is what
-    /// `BaseCase::text_content` returns. It is empty for an element that is
-    /// not displayed (WebDriver), and for an `<input>`, whose value
-    /// [`text`](Self::text) reads.
-    ///
-    /// # Errors
-    ///
-    /// See [`text`](Self::text).
-    pub(crate) async fn rendered_text(&self) -> Result<String, SeleniumBaseError> {
-        match &self.engine {
-            Engine::WebDriver(raw, meta) => meta.bind(raw).rendered_text().await,
-            Engine::Cdp(loc, meta) => Box::pin(meta.bind(loc).rendered_text()).await,
         }
     }
 

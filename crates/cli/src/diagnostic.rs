@@ -24,9 +24,9 @@ use color_eyre::Section as _;
 use color_eyre::config::{HookBuilder, Theme};
 use color_eyre::eyre::{Report, eyre};
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme};
-use seleniumbase_rs::SeleniumBaseError;
 use seleniumbase_rs::cli::scripts::rich_helper::sanitize;
-use seleniumbase_rs::common::color::TerminalCaps;
+use seleniumbase_rs::common::color::{Color, RESET, Style, TerminalCaps, highlight_cli_prose};
+use seleniumbase_rs::{ErrorRemediation, SeleniumBaseError};
 
 /// The width a report wraps at on a terminal that does not say how wide it is.
 pub(crate) const DEFAULT_WIDTH: usize = 80;
@@ -81,6 +81,7 @@ pub(crate) fn install_panic_hook() {
 pub(crate) struct Failure {
     message: String,
     code: Option<String>,
+    remediation: Option<ErrorRemediation>,
     help: Option<String>,
     cause: Option<Box<Failure>>,
 }
@@ -105,6 +106,7 @@ impl Failure {
             Some(Box::new(Self {
                 message: sanitize(&text),
                 code: None,
+                remediation: None,
                 help: None,
                 cause: below,
             }))
@@ -113,12 +115,50 @@ impl Failure {
         Self {
             message: sanitize(&summary),
             code: Some(format!("{program}::{}", kind(error, own))),
+            remediation: own.map(SeleniumBaseError::remediation),
             help: own
                 .and_then(SeleniumBaseError::hint)
                 .map(|hint| sanitize(&hint)),
             cause,
         }
     }
+
+    fn styled(&self, caps: TerminalCaps) -> Self {
+        let code = self.code.as_ref().map(|code| match self.remediation {
+            Some(remediation) => {
+                format!("{code}{RESET} {}", remediation_tag(remediation, caps))
+            }
+            None => code.clone(),
+        });
+        Self {
+            message: highlight_cli_prose(&self.message, Style::PLAIN, caps),
+            code,
+            remediation: self.remediation,
+            help: self
+                .help
+                .as_deref()
+                .map(|help| highlight_cli_prose(help, Style::PLAIN, caps)),
+            cause: self
+                .cause
+                .as_deref()
+                .map(|cause| Box::new(cause.styled(caps))),
+        }
+    }
+}
+
+fn remediation_tag(remediation: ErrorRemediation, caps: TerminalCaps) -> String {
+    let (label, style) = match remediation {
+        ErrorRemediation::Retry => ("[retry]", Style::PLAIN.fg(Color::Yellow).bold()),
+        ErrorRemediation::RestartSession => {
+            ("[restart session]", Style::PLAIN.fg(Color::Red).bold())
+        }
+        ErrorRemediation::SolveChallenge => {
+            ("[solve challenge]", Style::PLAIN.fg(Color::Magenta).bold())
+        }
+        ErrorRemediation::FixInput => ("[fix input]", Style::PLAIN.fg(Color::Cyan).bold()),
+        ErrorRemediation::Terminal | _ => ("[terminal]", Style::PLAIN.dim()),
+    };
+    style.paint_for(label, caps)
 }
 
 impl fmt::Display for Failure {
@@ -232,9 +272,11 @@ pub(crate) fn render(failure: &Failure, mode: ColorMode, wrap_at: Option<usize>)
         Some(width) => handler.with_width(width),
         None => handler.with_wrap_lines(false),
     };
+    let styled = (mode == ColorMode::Colored).then(|| failure.styled(TerminalCaps::ANSI16));
+    let target = styled.as_ref().unwrap_or(failure);
     let mut text = String::new();
     // Writing to a `String` cannot fail.
-    let _ = handler.render_report(&mut text, failure);
+    let _ = handler.render_report(&mut text, target);
     if !text.ends_with('\n') {
         text.push('\n');
     }
@@ -446,5 +488,37 @@ mod tests {
             rendered.contains("Check that 'https://a.test' is spelled right"),
             "{rendered}"
         );
+    }
+
+    #[test]
+    fn colored_report_highlights_cli_tokens_and_remediation_without_changing_plain_mode() {
+        let error =
+            SeleniumBaseError::assertion_failed("the browser holds no cookie named 'cf_clearance'");
+        let failure = Failure::of("sbrs", &error);
+        let colored = render(&failure, ColorMode::Colored, Some(88));
+        assert!(
+            colored.contains("\x1b[32m'cf_clearance'\x1b[0m"),
+            "{colored:?}"
+        );
+        assert!(colored.contains("[terminal]"), "{colored:?}");
+
+        let fix_input = Failure::of(
+            "sbrs",
+            &SeleniumBaseError::unsupported("add --cdp or --uc for https://nowsecure.nl"),
+        );
+        let colored_fix = render(&fix_input, ColorMode::Colored, Some(88));
+        assert!(colored_fix.contains("[fix input]"), "{colored_fix:?}");
+        assert!(
+            colored_fix.contains("\x1b[36;1m--cdp\x1b[0m"),
+            "{colored_fix:?}"
+        );
+        assert!(
+            colored_fix.contains("\x1b[36;4mhttps://nowsecure.nl\x1b[0m"),
+            "{colored_fix:?}"
+        );
+
+        let plain_fix = render(&fix_input, ColorMode::Plain, None);
+        assert!(!plain_fix.contains('\x1b'));
+        assert!(!plain_fix.contains("[fix input]"));
     }
 }

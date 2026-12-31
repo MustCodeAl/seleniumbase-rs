@@ -294,6 +294,42 @@ impl std::fmt::Debug for WebAuthnCredential {
     }
 }
 
+/// Whether user verification (biometric / PIN) succeeds on a [`VirtualAuthenticator`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UserVerification {
+    /// User verification succeeds.
+    Verified,
+    /// User verification fails or is absent.
+    Unverified,
+}
+
+impl UserVerification {
+    /// Returns `true` when user verification succeeds.
+    #[must_use]
+    pub const fn is_verified(self) -> bool {
+        matches!(self, Self::Verified)
+    }
+}
+
+/// Whether user presence (touch / click) is simulated automatically on a [`VirtualAuthenticator`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PresenceSimulation {
+    /// Automatically confirm user presence on WebAuthn operations.
+    Automatic,
+    /// Require explicit presence handling (operations wait/fail without presence).
+    Manual,
+}
+
+impl PresenceSimulation {
+    /// Returns `true` when automatic presence simulation is enabled.
+    #[must_use]
+    pub const fn is_automatic(self) -> bool {
+        matches!(self, Self::Automatic)
+    }
+}
+
 /// Handle to a CDP virtual WebAuthn authenticator attached to a [`Page`].
 #[derive(Debug, Clone)]
 pub struct VirtualAuthenticator {
@@ -402,29 +438,32 @@ impl VirtualAuthenticator {
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the command fails.
-    pub async fn set_user_verified(&self, verified: bool) -> Result<(), SeleniumBaseError> {
+    pub async fn set_user_verified(
+        &self,
+        state: UserVerification,
+    ) -> Result<(), SeleniumBaseError> {
         self.tab
             .execute(
                 "WebAuthn.setUserVerified",
-                json!({ "authenticatorId": self.id, "isUserVerified": verified }),
+                json!({ "authenticatorId": self.id, "isUserVerified": state.is_verified() }),
             )
             .await?;
         Ok(())
     }
 
-    /// Enables or disables automatic presence simulation on this authenticator.
+    /// Configures whether user presence is simulated automatically on this authenticator.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the command fails.
     pub async fn set_automatic_presence_simulation(
         &self,
-        enabled: bool,
+        mode: PresenceSimulation,
     ) -> Result<(), SeleniumBaseError> {
         self.tab
             .execute(
                 "WebAuthn.setAutomaticPresenceSimulation",
-                json!({ "authenticatorId": self.id, "enabled": enabled }),
+                json!({ "authenticatorId": self.id, "enabled": mode.is_automatic() }),
             )
             .await?;
         Ok(())

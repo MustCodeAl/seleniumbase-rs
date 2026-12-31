@@ -109,7 +109,13 @@ mod page_human {
                 value(Value::Null)
             })
         });
-        (browser.default_page().await.unwrap(), mock)
+        (
+            browser
+                .default_page()
+                .await
+                .expect("default page should succeed"),
+            mock,
+        )
     }
 
     fn mouse_events(mock: &MockCtrl, kind: &str) -> Vec<Point> {
@@ -118,8 +124,8 @@ mod page_human {
             .filter(|call| call.params["type"] == kind)
             .map(|call| {
                 Point::new(
-                    call.params["x"].as_f64().unwrap(),
-                    call.params["y"].as_f64().unwrap(),
+                    call.params["x"].as_f64().expect("JSON value should be f64"),
+                    call.params["y"].as_f64().expect("JSON value should be f64"),
                 )
             })
             .collect()
@@ -131,7 +137,10 @@ mod page_human {
             if !matches!(call.params["type"].as_str(), Some("keyDown" | "rawKeyDown")) {
                 continue;
             }
-            match call.params["key"].as_str().unwrap() {
+            match call.params["key"]
+                .as_str()
+                .expect("JSON value should be a string")
+            {
                 "Shift" | "Control" | "Alt" | "Meta" => {}
                 "Backspace" => {
                     field.pop();
@@ -148,7 +157,9 @@ mod page_human {
     async fn page_human_click_uses_the_human_engine_path_and_click() {
         let (page, mock) = page_with_element().await;
 
-        page.human_click("#submit").await.unwrap();
+        page.human_click("#submit")
+            .await
+            .expect("human click should succeed");
 
         let moves = mouse_events(&mock, "mouseMoved");
         assert!(
@@ -164,7 +175,9 @@ mod page_human {
     async fn page_human_type_focuses_with_human_path_and_types_text() {
         let (page, mock) = page_with_element().await;
 
-        page.human_type("#input", "hi").await.unwrap();
+        page.human_type("#input", "hi")
+            .await
+            .expect("human type should succeed");
 
         assert!(mouse_events(&mock, "mouseMoved").len() > 10);
         assert_eq!(mouse_events(&mock, "mousePressed").len(), 1);

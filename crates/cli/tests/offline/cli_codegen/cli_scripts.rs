@@ -390,7 +390,7 @@ mod test_command {
             &cargo,
             &[
                 "--proxy-list",
-                file.to_str().unwrap(),
+                file.to_str().expect("convert to UTF-8 string"),
                 "--proxy",
                 "proxy2",
                 "test",
@@ -411,7 +411,14 @@ mod test_command {
         let list = proxy_file("only = alice:topsecret@10.0.0.5:3128\n");
         let file = list.path().join("proxies.txt");
 
-        let output = run_with_fake_cargo(&cargo, &["--proxy-list", file.to_str().unwrap(), "test"]);
+        let output = run_with_fake_cargo(
+            &cargo,
+            &[
+                "--proxy-list",
+                file.to_str().expect("convert to UTF-8 string"),
+                "test",
+            ],
+        );
 
         assert!(
             stdout(&output).contains("SB_PROXY=alice:topsecret@10.0.0.5:3128"),
@@ -435,7 +442,7 @@ mod test_command {
             &cargo,
             &[
                 "--proxy-list",
-                file.to_str().unwrap(),
+                file.to_str().expect("convert to UTF-8 string"),
                 "--proxy",
                 "nope",
                 "test",
@@ -457,7 +464,14 @@ mod test_command {
         let list = proxy_file("proxy1 = 10.0.0.5:3128\nbroken\n");
         let file = list.path().join("proxies.txt");
 
-        let output = run_with_fake_cargo(&cargo, &["--proxy-list", file.to_str().unwrap(), "test"]);
+        let output = run_with_fake_cargo(
+            &cargo,
+            &[
+                "--proxy-list",
+                file.to_str().expect("convert to UTF-8 string"),
+                "test",
+            ],
+        );
 
         assert!(!output.status.success());
         assert!(stderr(&output).contains("line 2"), "{}", stderr(&output));

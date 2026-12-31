@@ -177,7 +177,7 @@ mod tests {
         let actions = RawAction::parse_list(
             r##"[["begin","o","u",12],["click","#a","","34"],["sleep","1","o",56.9]]"##,
         )
-        .unwrap();
+        .expect("RawAction::parse_list should succeed");
         let times: Vec<i64> = actions.iter().map(|action| action.time_ms).collect();
         assert_eq!(times, [12, 34, 56]);
     }
@@ -187,7 +187,7 @@ mod tests {
         let actions = RawAction::parse_list(
             r##"[["canva",["#c",1.5,2],"",9],["as_te",["Hi","h1"],"https://a.test",10]]"##,
         )
-        .unwrap();
+        .expect("RawAction::parse_list should succeed");
         assert_eq!(actions[0].arg, json!(["#c", 1.5, 2]));
         assert_eq!(actions[1].arg, json!(["Hi", "h1"]));
         assert_eq!(actions[1].detail, json!("https://a.test"));
@@ -195,7 +195,8 @@ mod tests {
 
     #[test]
     fn a_fifth_element_secret_marks_a_password() {
-        let actions = RawAction::parse_list(r##"[["input","#pw","hunter2",5,"secret"]]"##).unwrap();
+        let actions = RawAction::parse_list(r##"[["input","#pw","hunter2",5,"secret"]]"##)
+            .expect("RawAction::parse_list should succeed");
         assert!(actions[0].secret);
         let back: Value = actions[0].clone().into();
         assert_eq!(back, json!(["input", "#pw", "hunter2", 5, "secret"]));
@@ -204,9 +205,9 @@ mod tests {
     #[test]
     fn an_action_survives_a_trip_through_json() {
         let action = RawAction::new("click", json!("#a"), json!("https://a.test/"), 77);
-        let text = serde_json::to_string(&action).unwrap();
+        let text = serde_json::to_string(&action).expect("serialize JSON to string");
         assert_eq!(text, r##"["click","#a","https://a.test/",77]"##);
-        let back: RawAction = serde_json::from_str(&text).unwrap();
+        let back: RawAction = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(back, action);
     }
 
@@ -221,7 +222,7 @@ mod tests {
             r##"[[7,"#a","",1]]"##,
             r#"["click"]"#,
         ] {
-            let error = RawAction::parse_list(bad).unwrap_err();
+            let error = RawAction::parse_list(bad).expect_err("RawAction::parse_list should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{bad}: {error:?}"

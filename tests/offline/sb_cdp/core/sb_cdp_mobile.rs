@@ -22,7 +22,9 @@ use serde_json::json;
 
 async fn launched(options: LaunchOptions) -> (Browser, MockCtrl) {
     let mock = MockCtrl::new();
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
     (browser, mock)
 }
 
@@ -30,13 +32,16 @@ fn args(builder: LaunchOptionsBuilder) -> Vec<String> {
     builder
         .no_sandbox(false)
         .build()
-        .unwrap()
+        .expect("build instance")
         .browser_args(Path::new("/tmp/profile"))
 }
 
 #[test_log::test(tokio::test)]
 async fn a_mobile_launch_sets_every_tab_up_as_a_phone() {
-    let options = LaunchOptions::builder().mobile(true).build().unwrap();
+    let options = LaunchOptions::builder()
+        .mobile(true)
+        .build()
+        .expect("build instance");
     let (browser, mock) = launched(options).await;
 
     let metrics = mock.calls_to("Emulation.setDeviceMetricsOverride");
@@ -67,7 +72,7 @@ async fn a_mobile_launch_sets_every_tab_up_as_a_phone() {
     );
 
     // A tab opened later is a phone too.
-    browser.new_page().await.unwrap();
+    browser.new_page().await.expect("create browser page");
     assert_eq!(mock.calls_to("Emulation.setDeviceMetricsOverride").len(), 2);
     assert_eq!(mock.calls_to("Emulation.setTouchEmulationEnabled").len(), 2);
 }
@@ -78,7 +83,7 @@ async fn chosen_metrics_and_a_chosen_agent_replace_the_defaults() {
         .device_metrics(DeviceMetrics::new(412, 732, 2.625))
         .user_agent("Agent/1")
         .build()
-        .unwrap();
+        .expect("build instance");
     let (_browser, mock) = launched(options).await;
 
     let metrics = mock.calls_to("Emulation.setDeviceMetricsOverride");
@@ -92,7 +97,10 @@ async fn chosen_metrics_and_a_chosen_agent_replace_the_defaults() {
 
 #[test_log::test(tokio::test)]
 async fn a_plain_launch_emulates_no_device() {
-    let options = LaunchOptions::builder().headless(false).build().unwrap();
+    let options = LaunchOptions::builder()
+        .headless(false)
+        .build()
+        .expect("build instance");
     let (_browser, mock) = launched(options).await;
 
     assert!(
@@ -118,23 +126,23 @@ fn the_phone_agent_is_also_the_browsers_own_agent() {
 
 #[test_log::test(tokio::test)]
 async fn mobile_launch_dynamically_matches_executable_major_version() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let contents = dir.path().join("Google Chrome.app/Contents");
-    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
     std::fs::write(
         contents.join("Info.plist"),
         "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.99</string></dict>",
     )
-    .unwrap();
+    .expect("write test file");
     let bin = contents.join("MacOS/Google Chrome");
-    std::fs::write(&bin, b"").unwrap();
+    std::fs::write(&bin, b"").expect("write test file");
 
     let expected = mobile_user_agent_for_major(160);
     let options = LaunchOptions::builder()
         .mobile(true)
         .executable_path(&bin)
         .build()
-        .unwrap();
+        .expect("build instance");
     let cli_args = options.browser_args(Path::new("/tmp/profile"));
     assert!(
         cli_args.contains(&format!("--user-agent={expected}")),
@@ -151,7 +159,7 @@ async fn disable_csp_bypasses_the_policy_in_every_tab() {
     let options = LaunchOptions::builder()
         .switch(LaunchSwitch::DisableCsp, true)
         .build()
-        .unwrap();
+        .expect("build instance");
     let (browser, mock) = launched(options).await;
 
     let bypass = mock.calls_to("Page.setBypassCSP");
@@ -159,27 +167,37 @@ async fn disable_csp_bypasses_the_policy_in_every_tab() {
     assert_eq!(bypass[0].params, json!({ "enabled": true }));
     assert_eq!(bypass[0].session_id.as_deref(), Some("S1"));
 
-    browser.new_page().await.unwrap();
+    browser.new_page().await.expect("create browser page");
     assert_eq!(mock.calls_to("Page.setBypassCSP").len(), 2);
 }
 
 #[test_log::test(tokio::test)]
 async fn the_emulation_of_a_tab_can_be_changed_at_run_time() {
     let (browser, mock) = Browser::new_mocked();
-    let emulation = browser.default_page().await.unwrap().emulation();
+    let emulation = browser
+        .default_page()
+        .await
+        .expect("default page should succeed")
+        .emulation();
 
     emulation
         .device_metrics(DeviceMetrics::new(360, 640, 2.0), true)
         .await
-        .unwrap();
-    emulation.touch(true).await.unwrap();
-    emulation.touch(false).await.unwrap();
-    emulation.clear_device_metrics().await.unwrap();
-    emulation.color_scheme(ColorScheme::Dark).await.unwrap();
+        .expect("device metrics should succeed");
+    emulation.touch(true).await.expect("touch should succeed");
+    emulation.touch(false).await.expect("touch should succeed");
+    emulation
+        .clear_device_metrics()
+        .await
+        .expect("clear device metrics should succeed");
+    emulation
+        .color_scheme(ColorScheme::Dark)
+        .await
+        .expect("color scheme should succeed");
     emulation
         .color_scheme(ColorScheme::NoPreference)
         .await
-        .unwrap();
+        .expect("color scheme should succeed");
 
     assert_eq!(
         mock.calls_to("Emulation.setDeviceMetricsOverride")[0].params,
@@ -218,7 +236,11 @@ async fn the_emulation_of_a_tab_can_be_changed_at_run_time() {
 #[test_log::test(tokio::test)]
 async fn a_tab_is_throttled_cut_off_and_put_back_with_one_type() {
     let (browser, mock) = Browser::new_mocked();
-    let emulation = browser.default_page().await.unwrap().emulation();
+    let emulation = browser
+        .default_page()
+        .await
+        .expect("default page should succeed")
+        .emulation();
 
     emulation
         .network_throttle(&NetworkThrottle {
@@ -228,12 +250,15 @@ async fn a_tab_is_throttled_cut_off_and_put_back_with_one_type() {
             upload: Some(94_000),
         })
         .await
-        .unwrap();
+        .expect("network throttle should succeed");
     emulation
         .network_throttle(&NetworkThrottle::default())
         .await
-        .unwrap();
-    emulation.offline(true).await.unwrap();
+        .expect("network throttle should succeed");
+    emulation
+        .go_offline()
+        .await
+        .expect("go offline should succeed");
 
     // Each throttle enables the domain, then emulates, in that order.
     let methods: Vec<_> = mock
@@ -274,7 +299,7 @@ async fn a_tab_is_throttled_cut_off_and_put_back_with_one_type() {
                 "downloadThroughput": -1,
                 "uploadThroughput": -1,
             }),
-            // `offline(true)` is a throttle that only cuts the network off.
+            // `go_offline()` is a throttle that only cuts the network off.
             json!({
                 "offline": true,
                 "latency": 0,
@@ -288,13 +313,17 @@ async fn a_tab_is_throttled_cut_off_and_put_back_with_one_type() {
 #[test_log::test(tokio::test)]
 async fn a_refused_throttle_is_a_cdp_driver_error() {
     let (browser, mock) = Browser::new_mocked();
-    let emulation = browser.default_page().await.unwrap().emulation();
+    let emulation = browser
+        .default_page()
+        .await
+        .expect("default page should succeed")
+        .emulation();
     mock.fail("Network.emulateNetworkConditions", "not allowed here");
 
     let error = emulation
         .network_throttle(&NetworkThrottle::default())
         .await
-        .unwrap_err();
+        .expect_err("network throttle should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(message) if message.contains("not allowed here")),
@@ -374,7 +403,7 @@ fn the_lists_of_values_become_one_switch_each() {
     let disabled = one("disable-features");
     let disabled_items: Vec<_> = disabled
         .strip_prefix("--disable-features=")
-        .unwrap()
+        .expect("expected prefix should match")
         .split(',')
         .collect();
     for feat in ["Translate", "A", "B", "C", "D"] {
@@ -399,7 +428,8 @@ fn the_lists_of_values_become_one_switch_each() {
 
 #[test]
 fn a_bypass_list_and_a_pac_file_reach_chrome_without_a_login() {
-    let list = ProxyBypassList::try_new(["*.example.com", "localhost"]).unwrap();
+    let list =
+        ProxyBypassList::try_new(["*.example.com", "localhost"]).expect("construct instance");
     let arguments = args(
         LaunchOptions::builder()
             .proxy_bypass_list(list.clone())
@@ -407,7 +437,7 @@ fn a_bypass_list_and_a_pac_file_reach_chrome_without_a_login() {
     );
     assert!(arguments.contains(&format!(
         "--proxy-bypass-list={}",
-        list.to_chrome_value().unwrap()
+        list.to_chrome_value().expect("to chrome value should succeed")
     )));
     assert!(arguments.contains(&"--proxy-pac-url=http://pac.example/proxy.pac".to_owned()));
     assert!(
@@ -421,7 +451,7 @@ async fn a_pac_file_that_asks_for_a_login_is_answered_over_the_protocol() {
     let options = LaunchOptions::builder()
         .proxy_pac_url("user:secret@http://pac.example/proxy.pac")
         .build()
-        .unwrap();
+        .expect("build instance");
     assert!(!format!("{options:?}").contains("secret"));
     let (_browser, mock) = launched(options).await;
 
@@ -459,7 +489,7 @@ fn full_config() -> BrowserConfig {
     }
     launch.window_size = Some(WindowSize::new(1000, 700));
     launch.window_position = Some(WindowPosition::new(5, 6));
-    launch.proxy.bypass_list = ProxyBypassList::try_new(["localhost"]).unwrap();
+    launch.proxy.bypass_list = ProxyBypassList::try_new(["localhost"]).expect("construct instance");
     launch.chromium.disable_features = vec!["Bar".to_owned()];
     launch.chromium.host_resolver_rules = Some("MAP a.test 127.0.0.1".to_owned());
     config
@@ -471,7 +501,7 @@ fn a_config_with_every_option_gives_this_command_line() {
         .browser_config(&full_config())
         .no_sandbox(false)
         .build()
-        .unwrap();
+        .expect("build instance");
     let actual = options.browser_args(Path::new("/tmp/profile"));
     for flag in [
         "--remote-debugging-port=0",
@@ -536,7 +566,7 @@ async fn a_config_with_mobile_set_makes_every_tab_a_phone() {
     let options = LaunchOptions::builder()
         .browser_config(&config)
         .build()
-        .unwrap();
+        .expect("build instance");
     let (_browser, mock) = launched(options).await;
 
     assert_eq!(
@@ -563,7 +593,7 @@ fn a_config_proxy_is_checked_as_python_checks_it() {
         let error = LaunchOptions::builder()
             .browser_config(&config)
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(!error.to_string().contains("hunter2"), "{error}");
     }
     // A SOCKS proxy is written the way Chrome reads it.
@@ -574,7 +604,7 @@ fn a_config_proxy_is_checked_as_python_checks_it() {
     let arguments = LaunchOptions::builder()
         .browser_config(&config)
         .build()
-        .unwrap()
+        .expect("build instance")
         .browser_args(Path::new("/tmp/profile"));
     assert!(arguments.contains(&"--proxy-server=socks5://10.0.0.1:1080".to_owned()));
 }

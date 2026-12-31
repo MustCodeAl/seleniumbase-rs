@@ -61,7 +61,7 @@ fn sb_plugins_and_the_plugins_table_stop_a_browser_command_too() {
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
     let (output, requests) = open_in(dir.path(), &[], &[]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains(REBUILD), "{}", stderr(&output));

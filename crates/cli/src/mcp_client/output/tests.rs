@@ -98,7 +98,7 @@ fn a_batch_line_carries_the_tool_the_flag_and_both_results() {
 
 #[test]
 fn images_are_saved_in_order_and_numbered_across_calls() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut shot = outcome("shot", None);
     shot.images = vec![
         ("image/png".to_owned(), vec![1, 2, 3]),
@@ -106,26 +106,32 @@ fn images_are_saved_in_order_and_numbered_across_calls() {
     ];
     let mut counter = 0;
 
-    let first = save_images(&shot, dir.path(), &mut counter).unwrap();
-    let second = save_images(&shot, dir.path(), &mut counter).unwrap();
+    let first = save_images(&shot, dir.path(), &mut counter).expect("save images should succeed");
+    let second = save_images(&shot, dir.path(), &mut counter).expect("save images should succeed");
 
     let names = |paths: &[PathBuf]| -> Vec<String> {
         paths
             .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .map(|p| {
+                p.file_name()
+                    .expect("path should have file name")
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect()
     };
     assert_eq!(names(&first), ["image-1.png", "image-2.jpg"]);
     assert_eq!(names(&second), ["image-3.png", "image-4.jpg"]);
-    assert_eq!(fs::read(&first[0]).unwrap(), [1, 2, 3]);
+    assert_eq!(fs::read(&first[0]).expect("read file bytes"), [1, 2, 3]);
 }
 
 #[test]
 fn a_result_without_images_creates_no_folder() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let target = dir.path().join("not-made");
 
-    let saved = save_images(&outcome("x", None), &target, &mut 0).unwrap();
+    let saved =
+        save_images(&outcome("x", None), &target, &mut 0).expect("save images should succeed");
 
     assert!(saved.is_empty());
     assert!(!target.exists());
@@ -147,7 +153,7 @@ fn progress_is_a_short_line() {
 
 #[test]
 fn binary_resources_are_saved_only_when_asked() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let pieces = [ResourceContent {
         uri: "test://bytes".to_owned(),
         mime_type: Some("image/png".to_owned()),
@@ -156,13 +162,17 @@ fn binary_resources_are_saved_only_when_asked() {
     }];
     let (mut out, mut err) = (Vec::new(), Vec::new());
 
-    write_contents(&pieces, None, &mut out, &mut err).unwrap();
-    let hint = String::from_utf8(err.clone()).unwrap();
-    write_contents(&pieces, Some(dir.path()), &mut out, &mut err).unwrap();
+    write_contents(&pieces, None, &mut out, &mut err).expect("write contents should succeed");
+    let hint = String::from_utf8(err.clone()).expect("decode UTF-8");
+    write_contents(&pieces, Some(dir.path()), &mut out, &mut err)
+        .expect("write contents should succeed");
 
     assert!(out.is_empty(), "binary never goes to standard output");
     assert!(hint.contains("--out DIR saves it"), "{hint}");
-    assert_eq!(fs::read(dir.path().join("resource-1.png")).unwrap(), [9, 9]);
+    assert_eq!(
+        fs::read(dir.path().join("resource-1.png")).expect("read file bytes"),
+        [9, 9]
+    );
 }
 
 #[test]
@@ -175,9 +185,9 @@ fn text_resources_are_printed() {
     }];
     let (mut out, mut err) = (Vec::new(), Vec::new());
 
-    write_contents(&pieces, None, &mut out, &mut err).unwrap();
+    write_contents(&pieces, None, &mut out, &mut err).expect("write contents should succeed");
 
-    assert_eq!(String::from_utf8(out).unwrap(), "hello\n");
+    assert_eq!(String::from_utf8(out).expect("decode UTF-8"), "hello\n");
     assert!(err.is_empty());
 }
 
@@ -240,21 +250,26 @@ fn styled_outputs_color_json_and_markup_on_tty_and_keep_plain_on_pipe() {
     use seleniumbase_rs::common::color::strip_ansi;
 
     let sample_tool = tool("go", "Goes.");
-    let plain_tool = written(|out| write_tool_styled(&sample_tool, false, false, out));
-    let colored_tool = written(|out| write_tool_styled(&sample_tool, false, true, out));
+    let human_plain = OutputStyle::new(OutputFormat::Human, ColorStyle::Plain);
+    let human_colored = OutputStyle::new(OutputFormat::Human, ColorStyle::Colored);
+    let raw_plain_style = OutputStyle::new(OutputFormat::RawJson, ColorStyle::Plain);
+    let raw_colored_style = OutputStyle::new(OutputFormat::RawJson, ColorStyle::Colored);
+
+    let plain_tool = written(|out| write_tool_styled(&sample_tool, human_plain, out));
+    let colored_tool = written(|out| write_tool_styled(&sample_tool, human_colored, out));
     assert!(!plain_tool.contains('\x1b'));
     assert!(colored_tool.contains('\x1b'), "{colored_tool:?}");
     assert_eq!(strip_ansi(&colored_tool), plain_tool);
 
-    let raw_plain = written(|out| write_tool_styled(&sample_tool, true, false, out));
-    let raw_colored = written(|out| write_tool_styled(&sample_tool, true, true, out));
+    let raw_plain = written(|out| write_tool_styled(&sample_tool, raw_plain_style, out));
+    let raw_colored = written(|out| write_tool_styled(&sample_tool, raw_colored_style, out));
     assert!(!raw_plain.contains('\x1b'));
     assert!(raw_colored.contains('\x1b'), "{raw_colored:?}");
     assert_eq!(strip_ansi(&raw_colored), raw_plain);
 
     let html_outcome = outcome("<div id=\"main\">ok</div>", None);
-    let html_plain = written(|out| write_outcome_styled(&html_outcome, false, false, out));
-    let html_colored = written(|out| write_outcome_styled(&html_outcome, false, true, out));
+    let html_plain = written(|out| write_outcome_styled(&html_outcome, human_plain, out));
+    let html_colored = written(|out| write_outcome_styled(&html_outcome, human_colored, out));
     assert!(!html_plain.contains('\x1b'));
     assert!(html_colored.contains('\x1b'), "{html_colored:?}");
     assert_eq!(strip_ansi(&html_colored), html_plain);

@@ -156,7 +156,7 @@ async fn an_empty_selector_argument_is_refused_at_the_argument() {
             for selector in ["", "   ", "my-app ::shadow"] {
                 let error = call(host, tool, json!({ "selector": selector }))
                     .await
-                    .unwrap_err();
+                    .expect_err("call task should fail");
                 assert!(
                     matches!(&error, ToolError::InvalidArgument { name, .. } if name == "selector"),
                     "{tool} {selector:?}: {error}"
@@ -178,7 +178,7 @@ async fn a_selector_that_passes_the_check_reaches_the_session() {
             json!({ "selector": selector }),
         )
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::NoBrowser),
             "{selector:?}: {error}"
@@ -283,7 +283,7 @@ async fn a_browser_tool_before_start_browser_says_to_start_one() {
 
     let error = call(&host, "click_element", json!({ "selector": "#go" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(matches!(error, ToolError::NoBrowser));
     assert!(error.to_string().contains("start_browser"), "{error}");
@@ -293,7 +293,9 @@ async fn a_browser_tool_before_start_browser_says_to_start_one() {
 async fn page_info_reports_not_running_until_a_browser_starts() {
     let host = sb::host(Settings::new("unused"));
 
-    let info = call(&host, "get_page_info", json!({})).await.unwrap();
+    let info = call(&host, "get_page_info", json!({}))
+        .await
+        .expect("invoke call");
 
     assert_eq!(info.as_json(), Some(&json!({ "running": false })));
 }
@@ -302,7 +304,9 @@ async fn page_info_reports_not_running_until_a_browser_starts() {
 async fn closing_with_nothing_running_is_harmless() {
     let host = sb::host(Settings::new("unused"));
 
-    let answer = call(&host, "close_browser", json!({})).await.unwrap();
+    let answer = call(&host, "close_browser", json!({}))
+        .await
+        .expect("invoke call");
 
     assert_eq!(answer.as_text(), Some("No browser session was running."));
 }
@@ -317,7 +321,7 @@ async fn starting_with_incognito_and_guest_together_is_rejected_before_anything_
         json!({ "incognito": true, "guest_mode": true }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
@@ -335,7 +339,7 @@ async fn an_unknown_browser_lists_the_choices() {
 
     let error = call(&host, "start_browser", json!({ "browser": "netscape" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     let message = error.to_string();
     for expected in [
@@ -359,7 +363,9 @@ async fn files_are_refused_outside_the_output_directory_before_the_browser_is_as
         ("print_to_pdf", json!({ "name": "/tmp/escape.pdf" })),
     ] {
         // No browser is running, so a refusal proves the path was checked first.
-        let error = call(&host, tool, arguments).await.unwrap_err();
+        let error = call(&host, tool, arguments)
+            .await
+            .expect_err("call task should fail");
         assert!(matches!(error, ToolError::Refused(_)), "{tool}: {error}");
     }
 }
@@ -371,7 +377,7 @@ async fn only_http_and_https_urls_can_be_downloaded() {
     for url in ["ftp://example.com/a.zip", "file:///etc/passwd", "not a url"] {
         let error = call(&host, "download_file", json!({ "file_url": url }))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::InvalidArgument { .. }),
             "{url}: {error}"
@@ -381,14 +387,14 @@ async fn only_http_and_https_urls_can_be_downloaded() {
 
 #[test_log::test(tokio::test)]
 async fn cookie_files_cannot_name_a_path_outside_the_cookie_directory() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = sb::host(Settings::new(dir.path()));
 
     // Loading a name that was never saved fails, and only ever looks inside
     // saved_cookies: the directory part of the name is dropped.
     let error = call(&host, "load_cookies", json!({ "name": "../../etc/hosts" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::Refused(_)) || matches!(error, ToolError::NoBrowser),
@@ -401,7 +407,7 @@ async fn patch_chromedriver_validates_required_path_without_a_browser() {
     let host = sb::host(Settings::new("unused"));
     let error = call(&host, "patch_chromedriver", json!({}))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
         "{error}"

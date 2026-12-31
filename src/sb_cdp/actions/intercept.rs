@@ -3,7 +3,7 @@
 //! [`LaunchOptionsBuilder::intercept`](super::LaunchOptionsBuilder::intercept)),
 //! and automatically on newly opened / `target="_blank"` popup tabs (controlled
 //! via [`LaunchOptionsBuilder::intercept_new_tabs`](super::LaunchOptionsBuilder::intercept_new_tabs)
-//! and [`Browser::set_intercept_new_tabs`](super::Browser::set_intercept_new_tabs),
+//! and [`Browser::set_new_tab_interception`](super::Browser::set_new_tab_interception),
 //! enabled by default).
 //!
 //! Each intercepted request is answered according to the first matching [`Rule`]
@@ -393,8 +393,8 @@ pub struct Interception {
 ///
 /// Covers all currently attached tabs and, while
 /// [`LaunchOptionsBuilder::intercept_new_tabs`](super::LaunchOptionsBuilder::intercept_new_tabs)
-/// (or [`Browser::set_intercept_new_tabs`](super::Browser::set_intercept_new_tabs)) is
-/// `true`, newly opened / `target="_blank"` popup tabs. Stops when
+/// (or [`Browser::set_new_tab_interception`](super::Browser::set_new_tab_interception)) is
+/// enabled, newly opened / `target="_blank"` popup tabs. Stops when
 /// [`stop`](Self::stop)ped or dropped.
 #[derive(Debug)]
 pub struct BrowserInterception {
@@ -565,12 +565,18 @@ mod tests {
     fn sent_headers(call: &Call) -> BTreeMap<String, String> {
         call.params["headers"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .map(|h| {
                 (
-                    h["name"].as_str().unwrap().to_owned(),
-                    h["value"].as_str().unwrap().to_owned(),
+                    h["name"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
+                    h["value"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
                 )
             })
             .collect()
@@ -630,7 +636,10 @@ mod tests {
     async fn browser_intercept_composes_with_tab_intercept_and_survives_tab_stop() {
         let (browser, mock) = Browser::new_mocked();
         mock_page_attach(&mock, "T1", "S1");
-        let page = browser.default_page().await.unwrap();
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
 
         let browser_handle = browser
             .intercept(vec![
@@ -639,7 +648,7 @@ mod tests {
                     .remove_header("viewport-width"),
             ])
             .await
-            .unwrap();
+            .expect("intercept should succeed");
         assert_eq!(mock.calls_to("Fetch.enable").len(), 1);
         assert_eq!(mock.calls_to("Target.setAutoAttach").len(), 1);
 
@@ -657,7 +666,7 @@ mod tests {
                     .set_header("X-Tab", "1"),
             ])
             .await
-            .unwrap();
+            .expect("intercept should succeed");
         emit_doc_request(&mock, "R2", "S1");
         let continued = wait_for(&mock, "Fetch.continueRequest", 2).await;
         assert_eq!(
@@ -669,7 +678,7 @@ mod tests {
             ])
         );
 
-        tab_handle.stop().await.unwrap();
+        tab_handle.stop().await.expect("stop session or service");
         assert_eq!(
             mock.calls_to("Fetch.disable").len(),
             0,
@@ -682,7 +691,10 @@ mod tests {
             BTreeMap::from([("Accept".to_owned(), "text/html".to_owned())])
         );
 
-        browser_handle.stop().await.unwrap();
+        browser_handle
+            .stop()
+            .await
+            .expect("stop session or service");
         assert_eq!(mock.calls_to("Fetch.disable").len(), 1);
     }
 
@@ -698,7 +710,7 @@ mod tests {
         let _handle = browser
             .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
             .await
-            .unwrap();
+            .expect("intercept should succeed");
         mock.emit(
             "Target.attachedToTarget",
             json!({
@@ -738,11 +750,14 @@ mod tests {
     #[tokio::test]
     async fn intercept_new_tabs_false_skips_auto_preparing_popup_targets() {
         let (browser, mock) = Browser::new_mocked();
-        browser.set_intercept_new_tabs(false).await.unwrap();
+        browser
+            .set_new_tab_interception(super::super::NewTabInterception::Disabled)
+            .await
+            .expect("set new tab interception should succeed");
         let _handle = browser
             .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
             .await
-            .unwrap();
+            .expect("intercept should succeed");
         mock.emit(
             "Target.attachedToTarget",
             json!({
@@ -763,6 +778,9 @@ mod tests {
         tokio::task::yield_now().await;
         assert_eq!(mock.calls_to("Target.setAutoAttach").len(), 0);
         assert_eq!(mock.calls_to("Fetch.enable").len(), 0);
-        assert!(!browser.intercept_new_tabs());
+        assert_eq!(
+            browser.new_tab_interception(),
+            super::super::NewTabInterception::Disabled
+        );
     }
 }

@@ -175,6 +175,7 @@ fn a_global_flag_completes_after_the_command() {
 
 /// The built-in plugins are not in the spec: which ones a build has is known when the word is
 /// asked for (`runtime_values.rs`), so a Tab at a plugin name lists the plugins of this binary.
+#[cfg(feature = "plugins-builtin")]
 #[test]
 fn a_plugin_name_is_offered_from_the_plugins_of_the_build() {
     for line in [
@@ -196,6 +197,7 @@ fn a_plugin_name_is_offered_from_the_plugins_of_the_build() {
 
 /// `sbrs plugin run NAME` runs the task of a plugin, so only the plugins that offer one are
 /// worth a Tab there.
+#[cfg(feature = "plugins-builtin")]
 #[test]
 fn plugin_run_offers_the_plugins_that_have_a_task() {
     let words = complete("sbrs plugin run ");
@@ -206,6 +208,7 @@ fn plugin_run_offers_the_plugins_that_have_a_task() {
 
 /// The plugin tasks are commands of `sbrs plugin` that no declaration holds: a catalog of
 /// runtime commands (usage-dynamic) adds them to the help and to the completion.
+#[cfg(feature = "plugins-builtin")]
 #[test]
 fn the_plugins_with_a_task_are_commands_of_the_plugin_command() {
     let words = complete("sbrs plugin ");

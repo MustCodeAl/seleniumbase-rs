@@ -31,12 +31,19 @@ mod base_case_tests {
     #[tokio::test]
     async fn sleep_is_recorded_only_when_asked() {
         let quiet = case(RunSettings::default());
-        quiet.sleep(0.0).await;
-        assert!(quiet.recorded_actions().unwrap().is_empty());
+        quiet.sleep(std::time::Duration::ZERO).await;
+        assert!(
+            quiet
+                .recorded_actions()
+                .expect("recorded actions should succeed")
+                .is_empty()
+        );
 
         let recording = case(RunSettings::builder().record_sleep(true).build());
-        recording.sleep(0.0).await;
-        let actions = recording.recorded_actions().unwrap();
+        recording.sleep(std::time::Duration::ZERO).await;
+        let actions = recording
+            .recorded_actions()
+            .expect("recorded actions should succeed");
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0].command.name(), "sleep");
         assert_eq!(actions[0].command.value().as_deref(), Some("0"));
@@ -103,7 +110,7 @@ mod base_case_tests {
 
     #[test]
     fn the_three_levels_list_the_tags_below_body_in_document_order() {
-        let levels = tag_levels(PAGE).unwrap();
+        let levels = tag_levels(PAGE).expect("tag levels should succeed");
 
         assert_eq!(levels[0], [json!(["div"]), json!(["p"])]);
         assert_eq!(
@@ -122,22 +129,28 @@ mod base_case_tests {
     #[test]
     fn the_first_check_saves_the_baseline_whatever_the_level() {
         for level in 0..=3 {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = tempfile::tempdir().expect("create temp directory");
             let nested = dir.path().join("test").join("home");
 
             check_page_structure(&nested, URL, PAGE, b"png", BaselineAction::Compare, level)
-                .unwrap();
+                .expect("check page structure should succeed");
 
-            assert_eq!(std::fs::read(nested.join("baseline.png")).unwrap(), b"png");
             assert_eq!(
-                std::fs::read_to_string(nested.join("page_url.txt")).unwrap(),
+                std::fs::read(nested.join("baseline.png")).expect("read file bytes"),
+                b"png"
+            );
+            assert_eq!(
+                std::fs::read_to_string(nested.join("page_url.txt")).expect("read file to string"),
                 URL
             );
-            let levels = tag_levels(PAGE).unwrap();
+            let levels = tag_levels(PAGE).expect("tag levels should succeed");
             for (index, saved) in levels.iter().enumerate() {
                 let file = nested.join(format!("tags_level_{}.txt", index + 1));
-                let text = std::fs::read_to_string(file).unwrap();
-                assert_eq!(&serde_json::from_str::<Vec<Value>>(&text).unwrap(), saved);
+                let text = std::fs::read_to_string(file).expect("read file to string");
+                assert_eq!(
+                    &serde_json::from_str::<Vec<Value>>(&text).expect("parse JSON string"),
+                    saved
+                );
             }
         }
     }
@@ -154,14 +167,14 @@ mod base_case_tests {
             BaselineAction::Compare,
             3,
         )
-        .unwrap();
+        .expect("check page structure should succeed");
 
         assert_eq!(
-            std::fs::read(dir.path().join("baseline.png")).unwrap(),
+            std::fs::read(dir.path().join("baseline.png")).expect("read file bytes"),
             b"png"
         );
         assert_eq!(
-            std::fs::read(dir.path().join("latest.png")).unwrap(),
+            std::fs::read(dir.path().join("latest.png")).expect("read file bytes"),
             b"another picture"
         );
     }
@@ -199,7 +212,7 @@ mod base_case_tests {
         let swapped = PAGE.replace("<p ", "<span ").replace("</p>", "</span>");
 
         let error = check(&baseline(), URL, &swapped, 1)
-            .unwrap_err()
+            .expect_err("check should fail")
             .to_string();
 
         assert!(error.contains("<Level 1>"), "{error}");
@@ -211,7 +224,7 @@ mod base_case_tests {
     fn level_zero_reports_every_level_and_the_dry_run_then_lets_it_pass() {
         let changed = PAGE.replace("</p>", "</p><span></span>");
 
-        let error = check(&baseline(), URL, &changed, 0).unwrap_err();
+        let error = check(&baseline(), URL, &changed, 0).expect_err("check should fail");
 
         let text = error.to_string();
         for level in ["<Level 1>", "<Level 2>", "<Level 3>"] {
@@ -227,7 +240,7 @@ mod base_case_tests {
         check(&dir, "https://example.com/elsewhere?q=1", PAGE, 1).expect("same domain");
         for level in [0, 1, 3] {
             let error = check(&dir, "https://other.example/start", PAGE, level)
-                .unwrap_err()
+                .expect_err("check should fail")
                 .to_string();
             assert!(
                 error.contains("Page Domain Mismatch"),
@@ -246,11 +259,11 @@ mod base_case_tests {
             .expect("reset");
         check(&dir, URL, &changed, 3).expect("the changed page is the baseline now");
         assert_eq!(
-            std::fs::read(dir.path().join("baseline.png")).unwrap(),
+            std::fs::read(dir.path().join("baseline.png")).expect("read file bytes"),
             b"new"
         );
 
-        std::fs::remove_file(dir.path().join("tags_level_2.txt")).unwrap();
+        std::fs::remove_file(dir.path().join("tags_level_2.txt")).expect("remove file");
         check(&dir, URL, PAGE, 3).expect("an incomplete baseline is set again");
         assert!(dir.path().join("tags_level_2.txt").is_file());
         check(&dir, URL, PAGE, 3).expect("and then it is compared");
@@ -259,9 +272,9 @@ mod base_case_tests {
     #[test]
     fn an_unreadable_baseline_is_an_error_even_at_level_zero() {
         let dir = baseline();
-        std::fs::write(dir.path().join("tags_level_1.txt"), "not json").unwrap();
+        std::fs::write(dir.path().join("tags_level_1.txt"), "not json").expect("write test file");
 
-        let error = check(&dir, URL, PAGE, 0).unwrap_err();
+        let error = check(&dir, URL, PAGE, 0).expect_err("check should fail");
 
         assert!(
             !matches!(error.kind(), ErrorKind::AssertionFailed(_)),
@@ -273,7 +286,10 @@ mod base_case_tests {
     #[test]
     fn the_level_is_0_1_2_or_3() {
         for (level, expected) in [(0.0, 0), (1.0, 1), (2.0, 2), (3.0, 3)] {
-            assert_eq!(check_level(level).unwrap(), expected);
+            assert_eq!(
+                check_level(level).expect("check level should succeed"),
+                expected
+            );
         }
         for level in [-1.0, 0.5, 4.0, f64::NAN, f64::INFINITY] {
             assert!(
@@ -292,8 +308,14 @@ mod base_case_tests {
         let expected =
             Path::new("visual_baseline").join("the_baseline_folder_is_per_test_and_per_name");
 
-        assert_eq!(baseline_dir("home").unwrap(), expected.join("home"));
-        assert_eq!(baseline_dir("").unwrap(), expected.join("default"));
+        assert_eq!(
+            baseline_dir("home").expect("baseline dir should succeed"),
+            expected.join("home")
+        );
+        assert_eq!(
+            baseline_dir("").expect("baseline dir should succeed"),
+            expected.join("default")
+        );
         for name in ["../home", "a/b", ".."] {
             assert!(baseline_dir(name).is_err(), "{name}");
         }

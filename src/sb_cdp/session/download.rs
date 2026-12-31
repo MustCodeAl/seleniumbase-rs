@@ -416,7 +416,7 @@ mod default_download_dir_tests {
     async fn a_launch_tells_the_browser_to_save_in_the_default_folder() {
         let (browser, mock) = Browser::new_mocked();
         mock.on("Browser.setDownloadBehavior", |_| Ok(json!({})));
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let dir = folder.path().join("downloaded_files");
 
         browser.core().use_default_download_dir(&dir).await;
@@ -428,16 +428,16 @@ mod default_download_dir_tests {
         assert!(dir.is_dir(), "the folder is made");
         assert_eq!(
             browser.download_dir(),
-            plain_path(fs::canonicalize(&dir).unwrap())
+            plain_path(fs::canonicalize(&dir).expect("canonicalize path"))
         );
     }
 
     #[tokio::test]
     async fn a_folder_that_cannot_be_made_is_logged_not_an_error() {
         let (browser, mock) = Browser::new_mocked();
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let file = folder.path().join("a-file");
-        fs::write(&file, "x").unwrap();
+        fs::write(&file, "x").expect("write test file");
 
         browser
             .core()

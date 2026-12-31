@@ -206,11 +206,14 @@ mod tests {
             .shield_webrtc(true)
             .ad_block(true);
 
-        let encoded = policy.to_json().unwrap();
-        let decoded = BrowserPolicy::from_json(&encoded).unwrap();
+        let encoded = policy.to_json().expect("convert to JSON");
+        let decoded = BrowserPolicy::from_json(&encoded).expect("parse from JSON");
         assert_eq!(decoded, policy);
 
-        let options = LaunchOptions::builder().policy(&decoded).build().unwrap();
+        let options = LaunchOptions::builder()
+            .policy(&decoded)
+            .build()
+            .expect("build instance");
         assert_eq!(options.intercept_rules().len(), 2);
         assert_eq!(options.fallback_intercept_rules().len(), 1);
         assert!(!options.intercept_new_tabs());
@@ -233,7 +236,10 @@ mod tests {
             json!({ "identifier": "id-1" }),
         );
         mock.reply("Runtime.evaluate", Value::Object(serde_json::Map::new()));
-        let _page = browser.default_page().await.unwrap();
+        let _page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
 
         let policy = BrowserPolicy::new()
             .intercept_rule(Rule::modify().remove_header_prefix("sec-ch-"))
@@ -242,7 +248,10 @@ mod tests {
             .color_scheme(ColorScheme::Dark)
             .shield_webrtc(true);
 
-        let handle = browser.apply_policy(&policy).await.unwrap();
+        let handle = browser
+            .apply_policy(&policy)
+            .await
+            .expect("apply policy should succeed");
         assert!(handle.is_some());
         let exported = browser.export_policy();
         assert_eq!(exported.intercept_rules.len(), 1);

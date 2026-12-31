@@ -210,7 +210,8 @@ mod tests {
 
     #[test]
     fn every_action_is_rewritten_and_nothing_else_is_touched() {
-        let spanish = translate_scenario(ENGLISH, Language::Spanish).unwrap();
+        let spanish = translate_scenario(ENGLISH, Language::Spanish)
+            .expect("translate scenario should succeed");
         assert_eq!(spanish.translated, 4);
         assert!(spanish.unknown.is_empty());
         let expected = ENGLISH
@@ -224,8 +225,10 @@ mod tests {
     #[test]
     fn a_translation_goes_back_to_the_original_through_any_language() {
         for language in Language::ALL {
-            let there = translate_scenario(ENGLISH, language).unwrap();
-            let back = translate_scenario(&there.text, Language::English).unwrap();
+            let there =
+                translate_scenario(ENGLISH, language).expect("translate scenario should succeed");
+            let back = translate_scenario(&there.text, Language::English)
+                .expect("translate scenario should succeed");
             assert_eq!(back.text, ENGLISH, "through {language}");
             assert_eq!(back.translated, 4);
         }
@@ -233,9 +236,11 @@ mod tests {
 
     #[test]
     fn a_translation_may_start_from_another_language_than_english() {
-        let chinese = translate_scenario(ENGLISH, Language::Chinese).unwrap();
+        let chinese = translate_scenario(ENGLISH, Language::Chinese)
+            .expect("translate scenario should succeed");
         assert!(chinese.text.contains("\"点击\""), "{}", chinese.text);
-        let french = translate_scenario(&chinese.text, Language::French).unwrap();
+        let french = translate_scenario(&chinese.text, Language::French)
+            .expect("translate scenario should succeed");
         assert!(french.text.contains("\"cliquer\""), "{}", french.text);
         assert!(!french.text.contains("点击"));
     }
@@ -247,7 +252,8 @@ mod tests {
              "extra": {"action": "open"}},
             {"css": "x", "note": "\"action\": \"open\""}
         ]}"#;
-        let result = translate_scenario(json, Language::Dutch).unwrap();
+        let result =
+            translate_scenario(json, Language::Dutch).expect("translate scenario should succeed");
         assert_eq!(result.translated, 1);
         assert_eq!(
             result.text,
@@ -268,7 +274,8 @@ mod tests {
             r#""steps":[{"action":"click"}],"later":[{"action":"open"}],"#,
             r#""nested":{"steps":[{"action":"open"}]}}"#
         );
-        let result = translate_scenario(json, Language::Spanish).unwrap();
+        let result =
+            translate_scenario(json, Language::Spanish).expect("translate scenario should succeed");
         assert_eq!(result.translated, 1);
         assert!(result.unknown.is_empty());
         assert_eq!(
@@ -283,7 +290,8 @@ mod tests {
 
         // The case the reviewers reported: a scenario with no steps at all.
         let empty = r#"{"name":"n","meta":{"x":{"action":"click"}},"steps":[]}"#;
-        let result = translate_scenario(empty, Language::Spanish).unwrap();
+        let result = translate_scenario(empty, Language::Spanish)
+            .expect("translate scenario should succeed");
         assert_eq!((result.translated, result.text.as_str()), (0, empty));
         let spanish = r#"{"meta":{"x":{"action":"clic"}},"steps":[]}"#;
         assert_eq!(scenario_to_english(spanish), spanish);
@@ -292,7 +300,8 @@ mod tests {
     #[test]
     fn a_steps_key_written_with_escapes_or_after_other_keys_still_counts() {
         let json = r#"{"a":[{"action":"open"}],"steps":[{"action":"open"}],"b":1}"#;
-        let result = translate_scenario(json, Language::Spanish).unwrap();
+        let result =
+            translate_scenario(json, Language::Spanish).expect("translate scenario should succeed");
         assert_eq!(result.translated, 1);
         assert_eq!(
             result.text,
@@ -308,7 +317,8 @@ mod tests {
     fn an_action_no_language_knows_is_left_alone_and_reported() {
         let json =
             r#"{"name": "x", "steps": [{"action": "teleport"}, {"action": "open", "url": "u"}]}"#;
-        let result = translate_scenario(json, Language::Italian).unwrap();
+        let result =
+            translate_scenario(json, Language::Italian).expect("translate scenario should succeed");
         assert_eq!(result.unknown, ["teleport"]);
         assert_eq!(result.translated, 1);
         assert!(result.text.contains("\"teleport\""));
@@ -318,7 +328,8 @@ mod tests {
     #[test]
     fn the_older_short_names_become_the_method_they_stand_for() {
         let json = r#"{"name": "x", "steps": [{"action": "type", "css": "a", "text": "b"}]}"#;
-        let result = translate_scenario(json, Language::English).unwrap();
+        let result =
+            translate_scenario(json, Language::English).expect("translate scenario should succeed");
         assert!(result.text.contains("\"type_text\""), "{}", result.text);
     }
 
@@ -326,7 +337,7 @@ mod tests {
     fn what_is_not_a_scenario_is_refused() {
         assert!(translate_scenario("not json", Language::English).is_err());
         let error = translate_scenario(r#"{"name": "x"}"#, Language::English)
-            .unwrap_err()
+            .expect_err("translate scenario should fail")
             .to_string();
         assert!(error.contains("steps"), "{error}");
         assert!(translate_scenario("[]", Language::English).is_err());
@@ -335,7 +346,9 @@ mod tests {
     #[test]
     fn a_scenario_in_any_language_reads_as_english() {
         for language in Language::ALL {
-            let written = translate_scenario(ENGLISH, language).unwrap().text;
+            let written = translate_scenario(ENGLISH, language)
+                .expect("translate scenario should succeed")
+                .text;
             assert_eq!(scenario_to_english(&written), ENGLISH, "{language}");
         }
         // Unknown actions and non-scenarios pass through unchanged.
@@ -349,7 +362,8 @@ mod tests {
     fn an_action_with_escapes_is_read_as_the_text_it_means() {
         // `click` is `click`.
         let json = r#"{"steps": [{"action": "click", "css": "a"}]}"#;
-        let result = translate_scenario(json, Language::Spanish).unwrap();
+        let result =
+            translate_scenario(json, Language::Spanish).expect("translate scenario should succeed");
         assert!(result.text.contains("\"clic\""), "{}", result.text);
         assert!(!result.text.contains("u0063"), "{}", result.text);
     }

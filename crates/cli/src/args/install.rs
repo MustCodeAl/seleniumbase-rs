@@ -57,13 +57,15 @@ mod tests {
 
     #[test]
     fn the_arguments_make_the_request() {
-        let made = request(DriverArg::UcDriver, Some("stable".into()), true, None).unwrap();
+        let made =
+            request(DriverArg::UcDriver, Some("stable".into()), true, None).expect("send request");
         assert_eq!(made.name, DriverName::UcDriver);
         assert_eq!(made.version.as_deref(), Some("stable"));
         assert!(made.copy_to_path);
         assert_eq!(made.revision, None);
 
-        let made = request(DriverArg::Chromium, None, false, Some(1_725_796)).unwrap();
+        let made =
+            request(DriverArg::Chromium, None, false, Some(1_725_796)).expect("send request");
         assert_eq!(made.name, DriverName::Chromium);
         assert_eq!(made.revision, Some(1_725_796));
     }
@@ -103,7 +105,7 @@ mod tests {
                 "--path copies drivers, and chromium is a browser",
             ),
         ] {
-            let error = request(driver, None, path, revision).unwrap_err();
+            let error = request(driver, None, path, revision).expect_err("request should fail");
             assert!(error.to_string().contains(said), "{driver:?}: {error}");
         }
     }

@@ -37,17 +37,20 @@ impl Browsers {
             "Page.captureScreenshot",
             json!({ "data": BASE64_STANDARD.encode(PNG) }),
         );
-        self.made.lock().unwrap().push(browser.clone());
+        self.made
+            .lock()
+            .expect("acquire mutex lock")
+            .push(browser.clone());
         Ok(browser)
     }
 
     fn launches(&self) -> usize {
-        self.made.lock().unwrap().len()
+        self.made.lock().expect("acquire mutex lock").len()
     }
 
     /// How many browsers were told to close.
     async fn closed(&self) -> usize {
-        let browsers: Vec<Browser> = self.made.lock().unwrap().clone();
+        let browsers: Vec<Browser> = self.made.lock().expect("acquire mutex lock").clone();
         let mut closed = 0;
         for browser in browsers {
             // A closed mock answers nothing.
@@ -89,7 +92,13 @@ fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .map(|entries| {
             entries
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .map(|entry| {
+                    entry
+                        .expect("entry should succeed")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -100,7 +109,7 @@ fn names(folder: &Path) -> Vec<String> {
 #[rstest]
 #[tokio::test]
 async fn the_fixture_runs_a_test_on_the_first_tab_and_closes_the_browser(sb_cdp: SbCdp) {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let result = sb_cdp
         .logs_dir(logs.path())
@@ -134,14 +143,15 @@ async fn the_test_id_is_the_binary_the_module_and_the_function(sb_cdp: SbCdp) {
 
 #[tokio::test]
 async fn the_test_data_of_the_run_reaches_the_test() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_for(logs.path(), |test| {
         test.data = TestData {
             env: Some("qa".to_owned()),
             data: Some("abc".to_owned()),
             var1: Some("x".to_owned()),
-            variables: TestData::parse_variables("{'k': 1}").unwrap(),
+            variables: TestData::parse_variables("{'k': 1}")
+                .expect("TestData::parse_variables should succeed"),
             ..TestData::default()
         };
     });
@@ -163,7 +173,7 @@ async fn the_test_data_of_the_run_reaches_the_test() {
 
 #[tokio::test]
 async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_for(logs.path(), |_| {});
     let id = fixture.test_id().to_owned();
@@ -189,8 +199,12 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
         names(&folder),
         ["basic_test_info.txt", "page_source.html", "screenshot.png"]
     );
-    assert_eq!(std::fs::read(folder.join("screenshot.png")).unwrap(), PNG);
-    let info = std::fs::read_to_string(folder.join("basic_test_info.txt")).unwrap();
+    assert_eq!(
+        std::fs::read(folder.join("screenshot.png")).expect("read file bytes"),
+        PNG
+    );
+    let info =
+        std::fs::read_to_string(folder.join("basic_test_info.txt")).expect("read file to string");
     assert!(
         info.starts_with("offline::sb_fixture::a_failing_test_leaves_the_three"),
         "the display id first: {info}"
@@ -205,7 +219,7 @@ async fn a_failing_test_leaves_the_three_files_and_closes_the_browser() {
 
 #[tokio::test]
 async fn no_screenshot_leaves_out_the_png() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_reporting(logs.path(), |report| report.no_screenshot = true);
     let id = fixture.test_id().to_owned();
@@ -223,14 +237,14 @@ async fn no_screenshot_leaves_out_the_png() {
 
 #[tokio::test]
 async fn a_screenshot_of_a_passing_test_is_taken_on_request() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_reporting(logs.path(), |report| report.save_screenshot = true);
     let id = fixture.test_id().to_owned();
     fixture
         .run_with_browser(async || browsers.launch().await, async |_page| Ok(()))
         .await
-        .unwrap();
+        .expect("run with browser should succeed");
     assert_eq!(
         names(&logs.path().join(id)),
         ["page_source.html", "screenshot.png"]
@@ -239,7 +253,7 @@ async fn a_screenshot_of_a_passing_test_is_taken_on_request() {
 
 #[tokio::test(start_paused = true)]
 async fn a_test_that_fails_once_passes_on_a_rerun() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_for(logs.path(), |test| {
         test.reruns = 2;
@@ -268,7 +282,7 @@ async fn a_test_that_fails_once_passes_on_a_rerun() {
 
 #[tokio::test(start_paused = true)]
 async fn a_test_that_runs_past_the_time_limit_is_stopped_and_its_browser_closed() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::default();
     let fixture = fixture_for(logs.path(), |test| test.time_limit = Some(1.0));
     let started = tokio::time::Instant::now();
@@ -281,7 +295,7 @@ async fn a_test_that_runs_past_the_time_limit_is_stopped_and_its_browser_closed(
             },
         )
         .await;
-    let error = result.unwrap_err().to_string();
+    let error = result.expect_err("result should fail").to_string();
     assert!(
         error.ends_with("This test has exceeded the time limit of 1 second!"),
         "{error}"
@@ -305,7 +319,12 @@ async fn settings_that_do_not_hold_up_fail_the_test_before_a_browser_starts() {
     let result = fixture
         .run_with_browser(async || browsers.launch().await, async |_page| Ok(()))
         .await;
-    assert!(result.unwrap_err().to_string().contains("window_width"));
+    assert!(
+        result
+            .expect_err("result should fail")
+            .to_string()
+            .contains("window_width")
+    );
     assert_eq!(browsers.launches(), 0);
 }
 

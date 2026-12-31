@@ -73,7 +73,7 @@ mod tests_misc_calls {
         let mut sb = driver.base_case().await;
 
         // `b` is hidden, so the second visible match is `c`.
-        sb.click_nth_visible_element("p", 2).await.unwrap();
+        sb.click_nth_visible_element("p", 2).await.expect("click nth visible element should succeed");
 
         assert_eq!(driver.requests("/element/c/click").len(), 1);
         assert!(driver.requests("/element/a/click").is_empty());
@@ -82,13 +82,13 @@ mod tests_misc_calls {
     #[tokio::test]
     async fn click_nth_visible_element_refuses_zero_and_too_big_a_number() {
         let mut sb = without_driver();
-        let error = sb.click_nth_visible_element("p", 0).await.unwrap_err();
+        let error = sb.click_nth_visible_element("p", 0).await.expect_err("click nth visible element should fail");
         let ErrorKind::InvalidConfig(message) = error.kind() else { panic!("expected InvalidConfig, got {error:?}"); };
         assert!(message.contains("counts from 1"), "{message}");
 
         let driver = page();
         let mut sb = driver.base_case().await;
-        let error = sb.click_nth_visible_element("p", 3).await.unwrap_err();
+        let error = sb.click_nth_visible_element("p", 3).await.expect_err("click nth visible element should fail");
         let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected AssertionFailed, got {error:?}"); };
         assert!(message.contains("click number 3"), "{message}");
         assert!(driver.requests("/element/c/click").is_empty());
@@ -99,7 +99,7 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
 
-        sb.press_up_arrow().times(3).await.unwrap();
+        sb.press_up_arrow().times(3).await.expect("times should succeed");
 
         let keys = driver.requests("/element/a/value");
         assert_eq!(keys.len(), 3);
@@ -120,8 +120,8 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
 
-        sb.press_left_arrow().times(0).await.unwrap();
-        sb.press_down_arrow().selector("#x").await.unwrap();
+        sb.press_left_arrow().times(0).await.expect("times should succeed");
+        sb.press_down_arrow().selector("#x").await.expect("selector should succeed");
 
         assert!(driver.requests("/element/a/value").len() == 1);
     }
@@ -131,8 +131,8 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
 
-        sb.scroll_down().await.unwrap();
-        sb.scroll_up().amount(50.0).await.unwrap();
+        sb.scroll_down().await.expect("scroll down should succeed");
+        sb.scroll_up().amount(50.0).await.expect("amount should succeed");
 
         let scrolls: Vec<_> = scripts(&driver)
             .into_iter()
@@ -144,7 +144,7 @@ mod tests_misc_calls {
     #[tokio::test]
     async fn a_scroll_by_nothing_a_number_can_be_is_refused() {
         let sb = without_driver();
-        let error = sb.scroll_down().amount(f64::NAN).await.unwrap_err();
+        let error = sb.scroll_down().amount(f64::NAN).await.expect_err("amount should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
@@ -156,7 +156,7 @@ mod tests_misc_calls {
         sb.hover_and_double_click("#menu", "#item")
             .timeout(Duration::from_secs(3))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
 
         // One chain of actions for the hover, one for the double click.
         assert_eq!(posts(&driver, "/actions"), 2);
@@ -174,7 +174,7 @@ mod tests_misc_calls {
         let driver = page();
         let mut sb = driver.base_case().await;
 
-        sb.hover_and_js_click("#menu", "#item").await.unwrap();
+        sb.hover_and_js_click("#menu", "#item").await.expect("hover and js click should succeed");
 
         assert_eq!(posts(&driver, "/actions"), 1);
         assert!(scripts(&driver).iter().any(|script| script.contains("click")));
@@ -183,7 +183,7 @@ mod tests_misc_calls {
     #[tokio::test]
     async fn waiting_for_an_attribute_value_asks_the_page_for_that_value() {
         let driver = page();
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
 
         // Every script answers a string, which is not `true`: no match.
         let waited = sb
@@ -208,7 +208,7 @@ mod tests_misc_calls {
         let driver = page();
         let mut sb = driver.base_case().await;
 
-        sb.open_new_tab().switch_to(false).await.unwrap();
+        sb.open_new_tab().switch_to(false).await.expect("switch to should succeed");
         let switches = |driver: &MockWebDriver| {
             driver
                 .requests("/window")
@@ -219,7 +219,7 @@ mod tests_misc_calls {
         assert_eq!(switches(&driver), 0);
         assert!(scripts(&driver).iter().any(|script| script.contains("window.open")));
 
-        sb.open_new_window().await.unwrap();
+        sb.open_new_window().await.expect("open new window should succeed");
         assert_eq!(switches(&driver), 1);
     }
 
@@ -228,8 +228,8 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
         let cookie = Cookie::new("k", "v").path("/").expires(4_102_444_800.0);
-        sb.add_cookie(&cookie).await.unwrap();
-        sb.add_cookie(&cookie).expiry(true).await.unwrap();
+        sb.add_cookie(&cookie).await.expect("add cookie should succeed");
+        sb.add_cookie(&cookie).expiry(true).await.expect("expiry should succeed");
         let sent: Vec<_> = driver
             .requests("/cookie")
             .iter()
@@ -240,8 +240,8 @@ mod tests_misc_calls {
         assert_eq!(sent[0]["path"], "/");
         assert!(sent[0].get("expiry").is_none(), "{:?}", sent[0]);
         // A day from now, not the year 2100 the cookie came with.
-        let day = sent[1]["expiry"].as_i64().unwrap();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let day = sent[1]["expiry"].as_i64().expect("JSON value should be i64");
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("compute elapsed duration").as_secs() as i64;
         assert!((day - 86_400 - now).abs() < 120, "{day}");
     }
 
@@ -256,11 +256,11 @@ mod tests_misc_calls {
         let sb = driver.base_case().await;
         sb.add_cookie(&Cookie::new("k", "v").domain(".other.test"))
             .await
-            .unwrap();
+            .expect("add cookie should succeed");
         sb.add_cookie(&Cookie::new("k", "v").domain(".example.test"))
             .await
-            .unwrap();
-        sb.add_cookie(&Cookie::new("k", "v")).await.unwrap();
+            .expect("add cookie should succeed");
+        sb.add_cookie(&Cookie::new("k", "v")).await.expect("add cookie should succeed");
         let sent: Vec<_> = driver
             .requests("/cookie")
             .iter()
@@ -275,8 +275,8 @@ mod tests_misc_calls {
     /// A server that answers `/report.csv` with a small file and anything else
     /// with 404, and keeps the head of each request it got.
     fn serve_files() -> (String, Arc<Mutex<Vec<String>>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let base = format!("http://{}", listener.local_addr().expect("read local socket address"));
         let heads = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&heads);
         std::thread::spawn(move || {
@@ -292,7 +292,7 @@ mod tests_misc_calls {
                 let read = stream.read(&mut buffer).unwrap_or(0);
                 let head = String::from_utf8_lossy(&buffer[..read]).into_owned();
                 let found = head.starts_with("GET /report.csv");
-                log.lock().unwrap().push(head);
+                log.lock().expect("acquire mutex lock").push(head);
                 let (status, body) = if found { ("200 OK", "a,b\n1,2\n") } else { ("404 Not Found", "no") };
                 if let Err(error) = stream.write_all(
                     format!(
@@ -313,27 +313,27 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
         let (base, heads) = serve_files();
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let url = format!("{base}/report.csv?token=1");
 
         let saved = sb
             .download_file(&url)
             .destination_folder(folder.path().join("made"))
             .await
-            .unwrap();
+            .expect("destination folder should succeed");
         assert_eq!(saved, folder.path().join("made").join("report.csv"));
-        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "a,b\n1,2\n");
+        assert_eq!(std::fs::read_to_string(&saved).expect("read file to string"), "a,b\n1,2\n");
 
         let renamed = sb
             .save_file_as(&url, "renamed.txt")
             .destination_folder(folder.path())
             .await
-            .unwrap();
+            .expect("destination folder should succeed");
         assert_eq!(renamed, folder.path().join("renamed.txt"));
-        assert_eq!(std::fs::read_to_string(&renamed).unwrap(), "a,b\n1,2\n");
+        assert_eq!(std::fs::read_to_string(&renamed).expect("read file to string"), "a,b\n1,2\n");
 
         // The browser's user agent goes with the request.
-        let heads = heads.lock().unwrap();
+        let heads = heads.lock().expect("acquire mutex lock");
         assert_eq!(heads.len(), 2);
         assert!(heads.iter().all(|head| head.contains("UA-test")), "{heads:?}");
     }
@@ -343,13 +343,13 @@ mod tests_misc_calls {
         let driver = page();
         let sb = driver.base_case().await;
         let (base, _) = serve_files();
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
 
         let missing = sb
             .download_file(&format!("{base}/missing.csv"))
             .destination_folder(folder.path())
             .await
-            .unwrap_err();
+            .expect_err("destination folder should fail");
         assert!(matches!(missing.kind(), ErrorKind::Network{ .. }), "{missing:?}");
         assert!(!folder.path().join("missing.csv").exists());
 
@@ -358,7 +358,7 @@ mod tests_misc_calls {
             .destination_folder(folder.path())
             .await;
         assert!(escaping.is_err());
-        assert!(!folder.path().parent().unwrap().join("outside.csv").exists());
+        assert!(!folder.path().parent().expect("path should have parent directory").join("outside.csv").exists());
     }
 
     #[test]
@@ -366,8 +366,8 @@ mod tests_misc_calls {
         let sb = without_driver();
         // The code changes every 30 seconds; try again if a step fell between.
         let same = (0..3).any(|_| {
-            sb.google_auth_password("JBSWY3DPEHPK3PXP").unwrap()
-                == sb.mfa_code("JBSWY3DPEHPK3PXP").unwrap()
+            sb.google_auth_password("JBSWY3DPEHPK3PXP").expect("google auth password should succeed")
+                == sb.mfa_code("JBSWY3DPEHPK3PXP").expect("mfa code should succeed")
         });
         assert!(same);
     }

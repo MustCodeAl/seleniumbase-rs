@@ -29,14 +29,14 @@ async fn a_driver_macos_kills_is_signed_again_and_started() {
 
     // The launcher looks in ./downloaded_drivers. This is the only test in this
     // file, so changing the working directory affects nothing else.
-    let work = tempfile::tempdir().unwrap();
-    std::env::set_current_dir(work.path()).unwrap();
+    let work = tempfile::tempdir().expect("create temp directory");
+    std::env::set_current_dir(work.path()).expect("env::set_current_dir should succeed");
     let folder = work.path().join("downloaded_drivers");
-    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&folder).expect("create directory");
     let staged = folder.join("chromedriver");
 
-    fs::copy(&installed, &staged).unwrap();
-    let mut bytes = fs::read(&staged).unwrap();
+    fs::copy(&installed, &staged).expect("copy file");
+    let mut bytes = fs::read(&staged).expect("read file bytes");
     assert_eq!(
         bytes[..4],
         [0xcf, 0xfa, 0xed, 0xfe],
@@ -45,9 +45,12 @@ async fn a_driver_macos_kills_is_signed_again_and_started() {
     // The `reserved` field of the header is covered by the signature but read
     // by nothing.
     bytes[28] ^= 0xff;
-    fs::write(&staged, bytes).unwrap();
+    fs::write(&staged, bytes).expect("write test file");
 
-    let direct = Command::new(&staged).arg("--version").output().unwrap();
+    let direct = Command::new(&staged)
+        .arg("--version")
+        .output()
+        .expect("run child process");
     assert!(
         killed_by_the_system(direct.status),
         "the altered driver was not killed ({:?}), so there is nothing to repair",
@@ -65,6 +68,9 @@ async fn a_driver_macos_kills_is_signed_again_and_started() {
     driver.kill();
 
     // The file was repaired in place: it now runs by itself.
-    let after = Command::new(&staged).arg("--version").output().unwrap();
+    let after = Command::new(&staged)
+        .arg("--version")
+        .output()
+        .expect("run child process");
     assert!(after.status.success(), "{:?}", after.status);
 }

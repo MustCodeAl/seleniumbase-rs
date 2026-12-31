@@ -125,7 +125,9 @@ async fn the_timeout_multiplier_stretches_the_wait_for_an_element_that_never_com
     .await
     .expect("connect to browser");
     sb.open(CLEAN_PAGE).await.expect("open the page");
-    sb.set_timeout(1).await.expect("set the default wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("set the default wait");
 
     let started = jiff::Timestamp::now();
     let error = tokio::time::timeout(Duration::from_secs(8), sb.click("#absent"))

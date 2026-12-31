@@ -239,17 +239,45 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::AssertionFailed`] if the file is not there
     /// when the timeout ends.
-    pub async fn assert_downloaded_file(&self, filename: impl AsRef<Path>) -> Result<(), SeleniumBaseError> {
-        let path = crate::artifacts::confined_path(&default_download_dir(), &filename)?;
-        let timeout = self.default_wait_secs();
-        wait_for_file(&path, timeout).await.map_err(|error| {
+    pub async fn assert_downloaded_file(
+        &self,
+        filename: impl AsRef<Path>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_downloaded_file_inner(filename.as_ref(), None)
+            .await
+    }
+
+    /// Asserts that `filename` exists in the downloads folder, waiting up to
+    /// `timeout` instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`assert_downloaded_file`](Self::assert_downloaded_file).
+    pub async fn assert_downloaded_file_with_timeout(
+        &self,
+        filename: impl AsRef<Path>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_downloaded_file_inner(filename.as_ref(), Some(timeout))
+            .await
+    }
+
+    async fn assert_downloaded_file_inner(
+        &self,
+        filename: &Path,
+        timeout: Option<Duration>,
+    ) -> Result<(), SeleniumBaseError> {
+        let path = crate::artifacts::confined_path(&default_download_dir(), filename)?;
+        let wait = self.wait_duration(timeout);
+        wait_for_file(&path, wait).await.map_err(|error| {
+            let shown = format_timeout_short(wait);
             SeleniumBaseError::assertion_failed(format!(
-                "Downloaded file '{}' was not found after {timeout}s",
+                "Downloaded file '{}' was not found after {shown}",
                 path.display()
             ))
             .with_source(error)
         })?;
-        let message = demo::bracketed_message("ASSERT DOWNLOADED FILE", &filename.as_ref().display().to_string());
+        let message = demo::bracketed_message("ASSERT DOWNLOADED FILE", &filename.display().to_string());
         self.demo_assert_success(&message, None).await;
         Ok(())
     }
@@ -279,12 +307,12 @@ impl BaseCase {
         &mut self,
         url: &str,
         filename: impl AsRef<Path>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<PathBuf, SeleniumBaseError> { let original = self.current_window_handle().await?;
     self.session.switch_to_new_window().await?;
     self.open(url).await?;
     let expected = crate::artifacts::confined_path(&default_download_dir(), filename)?;
-    let waited = wait_for_file(&expected, self.effective_timeout(timeout_secs)).await;
+    let waited = wait_for_file(&expected, self.effective_timeout(timeout)).await;
     let returned = self.session.switch_to_window(&original).await;
     waited?;
     returned?;
@@ -397,11 +425,13 @@ impl BaseCase {
         self.execute_script(script).await
     }
 
-    /// Executes JavaScript and returns a default value on error.
+    /// Executes JavaScript and returns `default` when the script itself throws,
+    /// while still propagating fatal session or transport failures.
     ///
     /// # Errors
     ///
-    /// Currently never returns an error; script failures yield `Ok(default)`.
+    /// Returns [`ErrorKind::SessionNotStarted`] or [`ErrorKind::BrowserDisconnected`]
+    /// when the browser session is unavailable.
     pub async fn safe_execute_script(
         &self,
         script: &str,
@@ -409,6 +439,17 @@ impl BaseCase {
     ) -> Result<Value, SeleniumBaseError> {
         match self.execute_script(script).await {
             Ok(v) => Ok(v),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    crate::ErrorKind::SessionNotStarted
+                        | crate::ErrorKind::BrowserDisconnected { .. }
+                        | crate::ErrorKind::InvalidConfig(_)
+                        | crate::ErrorKind::TestLifecycle(_)
+                ) =>
+            {
+                Err(error)
+            }
             Err(_) => Ok(default),
         }
     }
@@ -420,7 +461,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::SessionNotStarted`] if no session
     /// is active, or [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if executing the script fails.
-    pub async fn internalize_links(&mut self) -> Result<(), SeleniumBaseError> {
+    pub async fn internalize_links(&self) -> Result<(), SeleniumBaseError> {
         self.execute_script(
             r#"
             document.querySelectorAll('a').forEach(a => {
@@ -521,8 +562,8 @@ impl BaseCase {
             "the offset must be numbers, got ({x}, {y})"
         )));
     }
-    let seconds = self.wait_secs(options.timeout);
-    let element = self.await_element_within(css, Ready::Visible, seconds).await?;
+    let wait = self.wait_duration(options.timeout);
+    let element = self.await_element_within(css, Ready::Visible, wait).await?;
     let center = options.center.unwrap_or(false);
     let (x, y) = (whole_pixels(x, center), whole_pixels(y, center));
     let offset = if center {
@@ -584,8 +625,8 @@ impl BaseCase {
     /// The work of `drag_and_drop_with_offset`.
     pub(crate) async fn run_drag_by_offset(&mut self, css: &Selector, x: i64,
     y: i64,
-    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let seconds = self.wait_secs(timeout);
-    let element = self.await_element_within(css, Ready::Visible, seconds).await?;
+    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let wait = self.wait_duration(timeout);
+    let element = self.await_element_within(css, Ready::Visible, wait).await?;
     let offset_text = format!("{x}, {y}");
     self.record_selector("drag_and_drop_with_offset", css, Some(&offset_text));
     self.demo_highlight(css).await?;
@@ -614,29 +655,32 @@ impl BaseCase {
     /// [`ErrorKind::StaleElement`],
     /// [`ErrorKind::WebDriver`], or
     /// [`ErrorKind::CdpDriver`] if clicking any element fails.
-    pub async fn click_chain(&mut self, css_list: &[&str]) -> Result<(), SeleniumBaseError> {
-            if self.session.pure_cdp_page().is_some() {
-                // The DevTools engine has no action chain: each element is clicked in turn.
-                for css in css_list {
-                    let selector = shadow_find::checked(*css)?;
-                    self.session.find(selector).await?.click().await?;
-                }
-                return Ok(());
+    pub async fn click_chain(
+        &mut self,
+        selectors: impl IntoIterator<Item = impl Into<Selector>>,
+    ) -> Result<(), SeleniumBaseError> {
+        if self.session.pure_cdp_page().is_some() {
+            // The DevTools engine has no action chain: each element is clicked in turn.
+            for raw in selectors {
+                let selector = shadow_find::checked(raw.into())?;
+                self.session.find(selector).await?.click().await?;
             }
-            let mut chain = self.session.webdriver()?.action_chain();
-            for css in css_list {
-                let selector = shadow_find::checked(*css)?;
-                let element = self.session.find(selector).await?;
-                let Some(raw) = element.as_webdriver_element() else {
-                    continue;
-                };
-                chain = chain.move_to_element_center(raw).click();
-            }
-            chain.perform().await.map_err(SeleniumBaseError::from)
+            return Ok(());
         }
+        let mut chain = self.session.webdriver()?.action_chain();
+        for raw in selectors {
+            let selector = shadow_find::checked(raw.into())?;
+            let element = self.session.find(selector).await?;
+            let Some(raw) = element.as_webdriver_element() else {
+                continue;
+            };
+            chain = chain.move_to_element_center(raw).click();
+        }
+        chain.perform().await.map_err(SeleniumBaseError::from)
+    }
 
-    /// Waits up to `timeout_secs` for any element from `css_list` to be present,
-    /// and returns the first one found (in the order of `css_list`).
+    /// Waits up to `timeout` for any element from `selectors` to be present,
+    /// and returns the first one found (in the order of `selectors`).
     ///
     /// # Errors
     ///
@@ -646,16 +690,19 @@ impl BaseCase {
     /// after the timeout.
     pub async fn wait_for_any_of_elements_present(
         &self,
-        css_list: &[&str],
-        timeout_secs: u64,
+        selectors: impl IntoIterator<Item = impl Into<Selector>>,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
-        let locators = css_list
-            .iter()
-            .map(|css| shadow_find::checked(*css))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut labels = Vec::new();
+        let mut locators = Vec::new();
+        for raw in selectors {
+            let css = raw.into();
+            labels.push(css.to_string());
+            locators.push(shadow_find::checked(&css)?);
+        }
         poll_until_found(
-            self.effective_timeout(timeout_secs),
-            format!("None of the selectors [{}] was present", css_list.join(", ")),
+            self.effective_timeout(timeout),
+            format!("None of the selectors [{}] was present", labels.join(", ")),
             || async {
                 for selector in &locators {
                     let found = self.session.find_all(selector.clone()).await?;
@@ -669,7 +716,7 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for a link with exact `text`, and returns it.
+    /// Waits up to `timeout` for a link with exact `text`, and returns it.
     ///
     /// # Errors
     ///
@@ -678,10 +725,10 @@ impl BaseCase {
     pub async fn wait_for_link_text(
         &self,
         text: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
         poll_until_found(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Link text '{text}' was not present"),
             || async {
                 let links = self.session.find_all(Selector::link_text(text)).await?;
@@ -691,7 +738,7 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for a link containing `text`, and returns it.
+    /// Waits up to `timeout` for a link containing `text`, and returns it.
     ///
     /// # Errors
     ///
@@ -700,10 +747,10 @@ impl BaseCase {
     pub async fn wait_for_partial_link_text(
         &self,
         text: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
         poll_until_found(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Partial link text '{text}' was not present"),
             || async {
                 let links = self.session.find_all(Selector::partial_link_text(text)).await?;
@@ -713,7 +760,7 @@ impl BaseCase {
         .await
     }
 
-    /// Waits up to `timeout_secs` for the element at `selector` to be displayed with
+    /// Waits up to `timeout` for the element at `selector` to be displayed with
     /// exactly `text` as its text. The same as
     /// [`wait_for_exact_text_visible`](Self::wait_for_exact_text_visible), as
     /// in Python, where `wait_for_exact_text(text, selector)` is its alias.
@@ -722,26 +769,29 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::WaitTimeout`] naming the text if the
     /// element does not show it in time.
-    pub async fn wait_for_exact_text(&self,
-    text: &str, selector: impl Into<Selector>, timeout_secs: u64,) -> Result<(), SeleniumBaseError> {
+    pub async fn wait_for_exact_text(
+        &self,
+        text: &str,
+        selector: impl Into<Selector>,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        self.wait_for_exact_text_visible(text, css, timeout_secs)
-            .await
+        self.wait_for_exact_text_visible(text, css, timeout).await
     }
 
-    /// Waits up to `timeout_secs` for the page title to contain `substring`.
+    /// Waits up to `timeout` for the page title to contain `substring`.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::WaitTimeout`] naming `substring` and the
     /// last title seen if the title never contains it.
     pub async fn wait_for_title(
-        &mut self,
+        &self,
         substring: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         poll_until_found(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Title did not contain '{substring}'"),
             || async {
                 let title = self.session.current_title().await?;
@@ -935,7 +985,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`text`](Self::text).
-    pub async fn text_of_element(&mut self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
+    pub async fn text_of_element(&self, selector: impl Into<Selector>) -> Result<String, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.text(css).await
     }

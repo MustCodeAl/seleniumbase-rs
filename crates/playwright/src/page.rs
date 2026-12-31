@@ -407,8 +407,8 @@ impl PlaywrightPage {
     /// # Errors
     ///
     /// As [`PlaywrightLocator::click`].
-    pub async fn click(&self, selector: &str) -> Result<(), SeleniumBaseError> {
-        self.locator(selector).click().await
+    pub async fn click(&self, selector: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        self.locator(selector.as_ref()).click().await
     }
 
     /// Shorthand for `self.locator(selector).fill(value).await`.
@@ -416,8 +416,12 @@ impl PlaywrightPage {
     /// # Errors
     ///
     /// As [`PlaywrightLocator::fill`].
-    pub async fn fill(&self, selector: &str, value: &str) -> Result<(), SeleniumBaseError> {
-        self.locator(selector).fill(value).await
+    pub async fn fill(
+        &self,
+        selector: impl AsRef<str>,
+        value: impl AsRef<str>,
+    ) -> Result<(), SeleniumBaseError> {
+        self.locator(selector.as_ref()).fill(value).await
     }
 
     /// Shorthand for `self.locator(selector).inner_text().await`.
@@ -425,8 +429,8 @@ impl PlaywrightPage {
     /// # Errors
     ///
     /// As [`PlaywrightLocator::inner_text`].
-    pub async fn inner_text(&self, selector: &str) -> Result<String, SeleniumBaseError> {
-        self.locator(selector).inner_text().await
+    pub async fn inner_text(&self, selector: impl AsRef<str>) -> Result<String, SeleniumBaseError> {
+        self.locator(selector.as_ref()).inner_text().await
     }
 
     /// Closes this browser tab.
@@ -655,15 +659,24 @@ mod tests {
         let pw = PlaywrightPage::from_browser(&browser)
             .await
             .expect("mock default page");
-        assert!(!pw.full_page_screenshot().await.unwrap().is_empty());
-        assert_eq!(pw.pdf().await.unwrap(), b"%PDF-");
-        pw.go_back().await.unwrap();
-        pw.go_forward().await.unwrap();
-        pw.wait_for_url("**/done").await.unwrap();
+        assert!(
+            !pw.full_page_screenshot()
+                .await
+                .expect("full page screenshot should succeed")
+                .is_empty()
+        );
+        assert_eq!(pw.pdf().await.expect("pdf should succeed"), b"%PDF-");
+        pw.go_back().await.expect("go back should succeed");
+        pw.go_forward().await.expect("go forward should succeed");
+        pw.wait_for_url("**/done")
+            .await
+            .expect("wait for url should succeed");
         pw.wait_for_url("https://example.test/checkout/done")
             .await
-            .unwrap();
-        pw.set_extra_http_headers([("X-Trace", "1")]).await.unwrap();
+            .expect("wait for url should succeed");
+        pw.set_extra_http_headers([("X-Trace", "1")])
+            .await
+            .expect("set extra http headers should succeed");
         pw.emulate_media(
             &MediaOptions::new()
                 .media(MediaType::Print)
@@ -671,8 +684,10 @@ mod tests {
                 .reduced_motion(ReducedMotion::Reduce),
         )
         .await
-        .unwrap();
-        pw.emulate_color_scheme(ColorScheme::Light).await.unwrap();
+        .expect("emulate media should succeed");
+        pw.emulate_color_scheme(ColorScheme::Light)
+            .await
+            .expect("emulate color scheme should succeed");
 
         assert_eq!(mock.calls_to("Page.navigateToHistoryEntry").len(), 2);
         let headers_calls = mock.calls_to("Network.setExtraHTTPHeaders");

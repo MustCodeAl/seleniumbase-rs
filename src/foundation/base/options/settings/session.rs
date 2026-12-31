@@ -365,9 +365,10 @@ mod tests {
 
     #[test]
     fn the_default_writes_only_what_it_always_writes() {
-        let text = serde_json::to_string(&SessionSettings::default()).unwrap();
+        let text =
+            serde_json::to_string(&SessionSettings::default()).expect("serialize JSON to string");
         assert_eq!(text, r#"{"reuse":false,"auto_start_driver":true}"#);
-        let back: SessionSettings = serde_json::from_str("{}").unwrap();
+        let back: SessionSettings = serde_json::from_str("{}").expect("parse JSON string");
         assert_eq!(back, SessionSettings::default());
     }
 
@@ -382,9 +383,9 @@ mod tests {
         let resolved = std::thread::Builder::new()
             .name("cart::tests::adds_an_item".to_owned())
             .spawn(|| ReuseClass::TestModule.resolve())
-            .unwrap()
+            .expect("spawn task or process")
             .join()
-            .unwrap();
+            .expect("join worker thread");
         assert_eq!(resolved, "cart::tests");
         assert_eq!(ReuseClass::Named("Login".to_owned()).resolve(), "Login");
     }

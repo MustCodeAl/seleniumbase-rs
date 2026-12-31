@@ -11,14 +11,14 @@ impl BaseCase {
         crate::base::selectors::xpath_to_css(xpath)
     }
 
-    /// Fails the test once it has run for more than `seconds`.
+    /// Fails the test once it has run for more than `limit`.
     ///
     /// The clock started when this test case was created. The limit is checked
     /// whenever the test opens a page, waits for the page to be ready or waits
     /// for an element, and the next of those fails with a
     /// [`ErrorKind::TestLifecycle`] error saying that the limit was
-    /// exceeded. Waits are also cut short so that none outlasts the limit by
-    /// more than a second. `0` removes the limit, as in Python.
+    /// exceeded. Waits are also cut short so that none outlasts the limit.
+    /// [`Duration::ZERO`] removes the limit, as `0` does in Python.
     ///
     /// A test that never does one of those things is not interrupted; wrap
     /// the test in `tokio::time::timeout` for a hard stop.
@@ -26,11 +26,12 @@ impl BaseCase {
     /// # Errors
     ///
     /// Never fails; the `Result` keeps the signature the method always had.
-    pub fn set_time_limit(&mut self, seconds: u64) -> Result<(), SeleniumBaseError> {
-        self.time_limit = (seconds > 0).then(|| Duration::from_secs(seconds));
+    pub fn set_time_limit(&mut self, limit: Duration) -> Result<(), SeleniumBaseError> {
+        let active = (!limit.is_zero()).then_some(limit);
+        self.time_limit = active;
         #[cfg(feature = "testing")]
         if let Some(deadline) = &self.deadline {
-            deadline.set_limit((seconds > 0).then(|| Duration::from_secs(seconds)));
+            deadline.set_limit(active);
         }
         Ok(())
     }
@@ -133,37 +134,30 @@ impl BaseCase {
         self.session.is_enabled(selector).await
     }
 
-    /// `requested` seconds, cut to the time the test has left if it has a time
-    /// limit (rounded up to a whole second).
-    fn effective_timeout(&self, requested: u64) -> u64 {
+    /// `requested`, capped to the time the test has left if it has a time limit.
+    fn effective_timeout(&self, requested: Duration) -> Duration {
         match self.time_limit {
-            Some(limit) => {
-                let left = limit.saturating_sub(self.started.elapsed());
-                let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
-                requested.min(seconds)
-            }
+            Some(limit) => requested.min(limit.saturating_sub(self.started.elapsed())),
             None => requested,
         }
     }
 
-    /// How long a wait that has no time of its own lasts, in seconds: the
-    /// default [`set_timeout`](Self::set_timeout) and
-    /// [`set_default_timeout`](Self::set_default_timeout) set (10 until either
-    /// is called), made `ceil(multiplier * seconds)` by the run settings'
-    /// [timeout multiplier](crate::RunSettingsBuilder::timeout_multiplier), then cut
-    /// to the time the test has left if it has a
-    /// [time limit](Self::set_time_limit).
-    fn default_wait_secs(&self) -> u64 {
-        self.effective_timeout(self.run_settings.scale_timeout(self.timeout_secs))
+    /// How long a wait that has no explicit duration lasts: the default
+    /// [`set_timeout`](Self::set_timeout) / [`set_default_timeout`](Self::set_default_timeout)
+    /// (10s until changed), scaled by the run settings'
+    /// [timeout multiplier](crate::RunSettingsBuilder::timeout_multiplier), then
+    /// capped to any [time limit](Self::set_time_limit).
+    fn default_wait(&self) -> Duration {
+        self.effective_timeout(self.run_settings.scale_timeout(self.default_timeout))
     }
 
-    /// The seconds a wait with the optional per-call `timeout` lasts: the
-    /// timeout rounded up, or the case's default timeout when the call named
-    /// none. Both are cut short by `--time-limit`.
-    pub(crate) fn wait_secs(&self, timeout: Option<Duration>) -> u64 {
+    /// The wait duration for an optional per-call `timeout`: the requested
+    /// duration, or the case's default wait when none is given, both capped
+    /// by `--time-limit`.
+    pub(crate) fn wait_duration(&self, timeout: Option<Duration>) -> Duration {
         timeout.map_or_else(
-            || self.default_wait_secs(),
-            |timeout| self.effective_timeout(crate::api::demo_helpers::whole_seconds_up(timeout)),
+            || self.default_wait(),
+            |timeout| self.effective_timeout(timeout),
         )
     }
 
@@ -259,39 +253,45 @@ impl BaseCase {
     /// first selector that fails.
     pub async fn assert_elements_present(
         &self,
-        selectors: &[&str],
+        selectors: impl IntoIterator<Item = impl Into<Selector>>,
     ) -> Result<(), SeleniumBaseError> {
         for css in selectors {
-            self.assert_element_present(*css).await?;
+            self.assert_element_present(css).await?;
         }
         Ok(())
     }
 
-    /// Wait until any of the provided selectors is visible, then return it.
+    /// Wait until any of the provided selectors is visible, then return it as a string.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::WaitTimeout`] when none of `selectors` is visible within
-    /// `timeout_secs`.
-    pub async fn wait_for_any_of_elements_visible(
+    /// `timeout`.
+    pub async fn wait_for_any_of_elements_visible<I, S>(
         &self,
-        selectors: &[&str],
-        timeout_secs: u64,
-    ) -> Result<String, SeleniumBaseError> {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+        selectors: I,
+        timeout: Duration,
+    ) -> Result<String, SeleniumBaseError>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<Selector>,
+    {
+        let selectors: Vec<Selector> = selectors.into_iter().map(Into::into).collect();
+        let timeout = self.effective_timeout(timeout);
+        let deadline = tokio::time::Instant::now() + timeout;
         loop {
-            for css in selectors {
-                if self.is_element_visible(*css).await? {
-                    return Ok((*css).to_owned());
+            for css in &selectors {
+                if self.is_element_visible(css).await? {
+                    return Ok(css.to_string());
                 }
             }
             if tokio::time::Instant::now() >= deadline {
                 return Err(SeleniumBaseError::wait_timeout(
                     "none of the selectors became visible".to_owned(),
-                    None,
+                    Some(timeout),
                 ));
             }
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
 
@@ -300,12 +300,16 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns [`ErrorKind::AssertionFailed`] when none of `selectors` is visible.
-    pub async fn assert_any_of_elements_visible(
+    pub async fn assert_any_of_elements_visible<I, S>(
         &self,
-        selectors: &[&str],
-    ) -> Result<(), SeleniumBaseError> {
+        selectors: I,
+    ) -> Result<(), SeleniumBaseError>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<Selector>,
+    {
         for css in selectors {
-            if self.is_element_visible(*css).await? {
+            if self.is_element_visible(css).await? {
                 return Ok(());
             }
         }
@@ -314,23 +318,27 @@ impl BaseCase {
         ))
     }
 
-    /// Return the inner text of the element.
+    /// Returns the raw DOM `textContent` of the element, including hidden text and
+    /// uncollapsed whitespace. Corresponds to Python's `get_text_content`.
+    ///
+    /// Unlike [`text`](Self::text) (which reads rendered text or input values),
+    /// `text_content` reads the DOM `textContent` property directly.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidSelector`] when `selector` cannot be used, and
     /// [`ErrorKind::ElementNotFound`] when no element matches it.
     pub async fn text_content(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<String, SeleniumBaseError> {
         self.text_content_inner(&selector.into()).await
     }
 
-    async fn text_content_inner(&mut self, css: &Selector) -> Result<String, SeleniumBaseError> {
+    async fn text_content_inner(&self, css: &Selector) -> Result<String, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let elem = self.session.find(selector).await?;
-        elem.rendered_text().await
+        Ok(elem.property("textContent").await?.unwrap_or_default())
     }
 
     /// Types `text` into the element at `selector`, one key at a time, so the page
@@ -501,14 +509,14 @@ impl BaseCase {
         }
     }
 
-    /// Every key of the page's `sessionStorage` with its value.
+    /// Every key of the page's `sessionStorage` with its value, ordered by key.
     ///
     /// # Errors
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
     pub async fn session_storage_items(
         &self,
-    ) -> Result<HashMap<String, String>, SeleniumBaseError> {
+    ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
         let script = r#"
             const items = {};
             for (let i = 0; i < window.sessionStorage.length; i++) {
@@ -522,7 +530,7 @@ impl BaseCase {
                 .into_iter()
                 .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned())))
                 .collect()),
-            _ => Ok(HashMap::new()),
+            _ => Ok(std::collections::BTreeMap::new()),
         }
     }
 
@@ -544,12 +552,14 @@ impl BaseCase {
         }
     }
 
-    /// Every key of the page's `localStorage` with its value.
+    /// Every key of the page's `localStorage` with its value, ordered by key.
     ///
     /// # Errors
     ///
     /// Returns the errors of [`execute_script`](Self::execute_script).
-    pub async fn local_storage_items(&self) -> Result<HashMap<String, String>, SeleniumBaseError> {
+    pub async fn local_storage_items(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, String>, SeleniumBaseError> {
         let script = r#"
             const items = {};
             for (let i = 0; i < window.localStorage.length; i++) {
@@ -563,7 +573,7 @@ impl BaseCase {
                 .into_iter()
                 .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_owned())))
                 .collect()),
-            _ => Ok(HashMap::new()),
+            _ => Ok(std::collections::BTreeMap::new()),
         }
     }
 
@@ -777,7 +787,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`find_element`](Self::find_element).
     pub async fn element(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<Element, SeleniumBaseError> {
         let css: &Selector = &selector.into();
@@ -792,13 +802,13 @@ impl BaseCase {
     pub async fn wait_for_selector(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        self.wait_for_element_visible(css, timeout_secs).await
+        self.wait_for_element_visible(css, timeout).await
     }
 
-    /// Waits up to `timeout_secs` for `css` to be in the DOM. The same as
+    /// Waits up to `timeout` for `css` to be in the DOM. The same as
     /// [`wait_for_element_present`](Self::wait_for_element_present), as in
     /// Python.
     ///
@@ -808,10 +818,10 @@ impl BaseCase {
     pub async fn wait_for_query_selector(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        self.wait_for_element_present(css, timeout_secs).await
+        self.wait_for_element_present(css, timeout).await
     }
 }
 

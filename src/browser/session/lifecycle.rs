@@ -381,7 +381,8 @@ mod ad_block_tests {
     ];
 
     fn own_list() -> AdBlockList {
-        AdBlockList::from_hosts(["tracker.example.net", "ads.example.com"]).unwrap()
+        AdBlockList::from_hosts(["tracker.example.net", "ads.example.com"])
+            .expect("AdBlockList::from_hosts should succeed")
     }
 
     fn own_patterns() -> Value {
@@ -401,7 +402,7 @@ mod ad_block_tests {
     fn nothing_is_sent_while_ad_blocking_is_off() {
         assert!(
             ad_block_commands(&BrowserConfig::default())
-                .unwrap()
+                .expect("ad block commands should succeed")
                 .is_empty()
         );
 
@@ -410,7 +411,11 @@ mod ad_block_tests {
             .build()
             .expect("a valid config");
         config.browser.ad_block = false;
-        assert!(ad_block_commands(&config).unwrap().is_empty());
+        assert!(
+            ad_block_commands(&config)
+                .expect("ad block commands should succeed")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -421,9 +426,11 @@ mod ad_block_tests {
                 .build()
                 .expect("a valid config"),
         )
-        .unwrap();
+        .expect("ad block commands should succeed");
 
-        let patterns = AdBlockList::builtin().bounded_url_patterns().unwrap();
+        let patterns = AdBlockList::builtin()
+            .bounded_url_patterns()
+            .expect("bounded url patterns should succeed");
         assert_eq!(
             commands,
             [
@@ -431,7 +438,9 @@ mod ad_block_tests {
                 ("Network.setBlockedURLs", json!({ "urls": patterns })),
             ]
         );
-        let urls = commands[1].1["urls"].as_array().unwrap();
+        let urls = commands[1].1["urls"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert!(urls.contains(&json!("*://doubleclick.net/*")));
         assert!(urls.contains(&json!("*://*.doubleclick.net/*")));
     }
@@ -442,7 +451,7 @@ mod ad_block_tests {
             .ad_block_list(own_list())
             .build()
             .expect("a valid config");
-        let commands = ad_block_commands(&config).unwrap();
+        let commands = ad_block_commands(&config).expect("ad block commands should succeed");
 
         assert_eq!(
             commands,
@@ -459,7 +468,11 @@ mod ad_block_tests {
             .ad_block_list(AdBlockList::new())
             .build()
             .expect("a valid config");
-        assert!(ad_block_commands(&config).unwrap().is_empty());
+        assert!(
+            ad_block_commands(&config)
+                .expect("ad block commands should succeed")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -470,7 +483,13 @@ mod ad_block_tests {
                 .ad_block(true)
                 .build()
                 .expect("a valid config");
-            assert_eq!(ad_block_commands(&config).unwrap().len(), 2, "{browser}");
+            assert_eq!(
+                ad_block_commands(&config)
+                    .expect("ad block commands should succeed")
+                    .len(),
+                2,
+                "{browser}"
+            );
         }
         for browser in [Browser::Firefox, Browser::Safari, Browser::InternetExplorer] {
             let config = BrowserConfig::builder()
@@ -478,7 +497,12 @@ mod ad_block_tests {
                 .ad_block(true)
                 .build()
                 .expect("a valid config");
-            assert!(ad_block_commands(&config).unwrap().is_empty(), "{browser}");
+            assert!(
+                ad_block_commands(&config)
+                    .expect("ad block commands should succeed")
+                    .is_empty(),
+                "{browser}"
+            );
         }
     }
 
@@ -488,7 +512,9 @@ mod ad_block_tests {
             .map(|i| format!("host{i}.com"))
             .collect();
         let config = BrowserConfig::builder()
-            .ad_block_list(AdBlockList::from_hosts(hosts).unwrap())
+            .ad_block_list(
+                AdBlockList::from_hosts(hosts).expect("AdBlockList::from_hosts should succeed"),
+            )
             .build()
             .expect("a valid config");
         assert!(matches!(
@@ -558,7 +584,9 @@ mod ad_block_tests {
         let mut session = BrowserSession::connect(config).await.expect("connects");
 
         let sent = devtools_commands(&driver);
-        let patterns = AdBlockList::builtin().bounded_url_patterns().unwrap();
+        let patterns = AdBlockList::builtin()
+            .bounded_url_patterns()
+            .expect("bounded url patterns should succeed");
         assert_eq!(sent.len(), 2, "{sent:?}");
         assert_eq!(sent[1]["params"], json!({ "urls": patterns }));
         session.quit().await.expect("quits");
@@ -678,7 +706,9 @@ mod ad_block_tests {
             .collect();
         let config = config_for(&driver)
             .into_builder()
-            .ad_block_list(AdBlockList::from_hosts(hosts).unwrap())
+            .ad_block_list(
+                AdBlockList::from_hosts(hosts).expect("AdBlockList::from_hosts should succeed"),
+            )
             .build()
             .expect("a valid config");
 
@@ -745,7 +775,11 @@ mod mobile_tests {
     fn names(commands: &[Value]) -> Vec<&str> {
         commands
             .iter()
-            .map(|command| command["cmd"].as_str().unwrap())
+            .map(|command| {
+                command["cmd"]
+                    .as_str()
+                    .expect("JSON value should be a string")
+            })
             .collect()
     }
 
@@ -788,16 +822,16 @@ mod mobile_tests {
         assert_eq!(commands[2].1["userAgent"], default_mobile_user_agent());
 
         // UC mobile DevTools override dynamically tracks the installed binary major.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let contents = dir.path().join("Google Chrome.app/Contents");
-        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
         std::fs::write(
             contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.1</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let bin = contents.join("MacOS/Google Chrome");
-        std::fs::write(&bin, b"").unwrap();
+        std::fs::write(&bin, b"").expect("write test file");
         let dynamic_uc = uc
             .clone()
             .into_builder()
@@ -980,21 +1014,33 @@ mod elements_tests {
         let driver = page();
         let session = session(&driver).await;
 
-        let found = session.find("#a").await.unwrap();
+        let found = session
+            .find("#a")
+            .await
+            .expect("matching item should exist");
 
         assert_eq!(found.to_string(), "#a");
         assert_eq!(
             found
                 .as_webdriver_element()
-                .unwrap()
+                .expect("as webdriver element should succeed")
                 .element_id()
                 .to_string(),
             "e1"
         );
-        let rows = session.find_all(".row").await.unwrap();
+        let rows = session
+            .find_all(".row")
+            .await
+            .expect("find all should succeed");
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|row| row.to_string() == ".row"));
-        assert!(session.find_all("#nothing").await.unwrap().is_empty());
+        assert!(
+            session
+                .find_all("#nothing")
+                .await
+                .expect("find all should succeed")
+                .is_empty()
+        );
         assert!(session.find("#nothing").await.is_err());
     }
 
@@ -1003,12 +1049,15 @@ mod elements_tests {
         let driver = page();
         let session = session(&driver).await;
 
-        session.find("//div").await.unwrap_err();
-        session.find("link=Home").await.unwrap_err();
+        session.find("//div").await.expect_err("find should fail");
+        session
+            .find("link=Home")
+            .await
+            .expect_err("find should fail");
         session
             .find(Selector::css("//not-xpath"))
             .await
-            .unwrap_err();
+            .expect_err("find should fail");
 
         let kinds: Vec<_> = driver
             .requests("/element")
@@ -1028,7 +1077,10 @@ mod elements_tests {
         let driver = page();
         let session = session(&driver).await;
 
-        let found = session.find(SelectorRef::Id("a b")).await.unwrap();
+        let found = session
+            .find(SelectorRef::Id("a b"))
+            .await
+            .expect("matching item should exist");
 
         assert_eq!(found.to_string(), "id=a b");
         let asked = driver.requests("/element");
@@ -1042,14 +1094,23 @@ mod elements_tests {
         let mut session = session(&driver).await;
 
         for selector in ["", "   ", "host ::shadow", "link="] {
-            let error = session.find(selector).await.unwrap_err();
+            let error = session.find(selector).await.expect_err("find should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{selector:?}: {error:?}"
             );
-            session.click(selector).await.unwrap_err();
-            session.is_displayed(selector).await.unwrap_err();
-            session.wait_for_element(selector, 30).await.unwrap_err();
+            session
+                .click(selector)
+                .await
+                .expect_err("click should fail");
+            session
+                .is_displayed(selector)
+                .await
+                .expect_err("is displayed should fail");
+            session
+                .wait_for_element(selector, std::time::Duration::from_secs(30))
+                .await
+                .expect_err("wait for element should fail");
         }
         assert!(driver.requests("/element").is_empty());
         assert!(driver.requests("/elements").is_empty());
@@ -1060,9 +1121,18 @@ mod elements_tests {
         let driver = page();
         let session = session(&driver).await;
 
-        assert_eq!(session.text("#a").await.unwrap(), "typed");
         assert_eq!(
-            session.find("#a").await.unwrap().text().await.unwrap(),
+            session.text("#a").await.expect("read HTTP response text"),
+            "typed"
+        );
+        assert_eq!(
+            session
+                .find("#a")
+                .await
+                .expect("matching item should exist")
+                .text()
+                .await
+                .expect("read HTTP response text"),
             "typed"
         );
     }
@@ -1107,7 +1177,11 @@ mod wait_tests {
         let driver = driver_without_elements();
         let session = session(&driver).await;
 
-        let message = message_of_the_timeout(session.wait_for_element("#a", 0).await);
+        let message = message_of_the_timeout(
+            session
+                .wait_for_element("#a", std::time::Duration::ZERO)
+                .await,
+        );
 
         assert!(
             message.contains("timed out waiting for element #a"),
@@ -1120,8 +1194,16 @@ mod wait_tests {
         let driver = driver_without_elements();
         let session = session(&driver).await;
 
-        let visible = message_of_the_timeout(session.wait_for_element_visible("#v", 0).await);
-        let clickable = message_of_the_timeout(session.wait_for_element_clickable("#c", 0).await);
+        let visible = message_of_the_timeout(
+            session
+                .wait_for_element_visible("#v", std::time::Duration::ZERO)
+                .await,
+        );
+        let clickable = message_of_the_timeout(
+            session
+                .wait_for_element_clickable("#c", std::time::Duration::ZERO)
+                .await,
+        );
 
         assert!(visible.contains("element #v to be visible"), "{visible}");
         assert!(
@@ -1135,7 +1217,11 @@ mod wait_tests {
         let driver = driver_without_elements();
         let session = session(&driver).await;
 
-        let message = message_of_the_timeout(session.wait_for_element_absent("#gone", 0).await);
+        let message = message_of_the_timeout(
+            session
+                .wait_for_element_absent("#gone", std::time::Duration::ZERO)
+                .await,
+        );
 
         assert!(message.contains("element #gone to be absent"), "{message}");
     }
@@ -1145,7 +1231,11 @@ mod wait_tests {
         let driver = driver_without_elements();
         let session = session(&driver).await;
 
-        let message = message_of_the_timeout(session.wait_for_text("#t", "Welcome", 0).await);
+        let message = message_of_the_timeout(
+            session
+                .wait_for_text("#t", "Welcome", std::time::Duration::ZERO)
+                .await,
+        );
 
         assert!(message.contains("text 'Welcome'"), "{message}");
         assert!(message.contains("element #t"), "{message}");
@@ -1157,7 +1247,7 @@ mod wait_tests {
         let session = session(&driver).await;
 
         let error = session
-            .wait_for_element("#a", 0)
+            .wait_for_element("#a", std::time::Duration::ZERO)
             .await
             .expect_err("the element never comes");
 

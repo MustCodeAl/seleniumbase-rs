@@ -344,25 +344,23 @@ fn action(row: &RawAction, mode: DriverMode) -> Option<RecordedAction> {
     })
 }
 
-/// Python's quoting of one argument: `"x"`, or `'x'` when `x` has a `"`.
+/// Python's quoting of one argument: `"x"`, `'x'` when `x` has a `"`, and JSON
+/// double-quoted when `x` contains both `"` and `'` (SeleniumBase 4.60.5).
 fn quoted(argument: &str) -> String {
-    if argument.contains('"') {
-        format!("'{argument}'")
-    } else {
-        format!("\"{argument}\"")
-    }
-}
-
-/// The quoting of a selector, or an argument that has both kinds of quote:
-/// `"x"`, `'x'`, and `'x'` with its `'` escaped when it has both.
-fn quoted_selector(argument: &str) -> String {
     if !argument.contains('"') {
         format!("\"{argument}\"")
     } else if !argument.contains('\'') {
         format!("'{argument}'")
     } else {
-        format!("'{}'", argument.replace('\'', "\\'"))
+        serde_json::to_string(argument)
+            .unwrap_or_else(|_| format!("'{}'", argument.replace('\'', "\\'")))
     }
+}
+
+/// The quoting of a selector: `"x"`, `'x'` when `x` has `"`, and JSON-escaped
+/// when `x` contains both `"` and `'` (SeleniumBase 4.60.5).
+fn quoted_selector(argument: &str) -> String {
+    quoted(argument)
 }
 
 /// A typed text as a step argument: a line break is written `\n`, and the

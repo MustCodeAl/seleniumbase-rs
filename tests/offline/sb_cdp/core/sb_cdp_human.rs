@@ -39,7 +39,13 @@ async fn page_with_element() -> (Page, MockCtrl) {
             value(Value::Null)
         })
     });
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 fn mouse_events(mock: &MockCtrl, kind: &str) -> Vec<Point> {
@@ -48,8 +54,8 @@ fn mouse_events(mock: &MockCtrl, kind: &str) -> Vec<Point> {
         .filter(|call| call.params["type"] == kind)
         .map(|call| {
             Point::new(
-                call.params["x"].as_f64().unwrap(),
-                call.params["y"].as_f64().unwrap(),
+                call.params["x"].as_f64().expect("JSON value should be f64"),
+                call.params["y"].as_f64().expect("JSON value should be f64"),
             )
         })
         .collect()
@@ -63,7 +69,10 @@ fn typed_result(mock: &MockCtrl) -> String {
         if !matches!(call.params["type"].as_str(), Some("keyDown" | "rawKeyDown")) {
             continue;
         }
-        match call.params["key"].as_str().unwrap() {
+        match call.params["key"]
+            .as_str()
+            .expect("JSON value should be a string")
+        {
             "Shift" | "Control" | "Alt" | "Meta" => {}
             "Backspace" => {
                 field.pop();
@@ -77,17 +86,27 @@ fn typed_result(mock: &MockCtrl) -> String {
 }
 
 fn seeded(seed: u64) -> Behavior {
-    Behavior::builder().seed(seed).build().unwrap()
+    Behavior::builder()
+        .seed(seed)
+        .build()
+        .expect("build instance")
 }
 
 #[tokio::test(start_paused = true)]
 async fn moving_the_pointer_sends_a_timed_curved_path_that_ends_on_the_target() {
     let (page, mock) = page_with_element().await;
-    let behavior = Behavior::builder().overshoot(0.0).seed(3).build().unwrap();
+    let behavior = Behavior::builder()
+        .overshoot(0.0)
+        .seed(3)
+        .build()
+        .expect("build instance");
     let person = page.human(behavior);
     let target = Point::new(800.0, 120.0);
 
-    person.move_to(target, 80.0).await.unwrap();
+    person
+        .move_to(target, 80.0)
+        .await
+        .expect("move to should succeed");
 
     let moves = mouse_events(&mock, "mouseMoved");
     assert!(
@@ -95,7 +114,7 @@ async fn moving_the_pointer_sends_a_timed_curved_path_that_ends_on_the_target() 
         "a human path has many samples, got {}",
         moves.len()
     );
-    assert_eq!(*moves.last().unwrap(), target);
+    assert_eq!(*moves.last().expect("slice should be non-empty"), target);
     let planned: Duration = Humanizer::new(behavior)
         .mouse_path(moves[0], target, 80.0)
         .iter()
@@ -107,7 +126,7 @@ async fn moving_the_pointer_sends_a_timed_curved_path_that_ends_on_the_target() 
     );
 
     // Curved: some sample is well off the straight line from first to last.
-    let (a, b) = (moves[1], *moves.last().unwrap());
+    let (a, b) = (moves[1], *moves.last().expect("slice should be non-empty"));
     let length = (b.x - a.x).hypot(b.y - a.y);
     let off_line = moves
         .iter()
@@ -122,15 +141,24 @@ async fn moving_the_pointer_sends_a_timed_curved_path_that_ends_on_the_target() 
 #[tokio::test(start_paused = true)]
 async fn the_pointer_stays_where_it_was_left_between_movements() {
     let (page, mock) = page_with_element().await;
-    let person = page.human(Behavior::builder().overshoot(0.0).seed(8).build().unwrap());
+    let person = page.human(
+        Behavior::builder()
+            .overshoot(0.0)
+            .seed(8)
+            .build()
+            .expect("build instance"),
+    );
     let first = Point::new(200.0, 600.0);
 
-    person.move_to(first, 60.0).await.unwrap();
+    person
+        .move_to(first, 60.0)
+        .await
+        .expect("move to should succeed");
     let after_first = mouse_events(&mock, "mouseMoved").len();
     person
         .move_to(Point::new(900.0, 100.0), 60.0)
         .await
-        .unwrap();
+        .expect("move to should succeed");
 
     let moves = mouse_events(&mock, "mouseMoved");
     let second_start = moves[after_first];
@@ -144,13 +172,24 @@ async fn the_pointer_stays_where_it_was_left_between_movements() {
 #[tokio::test(start_paused = true)]
 async fn a_clone_shares_the_pointer_with_the_original() {
     let (page, mock) = page_with_element().await;
-    let person = page.human(Behavior::builder().overshoot(0.0).seed(8).build().unwrap());
+    let person = page.human(
+        Behavior::builder()
+            .overshoot(0.0)
+            .seed(8)
+            .build()
+            .expect("build instance"),
+    );
     let twin = person.clone();
     let first = Point::new(150.0, 150.0);
 
-    person.move_to(first, 60.0).await.unwrap();
+    person
+        .move_to(first, 60.0)
+        .await
+        .expect("move to should succeed");
     let after_first = mouse_events(&mock, "mouseMoved").len();
-    twin.move_to(Point::new(700.0, 500.0), 60.0).await.unwrap();
+    twin.move_to(Point::new(700.0, 500.0), 60.0)
+        .await
+        .expect("move to should succeed");
 
     let start = mouse_events(&mock, "mouseMoved")[after_first];
     assert!((start.x - first.x).hypot(start.y - first.y) < 40.0);
@@ -163,7 +202,10 @@ async fn clicks_land_inside_the_element_but_not_always_at_its_centre() {
         let (page, mock) = page_with_element().await;
         let person = page.human(seeded(seed));
 
-        person.click(&page.locator("button")).await.unwrap();
+        person
+            .click(&page.locator("button"))
+            .await
+            .expect("click element");
 
         let pressed = mouse_events(&mock, "mousePressed");
         let released = mouse_events(&mock, "mouseReleased");
@@ -200,17 +242,20 @@ async fn a_click_holds_the_button_for_a_moment() {
     let (page, mock) = page_with_element().await;
     let person = page.human(seeded(1));
 
-    person.click(&page.locator("button")).await.unwrap();
+    person
+        .click(&page.locator("button"))
+        .await
+        .expect("click element");
 
     let events = mock.calls_to("Input.dispatchMouseEvent");
     let pressed_at = events
         .iter()
         .position(|c| c.params["type"] == "mousePressed")
-        .unwrap();
+        .expect("matching element position should exist");
     let released_at = events
         .iter()
         .position(|c| c.params["type"] == "mouseReleased")
-        .unwrap();
+        .expect("matching element position should exist");
     assert!(released_at > pressed_at);
     assert_eq!(events[pressed_at].params["button"], "left");
 }
@@ -222,7 +267,10 @@ async fn typing_sends_every_character_in_order_at_a_human_pace() {
     let person = page.human(behavior);
     let text = "hello, world";
 
-    person.type_focused(text).await.unwrap();
+    person
+        .type_focused(text)
+        .await
+        .expect("type focused should succeed");
 
     assert_eq!(typed_result(&mock), text);
     let planned: Duration = Humanizer::new(behavior)
@@ -243,9 +291,16 @@ async fn a_faster_typist_finishes_sooner() {
     let mut times = Vec::new();
     for wpm in [30.0, 120.0] {
         let (page, mock) = page_with_element().await;
-        let behavior = Behavior::builder().typing_wpm(wpm).seed(4).build().unwrap();
+        let behavior = Behavior::builder()
+            .typing_wpm(wpm)
+            .seed(4)
+            .build()
+            .expect("build instance");
         let person = page.human(behavior);
-        person.type_focused(text).await.unwrap();
+        person
+            .type_focused(text)
+            .await
+            .expect("type focused should succeed");
         assert_eq!(typed_result(&mock), text);
         let planned: Duration = Humanizer::new(behavior)
             .typing_plan(text)
@@ -265,7 +320,7 @@ async fn typing_into_an_element_clicks_it_first() {
     person
         .type_text(&page.locator("input"), "abc")
         .await
-        .unwrap();
+        .expect("type text should succeed");
 
     let pressed = mouse_events(&mock, "mousePressed");
     assert_eq!(pressed.len(), 1, "the field is clicked to focus it");
@@ -274,11 +329,11 @@ async fn typing_into_an_element_clicks_it_first() {
     let click_at = calls
         .iter()
         .position(|c| c.method == "Input.dispatchMouseEvent" && c.params["type"] == "mousePressed")
-        .unwrap();
+        .expect("matching element position should exist");
     let key_at = calls
         .iter()
         .position(|c| c.method == "Input.dispatchKeyEvent")
-        .unwrap();
+        .expect("matching element position should exist");
     assert!(click_at < key_at, "the click comes before the first key");
 }
 
@@ -292,8 +347,11 @@ async fn typos_are_deleted_so_the_field_holds_the_intended_text() {
             .typo_rate(0.15)
             .seed(seed)
             .build()
-            .unwrap();
-        page.human(behavior).type_focused(text).await.unwrap();
+            .expect("build instance");
+        page.human(behavior)
+            .type_focused(text)
+            .await
+            .expect("type focused should succeed");
 
         assert_eq!(typed_result(&mock), text, "seed {seed}");
         deletions += mock
@@ -312,7 +370,10 @@ async fn typos_are_deleted_so_the_field_holds_the_intended_text() {
 async fn newlines_and_tabs_press_their_keys() {
     let (page, mock) = page_with_element().await;
 
-    page.human(seeded(6)).type_focused("a\tb\nc").await.unwrap();
+    page.human(seeded(6))
+        .type_focused("a\tb\nc")
+        .await
+        .expect("type focused should succeed");
 
     assert_eq!(typed_result(&mock), "a\tb\nc");
 }
@@ -323,13 +384,20 @@ async fn scrolling_sends_wheel_notches_that_add_up_to_the_distance() {
     let behavior = seeded(7);
     let person = page.human(behavior);
 
-    person.scroll_by(-700.0).await.unwrap();
+    person
+        .scroll_by(-700.0)
+        .await
+        .expect("scroll by should succeed");
 
     let wheels: Vec<f64> = mock
         .calls_to("Input.dispatchMouseEvent")
         .iter()
         .filter(|c| c.params["type"] == "mouseWheel")
-        .map(|c| c.params["deltaY"].as_f64().unwrap())
+        .map(|c| {
+            c.params["deltaY"]
+                .as_f64()
+                .expect("JSON value should be f64")
+        })
         .collect();
     assert!(
         wheels.len() >= 6,
@@ -364,14 +432,14 @@ async fn a_missing_element_is_reported_without_moving_the_pointer() {
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(std::time::Duration::from_millis(100));
 
     let error = page
         .human(seeded(1))
         .click(&page.locator("#nope"))
         .await
-        .unwrap_err();
+        .expect_err("click should fail");
 
     assert!(error.to_string().contains("#nope"), "{error}");
     assert!(mouse_events(&mock, "mouseMoved").is_empty());

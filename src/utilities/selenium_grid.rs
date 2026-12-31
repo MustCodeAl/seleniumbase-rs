@@ -555,7 +555,7 @@ mod tests {
     fn credentials_are_never_echoed_in_the_error() {
         let error = "http://alice:hunter2@hub:4444"
             .parse::<GridUrl>()
-            .unwrap_err();
+            .expect_err("parse should fail");
         let shown = error.to_string();
         assert!(shown.contains("not supported"), "{shown}");
         assert!(
@@ -612,7 +612,7 @@ mod tests {
                 ]
             }
         }))
-        .unwrap();
+        .expect("parse from JSON");
         assert_eq!(
             status,
             GridStatus {
@@ -630,7 +630,7 @@ mod tests {
         let status = GridStatus::from_json(&json!({
             "value": { "ready": false, "message": "Selenium Grid not ready." }
         }))
-        .unwrap();
+        .expect("parse from JSON");
         assert!(!status.ready);
         assert_eq!((status.nodes, status.slots, status.busy_slots), (0, 0, 0));
     }
@@ -650,8 +650,13 @@ mod tests {
     /// Serves `/status` on a loopback port: each reply is the next of
     /// `replies` (the last one repeats), as `(HTTP status line, body)`.
     async fn serve_status(replies: Vec<(&'static str, String)>) -> u16 {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let port = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
         tokio::spawn(async move {
             let mut served = 0;
             while let Ok((mut socket, _)) = listener.accept().await {
@@ -682,7 +687,7 @@ mod tests {
         let port = serve_status(vec![("200 OK", status_body(true))]).await;
         let status = fetch_status(&GridUrl::new("127.0.0.1", port))
             .await
-            .unwrap();
+            .expect("fetch status should succeed");
         assert!(status.ready);
     }
 
@@ -691,7 +696,7 @@ mod tests {
         let port = serve_status(vec![("503 Service Unavailable", "{}".to_owned())]).await;
         let error = fetch_status(&GridUrl::new("127.0.0.1", port))
             .await
-            .unwrap_err();
+            .expect_err("fetch status should fail");
         assert!(error.to_string().contains("503"), "{error}");
     }
 
@@ -720,7 +725,7 @@ mod tests {
             Duration::from_millis(20),
         )
         .await
-        .unwrap();
+        .expect("wait until ready should succeed");
 
         assert!(status.ready);
     }
@@ -735,7 +740,7 @@ mod tests {
             Duration::from_millis(20),
         )
         .await
-        .unwrap_err();
+        .expect_err("wait until ready should fail");
 
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error}");
         assert!(error.to_string().contains("not ready: starting"), "{error}");
@@ -745,8 +750,13 @@ mod tests {
     async fn waiting_for_a_grid_that_is_not_listening_times_out() {
         // Bind and drop to learn a port nothing listens on.
         let port = {
-            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            listener.local_addr().unwrap().port()
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind test TCP listener");
+            listener
+                .local_addr()
+                .expect("read local socket address")
+                .port()
         };
         let error = wait_until_ready(
             &GridUrl::new("127.0.0.1", port),
@@ -754,7 +764,7 @@ mod tests {
             Duration::from_millis(20),
         )
         .await
-        .unwrap_err();
+        .expect_err("wait until ready should fail");
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error}");
     }
 }

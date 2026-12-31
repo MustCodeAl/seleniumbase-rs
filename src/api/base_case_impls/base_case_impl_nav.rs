@@ -1,8 +1,7 @@
 // Navigation helpers.
 
-/// How long the AngularJS wait of a page-load hook lasts, in seconds (Python's
-/// `MINI_TIMEOUT`).
-const ANGULARJS_HOOK_WAIT_SECS: u64 = 2;
+/// How long the AngularJS wait of a page-load hook lasts (Python's `MINI_TIMEOUT`).
+const ANGULARJS_HOOK_WAIT: Duration = Duration::from_secs(2);
 
 
 impl BaseCase {
@@ -32,7 +31,7 @@ impl BaseCase {
         if !self.run_settings.wait_for_angularjs() {
             return Ok(());
         }
-        match self.wait_for_angularjs(ANGULARJS_HOOK_WAIT_SECS).await {
+        match self.wait_for_angularjs(ANGULARJS_HOOK_WAIT).await {
             Err(error) if error.is_wait_timeout() => Ok(()),
             other => other,
         }

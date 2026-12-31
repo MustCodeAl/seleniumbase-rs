@@ -1243,31 +1243,42 @@ mod tests {
             .ws_url(server.url())
             .headless(true)
             .build();
-        let browser = FirefoxBidiBrowser::launch(opts).await.unwrap();
+        let browser = FirefoxBidiBrowser::launch(opts)
+            .await
+            .expect("launch instance");
         assert_eq!(browser.session_id(), Some("bidi-sess-1"));
         assert_eq!(browser.default_context(), Some("ctx-1"));
         assert_eq!(
-            browser.tree().await.unwrap()["contexts"][0]["context"],
+            browser.tree().await.expect("tree should succeed")["contexts"][0]["context"],
             "ctx-1"
         );
 
-        let ctx2 = browser.create_context("tab").await.unwrap();
+        let ctx2 = browser
+            .create_context("tab")
+            .await
+            .expect("create context should succeed");
         assert_eq!(ctx2, "ctx-2");
         let nav = browser
             .navigate("ctx-1", "https://example.com")
             .await
-            .unwrap();
+            .expect("navigate page");
         assert_eq!(nav["url"], "https://example.com");
 
-        let eval = browser.evaluate("ctx-1", "21 * 2", false).await.unwrap();
+        let eval = browser
+            .evaluate("ctx-1", "21 * 2", false)
+            .await
+            .expect("evaluate script on page");
         assert_eq!(eval["result"]["value"], 42);
 
         let preload_id = browser
             .add_preload_script("() => { window.__x = 1; }")
             .await
-            .unwrap();
+            .expect("add preload script should succeed");
         assert_eq!(preload_id, "preload-1");
-        browser.remove_preload_script(&preload_id).await.unwrap();
+        browser
+            .remove_preload_script(&preload_id)
+            .await
+            .expect("remove preload script should succeed");
 
         let intercept_id = browser
             .add_intercept(
@@ -1275,7 +1286,7 @@ mod tests {
                 &[json!({ "type": "string", "pattern": "https://example.com/*" })],
             )
             .await
-            .unwrap();
+            .expect("add intercept should succeed");
         assert_eq!(intercept_id, "int-1");
         browser
             .continue_with_auth(
@@ -1286,10 +1297,13 @@ mod tests {
                 },
             )
             .await
-            .unwrap();
-        browser.remove_intercept(&intercept_id).await.unwrap();
+            .expect("continue with auth should succeed");
+        browser
+            .remove_intercept(&intercept_id)
+            .await
+            .expect("remove intercept should succeed");
 
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
 
         let methods: Vec<String> = server.commands().into_iter().map(|c| c.method).collect();
         assert!(methods.contains(&"session.new".to_owned()));
@@ -1309,8 +1323,13 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
-        let err = browser.navigate("ctx-1", "not-a-url").await.unwrap_err();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
+        let err = browser
+            .navigate("ctx-1", "not-a-url")
+            .await
+            .expect_err("navigate should fail");
         assert!(err.to_string().contains("invalid argument"));
     }
 
@@ -1325,7 +1344,9 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
         let policy = BrowserPolicy::new()
             .init_script("window.__ff = true;")
             .shield_webrtc(true)
@@ -1336,10 +1357,16 @@ mod tests {
                     .remove_header_prefix("sec-ch-"),
             );
 
-        let handle = browser.apply_policy(&policy).await.unwrap();
+        let handle = browser
+            .apply_policy(&policy)
+            .await
+            .expect("apply policy should succeed");
         assert_eq!(handle.preload_script_count(), 3);
-        handle.stop(&browser).await.unwrap();
-        browser.close().await.unwrap();
+        handle
+            .stop(&browser)
+            .await
+            .expect("stop session or service");
+        browser.close().await.expect("close handle");
 
         let methods: Vec<String> = server.commands().into_iter().map(|c| c.method).collect();
         assert!(methods.contains(&"script.addPreloadScript".to_owned()));
@@ -1464,24 +1491,35 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
         browser
             .set_timezone_override(Some("Europe/Berlin"))
             .await
-            .unwrap();
-        browser.set_timezone_override(None).await.unwrap();
+            .expect("set timezone override should succeed");
+        browser
+            .set_timezone_override(None)
+            .await
+            .expect("set timezone override should succeed");
         browser
             .set_geolocation_override(Some(BidiGeolocation::new(48.85, 2.35, Some(10.0))))
             .await
-            .unwrap();
-        browser.set_locale_override(Some("fr-FR")).await.unwrap();
+            .expect("set geolocation override should succeed");
+        browser
+            .set_locale_override(Some("fr-FR"))
+            .await
+            .expect("set locale override should succeed");
         browser
             .set_viewport("ctx-1", 1280, 800, Some(2.0))
             .await
-            .unwrap();
-        let pdf = browser.print("ctx-1").await.unwrap();
+            .expect("set viewport should succeed");
+        let pdf = browser.print("ctx-1").await.expect("print should succeed");
         assert_eq!(pdf, b"%PDF-1.4");
-        let png = browser.capture_full_screenshot("ctx-1").await.unwrap();
+        let png = browser
+            .capture_full_screenshot("ctx-1")
+            .await
+            .expect("capture full screenshot should succeed");
         assert_eq!(png, b"\x89PNG");
         browser
             .set_permission(
@@ -1490,10 +1528,13 @@ mod tests {
                 "https://example.com",
             )
             .await
-            .unwrap();
-        let uc = browser.create_user_context().await.unwrap();
+            .expect("set permission should succeed");
+        let uc = browser
+            .create_user_context()
+            .await
+            .expect("create user context should succeed");
         assert_eq!(uc, "uc-99");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
 
         let cmds = server.commands();
         let find = |method: &str| {
@@ -1546,11 +1587,16 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
         let policy = BrowserPolicy::new()
             .ad_block(true)
             .intercept_rule(crate::sb_cdp::Rule::block().resource_type(ResourceType::Image));
-        let handle = browser.apply_policy(&policy).await.unwrap();
+        let handle = browser
+            .apply_policy(&policy)
+            .await
+            .expect("apply policy should succeed");
 
         for (id, url, dest) in [
             (
@@ -1591,8 +1637,11 @@ mod tests {
         assert_eq!(seen[2].0, "network.continueRequest");
         assert_eq!(seen[2].1["request"], "req-doc");
 
-        handle.stop(&browser).await.unwrap();
-        browser.close().await.unwrap();
+        handle
+            .stop(&browser)
+            .await
+            .expect("stop session or service");
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -1617,16 +1666,23 @@ mod tests {
             .accept_insecure_certs()
             .timezone("Europe/Berlin")
             .geolocation(52.52, 13.405, Some(10.0))
-            .ad_block_list(AdBlockList::from_hosts(["ads.example.com"]).unwrap())
+            .ad_block_list(
+                AdBlockList::from_hosts(["ads.example.com"])
+                    .expect("AdBlockList::from_hosts should succeed"),
+            )
             .device_metrics(crate::base::options::DeviceMetrics::new(390, 844, 3.0))
             .window_position(WindowPosition::new(10, 20))
             .extension("/tmp/ff-ext")
-            .extension_archive(ExtensionArchive::try_new("/tmp/ff-ext.zip").unwrap())
+            .extension_archive(
+                ExtensionArchive::try_new("/tmp/ff-ext.zip").expect("construct instance"),
+            )
             .url("https://example.com/landing")
             .build();
 
-        let browser = FirefoxBidiBrowser::launch(opts).await.unwrap();
-        browser.close().await.unwrap();
+        let browser = FirefoxBidiBrowser::launch(opts)
+            .await
+            .expect("launch instance");
+        browser.close().await.expect("close handle");
 
         let commands = server.commands();
         let session_new = commands
@@ -1677,10 +1733,14 @@ mod tests {
 
         let opts = FirefoxBidiOptions::builder()
             .ws_url(server.url())
-            .extension_archive(ExtensionArchive::try_new("/tmp/chrome-only.crx").unwrap())
+            .extension_archive(
+                ExtensionArchive::try_new("/tmp/chrome-only.crx").expect("construct instance"),
+            )
             .build();
 
-        let err = FirefoxBidiBrowser::launch(opts).await.unwrap_err();
+        let err = FirefoxBidiBrowser::launch(opts)
+            .await
+            .expect_err("FirefoxBidiBrowser::launch should fail");
         assert!(err.to_string().contains(".crx"), "{err}");
     }
 }

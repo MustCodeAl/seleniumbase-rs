@@ -50,7 +50,8 @@ async fn demo(sb: &mut BaseCase, url: String, own_page: bool) -> Result<()> {
     // Wait for the document to finish loading instead of guessing how long
     // that takes.
     sb.wait_for_ready_state_complete().await?;
-    sb.wait_for_element_visible("body", 10).await?;
+    sb.wait_for_element_visible("body", std::time::Duration::from_secs(10))
+        .await?;
 
     let title = sb.title().await?;
     println!("Title: {title}");

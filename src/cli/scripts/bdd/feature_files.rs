@@ -603,13 +603,14 @@ Feature: Log in
 
     fn touch(dir: &Path, name: &str) {
         let path = dir.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, "Feature: f\n").unwrap();
+        std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        std::fs::write(path, "Feature: f\n").expect("write test file");
     }
 
     #[test]
     fn a_folder_is_searched_below_and_sorted_without_hidden_or_build_folders() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for name in [
             "features/b.feature",
             "features/a.feature",
@@ -622,7 +623,8 @@ Feature: Log in
             touch(dir.path(), name);
         }
 
-        let found = find_feature_files(&dir.path().join("features")).unwrap();
+        let found = find_feature_files(&dir.path().join("features"))
+            .expect("find feature files should succeed");
 
         // Joined with `/` whatever the platform's separator, so the names read
         // the same on Windows.
@@ -630,9 +632,9 @@ Feature: Log in
             .iter()
             .map(|p| {
                 p.strip_prefix(dir.path())
-                    .unwrap()
+                    .expect("expected prefix should match")
                     .components()
-                    .map(|part| part.as_os_str().to_str().unwrap())
+                    .map(|part| part.as_os_str().to_str().expect("convert to UTF-8 string"))
                     .collect::<Vec<_>>()
                     .join("/")
             })
@@ -649,32 +651,34 @@ Feature: Log in
 
     #[test]
     fn one_file_can_be_asked_for_and_a_missing_target_has_none() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         touch(dir.path(), "x.feature");
 
         assert_eq!(
-            find_feature_files(&dir.path().join("x.feature")).unwrap(),
+            find_feature_files(&dir.path().join("x.feature"))
+                .expect("find feature files should succeed"),
             [dir.path().join("x.feature")]
         );
         assert!(
             find_feature_files(&dir.path().join("nowhere"))
-                .unwrap()
+                .expect("find feature files should succeed")
                 .is_empty()
         );
     }
 
     #[test]
     fn a_file_is_loaded_with_the_path_to_show() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("x.feature"), LOGIN).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::write(dir.path().join("x.feature"), LOGIN).expect("write test file");
 
-        let feature = load_feature(&dir.path().join("x.feature"), "features/x.feature").unwrap();
+        let feature = load_feature(&dir.path().join("x.feature"), "features/x.feature")
+            .expect("load feature should succeed");
 
         assert_eq!(feature.path, "features/x.feature");
         assert_eq!(feature.scenarios.len(), 4);
         assert_eq!(
             load_feature(&dir.path().join("none.feature"), "n")
-                .unwrap_err()
+                .expect_err("load feature should fail")
                 .kind(),
             io::ErrorKind::NotFound
         );

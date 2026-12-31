@@ -213,7 +213,7 @@ mod tests {
                 .get("required")
                 .and_then(serde_json::Value::as_array);
             for name in required.into_iter().flatten() {
-                let name = name.as_str().unwrap();
+                let name = name.as_str().expect("JSON value should be a string");
                 assert!(
                     properties.is_some_and(|p| p.contains_key(name)),
                     "{} requires {name}, which it does not declare",
@@ -230,9 +230,9 @@ mod tests {
         let environment = host
             .call("diagnose_environment", serde_json::Map::new())
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        let report = environment.as_json().unwrap();
+        let report = environment.as_json().expect("as json should succeed");
         assert_eq!(report["browser_session"], "none");
         // What it covers: the browser, the driver and their fit, the driver cache, the
         // output folder, and the features of this build.
@@ -251,7 +251,7 @@ mod tests {
         assert!(
             report["build"]["features"]
                 .as_array()
-                .unwrap()
+                .expect("JSON value should be an array")
                 .contains(&serde_json::json!("mcp-server"))
         );
         assert!(host.ctx().try_session().await.is_none());
@@ -260,11 +260,13 @@ mod tests {
     #[test]
     fn the_profile_is_known_by_name() {
         assert_eq!(
-            "dev".parse::<crate::mcp::Profile>().unwrap(),
+            "dev".parse::<crate::mcp::Profile>().expect("parse value"),
             crate::mcp::Profile::Dev
         );
         assert_eq!(crate::mcp::Profile::Dev.name(), "dev");
-        let error = "browser".parse::<crate::mcp::Profile>().unwrap_err();
+        let error = "browser"
+            .parse::<crate::mcp::Profile>()
+            .expect_err("parse should fail");
         assert!(error.to_string().contains("dev"), "{error}");
         assert!(crate::mcp::Profile::ALL.contains(&crate::mcp::Profile::Dev));
     }

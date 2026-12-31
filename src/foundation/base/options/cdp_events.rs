@@ -114,7 +114,8 @@ mod tests {
     #[test]
     fn an_event_is_read_from_a_chromedriver_log_message() {
         let message = r#"{"message":{"method":"Network.requestWillBeSent","params":{"requestId":"1.2","request":{"url":"https://example.com/"}}},"webview":"ABCDEF"}"#;
-        let event = CdpEvent::from_log_message(message, 42).unwrap();
+        let event = CdpEvent::from_log_message(message, 42)
+            .expect("CdpEvent::from_log_message should succeed");
         assert_eq!(event.method, "Network.requestWillBeSent");
         assert_eq!(
             event.params["request"]["url"],
@@ -127,7 +128,7 @@ mod tests {
     #[test]
     fn an_event_without_params_or_webview_still_reads() {
         let event = CdpEvent::from_log_message(r#"{"message":{"method":"Inspector.detached"}}"#, 0)
-            .unwrap();
+            .expect("CdpEvent::from_log_message should succeed");
         assert_eq!(event.params, Value::Null);
         assert_eq!(event.webview, None);
     }

@@ -775,7 +775,7 @@ mod tests {
         let mut deck = deck();
         deck.add_slide(Slide::new("one"));
         let with = deck.to_html(SpeakerNotes::Hidden, Duration::ZERO, EndMarker::Add);
-        let last_slide = with.rfind("<section").unwrap();
+        let last_slide = with.rfind("<section").expect("rfind should succeed");
         assert!(
             with[last_slide..].contains("<p class=\"End_Presentation_Now\"> </p>"),
             "{with}"
@@ -796,35 +796,50 @@ mod tests {
         assert_eq!(html.matches(CHART_JS_TAG).count(), 1, "{html}");
         assert_eq!(html.matches(CHARTS_ADDED).count(), 2);
         // The one copy stays in the first slide, before the others' charts.
-        assert!(html.find(CHART_JS_TAG).unwrap() < html.find("<canvas>").unwrap());
+        assert!(
+            html.find(CHART_JS_TAG).expect("matching item should exist")
+                < html.find("<canvas>").expect("matching item should exist")
+        );
     }
 
     #[test]
     fn theme_and_transition_names_are_read_ignoring_case() {
         assert_eq!(
-            "Sky".parse::<PresentationTheme>().unwrap(),
+            "Sky".parse::<PresentationTheme>().expect("parse value"),
             PresentationTheme::Sky
         );
         assert_eq!(
-            "default".parse::<PresentationTheme>().unwrap(),
+            "default".parse::<PresentationTheme>().expect("parse value"),
             PresentationTheme::Serif
         );
         assert_eq!(
-            "".parse::<PresentationTheme>().unwrap(),
+            "".parse::<PresentationTheme>().expect("parse value"),
             PresentationTheme::Serif
         );
-        assert_eq!("CONVEX".parse::<Transition>().unwrap(), Transition::Convex);
-        assert_eq!("default".parse::<Transition>().unwrap(), Transition::None);
+        assert_eq!(
+            "CONVEX".parse::<Transition>().expect("parse value"),
+            Transition::Convex
+        );
+        assert_eq!(
+            "default".parse::<Transition>().expect("parse value"),
+            Transition::None
+        );
     }
 
     #[test]
     fn an_unknown_theme_or_transition_gets_python_s_text() {
-        let error = "neon".parse::<PresentationTheme>().unwrap_err().to_string();
+        let error = "neon"
+            .parse::<PresentationTheme>()
+            .expect_err("parse should fail")
+            .to_string();
         assert!(
             error.contains("Theme {neon} not found! Valid themes: ['serif', 'white', 'black'"),
             "{error}"
         );
-        let error = "spin".parse::<Transition>().unwrap_err().to_string();
+        let error = "spin"
+            .parse::<Transition>()
+            .expect_err("parse should fail")
+            .to_string();
         assert!(
             error.contains("Transition {spin} not found! Valid transitions: ['none', 'slide'"),
             "{error}"
@@ -833,7 +848,7 @@ mod tests {
 
     #[test]
     fn a_deck_is_saved_under_the_name_given_in_the_folder_given() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let folder = dir.path().join("decks");
         let mut deck = deck();
         deck.add_slide(Slide::new("<h1>Saved</h1>"));
@@ -845,21 +860,21 @@ mod tests {
                 SpeakerNotes::Hidden,
                 Duration::ZERO,
             )
-            .unwrap();
+            .expect("save in should succeed");
         assert_eq!(path, folder.join("my_presentation.html"));
         assert!(
             fs::read_to_string(&path)
-                .unwrap()
+                .expect("read file to string")
                 .contains("<h1>Saved</h1>")
         );
     }
 
     #[test]
     fn a_file_name_must_end_in_html_and_stay_in_its_folder() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = deck()
             .save_in(dir.path(), "deck.txt", SpeakerNotes::Hidden, Duration::ZERO)
-            .unwrap_err()
+            .expect_err("save in should fail")
             .to_string();
         assert!(
             error.contains("Presentation file must end in \".html\"!"),
@@ -874,16 +889,19 @@ mod tests {
             );
         }
         assert!(
-            fs::read_dir(dir.path()).unwrap().next().is_none(),
+            fs::read_dir(dir.path())
+                .expect("read directory")
+                .next()
+                .is_none(),
             "nothing was written"
         );
     }
 
     #[test]
     fn saving_into_a_folder_that_cannot_exist_names_the_folder() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("a-file");
-        fs::write(&file, "x").unwrap();
+        fs::write(&file, "x").expect("write test file");
         let error = deck()
             .save_in(
                 &file.join("sub"),
@@ -891,14 +909,14 @@ mod tests {
                 SpeakerNotes::Hidden,
                 Duration::ZERO,
             )
-            .unwrap_err()
+            .expect_err("save in should fail")
             .to_string();
         assert!(error.contains("a-file"), "{error}");
     }
 
     #[test]
     fn the_end_marker_is_in_the_file_only_when_it_is_written_with_it() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = deck()
             .write_in(
                 dir.path(),
@@ -907,28 +925,28 @@ mod tests {
                 Duration::ZERO,
                 EndMarker::Add,
             )
-            .unwrap();
+            .expect("write in should succeed");
         assert!(
             fs::read_to_string(path)
-                .unwrap()
+                .expect("read file to string")
                 .contains("End_Presentation_Now")
         );
     }
 
     #[test]
     fn the_file_name_may_be_a_str_a_string_or_a_path_and_the_notes_follow_the_enum() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for name in [
             Path::new("a.html").to_path_buf(),
             PathBuf::from(String::from("b.html")),
         ] {
             let path = deck()
                 .save_in(dir.path(), &name, SpeakerNotes::Shown, Duration::ZERO)
-                .unwrap();
+                .expect("save in should succeed");
             assert_eq!(path, dir.path().join(&name));
             assert!(
                 fs::read_to_string(path)
-                    .unwrap()
+                    .expect("read file to string")
                     .contains("showNotes: true")
             );
         }

@@ -45,7 +45,10 @@ async fn the_title_is(page: &SbCdpCase, title: String) -> seleniumbase_rs::Resul
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn the_title_of_a_page(#[future(awt)] page: SbCdpCase) {
-    assert_eq!(page.page().title().await.unwrap(), "Hello BDD");
+    assert_eq!(
+        page.page().title().await.expect("read page title"),
+        "Hello BDD"
+    );
 }
 
 #[scenario(path = "tests/features/bdd_chrome.feature", name = "The wrong title")]
@@ -85,16 +88,23 @@ fn a_failed_scenario_leaves_the_three_files_of_its_page() {
     assert!(failed.is_err(), "the scenario fails");
     let mut names: Vec<String> = std::fs::read_dir(&folder)
         .expect("the evidence folder")
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("entry should succeed")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
     names.sort();
     assert_eq!(
         names,
         ["basic_test_info.txt", "page_source.html", "screenshot.png"]
     );
-    let png = std::fs::read(folder.join("screenshot.png")).unwrap();
+    let png = std::fs::read(folder.join("screenshot.png")).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG"), "a real screenshot");
-    let source = std::fs::read_to_string(folder.join("page_source.html")).unwrap();
+    let source =
+        std::fs::read_to_string(folder.join("page_source.html")).expect("read file to string");
     assert!(source.contains("<h1>Hello BDD</h1>"), "{source}");
     if let Err(err) = std::fs::remove_dir_all(&folder)
         && err.kind() != std::io::ErrorKind::NotFound

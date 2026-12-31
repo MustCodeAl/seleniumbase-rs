@@ -67,7 +67,8 @@ fn a_switch_given_twice_to_mkdir_is_refused_and_nothing_is_written() {
 #[test]
 fn a_short_and_a_long_spelling_of_one_flag_count_as_the_flag_given_twice() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("login.py"), "def test_a(self):\n    pass\n").unwrap();
+    std::fs::write(dir.path().join("login.py"), "def test_a(self):\n    pass\n")
+        .expect("write test file");
 
     let output = run(
         dir.path(),

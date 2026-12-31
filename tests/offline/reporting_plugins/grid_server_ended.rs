@@ -150,8 +150,11 @@ fn impostor(f: &Fixture) -> GridRecord {
 fn nothing_has_ended_when_nothing_was_started() {
     let f = fixture(GridRole::Hub);
 
-    assert_eq!(f.process.ended().unwrap(), None);
-    assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
+    assert_eq!(f.process.ended().expect("ended should succeed"), None);
+    assert_eq!(
+        f.process.state().expect("state should succeed"),
+        RunState::NotRunning
+    );
 }
 
 #[test]
@@ -160,17 +163,27 @@ fn a_grid_is_not_ended_while_it_runs_nor_after_it_was_stopped_on_purpose() {
 
     let record = start(&f);
     assert_eq!(
-        f.process.state().unwrap(),
+        f.process.state().expect("state should succeed"),
         RunState::Running(record.clone())
     );
-    assert_eq!(f.process.ended().unwrap(), None, "it is still running");
+    assert_eq!(
+        f.process.ended().expect("ended should succeed"),
+        None,
+        "it is still running"
+    );
 
-    let outcome = f.process.stop(Duration::from_secs(10)).unwrap();
+    let outcome = f
+        .process
+        .stop(Duration::from_secs(10))
+        .expect("stop session or service");
 
     assert_eq!(outcome, StopOutcome::Stopped(record));
-    assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
     assert_eq!(
-        f.process.ended().unwrap(),
+        f.process.state().expect("state should succeed"),
+        RunState::NotRunning
+    );
+    assert_eq!(
+        f.process.ended().expect("ended should succeed"),
         None,
         "a Grid that was stopped on purpose, and whose record is gone, has not ended"
     );
@@ -181,9 +194,13 @@ async fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
     for role in [GridRole::Hub, GridRole::Node] {
         let f = fixture(role);
         let record = start(&f);
-        assert_eq!(f.process.ended().unwrap(), None, "{role:?} is running");
+        assert_eq!(
+            f.process.ended().expect("ended should succeed"),
+            None,
+            "{role:?} is running"
+        );
 
-        fs::write(&f.release, b"").unwrap();
+        fs::write(&f.release, b"").expect("write test file");
         let note = wait_for_ended(&f.process)
             .await
             .unwrap_or_else(|| panic!("the {role:?} ended but `ended` never said so"));
@@ -209,15 +226,27 @@ async fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
 
         // Asking is read-only: the same answer again, and the record stays
         // until somebody stops (that is, cleans up) the Grid.
-        assert_eq!(f.process.ended().unwrap().as_deref(), Some(note.as_str()));
+        assert_eq!(
+            f.process.ended().expect("ended should succeed").as_deref(),
+            Some(note.as_str())
+        );
         assert!(f.process.record_path().exists());
-        assert_eq!(f.process.state().unwrap(), RunState::Stale(record.clone()));
+        assert_eq!(
+            f.process.state().expect("state should succeed"),
+            RunState::Stale(record.clone())
+        );
 
-        let outcome = f.process.stop(Duration::from_millis(100)).unwrap();
+        let outcome = f
+            .process
+            .stop(Duration::from_millis(100))
+            .expect("stop session or service");
 
         assert_eq!(outcome, StopOutcome::StaleRemoved(record));
-        assert_eq!(f.process.state().unwrap(), RunState::NotRunning);
-        assert_eq!(f.process.ended().unwrap(), None);
+        assert_eq!(
+            f.process.state().expect("state should succeed"),
+            RunState::NotRunning
+        );
+        assert_eq!(f.process.ended().expect("ended should succeed"), None);
     }
 }
 
@@ -225,16 +254,21 @@ async fn a_grid_that_ends_on_its_own_is_reported_with_the_end_of_its_log() {
 async fn a_dead_grid_is_replaced_by_a_new_start_and_is_then_running_not_ended() {
     let f = fixture(GridRole::Hub);
     let first = start(&f);
-    fs::write(&f.release, b"").unwrap();
+    fs::write(&f.release, b"").expect("write test file");
     assert!(wait_for_ended(&f.process).await.is_some());
-    fs::remove_file(&f.release).unwrap();
+    fs::remove_file(&f.release).expect("remove file");
 
     let second = start(&f);
 
     assert_ne!(second.pid, first.pid);
-    assert_eq!(f.process.state().unwrap(), RunState::Running(second));
-    assert_eq!(f.process.ended().unwrap(), None);
-    f.process.stop(Duration::from_secs(10)).unwrap();
+    assert_eq!(
+        f.process.state().expect("state should succeed"),
+        RunState::Running(second)
+    );
+    assert_eq!(f.process.ended().expect("ended should succeed"), None);
+    f.process
+        .stop(Duration::from_secs(10))
+        .expect("stop session or service");
 }
 
 #[test]
@@ -244,9 +278,13 @@ fn a_record_whose_process_id_now_belongs_to_another_program_counts_as_ended() {
     write_record(&f.process, &record);
     // 20 lines, of which `ended` keeps the last 15.
     let log: String = (1..=20).map(|n| format!("log line {n:02}\n")).collect();
-    fs::write(f.process.log_path(), log).unwrap();
+    fs::write(f.process.log_path(), log).expect("write test file");
 
-    let note = f.process.ended().unwrap().expect("the record is stale");
+    let note = f
+        .process
+        .ended()
+        .expect("ended should succeed")
+        .expect("the record is stale");
 
     assert!(
         note.contains(&format!("(process {}) is no longer running", record.pid)),
@@ -263,12 +301,20 @@ fn the_note_says_when_the_log_is_empty_or_cannot_be_read() {
     let f = fixture(GridRole::Hub);
     write_record(&f.process, &impostor(&f));
 
-    fs::write(f.process.log_path(), "").unwrap();
-    let empty = f.process.ended().unwrap().expect("the record is stale");
+    fs::write(f.process.log_path(), "").expect("write test file");
+    let empty = f
+        .process
+        .ended()
+        .expect("ended should succeed")
+        .expect("the record is stale");
     assert!(empty.contains("(the log is empty)"), "{empty}");
 
-    fs::remove_file(f.process.log_path()).unwrap();
-    let missing = f.process.ended().unwrap().expect("the record is stale");
+    fs::remove_file(f.process.log_path()).expect("remove file");
+    let missing = f
+        .process
+        .ended()
+        .expect("ended should succeed")
+        .expect("the record is stale");
     assert!(missing.contains("could not be read"), "{missing}");
 }
 
@@ -276,20 +322,32 @@ fn the_note_says_when_the_log_is_empty_or_cannot_be_read() {
 fn a_dead_hub_says_nothing_about_the_node() {
     let f = fixture(GridRole::Hub);
     write_record(&f.process, &impostor(&f));
-    assert!(f.process.ended().unwrap().is_some());
+    assert!(f.process.ended().expect("ended should succeed").is_some());
 
-    let node = GridProcess::new(f.process.record_path().parent().unwrap(), GridRole::Node);
+    let node = GridProcess::new(
+        f.process
+            .record_path()
+            .parent()
+            .expect("path should have parent directory"),
+        GridRole::Node,
+    );
 
-    assert_eq!(node.ended().unwrap(), None);
+    assert_eq!(node.ended().expect("ended should succeed"), None);
 }
 
 #[test]
 fn a_damaged_record_is_an_error_not_an_ended_grid() {
     let f = fixture(GridRole::Hub);
-    fs::create_dir_all(f.process.record_path().parent().unwrap()).unwrap();
-    fs::write(f.process.record_path(), "{ not json").unwrap();
+    fs::create_dir_all(
+        f.process
+            .record_path()
+            .parent()
+            .expect("path should have parent directory"),
+    )
+    .expect("create directory");
+    fs::write(f.process.record_path(), "{ not json").expect("write test file");
 
-    let error = f.process.ended().unwrap_err();
+    let error = f.process.ended().expect_err("ended should fail");
 
     assert!(error.to_string().contains("damaged"), "{error}");
 }

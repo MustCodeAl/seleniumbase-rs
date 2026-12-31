@@ -536,9 +536,15 @@ mod tests {
 
     #[test]
     fn a_runner_is_read_by_its_name() {
-        assert_eq!("cargo".parse::<Runner>().unwrap(), Runner::Cargo);
-        assert_eq!(" NextEst ".parse::<Runner>().unwrap(), Runner::Nextest);
-        let error = "make".parse::<Runner>().unwrap_err();
+        assert_eq!(
+            "cargo".parse::<Runner>().expect("parse value"),
+            Runner::Cargo
+        );
+        assert_eq!(
+            " NextEst ".parse::<Runner>().expect("parse value"),
+            Runner::Nextest
+        );
+        let error = "make".parse::<Runner>().expect_err("parse should fail");
         assert!(error.to_string().contains("make"), "{error}");
         assert!(error.to_string().contains("nextest"), "{error}");
         assert_eq!(Runner::Nextest.name(), "nextest");

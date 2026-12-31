@@ -95,7 +95,9 @@ async fn assert_accessibility_injects_axe_once_and_passes_clean_page() {
         })
         .collect();
     assert_eq!(run_calls.len(), 2);
-    let first_expr = run_calls[0].params["expression"].as_str().unwrap();
+    let first_expr = run_calls[0].params["expression"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(first_expr.contains("wcag22aa"));
     assert!(first_expr.contains("document"));
 }
@@ -133,7 +135,10 @@ async fn assert_accessibility_reports_violations_and_honors_minimum_impact() {
     });
     let (page, _mock, _) = scripted_page(true, report).await;
 
-    let err = page.assert_accessibility().await.unwrap_err();
+    let err = page
+        .assert_accessibility()
+        .await
+        .expect_err("assert accessibility should fail");
     assert!(matches!(err.kind(), ErrorKind::AssertionFailed(_)));
     let msg = err.to_string();
     assert!(msg.contains("label"));
@@ -143,7 +148,7 @@ async fn assert_accessibility_reports_violations_and_honors_minimum_impact() {
     let serious_only = AccessibilityOptions::builder()
         .minimum_impact(AccessibilityImpact::Serious)
         .build()
-        .unwrap();
+        .expect("build instance");
     page.assert_accessibility_with(&serious_only)
         .await
         .expect("moderate violation is ignored under serious threshold");
@@ -177,9 +182,12 @@ async fn options_scope_tags_rules_and_custom_script_source() {
         .include_passes(true)
         .source(AccessibilitySource::script(custom_js))
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let report = page.accessibility_report_with(&options).await.unwrap();
+    let report = page
+        .accessibility_report_with(&options)
+        .await
+        .expect("accessibility report with should succeed");
     assert!(report.is_clean());
     assert_eq!(injections.load(Ordering::SeqCst), 1);
 
@@ -195,7 +203,7 @@ async fn options_scope_tags_rules_and_custom_script_source() {
     assert!(
         injected.params["expression"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains(custom_js)
     );
 
@@ -209,7 +217,7 @@ async fn options_scope_tags_rules_and_custom_script_source() {
         .expect("axe.run called")
         .params["expression"]
         .as_str()
-        .unwrap();
+        .expect("JSON value should be a string");
     assert!(run_expr.contains(r##""include":["#app"]"##));
     assert!(run_expr.contains(r#""exclude":[".ads"]"#));
     assert!(run_expr.contains(r#""values":["best-practice"]"#));
@@ -230,15 +238,21 @@ async fn url_source_errors_when_loaded_script_omits_window_axe() {
         }
         Ok(value(Value::Null))
     });
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     let opts = AccessibilityOptions::builder()
         .source(AccessibilitySource::url(
             "https://cdn.example.test/axe.min.js",
         ))
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let err = page.accessibility_report_with(&opts).await.unwrap_err();
+    let err = page
+        .accessibility_report_with(&opts)
+        .await
+        .expect_err("accessibility report with should fail");
     assert!(matches!(err.kind(), ErrorKind::Download { .. }));
 }
 

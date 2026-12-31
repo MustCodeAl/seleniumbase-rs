@@ -10,8 +10,9 @@ use serde_json::Value;
 pub use crate::step_type::StepType;
 
 /// How a selector string is interpreted by `seleniumbase-rs`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum SelectorSyntax {
     /// CSS selector.
     Css,

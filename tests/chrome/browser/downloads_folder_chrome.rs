@@ -103,13 +103,16 @@ async fn a_webdriver_download_lands_in_downloaded_files() {
         .download_file_in_browser(
             &format!("{base}/files/from-webdriver.csv"),
             "from-webdriver.csv",
-            20,
+            Duration::from_secs(20),
         )
         .await
         .expect("the file downloads");
 
     assert_eq!(saved, folder.join("from-webdriver.csv"));
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "id,name\n1,Ada\n");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "id,name\n1,Ada\n"
+    );
     assert!(sb.is_downloaded_file_present("from-webdriver.csv"));
     sb.assert_downloaded_file("from-webdriver.csv")
         .await
@@ -128,14 +131,16 @@ async fn a_cdp_download_lands_in_downloaded_files_before_a_folder_is_chosen() {
         .no_sandbox(std::env::var_os("CI").is_some())
         .window_size(1000, 800)
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(15));
-    page.goto(format!("{base}/")).await.unwrap();
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
 
     // No folder has been chosen: a click on a download link must still save
     // the file in ./downloaded_files.
@@ -146,7 +151,10 @@ async fn a_cdp_download_lands_in_downloaded_files_before_a_folder_is_chosen() {
         .expect("the file is in downloaded_files");
 
     assert_eq!(saved, folder.join("from-cdp.csv"));
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "id,name\n1,Ada\n");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "id,name\n1,Ada\n"
+    );
     assert_eq!(browser.download_dir(), folder);
     browser.close().await.expect("close");
 }

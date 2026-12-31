@@ -44,7 +44,7 @@ fn answer(mut stream: TcpStream, port: u16) {
         .to_owned();
     let pixel = base64::engine::general_purpose::STANDARD
         .decode(PIXEL)
-        .unwrap();
+        .expect("decode payload");
     let (status, headers, body): (&str, &str, Vec<u8>) = match path.as_str() {
         "/old" => ("302 Found", "Location: /\r\n", Vec::new()),
         "/" => ("200 OK", "Content-Type: text/html\r\n", HOME.into()),
@@ -111,7 +111,7 @@ async fn launch() -> Browser {
         .headless(true)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
-        .unwrap();
+        .expect("build instance");
     Browser::launch(options).await.expect("Chrome starts")
 }
 
@@ -131,7 +131,7 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(15));
 
     let recorder = page
@@ -142,22 +142,29 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
         .await
         .expect("the page opens");
     tokio::time::timeout(Duration::from_secs(15), async {
-        while !page.title().await.unwrap().starts_with("done") {
+        while !page
+            .title()
+            .await
+            .expect("read page title")
+            .starts_with("done")
+        {
             tokio::task::yield_now().await;
         }
     })
     .await
     .expect("the fetch never finished");
     let har = recorder.finish().await.expect("the recording finishes");
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("visit.har");
-    har.save(&path).unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
+    har.save(&path).expect("save state or data");
+    let text = std::fs::read_to_string(&path).expect("read file to string");
     let json: Value = serde_json::from_str(&text).expect("the HAR is valid JSON");
     let log = &json["log"];
-    let entries = log["entries"].as_array().unwrap();
+    let entries = log["entries"]
+        .as_array()
+        .expect("JSON value should be an array");
     for entry in entries {
         eprintln!(
             "{} {} {} {} time={} {}",
@@ -173,10 +180,20 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
     eprintln!("pages: {}", log["pages"]);
 
     assert_eq!(log["version"], "1.2");
-    assert!(log["browser"]["name"].as_str().unwrap().contains("Chrome"));
+    assert!(
+        log["browser"]["name"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("Chrome")
+    );
     let first_page = &log["pages"][0];
     assert_eq!(first_page["title"], format!("{base}/old"));
-    assert!(first_page["pageTimings"]["onLoad"].as_f64().unwrap() > 0.0);
+    assert!(
+        first_page["pageTimings"]["onLoad"]
+            .as_f64()
+            .expect("JSON value should be f64")
+            > 0.0
+    );
 
     let old = entry(entries, &format!("{base}/old"));
     assert_eq!(old["response"]["status"], 302);
@@ -186,9 +203,14 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
     // Its own headers as they came over the wire, not the redirect's.
     let home_headers: Vec<_> = home["response"]["headers"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|header| header["name"].as_str().unwrap().to_ascii_lowercase())
+        .map(|header| {
+            header["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_ascii_lowercase()
+        })
         .collect();
     assert!(
         home_headers.contains(&"content-type".to_owned()),
@@ -203,18 +225,23 @@ async fn a_visit_is_recorded_as_a_har_that_reads_back() {
     assert!(
         home["response"]["content"]["text"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("<h1>Recorded</h1>")
     );
     assert_eq!(home["pageref"], "page_1");
     assert_eq!(home["serverIPAddress"], "127.0.0.1");
-    assert!(home["startedDateTime"].as_str().unwrap().ends_with('Z'));
+    assert!(
+        home["startedDateTime"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .ends_with('Z')
+    );
     for phase in [
         "blocked", "dns", "connect", "send", "wait", "receive", "ssl",
     ] {
         assert!(home["timings"][phase].is_number(), "{phase}");
     }
-    assert!(home["time"].as_f64().unwrap() > 0.0);
+    assert!(home["time"].as_f64().expect("JSON value should be f64") > 0.0);
 
     let css = entry(entries, &format!("{base}/style.css"));
     assert_eq!(css["response"]["content"]["text"], "h1 { color: teal; }");
@@ -247,7 +274,7 @@ async fn the_requests_of_a_cross_site_iframe_are_recorded() {
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(15));
 
     let recorder = page
@@ -259,10 +286,12 @@ async fn the_requests_of_a_cross_site_iframe_are_recorded() {
         .await
         .expect("the page opens");
     let har = recorder.finish().await.expect("the recording finishes");
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 
-    let json = serde_json::to_value(&har).unwrap();
-    let entries = json["log"]["entries"].as_array().unwrap();
+    let json = serde_json::to_value(&har).expect("serialize to JSON value");
+    let entries = json["log"]["entries"]
+        .as_array()
+        .expect("JSON value should be an array");
     for entry in entries {
         eprintln!(
             "{} {} {}",

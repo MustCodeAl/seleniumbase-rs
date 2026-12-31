@@ -112,21 +112,21 @@ mod tests_cookie_calls {
     #[tokio::test]
     async fn any_other_driver_error_is_still_an_error() {
         let sb = page_with_sid().base_case().await;
-        let error = sb.cookie("broken").await.unwrap_err();
+        let error = sb.cookie("broken").await.expect_err("cookie should fail");
         assert!(matches!(error.kind(), ErrorKind::WebDriver(_)), "{error:?}");
     }
 
     #[tokio::test]
     async fn a_cookie_that_is_there_comes_back_field_by_field() {
         let sb = page_with_sid().base_case().await;
-        assert_eq!(sb.cookie("sid").await.unwrap(), Some(sid()));
+        assert_eq!(sb.cookie("sid").await.expect("cookie should succeed"), Some(sid()));
     }
 
     #[tokio::test]
     async fn the_cookies_of_a_plain_webdriver_session_are_ours() {
         let driver = page_with_cookies();
         let sb = driver.base_case().await;
-        assert_eq!(sb.cookies().await.unwrap(), [sid(), theme()]);
+        assert_eq!(sb.cookies().await.expect("read cookies"), [sid(), theme()]);
         assert!(
             driver.requests("/goog/cdp/execute").is_empty(),
             "no DevTools in this mode"
@@ -137,7 +137,7 @@ mod tests_cookie_calls {
     async fn the_cookies_of_a_devtools_session_are_ours_too() {
         let driver = page_with_cookies();
         let sb = driver.cdp_base_case().await;
-        assert_eq!(sb.cookies().await.unwrap(), [sid(), theme()]);
+        assert_eq!(sb.cookies().await.expect("read cookies"), [sid(), theme()]);
         assert!(
             driver.requests("/cookie").is_empty(),
             "not asked through WebDriver"
@@ -157,12 +157,12 @@ mod tests_cookie_calls {
             .base_case()
             .await.cookies()
             .await
-            .unwrap();
+            .expect("read cookies");
         let over_devtools = page_with_cookies()
             .cdp_base_case()
             .await.cookies()
             .await
-            .unwrap();
+            .expect("read cookies");
         assert_eq!(over_webdriver, over_devtools);
         // A session cookie has no expiry on both: DevTools says `-1`, WebDriver says nothing.
         assert_eq!(over_webdriver[1].expires, None);
@@ -173,13 +173,13 @@ mod tests_cookie_calls {
     async fn cookies_that_were_read_go_back_in_as_they_are() {
         let driver = page_with_cookies();
         let sb = driver.base_case().await;
-        for cookie in sb.cookies().await.unwrap() {
+        for cookie in sb.cookies().await.expect("read cookies") {
             sb.add_cookie(&cookie)
                 .expiry(CookieExpiry::Saved)
                 .await
-                .unwrap();
+                .expect("expiry should succeed");
         }
-        let expected = webdriver_cookies().as_array().unwrap().clone();
+        let expected = webdriver_cookies().as_array().expect("JSON value should be an array").clone();
         assert_eq!(added(&driver), expected);
     }
 
@@ -192,7 +192,7 @@ mod tests_cookie_calls {
 
         sb.load_cookies_from_path(&file, CookieExpiry::Saved)
             .await
-            .unwrap();
+            .expect("load cookies from path should succeed");
 
         let sent = added(&driver);
         assert_eq!(sent.len(), 3, "{sent:?}");
@@ -218,15 +218,15 @@ mod tests_cookie_calls {
         // takes as they are; it also reads back as our cookies.
         let driver = page_with_cookies();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("cookies.txt");
 
-        sb.save_cookies_to_path(&file).await.unwrap();
+        sb.save_cookies_to_path(&file).await.expect("save cookies to path should succeed");
 
-        let text = std::fs::read_to_string(&file).unwrap();
-        let written: Value = serde_json::from_str(&text).unwrap();
+        let text = std::fs::read_to_string(&file).expect("read file to string");
+        let written: Value = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(written, webdriver_cookies(), "{text}");
-        let saved: Vec<Cookie> = serde_json::from_str(&text).unwrap();
+        let saved: Vec<Cookie> = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(saved, [sid(), theme()]);
     }
 
@@ -239,7 +239,7 @@ mod tests_cookie_calls {
             ("theme".to_owned(), "dark".to_owned()),
         ]);
 
-        sb.add_cookies(&pairs).await.unwrap();
+        sb.add_cookies(&pairs).await.expect("add cookies should succeed");
 
         let mut sent = added(&driver);
         sent.sort_by_key(|cookie| cookie["name"].as_str().unwrap_or_default().to_owned());
@@ -272,7 +272,7 @@ mod tests_cookie_calls {
         });
         let sb = driver.cdp_base_case().await;
 
-        let error = sb.cookies().await.unwrap_err();
+        let error = sb.cookies().await.expect_err("cookies should fail");
 
         assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     }
@@ -282,7 +282,7 @@ mod tests_cookie_calls {
         let driver = page_with_cookies();
         let sb = driver.cdp_base_case().await;
 
-        sb.cookies().await.unwrap();
+        sb.cookies().await.expect("read cookies");
 
         let asked: Vec<Value> = driver
             .requests("/goog/cdp/execute")
@@ -299,21 +299,21 @@ mod tests_cookie_calls {
     async fn directory_scoped_cookie_helpers_round_trip_without_reading_cwd() {
         let driver = page_with_cookies();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
-        let saved_path = sb.save_cookies_in(dir.path(), "session").await.unwrap();
+        let saved_path = sb.save_cookies_in(dir.path(), "session").await.expect("save cookies in should succeed");
         assert_eq!(
             saved_path,
             dir.path().join("saved_cookies").join("session.txt")
         );
         assert!(saved_path.is_file());
 
-        let parsed = sb.saved_cookies_in(dir.path(), "session.txt").unwrap();
+        let parsed = sb.saved_cookies_in(dir.path(), "session.txt").expect("saved cookies in should succeed");
         assert_eq!(parsed, webdriver_cookies());
 
         sb.load_cookies_in(dir.path(), "session", CookieExpiry::Saved)
             .await
-            .unwrap();
+            .expect("load cookies in should succeed");
         let sent = added(&driver);
         assert_eq!(sent.len(), 2, "{sent:?}");
         assert_eq!(sent[0]["name"], "sid");
@@ -321,19 +321,19 @@ mod tests_cookie_calls {
 
         sb.delete_saved_cookies_in(dir.path(), "session")
             .await
-            .unwrap();
+            .expect("delete saved cookies in should succeed");
         assert!(!saved_path.exists());
         // Deleting a missing file is a no-op.
         sb.delete_saved_cookies_in(dir.path(), "session")
             .await
-            .unwrap();
+            .expect("delete saved cookies in should succeed");
     }
 
     #[tokio::test]
     async fn directory_scoped_cookie_helpers_reject_invalid_names() {
         let driver = page_with_cookies();
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         for bad in ["", ".", "..", "dir/"] {
             assert!(

@@ -29,7 +29,13 @@ fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .map(|entries| {
             entries
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .map(|entry| {
+                    entry
+                        .expect("entry should succeed")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -45,7 +51,7 @@ fn failure() -> Result<()> {
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_failing_cdp_test_leaves_the_three_files_of_the_page_it_ended_on() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let fixture = SbCdp::new(headless(|_| {})).logs_dir(logs.path());
     let id = fixture.test_id().to_owned();
     let result = fixture
@@ -67,14 +73,15 @@ async fn a_failing_cdp_test_leaves_the_three_files_of_the_page_it_ended_on() {
         names(&folder),
         ["basic_test_info.txt", "page_source.html", "screenshot.png"]
     );
-    let png = std::fs::read(folder.join("screenshot.png")).unwrap();
+    let png = std::fs::read(folder.join("screenshot.png")).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG"), "a real screenshot");
     assert!(
         std::fs::read_to_string(folder.join("page_source.html"))
-            .unwrap()
+            .expect("read file to string")
             .contains("<h1>Hello</h1>")
     );
-    let info = std::fs::read_to_string(folder.join("basic_test_info.txt")).unwrap();
+    let info =
+        std::fs::read_to_string(folder.join("basic_test_info.txt")).expect("read file to string");
     assert!(info.contains("Last Page: data:text/html"), "{info}");
     assert!(
         info.contains("Browser: Chrome") || info.contains("Browser: Chromium"),
@@ -88,7 +95,7 @@ async fn a_failing_cdp_test_leaves_the_three_files_of_the_page_it_ended_on() {
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_failing_webdriver_test_leaves_the_three_files(sb: Sb) {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let sb = sb
         .configure(|settings| settings.browser.headless = true)
         .logs_dir(logs.path());
@@ -122,7 +129,8 @@ async fn the_webdriver_case_reads_the_test_data_and_its_own_id() {
             env: Some("qa".to_owned()),
             data: Some("abc".to_owned()),
             var1: Some("x".to_owned()),
-            variables: TestData::parse_variables("{\"k\": 1}").unwrap(),
+            variables: TestData::parse_variables("{\"k\": 1}")
+                .expect("TestData::parse_variables should succeed"),
             ..TestData::default()
         };
     }));
@@ -137,7 +145,7 @@ async fn the_webdriver_case_reads_the_test_data_and_its_own_id() {
             Ok(())
         })
         .await
-        .unwrap();
+        .expect("run operation");
 }
 
 #[rstest]
@@ -145,7 +153,7 @@ async fn the_webdriver_case_reads_the_test_data_and_its_own_id() {
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_cdp_test_that_fails_once_passes_on_a_rerun(sb_cdp: SbCdp) {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let sb_cdp = sb_cdp
         .configure(|settings| {
             settings.browser.headless = true;
@@ -163,6 +171,6 @@ async fn a_cdp_test_that_fails_once_passes_on_a_rerun(sb_cdp: SbCdp) {
             Ok(())
         })
         .await
-        .unwrap();
+        .expect("run operation");
     assert_eq!(runs.load(Ordering::SeqCst), 2);
 }

@@ -194,13 +194,20 @@ impl RunSettings {
 /// # Examples
 ///
 /// ```
+/// use std::time::Duration;
 /// use seleniumbase_rs::api::run_settings::RunSettings;
 ///
 /// let settings = RunSettings::builder().timeout_multiplier(1.5).build();
-/// assert_eq!(settings.scale_timeout(10), 15);
+/// assert_eq!(
+///     settings.scale_timeout(Duration::from_secs(10)),
+///     Duration::from_secs(15)
+/// );
 ///
 /// let slower = settings.into_builder().timeout_multiplier(2.0).build();
-/// assert_eq!(slower.scale_timeout(10), 20);
+/// assert_eq!(
+///     slower.scale_timeout(Duration::from_secs(10)),
+///     Duration::from_secs(20)
+/// );
 /// ```
 #[derive(Clone, Debug, Default)]
 pub struct RunSettingsBuilder {
@@ -458,25 +465,27 @@ impl RunSettings {
         self.timeout_multiplier
     }
 
-    /// `seconds`, the default wait, after the timeout multiplier: rounded up
-    /// to a whole second, and at most one day. Without a multiplier it is
-    /// `seconds` as it is.
+    /// `timeout`, the default wait, after the timeout multiplier, capped at
+    /// one day. Without a multiplier it is `timeout` unchanged.
     ///
     /// ```
+    /// use std::time::Duration;
     /// use seleniumbase_rs::api::run_settings::RunSettings;
     ///
     /// let settings = RunSettings::builder().timeout_multiplier(1.5).build();
-    /// assert_eq!(settings.scale_timeout(10), 15);
-    /// assert_eq!(settings.scale_timeout(3), 5);
+    /// assert_eq!(settings.scale_timeout(Duration::from_secs(10)), Duration::from_secs(15));
+    /// assert_eq!(settings.scale_timeout(Duration::from_secs(3)), Duration::from_millis(4500));
     /// ```
     #[must_use]
-    pub fn scale_timeout(&self, seconds: u64) -> u64 {
+    pub fn scale_timeout(&self, timeout: Duration) -> Duration {
         match self.timeout_multiplier {
             Some(multiplier) => {
-                let scaled = (multiplier * seconds as f64).ceil() as u64;
-                scaled.min(MAX_SCALED_TIMEOUT_SECS)
+                let max = Duration::from_secs(MAX_SCALED_TIMEOUT_SECS);
+                Duration::try_from_secs_f64(timeout.as_secs_f64() * multiplier)
+                    .unwrap_or(max)
+                    .min(max)
             }
-            None => seconds,
+            None => timeout,
         }
     }
 
@@ -799,7 +808,8 @@ mod tests {
     #[test]
     fn every_other_level_fails_on_a_difference() {
         for level in [1.0, 2.0, 3.0] {
-            let error = apply_check_level(difference(), level).unwrap_err();
+            let error =
+                apply_check_level(difference(), level).expect_err("apply check level should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::AssertionFailed(_)),
                 "level {level}: {error:?}"
@@ -940,7 +950,10 @@ mod tests {
         assert!(!settings.wait_for_angularjs());
         assert!(!settings.disable_beforeunload());
         assert_eq!(settings.timeout_multiplier(), None);
-        assert_eq!(settings.scale_timeout(10), 10);
+        assert_eq!(
+            settings.scale_timeout(Duration::from_secs(10)),
+            Duration::from_secs(10)
+        );
     }
 
     #[test]
@@ -986,18 +999,31 @@ mod tests {
         for small in [0.3, 0.0, -2.0, 0.5] {
             let settings = RunSettings::builder().timeout_multiplier(small).build();
             assert_eq!(settings.timeout_multiplier(), Some(0.5), "{small}");
-            assert_eq!(settings.scale_timeout(10), 5, "{small}");
+            assert_eq!(
+                settings.scale_timeout(Duration::from_secs(10)),
+                Duration::from_secs(5),
+                "{small}"
+            );
         }
     }
 
     #[test]
-    fn the_multiplier_scales_the_default_wait_and_rounds_up() {
+    fn the_multiplier_scales_the_default_wait_preserving_subsecond_precision() {
         let settings = RunSettings::builder().timeout_multiplier(1.5).build();
-        assert_eq!(settings.scale_timeout(10), 15);
-        assert_eq!(settings.scale_timeout(3), 5);
-        assert_eq!(settings.scale_timeout(0), 0);
+        assert_eq!(
+            settings.scale_timeout(Duration::from_secs(10)),
+            Duration::from_secs(15)
+        );
+        assert_eq!(
+            settings.scale_timeout(Duration::from_secs(3)),
+            Duration::from_millis(4_500)
+        );
+        assert_eq!(settings.scale_timeout(Duration::ZERO), Duration::ZERO);
         let double = RunSettings::builder().timeout_multiplier(2.0).build();
-        assert_eq!(double.scale_timeout(10), 20);
+        assert_eq!(
+            double.scale_timeout(Duration::from_secs(10)),
+            Duration::from_secs(20)
+        );
     }
 
     #[test]
@@ -1008,13 +1034,20 @@ mod tests {
                 .timeout_multiplier(odd)
                 .build();
             assert_eq!(settings.timeout_multiplier(), None, "{odd}");
-            assert_eq!(settings.scale_timeout(10), 10, "{odd}");
+            assert_eq!(
+                settings.scale_timeout(Duration::from_secs(10)),
+                Duration::from_secs(10),
+                "{odd}"
+            );
         }
     }
 
     #[test]
     fn a_huge_multiplier_stops_at_one_day() {
         let settings = RunSettings::builder().timeout_multiplier(1e300).build();
-        assert_eq!(settings.scale_timeout(10), 24 * 60 * 60);
+        assert_eq!(
+            settings.scale_timeout(Duration::from_secs(10)),
+            Duration::from_secs(24 * 60 * 60)
+        );
     }
 }

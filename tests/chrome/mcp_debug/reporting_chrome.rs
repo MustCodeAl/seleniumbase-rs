@@ -24,19 +24,19 @@ const PAGE: &str = "data:text/html,<html><head><title>Shop</title></head><body>h
 #[ignore = "requires a local Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_failing_test_leaves_a_real_screenshot_the_source_and_the_info() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = TestRun::open(
         root.path(),
         ReportSettings::default(),
         RunKey::new("chrome"),
     )
-    .unwrap();
+    .expect("open file or resource");
     let mut plugins = Plugins::new().with(RunReporterPlugin::with_run(run.clone()));
     let options = LaunchOptions::builder()
         .headless(true)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
-        .unwrap();
+        .expect("build instance");
 
     let outcome = plugins
         .run_cdp_test("shop::checkout", options, async |page: &Page| {
@@ -49,12 +49,12 @@ async fn a_failing_test_leaves_a_real_screenshot_the_source_and_the_info() {
 
     assert!(outcome.is_err());
     let dir = root.path().join("latest_logs/shop.checkout");
-    let png = fs::read(dir.join("screenshot.png")).unwrap();
+    let png = fs::read(dir.join("screenshot.png")).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a real PNG");
-    let source = fs::read_to_string(dir.join("page_source.html")).unwrap();
+    let source = fs::read_to_string(dir.join("page_source.html")).expect("read file to string");
     assert!(source.contains("<base href="), "{source}");
     assert!(source.contains("hello"), "{source}");
-    let info = fs::read_to_string(dir.join("basic_test_info.txt")).unwrap();
+    let info = fs::read_to_string(dir.join("basic_test_info.txt")).expect("read file to string");
     assert!(info.starts_with("shop::checkout\r\n"), "{info}");
     assert!(info.contains("  Browser: Chrome"), "{info}");
     assert!(info.contains("   Driver: Pure CDP (no driver)"), "{info}");
@@ -63,7 +63,11 @@ async fn a_failing_test_leaves_a_real_screenshot_the_source_and_the_info() {
         "{info}"
     );
 
-    let result = run.snapshot().unwrap().results.remove(0);
+    let result = run
+        .snapshot()
+        .expect("snapshot should succeed")
+        .results
+        .remove(0);
     assert_eq!(result.status, TestStatus::Failed);
     assert_eq!(result.log_dir.as_deref(), Some("latest_logs/shop.checkout"));
 }

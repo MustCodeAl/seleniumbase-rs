@@ -405,7 +405,7 @@ fn names(tools: &[Value]) -> Vec<&str> {
 
 #[tokio::test]
 async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for (server, name) in [("cdp", "seleniumbase-cdp"), ("sb", "seleniumbase-sb")] {
         let mut mcp = Client::spawn(server, &dir.path().join(server));
 
@@ -428,7 +428,9 @@ async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
         sorted.dedup();
         assert_eq!(sorted.len(), listed.len(), "{server}: duplicate tool names");
         for tool in &tools {
-            let tool_name = tool["name"].as_str().unwrap();
+            let tool_name = tool["name"]
+                .as_str()
+                .expect("JSON value should be a string");
             assert!(
                 tool["description"]
                     .as_str()
@@ -538,7 +540,7 @@ async fn every_server_speaks_mcp_over_stdio_without_a_browser() {
 /// explains the command line and errors, and still stops when its client leaves.
 #[tokio::test]
 async fn the_dev_server_speaks_mcp_over_stdio_and_needs_no_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut mcp = Client::spawn("dev", dir.path());
 
     let init = mcp.initialize().await;
@@ -572,7 +574,9 @@ async fn the_dev_server_speaks_mcp_over_stdio_and_needs_no_browser() {
         ]
     );
     for tool in &tools {
-        let name = tool["name"].as_str().unwrap();
+        let name = tool["name"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
         let read_only = tool["annotations"]["readOnlyHint"] == json!(true);
         assert_eq!(
@@ -998,7 +1002,7 @@ async fn bundle_and_export(mcp: &mut Client, out: &Path, base: &str) -> (String,
 /// Compiles `exported` in a scratch crate that depends on this one by path.
 fn compile_in_a_scratch_crate(exported: &Path, scratch: &Path) {
     scratch_crate::create(scratch, "exported-session-check");
-    std::fs::copy(exported, scratch.join("tests").join("exported.rs")).unwrap();
+    std::fs::copy(exported, scratch.join("tests").join("exported.rs")).expect("copy file");
     let output = scratch_crate::cargo(scratch)
         .args(["test", "--no-run"])
         .output()
@@ -1015,7 +1019,7 @@ fn compile_in_a_scratch_crate(exported: &Path, scratch: &Path) {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn the_cdp_server_runs_a_whole_session_over_stdio() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let out = dir.path().join("out");
     let base = serve();
     let mut mcp = Client::spawn("cdp", dir.path());
@@ -1069,7 +1073,7 @@ async fn the_cdp_server_runs_a_whole_session_over_stdio() {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_client_that_leaves_takes_the_pure_cdp_browser_with_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let mut mcp = Client::spawn("cdp", dir.path());
     mcp.initialize().await;
@@ -1091,7 +1095,7 @@ async fn a_client_that_leaves_takes_the_pure_cdp_browser_with_it() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 async fn the_sb_server_runs_a_whole_session_over_stdio() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let out = dir.path().join("out");
     let base = serve();
     let mut mcp = Client::spawn("sb", dir.path());

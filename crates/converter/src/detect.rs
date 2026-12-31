@@ -1,10 +1,15 @@
 //! Automatic source format detection for test scripts.
 
+use std::fmt;
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::ConverterError;
+
 /// Requested input format (`auto` or an explicit source format).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum SourceFormat {
     /// Detect the input format automatically.
@@ -25,8 +30,43 @@ pub enum SourceFormat {
     PythonSb,
 }
 
+impl SourceFormat {
+    /// Canonical kebab-case wire identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::SeleniumIde => "selenium-ide",
+            Self::Playwright => "playwright",
+            Self::Puppeteer => "puppeteer",
+            Self::PythonSb => "python-sb",
+        }
+    }
+}
+
+impl fmt::Display for SourceFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for SourceFormat {
+    type Err = ConverterError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Ok(Self::Auto),
+            "selenium-ide" | "side" => Ok(Self::SeleniumIde),
+            "playwright" | "pw" => Ok(Self::Playwright),
+            "puppeteer" | "devtools" | "replay" => Ok(Self::Puppeteer),
+            "python-sb" | "python" | "seleniumbase" => Ok(Self::PythonSb),
+            other => Err(ConverterError::UnknownSourceFormat(other.to_owned())),
+        }
+    }
+}
+
 /// Concrete source format resolved from input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum DetectedFormat {
     /// Selenium IDE `.side` JSON.
@@ -56,8 +96,28 @@ impl DetectedFormat {
     }
 }
 
+impl fmt::Display for DetectedFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for DetectedFormat {
+    type Err = ConverterError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "selenium-ide" | "side" => Ok(Self::SeleniumIde),
+            "playwright" | "pw" => Ok(Self::Playwright),
+            "puppeteer" | "devtools" | "replay" => Ok(Self::Puppeteer),
+            "python-sb" | "python" | "seleniumbase" => Ok(Self::PythonSb),
+            other => Err(ConverterError::UnknownSourceFormat(other.to_owned())),
+        }
+    }
+}
+
 /// Output format produced by `convert_script`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum TargetFormat {
     /// `seleniumbase-rs` WebDriver `BaseCase` Rust source.
@@ -72,8 +132,31 @@ pub enum TargetFormat {
     Replay,
 }
 
+impl fmt::Display for TargetFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Basecase => "basecase",
+            Self::Cdp => "cdp",
+            Self::Replay => "replay",
+        })
+    }
+}
+
+impl FromStr for TargetFormat {
+    type Err = ConverterError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "basecase" | "webdriver" => Ok(Self::Basecase),
+            "cdp" | "sb_cdp" => Ok(Self::Cdp),
+            "replay" | "devtools" => Ok(Self::Replay),
+            other => Err(ConverterError::UnknownTargetFormat(other.to_owned())),
+        }
+    }
+}
+
 /// Export format accepted by `generate`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum ExportFormat {
     /// `seleniumbase-rs` pure CDP Rust source.
@@ -85,6 +168,37 @@ pub enum ExportFormat {
     /// Chrome DevTools Recorder JSON.
     #[serde(rename = "devtools")]
     Devtools,
+}
+
+impl ExportFormat {
+    /// Canonical kebab-case wire identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cdp => "cdp",
+            Self::Basecase => "basecase",
+            Self::Devtools => "devtools",
+        }
+    }
+}
+
+impl fmt::Display for ExportFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for ExportFormat {
+    type Err = ConverterError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "cdp" | "sb_cdp" => Ok(Self::Cdp),
+            "basecase" | "webdriver" => Ok(Self::Basecase),
+            "devtools" | "replay" => Ok(Self::Devtools),
+            other => Err(ConverterError::UnknownExportFormat(other.to_owned())),
+        }
+    }
 }
 
 impl TargetFormat {

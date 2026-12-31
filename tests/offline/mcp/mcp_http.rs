@@ -337,10 +337,10 @@ async fn a_missing_or_wrong_token_is_401_and_the_right_one_works() {
             .get("www-authenticate")
             .expect("a 401 says how to authenticate")
             .to_str()
-            .unwrap()
+            .expect("convert to UTF-8 string")
             .to_owned();
         assert!(challenge.starts_with("Bearer"), "{challenge}");
-        let body = response.text().await.unwrap();
+        let body = response.text().await.expect("read HTTP response text");
         assert!(!body.contains(TOKEN), "{body}");
     }
 
@@ -363,7 +363,7 @@ async fn a_foreign_origin_is_403_even_with_the_token() {
             .json(&ping)
             .send()
             .await
-            .unwrap();
+            .expect("send message");
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{origin}");
     }
     // A page served from the machine itself is not foreign.
@@ -373,7 +373,7 @@ async fn a_foreign_origin_is_403_even_with_the_token() {
         .json(&ping)
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_ne!(response.status(), StatusCode::FORBIDDEN);
 }
 
@@ -389,7 +389,7 @@ async fn an_origin_the_operator_allowed_is_let_in() {
         .json(&ping)
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_ne!(allowed.status(), StatusCode::FORBIDDEN);
     let other = client
         .builder(reqwest::Method::POST)
@@ -397,7 +397,7 @@ async fn an_origin_the_operator_allowed_is_let_in() {
         .json(&ping)
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_eq!(other.status(), StatusCode::FORBIDDEN);
 }
 
@@ -419,7 +419,7 @@ async fn a_host_header_that_is_not_loopback_is_403() {
             .json(&ping)
             .send()
             .await
-            .unwrap();
+            .expect("send message");
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{host}");
     }
     let response = client
@@ -428,7 +428,7 @@ async fn a_host_header_that_is_not_loopback_is_403() {
         .json(&ping)
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_ne!(
         response.status(),
         StatusCode::FORBIDDEN,
@@ -452,7 +452,9 @@ async fn options_that_fail_validation_bind_nothing() {
 #[test_log::test(tokio::test)]
 async fn an_address_that_is_taken_is_an_mcp_error() {
     let first = Running::dev(loopback_any_port()).await;
-    let taken = format!("127.0.0.1:{}", first.port).parse().unwrap();
+    let taken = format!("127.0.0.1:{}", first.port)
+        .parse()
+        .expect("parse value");
     let error = HttpServer::bind(
         Profile::Dev,
         Settings::new("out"),
@@ -533,7 +535,10 @@ struct Browser {
 
 impl Closeable for Browser {
     async fn close(self) {
-        self.closed.lock().unwrap().push(self.number);
+        self.closed
+            .lock()
+            .expect("acquire mutex lock")
+            .push(self.number);
         self.closed_notify.notify_waiters();
     }
 }
@@ -663,16 +668,16 @@ async fn every_session_has_its_own_browser_and_closes_it_when_it_ends() {
         || {
             closed
                 .lock()
-                .unwrap()
-                .contains(&usize::try_from(browser_a).unwrap())
+                .expect("acquire mutex lock")
+                .contains(&usize::try_from(browser_a).expect("convert value"))
         },
     )
     .await;
     assert!(
         !closed
             .lock()
-            .unwrap()
-            .contains(&usize::try_from(browser_b).unwrap()),
+            .expect("acquire mutex lock")
+            .contains(&usize::try_from(browser_b).expect("convert value")),
         "the other session's browser stays open"
     );
 
@@ -680,7 +685,7 @@ async fn every_session_has_its_own_browser_and_closes_it_when_it_ends() {
     assert_eq!(browser_of(&still), browser_b);
 
     assert!(server.stop().await.is_ok());
-    let mut closed = closed.lock().unwrap().clone();
+    let mut closed = closed.lock().expect("acquire mutex lock").clone();
     closed.sort_unstable();
     assert_eq!(closed, vec![1, 2], "each browser was closed once");
 }
@@ -695,7 +700,7 @@ async fn shutdown_closes_the_browser_of_every_live_session() {
         client.call("start_browser", json!({})).await;
         clients.push(client);
     }
-    assert!(closed.lock().unwrap().is_empty());
+    assert!(closed.lock().expect("acquire mutex lock").is_empty());
 
     // Connections are still open: the clients have not hung up.
     assert!(
@@ -703,7 +708,7 @@ async fn shutdown_closes_the_browser_of_every_live_session() {
         "a signal ends the server cleanly"
     );
 
-    let mut closed = closed.lock().unwrap().clone();
+    let mut closed = closed.lock().expect("acquire mutex lock").clone();
     closed.sort_unstable();
     assert_eq!(
         closed,
@@ -720,12 +725,12 @@ async fn a_session_that_stays_silent_is_ended_and_its_browser_closed() {
     let mut client = Mcp::new(&server.url);
     client.initialize().await;
     client.call("start_browser", json!({})).await;
-    assert!(closed.lock().unwrap().is_empty());
+    assert!(closed.lock().expect("acquire mutex lock").is_empty());
 
     until_notified(
         "the silent session's browser is closed",
         &closed_notify,
-        || closed.lock().unwrap().as_slice() == [1],
+        || closed.lock().expect("acquire mutex lock").as_slice() == [1],
     )
     .await;
 }
@@ -741,9 +746,9 @@ async fn a_client_of_a_protocol_without_sessions_gets_a_400_that_says_why() {
         .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    let body = response.text().await.unwrap();
+    let body = response.text().await.expect("read HTTP response text");
     assert!(body.contains("one browser per session"), "{body}");
     assert!(
         body.contains("2025-11-25"),

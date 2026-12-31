@@ -367,10 +367,17 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
             .filter(|line| !line.starts_with("-----"))
             .collect();
         let der = STANDARD.decode(b64).expect("valid base64");
-        assert_eq!(spki_pin_from_der(&der).unwrap(), TEST_EC_CERT_SPKI_PIN);
-        assert_eq!(spki_pins_from_bytes(&der).unwrap(), [TEST_EC_CERT_SPKI_PIN]);
         assert_eq!(
-            spki_pins_from_bytes(TEST_EC_CERT_PEM.as_bytes()).unwrap(),
+            spki_pin_from_der(&der).expect("spki pin from der should succeed"),
+            TEST_EC_CERT_SPKI_PIN
+        );
+        assert_eq!(
+            spki_pins_from_bytes(&der).expect("spki pins from bytes should succeed"),
+            [TEST_EC_CERT_SPKI_PIN]
+        );
+        assert_eq!(
+            spki_pins_from_bytes(TEST_EC_CERT_PEM.as_bytes())
+                .expect("spki pins from bytes should succeed"),
             [TEST_EC_CERT_SPKI_PIN]
         );
     }
@@ -400,7 +407,10 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
         let cert = der_tlv(ASN1_TAG_SEQUENCE, &cert_body);
 
         let expected = STANDARD.encode(digest(&SHA256, &spki).as_ref());
-        assert_eq!(spki_pin_from_der(&cert).unwrap(), expected);
+        assert_eq!(
+            spki_pin_from_der(&cert).expect("spki pin from der should succeed"),
+            expected
+        );
     }
 
     #[test]
@@ -419,19 +429,24 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
 
     #[test]
     fn tls_settings_resolves_file_and_deduplicates_spki_pins() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let pem_path = dir.path().join("ca.pem");
-        std::fs::write(&pem_path, TEST_EC_CERT_PEM).unwrap();
+        std::fs::write(&pem_path, TEST_EC_CERT_PEM).expect("write test file");
 
         let settings = TlsSettings::new()
             .with_trusted_ca_spki(TEST_EC_CERT_SPKI_PIN)
             .with_ca_cert(&pem_path);
         assert_eq!(
-            settings.resolve_spki_pins().unwrap(),
+            settings
+                .resolve_spki_pins()
+                .expect("resolve spki pins should succeed"),
             [TEST_EC_CERT_SPKI_PIN]
         );
         assert_eq!(
-            settings.chromium_spki_arg().unwrap().as_deref(),
+            settings
+                .chromium_spki_arg()
+                .expect("chromium spki arg should succeed")
+                .as_deref(),
             Some(format!("--ignore-certificate-errors-spki-list={TEST_EC_CERT_SPKI_PIN}").as_str())
         );
         assert!(settings.accepts_insecure_certs_capability());
@@ -450,9 +465,11 @@ m6gMFkX/FFNr9wIgT/c16imwJBZ90rBRPHjhCu3w7W36lrikFphC141jft0=
         for (preset, name, server) in cases {
             assert_eq!(preset.as_str(), name);
             assert_eq!(preset.to_string(), name);
-            assert_eq!(name.parse::<ProxyPreset>().unwrap(), preset);
+            assert_eq!(name.parse::<ProxyPreset>().expect("parse value"), preset);
             assert_eq!(
-                name.to_ascii_uppercase().parse::<ProxyPreset>().unwrap(),
+                name.to_ascii_uppercase()
+                    .parse::<ProxyPreset>()
+                    .expect("parse value"),
                 preset
             );
             assert_eq!(preset.default_server(), server);

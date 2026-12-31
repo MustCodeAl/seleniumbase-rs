@@ -38,16 +38,24 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
 
     // Explicit waits. The timeout is in seconds, and each wait returns as soon
     // as its condition holds.
-    sb.wait_for_element_present("body", 10).await?;
-    sb.wait_for_element_visible("h1", 10).await?;
-    sb.wait_for_element_visible("#late", 10).await?;
-    sb.wait_for_text("Loaded after a delay", "#late", 10)
+    sb.wait_for_element_present("body", std::time::Duration::from_secs(10))
         .await?;
+    sb.wait_for_element_visible("h1", std::time::Duration::from_secs(10))
+        .await?;
+    sb.wait_for_element_visible("#late", std::time::Duration::from_secs(10))
+        .await?;
+    sb.wait_for_text(
+        "Loaded after a delay",
+        "#late",
+        std::time::Duration::from_secs(10),
+    )
+    .await?;
 
     // Wait for something to go away: remove the element shortly from now.
     sb.execute_script("setTimeout(() => document.getElementById('late').remove(), 300)")
         .await?;
-    sb.wait_for_element_absent("#late", 10).await?;
+    sb.wait_for_element_absent("#late", std::time::Duration::from_secs(10))
+        .await?;
 
     // Text assertions. The text comes first, then where to look for it.
     sb.assert_text_visible("Demo Page", "h1").await?;
@@ -64,7 +72,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     // A failed assertion is an ordinary error value you can inspect. The text
     // assertions wait for the default timeout before they fail, so shorten it
     // for a check that is meant to fail.
-    sb.set_default_timeout(1);
+    sb.set_default_timeout(std::time::Duration::from_secs(1));
     let failed = sb.assert_text("Not on this page", "h1").await;
     sb.reset_default_timeout();
     match failed.map_err(SeleniumBaseError::into_kind) {

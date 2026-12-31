@@ -719,12 +719,24 @@ mod tests {
 
     #[test]
     fn the_proxy_knows_its_own_address() {
-        let own: SocketAddr = "127.0.0.1:8899".parse().unwrap();
-        assert!(reaches_itself("127.0.0.1:8899".parse().unwrap(), own));
-        assert!(!reaches_itself("127.0.0.1:8900".parse().unwrap(), own));
-        let any: SocketAddr = "0.0.0.0:8899".parse().unwrap();
-        assert!(reaches_itself("127.0.0.1:8899".parse().unwrap(), any));
-        assert!(!reaches_itself("93.184.216.34:8899".parse().unwrap(), any));
+        let own: SocketAddr = "127.0.0.1:8899".parse().expect("parse value");
+        assert!(reaches_itself(
+            "127.0.0.1:8899".parse().expect("parse value"),
+            own
+        ));
+        assert!(!reaches_itself(
+            "127.0.0.1:8900".parse().expect("parse value"),
+            own
+        ));
+        let any: SocketAddr = "0.0.0.0:8899".parse().expect("parse value");
+        assert!(reaches_itself(
+            "127.0.0.1:8899".parse().expect("parse value"),
+            any
+        ));
+        assert!(!reaches_itself(
+            "93.184.216.34:8899".parse().expect("parse value"),
+            any
+        ));
     }
 
     async fn start(limits: Limits) -> SocketAddr {

@@ -60,8 +60,6 @@
     return distance(wanted.toLowerCase(), found.toLowerCase()) <= Math.min(allowed, 3);
   }
 
-  // Elements
-
   function inViewport(el) {
     var r = el.getBoundingClientRect();
     var view = el.ownerDocument.defaultView;
@@ -123,8 +121,6 @@
     var name = nameOf(el);
     return name ? text + " " + quote(clip(name, 40)) : text;
   }
-
-  // Selectors for an element
 
   function count(selector, root) {
     try { return query(selector, root); } catch (e) { return []; }

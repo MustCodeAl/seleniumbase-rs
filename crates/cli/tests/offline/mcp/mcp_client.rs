@@ -376,8 +376,18 @@ async fn a_batch_runs_its_calls_in_order() {
             .iter()
             .all(|line| line["tool"] == "find_api" && line["isError"] == false)
     );
-    assert!(lines[0]["text"].as_str().unwrap().contains("click"));
-    assert!(lines[1]["text"].as_str().unwrap().contains("hover"));
+    assert!(
+        lines[0]["text"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("click")
+    );
+    assert!(
+        lines[1]["text"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("hover")
+    );
     assert!(run.stderr.contains("[2/2] find_api"), "{}", run.stderr);
 }
 
@@ -413,12 +423,18 @@ async fn a_batch_stops_at_the_first_failure_unless_told_to_go_on() {
 
 #[tokio::test]
 async fn a_batch_reads_a_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("calls.jsonl");
-    std::fs::write(&file, BATCH).unwrap();
+    std::fs::write(&file, BATCH).expect("write test file");
 
     let run = sbrs_mcp(
-        &["batch", file.to_str().unwrap(), "--raw", "--server", "dev"],
+        &[
+            "batch",
+            file.to_str().expect("convert to UTF-8 string"),
+            "--raw",
+            "--server",
+            "dev",
+        ],
         &[],
         None,
     )
@@ -498,13 +514,14 @@ async fn a_server_with_a_token_needs_it_and_a_missing_one_exits_3() {
         &[("SB_MCP_TOKEN", TOKEN)],
     )
     .await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("token");
-    std::fs::write(&file, format!("{TOKEN}\n")).unwrap();
+    std::fs::write(&file, format!("{TOKEN}\n")).expect("write test file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+            .expect("set file permissions");
     }
 
     let without = sbrs_mcp(&["tools", "--url", &server.url], &[], None).await;
@@ -526,7 +543,7 @@ async fn a_server_with_a_token_needs_it_and_a_missing_one_exits_3() {
             "--url",
             &server.url,
             "--token-file",
-            file.to_str().unwrap(),
+            file.to_str().expect("convert to UTF-8 string"),
         ],
         &[],
         None,

@@ -54,7 +54,7 @@ mod tests {
         builder
             .no_sandbox(false)
             .build()
-            .unwrap()
+            .expect("build instance")
             .browser_args(Path::new("/tmp/profile"))
     }
 
@@ -65,7 +65,7 @@ mod tests {
             .switch(LaunchSwitch::DoNotTrack, true)
             .preference("enable_do_not_track", false)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(
             options.prefs["profile.managed_default_content_settings.images"],
             json!(2)
@@ -82,7 +82,7 @@ mod tests {
             .switch(LaunchSwitch::RecSbCdp, true)
             .switch(LaunchSwitch::Enable3dApis, true)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert!(options.prefs.is_empty());
         assert!(options.switches.is_empty());
     }
@@ -93,7 +93,7 @@ mod tests {
             .enable_features(["WebContentsForceDark", "Other"])
             .dark_mode(true)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(
             options.enable_features,
             ["WebContentsForceDark", "Other"].map(String::from)
@@ -142,7 +142,7 @@ mod tests {
             .device_metrics(DeviceMetrics::new(360, 640, 2.0))
             .mobile(false)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert!(options.device.is_none());
         assert_eq!(options.user_agent(), None);
     }
@@ -154,7 +154,7 @@ mod tests {
             .device_metrics(metrics)
             .user_agent("Agent/1")
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(options.device, Some((metrics, Some("Agent/1".to_owned()))));
         assert_eq!(options.user_agent(), Some("Agent/1"));
     }
@@ -166,7 +166,7 @@ mod tests {
             !LaunchOptions::builder()
                 .virtual_display(display)
                 .build()
-                .unwrap()
+                .expect("build instance")
                 .is_headless()
         );
         assert!(
@@ -174,7 +174,7 @@ mod tests {
                 .headless(true)
                 .virtual_display(display)
                 .build()
-                .unwrap()
+                .expect("build instance")
                 .is_headless()
         );
     }
@@ -184,7 +184,7 @@ mod tests {
         let error = LaunchOptions::builder()
             .proxy_pac_url("http://pac.example/proxy.js")
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(error.to_string().contains(".pac"), "{error}");
     }
 
@@ -192,7 +192,7 @@ mod tests {
     fn no_tt_omits_test_type_flag() {
         let default_args = args(LaunchOptions::builder());
         assert!(default_args.contains(&"--test-type".to_owned()));
-        let no_tt_args = args(LaunchOptions::builder().no_tt(true));
+        let no_tt_args = args(LaunchOptions::builder().omit_test_type(true));
         assert!(!no_tt_args.contains(&"--test-type".to_owned()));
     }
 

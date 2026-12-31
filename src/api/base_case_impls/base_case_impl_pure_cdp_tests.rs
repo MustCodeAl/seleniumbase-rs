@@ -118,15 +118,15 @@ mod tests_pure_cdp {
 
     #[tokio::test]
     async fn find_element_hands_back_an_element_of_the_page() {
-        let (mut sb, mock) = case().await;
+        let (sb, mock) = case().await;
         Page::one().script(&mock);
 
-        let element = sb.find_element("#go").await.unwrap();
+        let element = sb.find_element("#go").await.expect("find element");
 
         assert_eq!(element.to_string(), "#go");
         assert!(element.as_webdriver_element().is_none());
         assert!(element.as_locator().is_some());
-        assert_eq!(element.text().await.unwrap(), "Hello");
+        assert_eq!(element.text().await.expect("read HTTP response text"), "Hello");
     }
 
     #[tokio::test]
@@ -137,9 +137,11 @@ mod tests_pure_cdp {
                 ..Page::one()
             }
             .script(&mock);
-            sb.set_timeout(1).await.unwrap();
+            sb.set_timeout(Duration::from_secs(1))
+                .await
+                .expect("operation should complete before timeout");
     
-            let error = sb.find_element("#nowhere").await.unwrap_err();
+            let error = sb.find_element("#nowhere").await.expect_err("find element should fail");
     
             assert!(matches!(error.kind(), ErrorKind::WaitTimeout(message) if message.contains("#nowhere")),
             "{error:?}");
@@ -154,7 +156,7 @@ mod tests_pure_cdp {
             }
             .script(&mock);
     
-            let error = sb.session.find("#nowhere").await.unwrap_err();
+            let error = sb.session.find("#nowhere").await.expect_err("find should fail");
     
             assert!(matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
             "{error:?}");
@@ -162,19 +164,19 @@ mod tests_pure_cdp {
 
     #[tokio::test]
     async fn find_elements_pins_each_match_to_its_position() {
-        let (mut sb, mock) = case().await;
+        let (sb, mock) = case().await;
         Page {
             matches: 3,
             ..Page::one()
         }
         .script(&mock);
 
-        let elements = sb.find_elements("li").await.unwrap();
+        let elements = sb.find_elements("li").await.expect("find elements");
 
         assert_eq!(elements.len(), 3);
         let chains: Vec<_> = elements
             .iter()
-            .map(|element| element.as_locator().unwrap().to_string())
+            .map(|element| element.as_locator().expect("as locator should succeed").to_string())
             .collect();
         assert_eq!(chains, ["li [nth=0]", "li [nth=1]", "li [nth=2]"]);
     }
@@ -184,7 +186,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.click("#go").await.unwrap();
+        sb.click("#go").await.expect("click element");
 
         assert_eq!(
             mouse(&mock),
@@ -201,26 +203,29 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         Page::one().script(&mock);
 
-        assert_eq!(sb.text("#go").await.unwrap(), "Hello");
+        assert_eq!(sb.text("#go").await.expect("read HTTP response text"), "Hello");
         assert_eq!(
-            sb.attribute("#go", "href").await.unwrap().as_deref(),
+            sb.attribute("#go", "href").await.expect("attribute should succeed").as_deref(),
             Some("attribute-value")
         );
-        assert!(sb.is_element_visible("#go").await.unwrap());
-        sb.assert_text("Hello", "#go").await.unwrap();
+        assert!(sb.is_element_visible("#go").await.expect("is element visible should succeed"));
+        sb.assert_text("Hello", "#go").await.expect("assert text should succeed");
     }
 
     #[tokio::test]
     async fn a_hidden_element_is_not_visible_and_not_clickable() {
-        let (mut sb, mock) = case().await;
+        let (sb, mock) = case().await;
         Page {
             visible: false,
             ..Page::one()
         }
         .script(&mock);
 
-        assert!(!sb.is_element_visible("#go").await.unwrap());
-        let error = sb.wait_for_element_clickable("#go", 1).await.unwrap_err();
+        assert!(!sb.is_element_visible("#go").await.expect("is element visible should succeed"));
+        let error = sb
+            .wait_for_element_clickable("#go", Duration::from_secs(1))
+            .await
+            .expect_err("wait for element clickable should fail");
 
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         assert!(mouse(&mock).is_empty());
@@ -231,7 +236,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.type_text("#name", "ab").await.unwrap();
+        sb.type_text("#name", "ab").await.expect("type text should succeed");
 
         let cleared = mock
             .calls_to("Runtime.evaluate")
@@ -251,7 +256,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.set_value("#slider", "42").await.unwrap();
+        sb.set_value("#slider", "42").await.expect("set value should succeed");
 
         let expressions: Vec<String> = mock
             .calls_to("Runtime.evaluate")
@@ -276,11 +281,11 @@ mod tests_pure_cdp {
         }
         .script(&mock);
 
-        sb.switch_to_frame("#frame").await.unwrap();
-        sb.find_element("#inner").await.unwrap();
+        sb.switch_to_frame("#frame").await.expect("switch to frame");
+        sb.find_element("#inner").await.expect("find element");
         let inside = last_chain(&mock);
-        sb.switch_to_default_content().await.unwrap();
-        sb.find_element("#inner").await.unwrap();
+        sb.switch_to_default_content().await.expect("switch to default content should succeed");
+        sb.find_element("#inner").await.expect("find element");
         let outside = last_chain(&mock);
 
         assert!(inside.contains("#frame") && inside.contains("#inner"), "{inside}");
@@ -292,7 +297,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        let error = sb.switch_to_frame("#go").await.unwrap_err();
+        let error = sb.switch_to_frame("#go").await.expect_err("switch to frame should fail");
 
         assert!(matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("<div>")),
         "{error:?}");
@@ -314,8 +319,8 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         two_tabs(&mock);
 
-        assert_eq!(sb.all_window_handles().await.unwrap(), ["T1", "T2"]);
-        assert_eq!(sb.current_window_handle().await.unwrap(), "T1");
+        assert_eq!(sb.all_window_handles().await.expect("all window handles should succeed"), ["T1", "T2"]);
+        assert_eq!(sb.current_window_handle().await.expect("current window handle should succeed"), "T1");
     }
 
     #[tokio::test]
@@ -323,9 +328,9 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         two_tabs(&mock);
 
-        sb.switch_to_window("T2").await.unwrap();
+        sb.switch_to_window("T2").await.expect("switch to window should succeed");
 
-        assert_eq!(sb.current_window_handle().await.unwrap(), "T2");
+        assert_eq!(sb.current_window_handle().await.expect("current window handle should succeed"), "T2");
         assert!(
             !mock.calls_to("Page.bringToFront").is_empty(),
             "the tab is brought to the front"
@@ -337,12 +342,12 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         two_tabs(&mock);
 
-        sb.open_new_tab().await.unwrap();
+        sb.open_new_tab().await.expect("open new tab should succeed");
 
         let created = mock.calls_to("Target.createTarget");
         assert_eq!(created.len(), 1);
         assert_eq!(created[0].params["newWindow"], json!(false));
-        assert_eq!(sb.current_window_handle().await.unwrap(), "T2");
+        assert_eq!(sb.current_window_handle().await.expect("current window handle should succeed"), "T2");
     }
 
     #[tokio::test]
@@ -350,10 +355,10 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         two_tabs(&mock);
 
-        sb.open_new_tab().switch_to(false).await.unwrap();
+        sb.open_new_tab().switch_to(false).await.expect("switch to should succeed");
 
         assert_eq!(mock.calls_to("Target.createTarget").len(), 1);
-        assert_eq!(sb.current_window_handle().await.unwrap(), "T1");
+        assert_eq!(sb.current_window_handle().await.expect("current window handle should succeed"), "T1");
     }
 
     #[tokio::test]
@@ -366,10 +371,18 @@ mod tests_pure_cdp {
             }}),
         );
 
-        assert_eq!(sb.window_rect().await.unwrap(), (10, 20, 800, 600));
-        assert_eq!(sb.window_position().await.unwrap(), (10, 20));
-        sb.set_window_size(1024, 768).await.unwrap();
-        sb.maximize().await.unwrap();
+        assert_eq!(
+            sb.window_rect().await.expect("window rect should succeed"),
+            crate::WindowRect::new(10, 20, 800, 600)
+        );
+        assert_eq!(
+            sb.window_position()
+                .await
+                .expect("window position should succeed"),
+            crate::WindowPosition::new(10, 20)
+        );
+        sb.set_window_size(1024, 768).await.expect("set window size should succeed");
+        sb.maximize().await.expect("maximize window");
 
         let set = mock.calls_to("Browser.setWindowBounds");
         let bounds: Vec<_> = set.iter().map(|call| call.params["bounds"].clone()).collect();
@@ -388,7 +401,7 @@ mod tests_pure_cdp {
     async fn closing_the_window_closes_its_tab() {
         let (mut sb, mock) = case().await;
 
-        sb.close_window().await.unwrap();
+        sb.close_window().await.expect("close window should succeed");
 
         assert_eq!(mock.calls_to("Target.closeTarget").len(), 1);
     }
@@ -411,7 +424,7 @@ mod tests_pure_cdp {
         Page::one().script(&mock);
         one_cookie(&mock);
 
-        let cookies = sb.cookies().await.unwrap();
+        let cookies = sb.cookies().await.expect("read cookies");
 
         assert_eq!(cookies.len(), 1);
         assert_eq!((cookies[0].name.as_str(), cookies[0].value.as_str()), ("sid", "abc"));
@@ -419,9 +432,9 @@ mod tests_pure_cdp {
         assert_eq!(cookies[0].expires, None, "a session cookie has no expiry");
         let asked = mock.calls_to("Network.getCookies");
         assert_eq!(asked[0].params["urls"], json!(["https://example.com/app"]));
-        assert_eq!(sb.cookie("sid").await.unwrap().unwrap().value, "abc");
-        assert!(sb.cookie("other").await.unwrap().is_none());
-        assert_eq!(sb.cookie_string().await.unwrap(), "sid=abc");
+        assert_eq!(sb.cookie("sid").await.expect("cookie should succeed").expect("inner value should be present").value, "abc");
+        assert!(sb.cookie("other").await.expect("cookie should succeed").is_none());
+        assert_eq!(sb.cookie_string().await.expect("cookie string should succeed"), "sid=abc");
     }
 
     #[tokio::test]
@@ -430,7 +443,7 @@ mod tests_pure_cdp {
         Page::one().script(&mock);
         mock.reply("Network.setCookie", json!({ "success": true }));
 
-        sb.add_cookie(&Cookie::new("theme", "dark")).await.unwrap();
+        sb.add_cookie(&Cookie::new("theme", "dark")).await.expect("add cookie should succeed");
 
         let sent = mock.calls_to("Network.setCookie");
         assert_eq!(sent.len(), 1);
@@ -447,7 +460,7 @@ mod tests_pure_cdp {
         let error = sb
             .add_cookie(&Cookie::new("theme", "dark"))
             .await
-            .unwrap_err();
+            .expect_err("add cookie should fail");
 
         assert!(error.to_string().contains("theme"), "{error}");
     }
@@ -458,9 +471,9 @@ mod tests_pure_cdp {
         Page::one().script(&mock);
         one_cookie(&mock);
 
-        sb.delete_cookie("sid").await.unwrap();
-        sb.clear_all_cookies().await.unwrap();
-        sb.clear_browser_cookies().await.unwrap();
+        sb.delete_cookie("sid").await.expect("delete cookie should succeed");
+        sb.clear_all_cookies().await.expect("clear all cookies should succeed");
+        sb.clear_browser_cookies().await.expect("clear browser cookies should succeed");
 
         let deleted: Vec<_> = mock
             .calls_to("Network.deleteCookies")
@@ -485,8 +498,8 @@ mod tests_pure_cdp {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("cookies.json");
 
-        sb.save_cookies_to_path(&path).await.unwrap();
-        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        sb.save_cookies_to_path(&path).await.expect("save cookies to path should succeed");
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("read file to string")).expect("parse JSON string");
 
         assert_eq!(saved[0]["name"], json!("sid"));
         assert_eq!(saved[0]["value"], json!("abc"));
@@ -498,11 +511,11 @@ mod tests_pure_cdp {
     async fn the_devtools_helpers_go_to_the_page() {
         let (sb, mock) = case().await;
 
-        sb.set_timezone("Europe/Paris").await.unwrap();
-        sb.set_geolocation(48.85, 2.35, 10.0).await.unwrap();
-        sb.clear_browser_cache().await.unwrap();
-        sb.cdp_mouse_click(5.0, 6.0).await.unwrap();
-        sb.cdp_insert_text("hi").await.unwrap();
+        sb.set_timezone("Europe/Paris").await.expect("set timezone should succeed");
+        sb.set_geolocation(48.85, 2.35, 10.0).await.expect("set geolocation should succeed");
+        sb.clear_browser_cache().await.expect("clear browser cache should succeed");
+        sb.cdp_mouse_click(5.0, 6.0).await.expect("cdp mouse click should succeed");
+        sb.cdp_insert_text("hi").await.expect("cdp insert text should succeed");
 
         assert_eq!(mock.calls_to("Emulation.setTimezoneOverride").len(), 1);
         assert_eq!(mock.calls_to("Emulation.setGeolocationOverride").len(), 1);
@@ -529,27 +542,27 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         open_dialog(&mock, "confirm", "Sure?");
 
-        let alert = sb.switch_to_alert().await.unwrap();
-        assert_eq!(alert.text().await.unwrap(), "Sure?");
-        assert!(sb.is_alert_present().await.unwrap());
-        alert.accept().await.unwrap();
+        let alert = sb.switch_to_alert().await.expect("switch to alert should succeed");
+        assert_eq!(alert.text().await.expect("read HTTP response text"), "Sure?");
+        assert!(sb.is_alert_present().await.expect("is alert present should succeed"));
+        alert.accept().await.expect("accept incoming connection");
 
         let handled = mock.calls_to("Page.handleJavaScriptDialog");
         assert_eq!(handled.len(), 1);
         assert_eq!(handled[0].params, json!({ "accept": true }));
-        assert!(!sb.is_alert_present().await.unwrap());
+        assert!(!sb.is_alert_present().await.expect("is alert present should succeed"));
     }
 
     #[tokio::test]
     async fn a_prompt_takes_the_typed_text_and_a_dismissed_alert_is_cancelled() {
         let (sb, mock) = case().await;
         open_dialog(&mock, "prompt", "Name?");
-        let prompt = sb.switch_to_alert().await.unwrap();
-        prompt.send_keys("Ada").await.unwrap();
-        prompt.accept().await.unwrap();
+        let prompt = sb.switch_to_alert().await.expect("switch to alert should succeed");
+        prompt.send_keys("Ada").await.expect("send keys");
+        prompt.accept().await.expect("accept incoming connection");
 
         open_dialog(&mock, "alert", "Bye");
-        sb.switch_to_alert().await.unwrap().dismiss().await.unwrap();
+        sb.switch_to_alert().await.expect("switch to alert should succeed").dismiss().await.expect("dismiss should succeed");
 
         let handled: Vec<_> = mock
             .calls_to("Page.handleJavaScriptDialog")
@@ -569,11 +582,11 @@ mod tests_pure_cdp {
     async fn an_alert_command_without_an_alert_fails_as_no_such_alert() {
         let (sb, mock) = case().await;
 
-        let error = sb.accept_alert().await.unwrap_err();
+        let error = sb.accept_alert().await.expect_err("accept alert should fail");
 
         assert!(error.to_string().contains("no such alert"), "{error}");
         assert!(mock.calls_to("Page.handleJavaScriptDialog").is_empty());
-        assert!(!sb.is_alert_present().await.unwrap());
+        assert!(!sb.is_alert_present().await.expect("is alert present should succeed"));
     }
 
     #[tokio::test]
@@ -581,9 +594,9 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
         open_dialog(&mock, "alert", "Hold on");
-        sb.switch_to_alert().await.unwrap();
+        sb.switch_to_alert().await.expect("switch to alert should succeed");
 
-        let error = sb.click("#go").await.unwrap_err();
+        let error = sb.click("#go").await.expect_err("click should fail");
 
         assert!(error.to_string().contains("unexpected alert open"), "{error}");
         assert!(mouse(&mock).is_empty());
@@ -594,7 +607,7 @@ mod tests_pure_cdp {
         let (sb, mock) = case().await;
         mock.reply("Page.captureScreenshot", json!({ "data": "iVBORw0KGgo=" }));
 
-        let png = sb.screenshot_as_png().await.unwrap();
+        let png = sb.screenshot_as_png().await.expect("screenshot as png should succeed");
 
         assert_eq!(png, [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
     }
@@ -608,10 +621,10 @@ mod tests_pure_cdp {
         }
         .script(&mock);
 
-        sb.execute_script("return 1;").await.unwrap();
+        sb.execute_script("return 1;").await.expect("execute script");
         let top = last_expression(&mock);
-        sb.switch_to_frame("#frame").await.unwrap();
-        sb.execute_script("return 2;").await.unwrap();
+        sb.switch_to_frame("#frame").await.expect("switch to frame");
+        sb.execute_script("return 2;").await.expect("execute script");
         let inside = last_expression(&mock);
 
         assert!(top.starts_with("(function() {\nreturn 1;"), "{top}");
@@ -625,7 +638,7 @@ mod tests_pure_cdp {
 
         sb.execute_async_script("arguments[arguments.length - 1](7);")
             .await
-            .unwrap();
+            .expect("execute async script should succeed");
 
         let sent = last_expression(&mock);
         assert!(sent.starts_with("new Promise("), "{sent}");
@@ -637,8 +650,8 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.press_key("enter").await.unwrap();
-        sb.click_link("Docs").await.unwrap();
+        sb.press_key("enter").await.expect("press key should succeed");
+        sb.click_link("Docs").await.expect("click link should succeed");
 
         let keys: Vec<_> = mock
             .calls_to("Input.dispatchKeyEvent")
@@ -655,13 +668,15 @@ mod tests_pure_cdp {
             "the link is looked up by its text"
         );
         assert!(!mouse(&mock).is_empty(), "the link is clicked");
-        sb.wait_for_title("Welcome", 1).await.unwrap();
+        sb.wait_for_title("Welcome", Duration::from_secs(1))
+            .await
+            .expect("wait for title should succeed");
     }
 
     #[tokio::test]
     async fn an_action_that_opens_a_dialog_is_let_go_instead_of_waited_for() {
         let (browser, mock) = Browser::new_mocked();
-        let page = browser.default_page().await.unwrap();
+        let page = browser.default_page().await.expect("default page should succeed");
         let watch = crate::browser::dialogs::DialogWatch::start(&page);
         let emitter = mock.clone();
         tokio::spawn(async move {
@@ -675,7 +690,7 @@ mod tests_pure_cdp {
             .await;
 
         assert!(matches!(outcome, Ok(None)), "{outcome:?}");
-        assert_eq!(watch.current().unwrap().message, "Hi");
+        assert_eq!(watch.current().expect("current should succeed").message, "Hi");
     }
 
 
@@ -698,10 +713,10 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.hover("#go").await.unwrap();
+        sb.hover("#go").await.expect("hover should succeed");
         assert_eq!(mouse(&mock), [("mouseMoved".to_owned(), 120.0, 80.0)]);
 
-        sb.double_click("#go").await.unwrap();
+        sb.double_click("#go").await.expect("double click should succeed");
         let double = mouse_buttons(&mock).split_off(1);
         let expected = [
             ("mouseMoved", "none", 0),
@@ -715,7 +730,7 @@ mod tests_pure_cdp {
             expected.map(|(kind, button, count)| (kind.to_owned(), button.to_owned(), count))
         );
 
-        sb.context_click("#go").await.unwrap();
+        sb.context_click("#go").await.expect("context click should succeed");
         let right = mouse_buttons(&mock).split_off(6);
         assert!(
             right
@@ -732,11 +747,11 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.click_with_offset("#go", 10, 5).center(true).await.unwrap();
+        sb.click_with_offset("#go", 10, 5).center(true).await.expect("center should succeed");
         sb.double_click_with_offset("#go", -20, 0)
             .center(true)
             .await
-            .unwrap();
+            .expect("center should succeed");
 
         // The element is 40 by 20 pixels and its centre is (120, 60).
         let presses: Vec<_> = mouse(&mock)
@@ -752,7 +767,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.drag_and_drop_with_offset("#go", 30, -10).await.unwrap();
+        sb.drag_and_drop_with_offset("#go", 30, -10).await.expect("drag and drop with offset should succeed");
 
         let events = mouse(&mock);
         assert_eq!(events.first(), Some(&("mouseMoved".to_owned(), 120.0, 60.0)));
@@ -766,7 +781,7 @@ mod tests_pure_cdp {
         let (mut sb, mock) = case().await;
         Page::one().script(&mock);
 
-        sb.click_chain(&["#first", "#second"]).await.unwrap();
+        sb.click_chain(&["#first", "#second"]).await.expect("click chain should succeed");
 
         let pressed = mouse(&mock)
             .into_iter()
@@ -779,9 +794,9 @@ mod tests_pure_cdp {
     async fn a_method_that_needs_a_driver_refuses_by_name_and_names_the_alternative() {
         let (sb, _mock) = case().await;
 
-        let version = sb.chromedriver_version().unwrap_err();
-        let events = sb.session.cdp_events().await.unwrap_err();
-        let addon = sb.install_addon("dark-mode.xpi", AddonLifetime::Temporary).await.unwrap_err();
+        let version = sb.chromedriver_version().expect_err("chromedriver version should fail");
+        let events = sb.session.cdp_events().await.expect_err("cdp events should fail");
+        let addon = sb.install_addon("dark-mode.xpi", AddonLifetime::Temporary).await.expect_err("install addon should fail");
 
         for (error, method, alternative) in [
             (version, "chromedriver_version", "browser_version"),

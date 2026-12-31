@@ -35,8 +35,8 @@ ignore = [
     "RUSTSEC-2026-0374",
 
     # RUSTSEC-2026-0192: ttf-parser unmaintained. Reached through
-    # pdf-extract -> lopdf for font handling while parsing PDFs. Revisit if
-    # pdf-extract stays on an unmaintained lopdf line.
+    # pdf_oxide for font handling while parsing PDFs. Drop this once
+    # pdf_oxide moves off ttf-parser.
     "RUSTSEC-2026-0192",
 
     # RUSTSEC-2026-0441: pin-utils unmaintained (its `pin_mut!` is `std::pin::pin!` now).
@@ -61,6 +61,8 @@ allow = [
     "MPL-2.0",
     "CC0-1.0",
     "BSL-1.0",
+    "OpenSSL",
+    "NCSA",
     "Unlicense",
     "CDLA-Permissive-2.0",
 ]

@@ -30,8 +30,8 @@ const FOUND: &str = r##"<!doctype html><title>Results</title><p id="found">found
 
 /// Serves the pages on a loopback port and returns the address.
 fn serve_pages() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let address = listener.local_addr().expect("read local socket address");
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
@@ -87,10 +87,16 @@ async fn a_label_click_typing_a_password_and_enter_become_the_calls_of_a_test() 
         .await
         .expect("the script installs");
 
-    sb.click("#agree-label").await.unwrap();
-    sb.type_text("#name", "Ada").await.unwrap();
-    sb.type_text("#pw", "hunter2").await.unwrap();
-    sb.type_text("#q", "cats\n").await.unwrap();
+    sb.click("#agree-label").await.expect("click element");
+    sb.type_text("#name", "Ada")
+        .await
+        .expect("type text should succeed");
+    sb.type_text("#pw", "hunter2")
+        .await
+        .expect("type text should succeed");
+    sb.type_text("#q", "cats\n")
+        .await
+        .expect("type text should succeed");
     sb.assert_text("found", "#found")
         .await
         .expect("the form was sent");
@@ -160,5 +166,5 @@ async fn a_label_click_typing_a_password_and_enter_become_the_calls_of_a_test() 
         !calls.iter().any(|c| c.2.contains("hunter2")),
         "the password must not be written: {calls:?}"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }

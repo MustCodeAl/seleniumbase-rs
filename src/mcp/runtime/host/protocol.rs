@@ -148,15 +148,15 @@ impl<S: Send + 'static> Host<S> {
     /// also sent as `structuredContent`, so a client can read it without
     /// parsing text. The output of an untrusted tool (page text) is led by a
     /// notice and marked in `_meta`.
-    fn success_result(&self, tool: &str, output: &Output) -> CallToolResponse {
+    fn success_result(&self, tool: &str, output: Output) -> CallToolResponse {
         let untrusted = self.find_tool(tool).is_some_and(ToolDef::is_untrusted);
-        let mut text = output.render();
+        let (mut text, structured) = output.into_rendered_and_structured();
         if untrusted {
             text.insert(0, '\n');
             text.insert_str(0, UNTRUSTED_NOTICE);
         }
         let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
-        result.structured_content = output.structured().cloned();
+        result.structured_content = structured;
         if untrusted {
             result.meta = Some(untrusted_meta());
         }
@@ -318,7 +318,7 @@ impl<S: Send + 'static> ServerHandler for Host<S> {
                 {
                     tracing::debug!(%error, "could not notify peer of tool list change");
                 }
-                Ok(self.success_result(&request.name, &output))
+                Ok(self.success_result(&request.name, output))
             }
             Err(ToolError::UnknownTool(name)) => {
                 Err(ErrorData::invalid_params(self.unknown_tool(&name), None))

@@ -23,7 +23,7 @@ use seleniumbase_rs::cli::scripts::sb_print;
 use seleniumbase_rs::common::color::SemanticRole;
 use seleniumbase_rs::common::color::{
     BatHighlighter, Style, SyntaxLanguage, TerminalCaps, UseColor, highlight_json,
-    highlight_markup, sanitize, write_env_highlighted_with, write_styled,
+    highlight_markup, sanitize, write_cli_prose_highlighted, write_styled,
 };
 
 /// `anstyle` style for CLI error prefixes (`error:`).
@@ -86,11 +86,11 @@ pub(crate) fn format_cli_error(message: &str, caps: TerminalCaps) -> String {
 
 fn write_semantic_cli_message(out: &mut String, clean: &str, caps: TerminalCaps) -> fmt::Result {
     if let Some((prefix, expr)) = split_invalid_selector_tail(clean) {
-        write_env_highlighted_with(out, prefix, Style::PLAIN, caps)?;
+        write_cli_prose_highlighted(out, prefix, Style::PLAIN, caps)?;
         let styled_expr = Style::invalid_expr().paint_for(expr, caps);
         return out.write_str(&styled_expr);
     }
-    write_env_highlighted_with(out, clean, Style::PLAIN, caps)
+    write_cli_prose_highlighted(out, clean, Style::PLAIN, caps)
 }
 
 fn split_invalid_selector_tail(message: &str) -> Option<(&str, &str)> {
@@ -302,6 +302,24 @@ mod tests {
             "{c16:?}"
         );
         assert_eq!(strip_ansi(&c16), "error: invalid selector: div[");
+
+        let usage_err = format_cli_error(
+            "solve-captcha acts on a page, and every sbrs command starts a fresh browser; give the page: sbrs --url https://example.com solve-captcha ...",
+            TerminalCaps::ANSI16,
+        );
+        assert!(usage_err.contains("\x1b[33;1msbrs\x1b[0m"), "{usage_err:?}");
+        assert!(
+            usage_err.contains("\x1b[36;1m--url\x1b[0m"),
+            "{usage_err:?}"
+        );
+        assert!(
+            usage_err.contains("\x1b[36;4mhttps://example.com\x1b[0m"),
+            "{usage_err:?}"
+        );
+        assert_eq!(
+            strip_ansi(&usage_err),
+            "error: solve-captcha acts on a page, and every sbrs command starts a fresh browser; give the page: sbrs --url https://example.com solve-captcha ..."
+        );
     }
 
     #[test]

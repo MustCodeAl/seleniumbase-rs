@@ -65,7 +65,7 @@ mod tests {
     /// What a JavaScript engine reads back from the literal. Every escape
     /// `quote` produces is also valid JSON, so a JSON parser stands in for one.
     fn read_back(literal: &str) -> String {
-        serde_json::from_str(literal).unwrap()
+        serde_json::from_str(literal).expect("parse JSON string")
     }
 
     #[test]

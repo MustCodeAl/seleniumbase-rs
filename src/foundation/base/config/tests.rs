@@ -19,7 +19,7 @@ mod base_tests {
         let error = BrowserConfig::builder()
             .plugins_named(["no-such-plugin"])
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "no-such-plugin"),
@@ -44,17 +44,21 @@ mod base_tests {
         }
 
         let config = BrowserConfig::builder()
-            .plugins(PluginSet::new().with(Mine).unwrap())
+            .plugins(
+                PluginSet::new()
+                    .with(Mine)
+                    .expect("register plugin in PluginSet"),
+            )
             .plugins_named(["shield"])
             .build()
-            .unwrap();
+            .expect("build instance");
         assert_eq!(config.plugins().names(), ["mine", "shield"]);
 
         let again = config
             .into_builder()
             .plugin_selection(&PluginSelection::new().enable("shield"))
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(again.to_string().contains("already in the set"), "{again}");
     }
 
@@ -107,7 +111,7 @@ mod base_tests {
             BrowserConfig::default().session.webdriver_url(),
             "http://localhost:4444"
         );
-        let from_nothing: BrowserConfig = serde_json::from_str("{}").unwrap();
+        let from_nothing: BrowserConfig = serde_json::from_str("{}").expect("parse JSON string");
         assert_eq!(from_nothing, BrowserConfig::default());
     }
 
@@ -122,7 +126,7 @@ mod base_tests {
                 "cdp_target": "/settings"
             }"#,
         )
-        .unwrap();
+        .expect("parse JSON string");
         assert_eq!(config.browser.kind, Browser::Firefox);
         assert!(!config.browser.headless);
         assert_eq!(config.browser.proxy.server.as_deref(), Some("p.test:1"));
@@ -140,7 +144,7 @@ mod base_tests {
         let error = serde_json::from_str::<BrowserConfig>(
             r#"{"webdriver_url": "http://hub.test/wd/hub", "headless": false}"#,
         )
-        .unwrap_err()
+        .expect_err("invalid JSON string should fail")
         .to_string();
         assert!(error.contains("unknown field"), "{error}");
     }
@@ -177,8 +181,8 @@ mod base_tests {
             BrowserConfig::default().run_settings(),
             &RunSettings::default()
         );
-        let text = serde_json::to_string(&config).unwrap();
-        let back: BrowserConfig = serde_json::from_str(&text).unwrap();
+        let text = serde_json::to_string(&config).expect("serialize JSON to string");
+        let back: BrowserConfig = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(back.run_settings(), &RunSettings::default());
     }
 
@@ -207,7 +211,11 @@ mod base_tests {
             ("CDP", DriverMode::Cdp),
             (" uc ", DriverMode::Uc),
         ] {
-            assert_eq!(text.parse::<DriverMode>().unwrap(), mode, "{text}");
+            assert_eq!(
+                text.parse::<DriverMode>().expect("parse value"),
+                mode,
+                "{text}"
+            );
         }
         assert!("selenium".parse::<DriverMode>().is_err());
         assert_eq!(DriverMode::Cdp.to_string(), "cdp");
@@ -266,18 +274,18 @@ mod base_tests {
             .reuse_class_session("Login")
             .build()
             .expect("a valid config");
-        let text = serde_json::to_string(&config).unwrap();
+        let text = serde_json::to_string(&config).expect("serialize JSON to string");
         assert!(
             text.contains(r#""reuse_class":{"named":"Login"}"#),
             "{text}"
         );
-        let back: BrowserConfig = serde_json::from_str(&text).unwrap();
+        let back: BrowserConfig = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(back, config);
         let module = BrowserConfig::builder()
             .reuse_module_session(true)
             .build()
             .expect("a valid config");
-        let text = serde_json::to_string(&module).unwrap();
+        let text = serde_json::to_string(&module).expect("serialize JSON to string");
         assert!(text.contains(r#""reuse_class":"test_module""#), "{text}");
     }
 
@@ -301,7 +309,7 @@ mod base_tests {
     fn every_browser_reads_back_from_its_python_name() {
         for browser in ALL {
             assert_eq!(
-                browser.as_str().parse::<Browser>().unwrap(),
+                browser.as_str().parse::<Browser>().expect("parse value"),
                 browser,
                 "{browser:?}"
             );
@@ -321,7 +329,11 @@ mod base_tests {
             ("Internet Explorer", Browser::InternetExplorer),
             (" CHROME ", Browser::Chrome),
         ] {
-            assert_eq!(name.parse::<Browser>().unwrap(), browser, "{name}");
+            assert_eq!(
+                name.parse::<Browser>().expect("parse value"),
+                browser,
+                "{name}"
+            );
         }
         assert!("netscape".parse::<Browser>().is_err());
         assert!("".parse::<Browser>().is_err());
@@ -363,14 +375,14 @@ mod base_tests {
 
         let bad_proxy = built(BrowserConfig::builder().proxy("ftp://user:hunter2@h:21"))
             .validate()
-            .unwrap_err()
+            .expect_err("validate should fail")
             .to_string();
         assert!(bad_proxy.contains("is NOT in the expected"), "{bad_proxy}");
         assert!(!bad_proxy.contains("hunter2"), "{bad_proxy}");
 
         let bad_pac = built(BrowserConfig::builder().proxy_pac_url("http://h/p.js"))
             .validate()
-            .unwrap_err()
+            .expect_err("validate should fail")
             .to_string();
         assert!(
             bad_pac.contains("The proxy PAC URL must end with \".pac\""),
@@ -414,14 +426,23 @@ mod base_tests {
     #[test]
     fn remote_needs_capabilities_and_a_server() {
         let remote = built(BrowserConfig::builder().browser(Browser::Remote));
-        let error = remote.clone().validate().unwrap_err().to_string();
+        let error = remote
+            .clone()
+            .validate()
+            .expect_err("validate should fail")
+            .to_string();
         assert!(
             error.contains("--browser=remote needs --cap-file or --cap-string"),
             "{error}"
         );
-        let caps = CapabilityOverrides::from_text(r#"{"browserName":"chrome"}"#).unwrap();
+        let caps = CapabilityOverrides::from_text(r#"{"browserName":"chrome"}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         let with_caps = built(remote.into_builder().capabilities(caps));
-        let error = with_caps.clone().validate().unwrap_err().to_string();
+        let error = with_caps
+            .clone()
+            .validate()
+            .expect_err("validate should fail")
+            .to_string();
         assert!(
             error.contains("--browser=remote needs a WebDriver server"),
             "{error}"
@@ -495,7 +516,8 @@ mod base_tests {
 
     #[test]
     fn a_default_config_writes_no_switches_and_a_set_one_sits_in_its_group() {
-        let plain = serde_json::to_value(BrowserConfig::default()).unwrap();
+        let plain =
+            serde_json::to_value(BrowserConfig::default()).expect("serialize to JSON value");
         assert!(plain["browser"].get("switches").is_none(), "{plain}");
         assert!(
             plain["session"].get("page_load_strategy").is_none(),
@@ -508,23 +530,28 @@ mod base_tests {
             .page_load_strategy(PageLoadStrategy::Eager)
             .build()
             .expect("a valid config");
-        let json = serde_json::to_value(&config).unwrap();
+        let json = serde_json::to_value(&config).expect("serialize to JSON value");
         assert_eq!(json["browser"]["kind"], "Brave");
         assert_eq!(
             json["browser"]["switches"],
             serde_json::json!({"block-images": true})
         );
         assert_eq!(json["session"]["page_load_strategy"], "eager");
-        let back: BrowserConfig = serde_json::from_value(json).unwrap();
+        let back: BrowserConfig = serde_json::from_value(json).expect("deserialize JSON value");
         assert_eq!(back, config);
     }
 
     #[test]
     fn a_config_written_without_browser_and_session_settings_still_reads() {
-        let mut old = serde_json::to_value(BrowserConfig::default()).unwrap();
-        old.as_object_mut().unwrap().remove("browser");
-        old.as_object_mut().unwrap().remove("session");
-        let config: BrowserConfig = serde_json::from_value(old).unwrap();
+        let mut old =
+            serde_json::to_value(BrowserConfig::default()).expect("serialize to JSON value");
+        old.as_object_mut()
+            .expect("JSON value should be a mutable object")
+            .remove("browser");
+        old.as_object_mut()
+            .expect("JSON value should be a mutable object")
+            .remove("session");
+        let config: BrowserConfig = serde_json::from_value(old).expect("deserialize JSON value");
         assert_eq!(config.browser, default_browser_settings());
         assert_eq!(config.session, SessionSettings::default());
     }
@@ -698,12 +725,12 @@ mod base_tests {
             .expect("a valid config");
         assert!(on.recording_sb_cdp());
         assert!(!on.esc_end(), "the switches are independent");
-        let json = serde_json::to_value(&on).unwrap();
+        let json = serde_json::to_value(&on).expect("serialize to JSON value");
         assert_eq!(
             json["browser"]["switches"],
             serde_json::json!({"rec-sb-cdp": true})
         );
-        let back: BrowserConfig = serde_json::from_value(json).unwrap();
+        let back: BrowserConfig = serde_json::from_value(json).expect("deserialize JSON value");
         assert!(back.recording_sb_cdp());
         let off = on
             .into_builder()
@@ -756,7 +783,7 @@ mod base_tests {
             .build()
             .expect("a valid config");
         assert!(on.rec_print() && on.rec_gherkin() && !on.rec_script());
-        let json = serde_json::to_value(&on).unwrap();
+        let json = serde_json::to_value(&on).expect("serialize to JSON value");
         assert_eq!(
             json["browser"]["switches"],
             serde_json::json!({"rec-print": true, "rec-gherkin": true})
@@ -770,12 +797,12 @@ mod base_tests {
             .esc_end(true)
             .build()
             .expect("a valid config");
-        let json = serde_json::to_value(&config).unwrap();
+        let json = serde_json::to_value(&config).expect("serialize to JSON value");
         assert_eq!(
             json["browser"]["switches"],
             serde_json::json!({"esc-end": true})
         );
-        let back: BrowserConfig = serde_json::from_value(json).unwrap();
+        let back: BrowserConfig = serde_json::from_value(json).expect("deserialize JSON value");
         assert!(back.esc_end());
     }
 
@@ -810,7 +837,8 @@ mod base_tests {
 
     #[test]
     fn a_list_of_the_callers_own_replaces_the_builtin_one() {
-        let own = AdBlockList::from_hosts(["ads.example.com"]).unwrap();
+        let own = AdBlockList::from_hosts(["ads.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         let on = BrowserConfig::builder()
             .ad_block(true)
             .ad_block_list(own.clone())
@@ -834,7 +862,10 @@ mod base_tests {
     #[test]
     fn setting_a_list_of_ones_own_turns_ad_blocking_on() {
         let config = BrowserConfig::builder()
-            .ad_block_list(AdBlockList::from_hosts(["ads.example.com"]).unwrap())
+            .ad_block_list(
+                AdBlockList::from_hosts(["ads.example.com"])
+                    .expect("AdBlockList::from_hosts should succeed"),
+            )
             .build()
             .expect("a valid config");
         assert!(config.browser.ad_block);
@@ -1273,8 +1304,10 @@ mod stealth_tests {
     /// The capabilities Chrome would be asked for, as JSON.
     fn chrome_caps(options: &StealthOptions) -> Value {
         let mut caps = DesiredCapabilities::chrome();
-        options.apply_to(&mut caps).unwrap();
-        serde_json::to_value(&caps).unwrap()
+        options
+            .apply_to(&mut caps)
+            .expect("apply to should succeed");
+        serde_json::to_value(&caps).expect("serialize to JSON value")
     }
 
     fn chrome_options(options: &StealthOptions) -> Value {
@@ -1288,7 +1321,7 @@ mod stealth_tests {
             .window_position(WindowPosition::new(-10, 20))
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         assert!(
             args.contains(&"--window-size=1920,1080".to_owned()),
             "{args:?}"
@@ -1304,7 +1337,9 @@ mod stealth_tests {
             1
         );
 
-        let plain = options_for(&BrowserConfig::default()).args().unwrap();
+        let plain = options_for(&BrowserConfig::default())
+            .args()
+            .expect("args should succeed");
         assert!(!plain.iter().any(|a| a.starts_with("--window-position=")));
         assert!(plain.contains(&"--window-size=1280,720".to_owned()));
     }
@@ -1313,17 +1348,22 @@ mod stealth_tests {
     fn the_proxy_bypass_list_is_one_semicolon_separated_flag() {
         let config = BrowserConfig::builder()
             .proxy("proxy.example:8080")
-            .proxy_bypass_list(ProxyBypassList::try_new(["*.example.com", "localhost"]).unwrap())
+            .proxy_bypass_list(
+                ProxyBypassList::try_new(["*.example.com", "localhost"])
+                    .expect("construct instance"),
+            )
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         assert!(args.contains(&"--proxy-server=proxy.example:8080".to_owned()));
         assert!(
             args.contains(&"--proxy-bypass-list=*.example.com;localhost".to_owned()),
             "{args:?}"
         );
 
-        let none = options_for(&BrowserConfig::default()).args().unwrap();
+        let none = options_for(&BrowserConfig::default())
+            .args()
+            .expect("args should succeed");
         assert!(!none.iter().any(|a| a.starts_with("--proxy-bypass-list")));
     }
 
@@ -1334,7 +1374,7 @@ mod stealth_tests {
             .proxy_pac_url("pac-user:hunter3@http://pac.example/proxy.pac")
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         assert!(
             args.contains(&"--proxy-server=proxy.example:8080".to_owned()),
             "{args:?}"
@@ -1350,7 +1390,7 @@ mod stealth_tests {
             .proxy("socks5h://10.0.0.1:1080")
             .build()
             .expect("a valid config");
-        let args = options_for(&socks).args().unwrap();
+        let args = options_for(&socks).args().expect("args should succeed");
         assert!(
             args.contains(&"--proxy-server=socks5://10.0.0.1:1080".to_owned()),
             "{args:?}"
@@ -1371,7 +1411,10 @@ mod stealth_tests {
                 config
             };
 
-            let error = options_for(&config).args().unwrap_err().to_string();
+            let error = options_for(&config)
+                .args()
+                .expect_err("args should fail")
+                .to_string();
             assert!(!error.contains("hunter2"), "{error}");
         }
     }
@@ -1436,7 +1479,12 @@ mod stealth_tests {
             emulation["deviceMetrics"],
             json!({"width": 412, "height": 732, "pixelRatio": 3.0})
         );
-        assert!(emulation["userAgent"].as_str().unwrap().contains("Android"));
+        assert!(
+            emulation["userAgent"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .contains("Android")
+        );
 
         let own = config
             .clone()
@@ -1460,16 +1508,16 @@ mod stealth_tests {
         assert_eq!(emulation["userAgent"], default_mobile_user_agent());
 
         // An explicit Chromium binary path adapts mobileEmulation.userAgent dynamically.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let contents = dir.path().join("Google Chrome.app/Contents");
-        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
         std::fs::write(
             contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.5</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let bin = contents.join("MacOS/Google Chrome");
-        std::fs::write(&bin, b"").unwrap();
+        std::fs::write(&bin, b"").expect("write test file");
         let dynamic_mobile = BrowserConfig::builder()
             .mobile(true)
             .browser_binary_path(&bin)
@@ -1526,7 +1574,7 @@ mod stealth_tests {
             .host_resolver_rules("MAP a.test 127.0.0.1")
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         for wanted in [
             "--incognito",
             "--auto-open-devtools-for-tabs",
@@ -1560,7 +1608,7 @@ mod stealth_tests {
                 .expect("a valid config"),
         )
         .args()
-        .unwrap();
+        .expect("args should succeed");
         assert!(!plain.contains(&"--disable-gpu".to_owned()), "{plain:?}");
     }
 
@@ -1573,7 +1621,7 @@ mod stealth_tests {
             .disable_features(["Foo"])
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         assert!(!args.contains(&"--incognito".to_owned()), "{args:?}");
         assert!(!args.contains(&"--guest".to_owned()), "{args:?}");
         let features: Vec<&String> = args
@@ -1595,7 +1643,7 @@ mod stealth_tests {
                 .expect("a valid config"),
         )
         .args()
-        .unwrap();
+        .expect("args should succeed");
         assert!(
             headed.contains(&"--start-maximized".to_owned()),
             "{headed:?}"
@@ -1609,7 +1657,7 @@ mod stealth_tests {
                 .expect("a valid config"),
         )
         .args()
-        .unwrap();
+        .expect("args should succeed");
         assert!(!headless.contains(&"--start-maximized".to_owned()));
         assert!(headless.iter().any(|a| a.starts_with("--window-size=")));
     }
@@ -1621,7 +1669,7 @@ mod stealth_tests {
             .headless(false)
             .build()
             .expect("a valid config");
-        let args = options_for(&shell).args().unwrap();
+        let args = options_for(&shell).args().expect("args should succeed");
         assert!(args.contains(&"--headless=new".to_owned()), "{args:?}");
     }
 
@@ -1632,7 +1680,12 @@ mod stealth_tests {
             .build()
             .expect("a valid config");
         let options = options_for(&config);
-        assert!(options.args().unwrap().contains(&"--lang=ar-EG".to_owned()));
+        assert!(
+            options
+                .args()
+                .expect("args should succeed")
+                .contains(&"--lang=ar-EG".to_owned())
+        );
         assert_eq!(
             chrome_options(&options)["prefs"]["intl.accept_languages"],
             "ar-EG"
@@ -1643,7 +1696,9 @@ mod stealth_tests {
 
     #[test]
     fn chrome_sync_is_off_unless_it_was_asked_for() {
-        let default = options_for(&BrowserConfig::default()).args().unwrap();
+        let default = options_for(&BrowserConfig::default())
+            .args()
+            .expect("args should succeed");
         assert!(
             default.contains(&"--disable-sync".to_owned()),
             "{default:?}"
@@ -1656,7 +1711,7 @@ mod stealth_tests {
         assert!(
             !options_for(&enabled)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--disable-sync".to_owned())
         );
 
@@ -1668,7 +1723,7 @@ mod stealth_tests {
         assert!(
             options_for(&uc)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--disable-sync".to_owned())
         );
         let uc_synced = uc
@@ -1679,7 +1734,7 @@ mod stealth_tests {
         assert!(
             !options_for(&uc_synced)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--disable-sync".to_owned())
         );
     }
@@ -1710,13 +1765,13 @@ mod stealth_tests {
     #[test]
     fn extension_files_and_bundled_extensions_reach_the_extensions_capability() {
         use base64::Engine;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let crx = dir.path().join("mine.crx");
-        std::fs::write(&crx, b"crx bytes").unwrap();
+        std::fs::write(&crx, b"crx bytes").expect("write test file");
 
         let config = BrowserConfig::builder()
-            .extension_archive(ExtensionArchive::try_new(&crx).unwrap())
-            .extension_archive(ExtensionArchive::try_new(&crx).unwrap())
+            .extension_archive(ExtensionArchive::try_new(&crx).expect("construct instance"))
+            .extension_archive(ExtensionArchive::try_new(&crx).expect("construct instance"))
             .build()
             .expect("a valid config");
         let options = chrome_options(&options_for(&config));
@@ -1726,14 +1781,20 @@ mod stealth_tests {
             json!([encoded]),
             "added twice, loaded once"
         );
-        assert!(options["args"].as_array().unwrap().iter().any(|arg| {
-            arg.as_str()
-                .and_then(|s| s.strip_prefix("--disable-features="))
-                .is_some_and(|list| {
-                    list.split(',')
-                        .any(|f| f == "DisableLoadExtensionCommandLineSwitch")
+        assert!(
+            options["args"]
+                .as_array()
+                .expect("JSON value should be an array")
+                .iter()
+                .any(|arg| {
+                    arg.as_str()
+                        .and_then(|s| s.strip_prefix("--disable-features="))
+                        .is_some_and(|list| {
+                            list.split(',')
+                                .any(|f| f == "DisableLoadExtensionCommandLineSwitch")
+                        })
                 })
-        }));
+        );
 
         let bundled = BrowserConfig::builder()
             .disable_csp(true)
@@ -1741,26 +1802,37 @@ mod stealth_tests {
             .build()
             .expect("a valid config");
         let extensions = chrome_options(&options_for(&bundled))["extensions"].clone();
-        assert_eq!(extensions.as_array().unwrap().len(), 2);
+        assert_eq!(
+            extensions
+                .as_array()
+                .expect("JSON value should be an array")
+                .len(),
+            2
+        );
 
         let none = chrome_options(&options_for(&BrowserConfig::default()));
         assert!(none.get("extensions").is_none());
         assert!(
             !none["args"]
                 .as_array()
-                .unwrap()
+                .expect("JSON value should be an array")
                 .iter()
-                .any(|a| a.as_str().unwrap().contains("DisableLoadExtension"))
+                .any(|a| a
+                    .as_str()
+                    .expect("JSON value should be a string")
+                    .contains("DisableLoadExtension"))
         );
     }
 
     #[test]
     fn a_missing_extension_file_fails_the_session_before_it_starts() {
         let config = BrowserConfig::builder()
-            .extension_archive(ExtensionArchive::try_new("/no/such/extension.zip").unwrap())
+            .extension_archive(
+                ExtensionArchive::try_new("/no/such/extension.zip").expect("construct instance"),
+            )
             .build()
             .expect("a valid config");
-        let error = options_for(&config).args().unwrap_err();
+        let error = options_for(&config).args().expect_err("args should fail");
         assert!(
             error.to_string().contains("/no/such/extension.zip"),
             "{error}"
@@ -1774,7 +1846,7 @@ mod stealth_tests {
             .extra_args(["disable-features=Foo", "--disable-features=Bar,Foo"])
             .build()
             .expect("a valid config");
-        let args = options_for(&config).args().unwrap();
+        let args = options_for(&config).args().expect("args should succeed");
         let lists: Vec<_> = args
             .iter()
             .filter(|a| a.starts_with("--disable-features="))
@@ -1782,7 +1854,7 @@ mod stealth_tests {
         assert_eq!(lists.len(), 1, "{args:?}");
         let items: Vec<_> = lists[0]
             .strip_prefix("--disable-features=")
-            .unwrap()
+            .expect("expected prefix should match")
             .split(',')
             .collect();
         assert!(
@@ -1807,7 +1879,7 @@ mod stealth_tests {
         assert!(
             options_for(&on)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--remote-debugging-port=9222".to_owned())
         );
         let custom = BrowserConfig::builder()
@@ -1817,7 +1889,7 @@ mod stealth_tests {
         assert!(
             options_for(&custom)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--remote-debugging-port=9333".to_owned())
         );
         let off = on
@@ -1828,7 +1900,7 @@ mod stealth_tests {
         assert!(
             !options_for(&off)
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .iter()
                 .any(|a| a.starts_with("--remote-debugging-port"))
         );
@@ -1873,14 +1945,17 @@ mod stealth_tests {
     #[test]
     fn capability_overrides_do_not_change_the_chrome_arguments() {
         // They are merged into the capabilities when the session is built.
-        let caps = CapabilityOverrides::from_text(r#"{"name": "x"}"#).unwrap();
+        let caps = CapabilityOverrides::from_text(r#"{"name": "x"}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         let config = BrowserConfig::builder()
             .capabilities(caps)
             .build()
             .expect("a valid config");
         assert_eq!(
-            options_for(&config).args().unwrap(),
-            options_for(&BrowserConfig::default()).args().unwrap()
+            options_for(&config).args().expect("args should succeed"),
+            options_for(&BrowserConfig::default())
+                .args()
+                .expect("args should succeed")
         );
     }
 }

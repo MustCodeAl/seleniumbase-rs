@@ -356,7 +356,7 @@ pub(crate) async fn run_plugin(
                 &store_dir,
                 &install.source,
                 install.name.as_deref(),
-                install.force,
+                seleniumbase_rs::cli::plugin_manager::InstallPolicy::from_force(install.force),
             )?;
             format!("{}\n", outcome.message)
         }
@@ -376,17 +376,23 @@ pub(crate) async fn run_plugin(
             format_plugin_search(&store_dir, search.query.as_deref(), caps)?
         }
         PluginCommand::Enable(target) | PluginCommand::Disable(target) => {
-            let enable = matches!(command, PluginCommand::Enable(_));
+            let state = if matches!(command, PluginCommand::Enable(_)) {
+                seleniumbase_rs::cli::plugin_manager::PluginState::Enabled
+            } else {
+                seleniumbase_rs::cli::plugin_manager::PluginState::Disabled
+            };
             let msg = seleniumbase_rs::cli::plugin_manager::set_plugin_enabled(
                 &store_dir,
                 &target.name,
-                enable,
+                state,
             )?;
             format!("{msg}\n")
         }
         PluginCommand::Directory(dir) => {
-            let info =
-                seleniumbase_rs::cli::plugin_manager::directory_info(&store_dir, dir.ensure)?;
+            let info = seleniumbase_rs::cli::plugin_manager::directory_info(
+                &store_dir,
+                seleniumbase_rs::cli::plugin_manager::DirectoryPolicy::from_ensure(dir.ensure),
+            )?;
             let exists_styled = if info.exists {
                 palette::SUCCESS.paint_for("yes", caps)
             } else {
@@ -1319,9 +1325,9 @@ pub(crate) async fn run_scenario_cmd(
         }
     }
 
-    let (json_file, rust_file) = sb.save_recording_to_logs()?;
-    println!("Recording json: {}", json_file.display());
-    println!("Recording script: {}", rust_file.display());
+    let saved = sb.save_recording_to_logs()?;
+    println!("Recording json: {}", saved.json_path.display());
+    println!("Recording script: {}", saved.rust_path.display());
     after.finish(&mut sb).await?;
     if summary.failed_steps > 0 {
         return Err(format!(
@@ -1352,7 +1358,7 @@ pub(crate) async fn run_download_file_cmd(
 
     let mut sb = BaseCase::new(config).await?;
     let downloaded = match sb
-        .download_file_in_browser(&url, &browser_name, timeout)
+        .download_file_in_browser(&url, &browser_name, std::time::Duration::from_secs(timeout))
         .await
     {
         Ok(path) => {
@@ -1657,11 +1663,13 @@ pub(crate) async fn try_run_page_state_or_alert(
             println!("Typed alert text: {text}");
         }
         Commands::WaitForAndAcceptAlert { timeout } => {
-            sb.wait_for_and_accept_alert(*timeout).await?;
+            sb.wait_for_and_accept_alert(std::time::Duration::from_secs(*timeout))
+                .await?;
             println!("Waited for and accepted alert");
         }
         Commands::WaitForAndDismissAlert { timeout } => {
-            sb.wait_for_and_dismiss_alert(*timeout).await?;
+            sb.wait_for_and_dismiss_alert(std::time::Duration::from_secs(*timeout))
+                .await?;
             println!("Waited for and dismissed alert");
         }
         Commands::ClearLocalStorage => {
@@ -1695,7 +1703,8 @@ pub(crate) async fn try_run_page_query_or_assert(
             println!("Assertion passed: element exists for selector '{css}'");
         }
         Commands::WaitForText { css, text, timeout } => {
-            sb.wait_for_text(text, css, *timeout).await?;
+            sb.wait_for_text(text, css, std::time::Duration::from_secs(*timeout))
+                .await?;
             println!("Text found for selector '{css}': {text}");
         }
         Commands::Text { css } => println!("Text for '{css}': {}", sb.text(css).await?),
@@ -1734,8 +1743,8 @@ pub(crate) async fn try_run_page_query_or_assert(
             println!("Ready state complete");
         }
         Commands::WindowPosition => {
-            let (x, y) = sb.window_position().await?;
-            println!("Window position: x={x}, y={y}");
+            let pos = sb.window_position().await?;
+            println!("Window position: x={}, y={}", pos.x, pos.y);
         }
         Commands::IsElementVisible { css } => {
             let visible = sb.is_element_visible(css).await?;
@@ -1746,7 +1755,8 @@ pub(crate) async fn try_run_page_query_or_assert(
             println!("Text '{text}' in '{css}' is visible: {visible}");
         }
         Commands::WaitForElementNotVisible { css, timeout } => {
-            sb.wait_for_element_not_visible(css, *timeout).await?;
+            sb.wait_for_element_not_visible(css, std::time::Duration::from_secs(*timeout))
+                .await?;
             println!("Element '{css}' is not visible");
         }
         Commands::IsChecked { css } => {
@@ -1754,7 +1764,8 @@ pub(crate) async fn try_run_page_query_or_assert(
             println!("Element '{css}' is checked: {checked}");
         }
         Commands::WaitForElementPresent { css, timeout } => {
-            sb.wait_for_element_present(css, *timeout).await?;
+            sb.wait_for_element_present(css, std::time::Duration::from_secs(*timeout))
+                .await?;
             println!("Element '{css}' is present");
         }
         Commands::Value { css } => println!("Value of '{css}': {}", sb.value(css).await?),

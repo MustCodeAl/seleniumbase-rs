@@ -388,25 +388,42 @@ mod tests {
 
     #[test]
     fn a_missing_or_blank_timeout_is_the_default() {
-        assert_eq!(parse_timeout(None).unwrap(), DEFAULT_TIMEOUT);
-        assert_eq!(parse_timeout(Some("")).unwrap(), DEFAULT_TIMEOUT);
-        assert_eq!(parse_timeout(Some("   ")).unwrap(), DEFAULT_TIMEOUT);
+        assert_eq!(
+            parse_timeout(None).expect("operation should complete before timeout"),
+            DEFAULT_TIMEOUT
+        );
+        assert_eq!(
+            parse_timeout(Some("")).expect("operation should complete before timeout"),
+            DEFAULT_TIMEOUT
+        );
+        assert_eq!(
+            parse_timeout(Some("   ")).expect("operation should complete before timeout"),
+            DEFAULT_TIMEOUT
+        );
     }
 
     #[test]
     fn a_timeout_is_a_whole_number_of_seconds() {
-        assert_eq!(parse_timeout(Some("5")).unwrap(), Duration::from_secs(5));
         assert_eq!(
-            parse_timeout(Some(" 12 ")).unwrap(),
+            parse_timeout(Some("5")).expect("operation should complete before timeout"),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            parse_timeout(Some(" 12 ")).expect("operation should complete before timeout"),
             Duration::from_secs(12)
         );
-        assert_eq!(parse_timeout(Some("0")).unwrap(), Duration::ZERO);
+        assert_eq!(
+            parse_timeout(Some("0")).expect("operation should complete before timeout"),
+            Duration::ZERO
+        );
     }
 
     #[test]
     fn a_bad_timeout_is_reported_with_its_name_and_text() {
         for bad in ["soon", "-1", "1.5", "5s", "99999999999999999999999"] {
-            let message = parse_timeout(Some(bad)).unwrap_err().to_string();
+            let message = parse_timeout(Some(bad))
+                .expect_err("operation should time out")
+                .to_string();
             assert!(message.contains(TIMEOUT_VAR), "{message}");
             assert!(message.contains(bad), "{message}");
         }

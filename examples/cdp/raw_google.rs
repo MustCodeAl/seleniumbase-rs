@@ -56,7 +56,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
         .duration(Duration::from_secs(2))
         .await?;
 
-    sb.wait_for_element_visible(TEXT_BOX, 10)
+    sb.wait_for_element_visible(TEXT_BOX, std::time::Duration::from_secs(10))
         .await
         .map_err(|error| {
             SeleniumBaseError::assertion_failed(format!(

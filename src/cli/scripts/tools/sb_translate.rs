@@ -161,7 +161,7 @@ mod tests {
 
     fn command(dir: &Path, action: TranslateAction) -> TranslateCommand {
         let file = dir.join("login.json");
-        fs::write(&file, SCENARIO).unwrap();
+        fs::write(&file, SCENARIO).expect("write test file");
         TranslateCommand {
             file,
             language: Language::Spanish,
@@ -171,26 +171,32 @@ mod tests {
 
     #[test]
     fn print_translates_and_writes_nothing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let command = command(dir.path(), TranslateAction::Print);
-        let report = run(&command).unwrap();
+        let report = run(&command).expect("run operation");
         assert!(report.text.contains("\"abrir\"") && report.text.contains("\"clic\""));
         assert_eq!(report.translated, 2);
         assert_eq!(report.unknown, ["levitate"]);
         assert_eq!(report.written, None);
-        assert_eq!(fs::read_to_string(&command.file).unwrap(), SCENARIO);
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_to_string(&command.file).expect("read file to string"),
+            SCENARIO
+        );
+        assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 1);
     }
 
     #[test]
     fn overwrite_replaces_the_file_and_leaves_no_stray_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let command = command(dir.path(), TranslateAction::Overwrite);
-        let report = run(&command).unwrap();
+        let report = run(&command).expect("run operation");
         assert_eq!(report.written.as_deref(), Some(command.file.as_path()));
-        assert_eq!(fs::read_to_string(&command.file).unwrap(), report.text);
+        assert_eq!(
+            fs::read_to_string(&command.file).expect("read file to string"),
+            report.text
+        );
         assert!(report.text.contains("\"abrir\""));
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 1);
     }
 
     #[cfg(unix)]
@@ -200,11 +206,16 @@ mod tests {
         // The temporary file is created with mode 0600; the original's mode
         // (shared with a group, or with CI running as another user) must win.
         for mode in [0o644, 0o664, 0o755] {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = tempfile::tempdir().expect("create temp directory");
             let command = command(dir.path(), TranslateAction::Overwrite);
-            fs::set_permissions(&command.file, fs::Permissions::from_mode(mode)).unwrap();
-            run(&command).unwrap();
-            let kept = fs::metadata(&command.file).unwrap().permissions().mode() & 0o7777;
+            fs::set_permissions(&command.file, fs::Permissions::from_mode(mode))
+                .expect("set file permissions");
+            run(&command).expect("run operation");
+            let kept = fs::metadata(&command.file)
+                .expect("read file metadata")
+                .permissions()
+                .mode()
+                & 0o7777;
             assert_eq!(kept, mode, "{kept:o} instead of {mode:o}");
         }
     }
@@ -212,59 +223,68 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn overwrite_through_a_symlink_translates_what_it_points_to() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let shared = dir.path().join("shared");
-        fs::create_dir(&shared).unwrap();
+        fs::create_dir(&shared).expect("create directory");
         let real = shared.join("login.json");
-        fs::write(&real, SCENARIO).unwrap();
+        fs::write(&real, SCENARIO).expect("write test file");
         let link = dir.path().join("login.json");
-        std::os::unix::fs::symlink(&real, &link).unwrap();
+        std::os::unix::fs::symlink(&real, &link).expect("fs::symlink should succeed");
 
         let report = run(&TranslateCommand {
             file: link.clone(),
             language: Language::Spanish,
             action: TranslateAction::Overwrite,
         })
-        .unwrap();
+        .expect("run operation");
 
         assert_eq!(report.written.as_deref(), Some(link.as_path()));
         assert!(
             fs::symlink_metadata(&link)
-                .unwrap()
+                .expect("fs::symlink_metadata should succeed")
                 .file_type()
                 .is_symlink(),
             "the link was replaced by a regular file"
         );
-        assert_eq!(fs::read_to_string(&real).unwrap(), report.text);
+        assert_eq!(
+            fs::read_to_string(&real).expect("read file to string"),
+            report.text
+        );
         assert!(report.text.contains("\"abrir\""));
         // No stray temporary file beside the target, or beside the link.
-        assert_eq!(fs::read_dir(&shared).unwrap().count(), 1);
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert_eq!(fs::read_dir(&shared).expect("read directory").count(), 1);
+        assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 2);
     }
 
     #[test]
     fn copy_writes_a_new_file_named_with_the_language_and_keeps_the_original() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let command = command(dir.path(), TranslateAction::Copy);
-        let report = run(&command).unwrap();
+        let report = run(&command).expect("run operation");
         let copy = dir.path().join("login_es.json");
         assert_eq!(report.written.as_deref(), Some(copy.as_path()));
-        assert_eq!(fs::read_to_string(&copy).unwrap(), report.text);
-        assert_eq!(fs::read_to_string(&command.file).unwrap(), SCENARIO);
+        assert_eq!(
+            fs::read_to_string(&copy).expect("read file to string"),
+            report.text
+        );
+        assert_eq!(
+            fs::read_to_string(&command.file).expect("read file to string"),
+            SCENARIO
+        );
     }
 
     #[test]
     fn copy_never_replaces_a_file_that_exists() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let command = command(dir.path(), TranslateAction::Copy);
-        fs::write(dir.path().join("login_es.json"), "mine").unwrap();
-        let error = run(&command).unwrap_err().to_string();
+        fs::write(dir.path().join("login_es.json"), "mine").expect("write test file");
+        let error = run(&command).expect_err("run should fail").to_string();
         assert!(
             error.contains("login_es.json") && error.contains("already exists"),
             "{error}"
         );
         assert_eq!(
-            fs::read_to_string(dir.path().join("login_es.json")).unwrap(),
+            fs::read_to_string(dir.path().join("login_es.json")).expect("read file to string"),
             "mine"
         );
     }
@@ -283,21 +303,26 @@ mod tests {
 
     #[test]
     fn a_file_that_is_missing_or_not_a_scenario_is_an_error_that_names_it() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = TranslateCommand {
             file: dir.path().join("none.json"),
             language: Language::French,
             action: TranslateAction::Print,
         };
-        assert!(run(&missing).unwrap_err().to_string().contains("none.json"));
+        assert!(
+            run(&missing)
+                .expect_err("run should fail")
+                .to_string()
+                .contains("none.json")
+        );
 
         let other = dir.path().join("other.json");
-        fs::write(&other, r#"{"name": "x"}"#).unwrap();
+        fs::write(&other, r#"{"name": "x"}"#).expect("write test file");
         let not_scenario = TranslateCommand {
             file: other,
             ..missing
         };
-        let error = run(&not_scenario).unwrap_err().to_string();
+        let error = run(&not_scenario).expect_err("run should fail").to_string();
         assert!(
             error.contains("other.json") && error.contains("steps"),
             "{error}"

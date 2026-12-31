@@ -47,7 +47,8 @@ async fn watched_case() -> BaseCase {
         .await
         .expect("connect to browser")
         .somebody_watching();
-    sb.set_time_limit(120).expect("set the limit");
+    sb.set_time_limit(std::time::Duration::from_secs(120))
+        .expect("set the limit");
     sb.open(PAGE).await.expect("open the page");
     sb
 }

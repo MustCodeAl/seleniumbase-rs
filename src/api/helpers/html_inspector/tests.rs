@@ -13,7 +13,7 @@ fn page(body: &str) -> String {
 
 fn rules(html: &str) -> Vec<String> {
     HtmlInspector::inspect(html)
-        .unwrap()
+        .expect("HtmlInspector::inspect should succeed")
         .issues
         .into_iter()
         .map(|issue| issue.rule)
@@ -33,7 +33,11 @@ fn accepts_semantic_document() {
         <img src="decorative.png" alt="">
         </main></body></html>
     "##;
-    assert!(HtmlInspector::inspect(html).unwrap().is_clean());
+    assert!(
+        HtmlInspector::inspect(html)
+            .expect("HtmlInspector::inspect should succeed")
+            .is_clean()
+    );
 }
 
 #[test]
@@ -44,7 +48,7 @@ fn reports_missing_labels_and_duplicate_ids() {
         <div id="same"></div><span id="same"></span>
         </main></body></html>
     "#;
-    let result = HtmlInspector::inspect(html).unwrap();
+    let result = HtmlInspector::inspect(html).expect("HtmlInspector::inspect should succeed");
     assert!(
         result
             .issues
@@ -70,7 +74,11 @@ fn validates_aria_labelledby_target_text() {
         <input aria-labelledby="name-label">
         </main></body></html>
     "##;
-    assert!(HtmlInspector::inspect(html).unwrap().is_clean());
+    assert!(
+        HtmlInspector::inspect(html)
+            .expect("HtmlInspector::inspect should succeed")
+            .is_clean()
+    );
 }
 
 #[test]
@@ -80,7 +88,7 @@ fn does_not_report_first_h2_as_heading_jump() {
         <h2>Section</h2>
         </main></body></html>
     "#;
-    let result = HtmlInspector::inspect(html).unwrap();
+    let result = HtmlInspector::inspect(html).expect("HtmlInspector::inspect should succeed");
     assert!(
         !result
             .issues
@@ -99,7 +107,7 @@ fn reports_invalid_aria_reference_and_nested_button() {
         <a href="/"><button>Bad</button></a>
         </main></body></html>
     "#;
-    let result = HtmlInspector::inspect(html).unwrap();
+    let result = HtmlInspector::inspect(html).expect("HtmlInspector::inspect should succeed");
     assert!(
         result
             .issues
@@ -123,7 +131,7 @@ fn reports_generic_link_text_and_missing_table_headers() {
         <table><tr><td>No headers</td></tr></table>
         </main></body></html>
     "#;
-    let result = HtmlInspector::inspect(html).unwrap();
+    let result = HtmlInspector::inspect(html).expect("HtmlInspector::inspect should succeed");
     assert!(result.issues.iter().any(|issue| issue.rule == "link-text"));
     assert!(
         result
@@ -145,7 +153,11 @@ fn accepts_document_with_enhanced_checks() {
         <table><tr><th>Name</th><td>Ada</td></tr></table>
         </main></body></html>
     "##;
-    assert!(HtmlInspector::inspect(html).unwrap().is_clean());
+    assert!(
+        HtmlInspector::inspect(html)
+            .expect("HtmlInspector::inspect should succeed")
+            .is_clean()
+    );
 }
 
 #[test]
@@ -158,7 +170,7 @@ fn every_reported_selector_matches_exactly_the_element_it_is_about() {
            <ul><li><a href="/">here</a></li><li><a href="/two">here</a></li></ul>
            <table><tr><td>1</td></tr></table><table><tr><td>2</td></tr></table>"#,
     );
-    let result = HtmlInspector::inspect(&html).unwrap();
+    let result = HtmlInspector::inspect(&html).expect("HtmlInspector::inspect should succeed");
     let document = Html::parse_document(&html);
     let mut checked = 0;
     for issue in &result.issues {
@@ -194,14 +206,14 @@ fn every_reported_selector_matches_exactly_the_element_it_is_about() {
     let sources: Vec<String> = image_selectors
         .iter()
         .map(|s| {
-            let parsed = Selector::parse(s).unwrap();
+            let parsed = Selector::parse(s).expect("parse value");
             document
                 .select(&parsed)
                 .next()
-                .unwrap()
+                .expect("iterator should yield item")
                 .value()
                 .attr("src")
-                .unwrap()
+                .expect("attr should succeed")
                 .to_owned()
         })
         .collect();
@@ -212,7 +224,7 @@ fn every_reported_selector_matches_exactly_the_element_it_is_about() {
 fn an_element_with_an_id_is_named_by_it_and_a_path_stops_at_the_nearest_id() {
     let html = r#"<html lang="en"><head><title>t</title></head><body>
         <div id="box"><span><img src="x"></span></div><img id="logo" src="y"></body></html>"#;
-    let result = HtmlInspector::inspect(html).unwrap();
+    let result = HtmlInspector::inspect(html).expect("HtmlInspector::inspect should succeed");
     let selectors: Vec<&str> = result
         .issues
         .iter()
@@ -232,16 +244,16 @@ fn an_element_with_an_id_is_named_by_it_and_a_path_stops_at_the_nearest_id() {
 fn a_selector_for_an_id_with_quotes_stays_valid_css() {
     let html = page(r#"<div id='say "hi"'></div><div id='say "hi"'></div>"#);
     let issue = HtmlInspector::inspect(&html)
-        .unwrap()
+        .expect("HtmlInspector::inspect should succeed")
         .issues
         .into_iter()
         .find(|i| i.rule == "duplicate-id")
-        .unwrap();
-    let selector = issue.selector.unwrap();
+        .expect("matching item should exist");
+    let selector = issue.selector.expect("selector should succeed");
     assert_eq!(selector, r#"[id="say \"hi\""]"#);
     assert_eq!(
         Html::parse_document(&html)
-            .select(&Selector::parse(&selector).unwrap())
+            .select(&Selector::parse(&selector).expect("parse value"))
             .count(),
         2
     );
@@ -258,7 +270,9 @@ fn radio_groups_are_reported_in_document_order_every_time() {
         );
     }
     let html = page(&radios);
-    let first = HtmlInspector::inspect(&html).unwrap().issues;
+    let first = HtmlInspector::inspect(&html)
+        .expect("HtmlInspector::inspect should succeed")
+        .issues;
     let groups: Vec<&str> = first
         .iter()
         .filter(|i| i.rule == "radio-group-legend")
@@ -270,7 +284,12 @@ fn radio_groups_are_reported_in_document_order_every_time() {
         .collect();
     assert_eq!(groups, expected);
     for _ in 0..20 {
-        assert_eq!(HtmlInspector::inspect(&html).unwrap().issues, first);
+        assert_eq!(
+            HtmlInspector::inspect(&html)
+                .expect("HtmlInspector::inspect should succeed")
+                .issues,
+            first
+        );
     }
 }
 
@@ -286,11 +305,11 @@ fn a_radio_group_in_a_fieldset_with_a_legend_is_fine_and_a_lone_radio_is_ignored
         r#"<label><input type="radio" name="size"> S</label><label><input type="radio" name="size"> M</label>"#,
     );
     let issue = HtmlInspector::inspect(&bare)
-        .unwrap()
+        .expect("HtmlInspector::inspect should succeed")
         .issues
         .into_iter()
         .find(|i| i.rule == "radio-group-legend")
-        .unwrap();
+        .expect("matching item should exist");
     assert!(
         issue.selector.is_some(),
         "the group points at its first radio"
@@ -355,7 +374,7 @@ fn a_link_or_button_is_named_by_what_is_inside_it() {
 #[test]
 fn a_link_with_only_an_aria_label_is_not_told_to_add_an_aria_label() {
     let found = HtmlInspector::inspect(&page(r#"<a href="/cart" aria-label="Shopping cart"></a>"#))
-        .unwrap();
+        .expect("HtmlInspector::inspect should succeed");
     assert!(found.is_clean(), "{:?}", found.issues);
     // A generic accessible name is still generic.
     assert!(
@@ -493,7 +512,9 @@ fn full_inspection_is_deterministic_across_repeated_runs() {
         <a href="/more">read more</a>
         "#,
     );
-    let first = HtmlInspector::inspect(&html).unwrap().issues;
+    let first = HtmlInspector::inspect(&html)
+        .expect("HtmlInspector::inspect should succeed")
+        .issues;
     let dup_messages: Vec<&str> = first
         .iter()
         .filter(|i| i.rule == "duplicate-id")
@@ -521,6 +542,11 @@ fn full_inspection_is_deterministic_across_repeated_runs() {
         ]
     );
     for _ in 0..25 {
-        assert_eq!(HtmlInspector::inspect(&html).unwrap().issues, first);
+        assert_eq!(
+            HtmlInspector::inspect(&html)
+                .expect("HtmlInspector::inspect should succeed")
+                .issues,
+            first
+        );
     }
 }

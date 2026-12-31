@@ -277,14 +277,20 @@ mod tests {
     fn linux_on_arm_gets_the_arm_build_and_never_the_x86_one() {
         // An x86-64 chromedriver cannot run on an arm64 machine, so a Docker image on an
         // Apple-silicon or Graviton host failed to start its driver.
-        assert_eq!(label_for("linux", "aarch64").unwrap(), "linux-arm64");
-        assert_eq!(label_for("linux", "x86_64").unwrap(), "linux64");
+        assert_eq!(
+            label_for("linux", "aarch64").expect("label for should succeed"),
+            "linux-arm64"
+        );
+        assert_eq!(
+            label_for("linux", "x86_64").expect("label for should succeed"),
+            "linux64"
+        );
     }
 
     #[test]
     fn a_linux_architecture_with_no_build_is_refused_and_named() {
         for arch in ["x86", "riscv64", "s390x"] {
-            let error = label_for("linux", arch).unwrap_err();
+            let error = label_for("linux", arch).expect_err("label for should fail");
             assert!(
                 error.to_string().contains(&format!("linux-{arch}")),
                 "{arch}: {error}"
@@ -294,10 +300,22 @@ mod tests {
 
     #[test]
     fn the_other_systems_keep_their_labels() {
-        assert_eq!(label_for("macos", "aarch64").unwrap(), "mac-arm64");
-        assert_eq!(label_for("macos", "x86_64").unwrap(), "mac-x64");
-        assert_eq!(label_for("windows", "x86_64").unwrap(), "win64");
-        assert_eq!(label_for("windows", "x86").unwrap(), "win32");
+        assert_eq!(
+            label_for("macos", "aarch64").expect("label for should succeed"),
+            "mac-arm64"
+        );
+        assert_eq!(
+            label_for("macos", "x86_64").expect("label for should succeed"),
+            "mac-x64"
+        );
+        assert_eq!(
+            label_for("windows", "x86_64").expect("label for should succeed"),
+            "win64"
+        );
+        assert_eq!(
+            label_for("windows", "x86").expect("label for should succeed"),
+            "win32"
+        );
         assert!(label_for("freebsd", "x86_64").is_err());
     }
 }

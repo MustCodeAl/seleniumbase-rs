@@ -550,7 +550,7 @@ async fn test_drag_and_drop_drag_and_drop() -> Result<()> {
         sb.assert_element_not_visible("#div1 img#drag1").await?;
         sb.drag_and_drop("#drag1", "#div1").await?;
         sb.assert_element("#div1 img#drag1").await?;
-        sb.sleep(0.8).await;
+        sb.sleep(std::time::Duration::from_millis(800)).await;
         Ok(())
     })
     .await
@@ -569,7 +569,7 @@ async fn test_drag_and_drop_w3schools_drag_and_drop() -> Result<()> {
         sb.assert_element_not_visible("#div1 img#drag1").await?;
         sb.drag_and_drop("#drag1", "#div1").await?;
         sb.assert_element("#div1 img#drag1").await?;
-        sb.sleep(0.8).await;
+        sb.sleep(std::time::Duration::from_millis(800)).await;
         Ok(())
     })
     .await
@@ -649,17 +649,17 @@ async fn handle_alert_test() -> Result<()> {
     run_browser_test(headless(), async |sb| {
         sb.goto("about:blank").await?;
         sb.execute_script("window.alert(\"ALERT!!!\");").await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert pop up)
+        sb.sleep(std::time::Duration::from_secs(1)).await; // Not needed (Lets you see the alert pop up)
         sb.assert_true(sb.is_alert_present().await?)?;
         sb.accept_alert().await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert go away)
+        sb.sleep(std::time::Duration::from_secs(1)).await; // Not needed (Lets you see the alert go away)
         sb.execute_script("window.prompt(\"My Prompt\",\"defaultText\");")
             .await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert pop up)
+        sb.sleep(std::time::Duration::from_secs(1)).await; // Not needed (Lets you see the alert pop up)
         let alert = sb.switch_to_alert().await?;
         sb.assert_equal(alert.text().await?.as_str(), "My Prompt")?; // Not input field
         sb.dismiss_alert().await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert go away)
+        sb.sleep(std::time::Duration::from_secs(1)).await; // Not needed (Lets you see the alert go away)
         sb.assert_false(sb.is_alert_present().await?)
     })
     .await

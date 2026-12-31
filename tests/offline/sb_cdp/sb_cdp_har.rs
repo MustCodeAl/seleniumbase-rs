@@ -14,7 +14,13 @@ const WALL: f64 = 1_700_000_000.5;
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 /// Sends an event from the default tab, as Chrome would.
@@ -93,7 +99,7 @@ fn entry<'a>(har: &'a Har, url: &str) -> &'a HarEntry {
 async fn starting_enables_the_network_domain() {
     let (page, mock) = page().await;
 
-    let _recorder = page.start_har().await.unwrap();
+    let _recorder = page.start_har().await.expect("start har should succeed");
 
     assert_eq!(mock.calls_to("Network.enable").len(), 1);
 }
@@ -101,7 +107,7 @@ async fn starting_enables_the_network_domain() {
 #[test_log::test(tokio::test)]
 async fn a_navigation_becomes_a_page_and_an_entry_with_timings() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
     let url = "https://shop.test/list?q=red+shoes&page=2";
 
     send(
@@ -166,7 +172,7 @@ async fn a_navigation_becomes_a_page_and_an_entry_with_timings() {
     );
     send(&mock, "Page.loadEventFired", json!({ "timestamp": 100.5 }));
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert_eq!(har.log.version, "1.2");
     assert_eq!(har.log.creator.name, "seleniumbase-rs");
@@ -247,7 +253,7 @@ async fn a_navigation_becomes_a_page_and_an_entry_with_timings() {
 #[test_log::test(tokio::test)]
 async fn a_redirect_becomes_one_entry_per_hop_on_one_page() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
     let document = |url: &str, at: f64, redirect: Option<Value>| {
         let mut params = json!({
             "requestId": "R1", "loaderId": "R1", "frameId": "T1", "type": "Document",
@@ -280,7 +286,7 @@ async fn a_redirect_becomes_one_entry_per_hop_on_one_page() {
     );
     ok(&mock, "R1", "text/html", 1.2, 10);
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert_eq!(har.log.pages.len(), 1, "a redirect is not a new page");
     assert_eq!(har.log.entries.len(), 2);
@@ -317,7 +323,7 @@ fn document_extra() -> Value {
 /// `responseReceived`.
 async fn redirect_with_extra_info(extra_at: [usize; 2]) -> Har {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
     let extras = [redirect_extra(), document_extra()];
     let play_extras_at = |point: usize| {
         for (extra, at) in extras.iter().zip(extra_at) {
@@ -366,7 +372,7 @@ async fn redirect_with_extra_info(extra_at: [usize; 2]) -> Har {
         "Network.loadingFinished",
         json!({ "requestId": "R2", "timestamp": 1.3, "encodedDataLength": 100 }),
     );
-    recorder.finish().await.unwrap()
+    recorder.finish().await.expect("finish writer")
 }
 
 #[test_log::test(tokio::test)]
@@ -403,7 +409,7 @@ async fn each_hop_of_a_redirect_gets_its_own_wire_headers_whenever_they_arrive()
 #[test_log::test(tokio::test)]
 async fn a_failed_request_has_status_zero_and_the_error() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     request(&mock, "F1", "https://nowhere.invalid/app.js", "Script", 5.0);
     send(
@@ -424,7 +430,7 @@ async fn a_failed_request_has_status_zero_and_the_error() {
         }),
     );
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let failed = entry(&har, "https://nowhere.invalid/app.js");
     assert_eq!(failed.response.status, 0);
@@ -446,11 +452,11 @@ async fn a_failed_request_has_status_zero_and_the_error() {
 #[test_log::test(tokio::test)]
 async fn a_request_without_an_answer_yet_is_kept_with_a_comment() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     request(&mock, "P1", "https://a.test/slow", "Fetch", 1.0);
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let pending = entry(&har, "https://a.test/slow");
     assert_eq!(pending.response.status, 0);
@@ -466,13 +472,17 @@ async fn a_request_without_an_answer_yet_is_kept_with_a_comment() {
         "{}",
         pending.time
     );
-    assert!(har.to_json().unwrap().contains("\"time\": 0.0"));
+    assert!(
+        har.to_json()
+            .expect("convert to JSON")
+            .contains("\"time\": 0.0")
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn headers_sent_before_their_request_are_still_used() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     send(
         &mock,
@@ -487,7 +497,7 @@ async fn headers_sent_before_their_request_are_still_used() {
     );
     ok(&mock, "E1", "application/json", 1.1, 2);
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let early = entry(&har, "https://a.test/early");
     assert_eq!(value(&early.request.headers, "cookie"), ["early=1"]);
@@ -497,7 +507,7 @@ async fn headers_sent_before_their_request_are_still_used() {
 #[test_log::test(tokio::test)]
 async fn post_data_is_recorded_from_text_or_from_entries() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     send(
         &mock,
@@ -526,15 +536,19 @@ async fn post_data_is_recorded_from_text_or_from_entries() {
         }),
     );
 
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let form = entry(&har, "https://a.test/form");
-    let post = form.request.post_data.as_ref().unwrap();
+    let post = form
+        .request
+        .post_data
+        .as_ref()
+        .expect("expected Some value");
     assert_eq!(post.mime_type, "application/x-www-form-urlencoded");
     assert_eq!(post.text, "a=1&b=2");
     assert_eq!(form.request.body_size, 7);
     let api = entry(&har, "https://a.test/api");
-    let post = api.request.post_data.as_ref().unwrap();
+    let post = api.request.post_data.as_ref().expect("expected Some value");
     assert_eq!(post.text, r#"{"x":1}"#);
     assert_eq!(post.mime_type, "application/json");
 }
@@ -542,7 +556,7 @@ async fn post_data_is_recorded_from_text_or_from_entries() {
 #[test_log::test(tokio::test)]
 async fn a_body_the_browser_left_out_has_an_unknown_size() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
     let post = |id: &str, url: &str, body: Value| {
         let mut request =
             json!({ "url": url, "method": "POST", "hasPostData": true, "headers": {} });
@@ -573,7 +587,7 @@ async fn a_body_the_browser_left_out_has_an_unknown_size() {
         "https://a.test/binary",
         json!({ "postDataEntries": [{ "bytes": "//4=" }] }),
     );
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let upload = &entry(&har, "https://a.test/upload").request;
     assert_eq!(upload.body_size, -1, "unknown, not empty");
@@ -587,7 +601,7 @@ async fn a_body_the_browser_left_out_has_an_unknown_size() {
     );
     let files = &entry(&har, "https://a.test/files").request;
     assert_eq!(files.body_size, -1);
-    let post_data = files.post_data.as_ref().unwrap();
+    let post_data = files.post_data.as_ref().expect("expected Some value");
     assert_eq!(post_data.text, "a=1");
     assert!(
         post_data
@@ -603,11 +617,11 @@ async fn a_body_the_browser_left_out_has_an_unknown_size() {
 #[test_log::test(tokio::test)]
 async fn bodies_are_not_fetched_by_default() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     request(&mock, "N1", "https://a.test/a.css", "Stylesheet", 1.0);
     ok(&mock, "N1", "text/css", 1.1, 20);
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert!(mock.calls_to("Network.getResponseBody").is_empty());
     assert!(har.log.entries[0].response.content.text.is_none());
@@ -628,7 +642,7 @@ async fn bodies_are_kept_when_asked_up_to_the_size_limit() {
     let recorder = page
         .start_har_with(HarOptions::new().content(true).max_content_bytes(16))
         .await
-        .unwrap();
+        .expect("start har with should succeed");
 
     for (id, kind) in [
         ("small", "Fetch"),
@@ -646,7 +660,7 @@ async fn bodies_are_kept_when_asked_up_to_the_size_limit() {
     // Known to be too large from the bytes received: never fetched.
     ok(&mock, "huge", "video/mp4", 1.1, 1000);
     ok(&mock, "gone", "text/plain", 1.1, 4);
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let small = &entry(&har, "https://a.test/small").response.content;
     assert_eq!(small.text.as_deref(), Some("hello"));
@@ -664,20 +678,30 @@ async fn bodies_are_kept_when_asked_up_to_the_size_limit() {
     );
     let huge = &entry(&har, "https://a.test/huge").response.content;
     assert!(huge.text.is_none());
-    assert!(huge.comment.as_deref().unwrap().contains("1000 bytes"));
+    assert!(
+        huge.comment
+            .as_deref()
+            .expect("expected Some value")
+            .contains("1000 bytes")
+    );
     let gone = &entry(&har, "https://a.test/gone").response.content;
     assert!(gone.text.is_none());
     assert!(
         gone.comment
             .as_deref()
-            .unwrap()
+            .expect("expected Some value")
             .contains("No resource with given identifier found")
     );
 
     let fetched: Vec<_> = mock
         .calls_to("Network.getResponseBody")
         .into_iter()
-        .map(|call| call.params["requestId"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["requestId"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert!(!fetched.contains(&"huge".to_owned()), "{fetched:?}");
     assert_eq!(fetched.len(), 4, "{fetched:?}");
@@ -698,12 +722,15 @@ async fn the_body_limit_stops_where_one_devtools_message_would_overflow() {
             .content(true)
             .max_content_bytes(MAX_CONTENT_BYTES)
     );
-    let recorder = page.start_har_with(options).await.unwrap();
+    let recorder = page
+        .start_har_with(options)
+        .await
+        .expect("start har with should succeed");
 
     request(&mock, "V1", "https://a.test/film.mp4", "Media", 1.0);
-    let over = u64::try_from(MAX_CONTENT_BYTES).unwrap() + 1;
+    let over = u64::try_from(MAX_CONTENT_BYTES).expect("convert value") + 1;
     ok(&mock, "V1", "video/mp4", 1.1, over);
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert!(
         mock.calls_to("Network.getResponseBody").is_empty(),
@@ -720,7 +747,7 @@ async fn the_body_limit_stops_where_one_devtools_message_would_overflow() {
 #[test_log::test(tokio::test)]
 async fn events_of_other_tabs_are_not_recorded() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     mock.emit(
         "Network.requestWillBeSent",
@@ -731,7 +758,7 @@ async fn events_of_other_tabs_are_not_recorded() {
         }),
         Some("S9"),
     );
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert!(har.log.entries.is_empty());
     assert!(har.log.pages.is_empty());
@@ -775,7 +802,7 @@ async fn requests_of_cross_site_iframes_are_recorded_too() {
     let recorder = page
         .start_har_with(HarOptions::new().content(true))
         .await
-        .unwrap();
+        .expect("start har with should succeed");
 
     // Chrome runs a cross-site iframe in a target of its own and reports its
     // requests on that target's session, which the tab's session attaches to;
@@ -792,7 +819,7 @@ async fn requests_of_cross_site_iframes_are_recorded_too() {
         json!({ "timestamp": 1.5 }),
         Some("S2"),
     );
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let ad = entry(&har, "https://ads.test/ad.js");
     assert_eq!(ad.response.status, 200);
@@ -828,7 +855,10 @@ async fn requests_of_cross_site_iframes_are_recorded_too() {
     assert_eq!(fetched_from("A1").as_deref(), Some("S2"));
     assert_eq!(fetched_from("P1").as_deref(), Some("S3"));
     // Finishing stops attaching to the tab's iframes, which detaches them.
-    let last = mock.calls_to("Target.setAutoAttach").pop().unwrap();
+    let last = mock
+        .calls_to("Target.setAutoAttach")
+        .pop()
+        .expect("collection should be non-empty");
     assert_eq!(last.session_id.as_deref(), Some("S1"));
     assert_eq!(last.params["autoAttach"], false);
 }
@@ -836,7 +866,7 @@ async fn requests_of_cross_site_iframes_are_recorded_too() {
 #[test_log::test(tokio::test)]
 async fn dropping_a_recorder_stops_attaching_to_iframes() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     drop(recorder);
     // The clean-up runs on the runtime, after the drop.
@@ -854,7 +884,7 @@ async fn dropping_a_recorder_stops_attaching_to_iframes() {
 #[test_log::test(tokio::test)]
 async fn a_paused_target_that_is_not_an_iframe_is_let_go_unrecorded() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     // A browser that does not know the filter attaches a worker too.
     attached(&mock, "S1", "S4", "worker");
@@ -867,7 +897,7 @@ async fn a_paused_target_that_is_not_an_iframe_is_let_go_unrecorded() {
         1.0,
     );
     ok_in(&mock, "S4", "W1", "application/json", 1.1, 2);
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     assert!(har.log.entries.is_empty(), "{:?}", har.log.entries);
     assert_eq!(
@@ -880,7 +910,7 @@ async fn a_paused_target_that_is_not_an_iframe_is_let_go_unrecorded() {
 #[test_log::test(tokio::test)]
 async fn a_recording_that_falls_behind_says_so_and_attaches_its_iframes_again() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     // More events than the channel holds arrive before the recorder reads
     // any; the oldest are lost, and an iframe's attachment could be among
@@ -892,7 +922,7 @@ async fn a_recording_that_falls_behind_says_so_and_attaches_its_iframes_again() 
             json!({ "requestId": "X", "timestamp": 1.0, "dataLength": 1, "encodedDataLength": 0 }),
         );
     }
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let comment = har.log.comment.unwrap_or_default();
     assert!(comment.contains("missed 44 "), "{comment}");
@@ -909,11 +939,11 @@ async fn a_recording_that_falls_behind_says_so_and_attaches_its_iframes_again() 
 #[test_log::test(tokio::test)]
 async fn a_response_from_the_cache_has_only_wait_and_receive() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
 
     request(&mock, "C1", "https://a.test/logo.png", "Image", 2.0);
     ok(&mock, "C1", "image/png", 2.05, 10);
-    let har = recorder.finish().await.unwrap();
+    let har = recorder.finish().await.expect("finish writer");
 
     let timings = &har.log.entries[0].timings;
     assert!(close(timings.blocked, -1.0));
@@ -934,9 +964,15 @@ async fn the_browser_version_names_the_browser() {
         json!({ "product": "HeadlessChrome/141.0.7390.54", "protocolVersion": "1.3" }),
     );
 
-    let har = page.start_har().await.unwrap().finish().await.unwrap();
+    let har = page
+        .start_har()
+        .await
+        .expect("start har should succeed")
+        .finish()
+        .await
+        .expect("finish writer");
 
-    let browser = har.log.browser.unwrap();
+    let browser = har.log.browser.expect("browser should succeed");
     assert_eq!(browser.name, "HeadlessChrome");
     assert_eq!(browser.version, "141.0.7390.54");
 }
@@ -944,16 +980,16 @@ async fn the_browser_version_names_the_browser() {
 #[test_log::test(tokio::test)]
 async fn the_har_is_saved_as_json_that_reads_back() {
     let (page, mock) = page().await;
-    let recorder = page.start_har().await.unwrap();
+    let recorder = page.start_har().await.expect("start har should succeed");
     request(&mock, "S1", "https://a.test/data.json?id=7", "Fetch", 1.0);
     ok(&mock, "S1", "application/json", 1.1, 12);
-    let har = recorder.finish().await.unwrap();
-    let dir = tempfile::tempdir().unwrap();
+    let har = recorder.finish().await.expect("finish writer");
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("run.har");
 
-    har.save(&path).unwrap();
+    har.save(&path).expect("save state or data");
 
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = std::fs::read_to_string(&path).expect("read file to string");
     let json: Value = serde_json::from_str(&text).expect("valid JSON");
     assert_eq!(json["log"]["version"], "1.2");
     assert_eq!(json["log"]["creator"]["name"], "seleniumbase-rs");
@@ -968,6 +1004,6 @@ async fn the_har_is_saved_as_json_that_reads_back() {
     ] {
         assert!(first["timings"][field].is_number(), "{field}");
     }
-    let read_back: Har = serde_json::from_str(&text).unwrap();
+    let read_back: Har = serde_json::from_str(&text).expect("parse JSON string");
     assert_eq!(read_back, har);
 }

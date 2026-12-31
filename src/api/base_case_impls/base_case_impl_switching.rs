@@ -128,7 +128,7 @@ impl BaseCase {
         let presence = if invisible { "present" } else { "visible" };
         let failure = format!("Frame {{{frame}}} was not {presence}");
         let this = &*self;
-        poll_until_true(this.wait_secs(timeout), failure, || {
+        poll_until_true(this.wait_duration(timeout), failure, || {
             this.try_enter_frame(frame, invisible)
         })
         .await?;
@@ -155,7 +155,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         self.check_time_limit()?;
         let handle = poll_until_found(
-            self.wait_secs(timeout),
+            self.wait_duration(timeout),
             format!("Window {{{window}}} was not present"),
             || async move {
                 let handles = self.all_window_handles().await?;
@@ -180,7 +180,7 @@ impl BaseCase {
     ) -> Result<Alert, SeleniumBaseError> {
         self.check_time_limit()?;
         poll_until_true(
-            self.wait_secs(timeout),
+            self.wait_duration(timeout),
             "Alert was not present".to_owned(),
             || self.is_alert_present(),
         )

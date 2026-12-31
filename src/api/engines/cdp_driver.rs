@@ -298,8 +298,14 @@ mod tests {
         let (driver, mock) = attached().await;
         assert!(driver.is_started());
 
-        driver.get("http://example.test/").await.unwrap();
-        driver.evaluate("1 + 1").await.unwrap();
+        driver
+            .get("http://example.test/")
+            .await
+            .expect("entry should be present");
+        driver
+            .evaluate("1 + 1")
+            .await
+            .expect("evaluate script on page");
 
         // The mocked tab is attached as session "S1". A command sent without
         // a session reaches only the browser, which has no Page or Runtime
@@ -351,7 +357,10 @@ mod tests {
             }
         });
 
-        let node = driver.find("#go").await.unwrap();
+        let node = driver
+            .find("#go")
+            .await
+            .expect("matching item should exist");
 
         assert_eq!(node, CdpNode::from_object_id("node-7", "#go"));
         let lookups = lookups(&mock);
@@ -373,7 +382,10 @@ mod tests {
         let (driver, mock) = attached().await;
         mock.reply("Runtime.evaluate", element("node-1"));
 
-        driver.find("a[title=\"x'y\"]").await.unwrap();
+        driver
+            .find("a[title=\"x'y\"]")
+            .await
+            .expect("matching item should exist");
 
         let lookups = lookups(&mock);
         assert_eq!(
@@ -392,7 +404,7 @@ mod tests {
             json!({"result": {"type": "object", "subtype": "null", "value": null}}),
         );
 
-        let error = driver.find("#missing").await.unwrap_err();
+        let error = driver.find("#missing").await.expect_err("find should fail");
         assert!(
             matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#missing"),
             "{error:?}"
@@ -412,7 +424,7 @@ mod tests {
             }),
         );
 
-        let error = driver.find("[").await.unwrap_err();
+        let error = driver.find("[").await.expect_err("find should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::InvalidSelector(_)),
@@ -430,10 +442,25 @@ mod tests {
             "Runtime.evaluate",
             json!({"result": {"type": "number", "value": 2}}),
         );
-        assert_eq!(driver.evaluate("1 + 1").await.unwrap(), 2);
+        assert_eq!(
+            driver
+                .evaluate("1 + 1")
+                .await
+                .expect("evaluate script on page"),
+            2
+        );
         // Like Python's `evaluate`, a final `return` is dropped.
-        assert_eq!(driver.evaluate("return 1 + 1").await.unwrap(), 2);
-        let sent = mock.calls_to("Runtime.evaluate").pop().unwrap();
+        assert_eq!(
+            driver
+                .evaluate("return 1 + 1")
+                .await
+                .expect("evaluate script on page"),
+            2
+        );
+        let sent = mock
+            .calls_to("Runtime.evaluate")
+            .pop()
+            .expect("collection should be non-empty");
         assert_eq!(sent.params["expression"], "1 + 1");
 
         mock.reply(
@@ -446,7 +473,7 @@ mod tests {
         let error = driver
             .evaluate("throw new Error('boom')")
             .await
-            .unwrap_err();
+            .expect_err("evaluate should fail");
         assert!(error.to_string().contains("boom"), "{error}");
     }
 
@@ -459,10 +486,10 @@ mod tests {
             json!({"data": base64::prelude::BASE64_STANDARD.encode(png)}),
         );
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("shot.png");
-        driver.screenshot(&path).await.unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), png);
+        driver.screenshot(&path).await.expect("capture screenshot");
+        assert_eq!(std::fs::read(&path).expect("read file bytes"), png);
         assert_eq!(
             mock.calls_to("Page.captureScreenshot")[0]
                 .session_id
@@ -474,7 +501,7 @@ mod tests {
     #[tokio::test]
     async fn stop_detaches_and_later_calls_fail() {
         let (mut driver, _mock) = attached().await;
-        driver.stop().await.unwrap();
+        driver.stop().await.expect("stop session or service");
         assert!(!driver.is_started());
         assert!(matches!(
             driver
@@ -484,7 +511,7 @@ mod tests {
             Err(ErrorKind::SessionNotStarted)
         ));
         // Stopping twice is harmless.
-        driver.stop().await.unwrap();
+        driver.stop().await.expect("stop session or service");
     }
 
     /// Connects to a real Chrome by its debugging port and drives a page.
@@ -501,7 +528,7 @@ mod tests {
                 .headless(true)
                 .no_sandbox(std::env::var_os("CI").is_some())
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         )
         .await
         .expect("Chrome starts");
@@ -519,20 +546,32 @@ mod tests {
                  <button id=go onclick=\"document.title='clicked:'%2Bdocument.getElementById('txt').value\">Go</button>",
             )
             .await
-            .unwrap();
+            .expect("entry should be present");
 
-        assert_eq!(driver.evaluate("1 + 1").await.unwrap(), 2);
         assert_eq!(
-            driver.evaluate("return document.title").await.unwrap(),
+            driver
+                .evaluate("1 + 1")
+                .await
+                .expect("evaluate script on page"),
+            2
+        );
+        assert_eq!(
+            driver
+                .evaluate("return document.title")
+                .await
+                .expect("evaluate script on page"),
             "Driver"
         );
         // The element is found by reference, so the DOM domain stays off.
-        let found = driver.find("#go").await.unwrap();
+        let found = driver
+            .find("#go")
+            .await
+            .expect("matching item should exist");
         assert_eq!(found.node_id, 0);
         let object_id = found.object_id.expect("a found element has an object id");
         let id = driver
             .page()
-            .unwrap()
+            .expect("page should succeed")
             .execute(
                 "Runtime.callFunctionOn",
                 json!({
@@ -542,7 +581,7 @@ mod tests {
                 }),
             )
             .await
-            .unwrap();
+            .expect("execute command");
         assert_eq!(id["result"]["value"], "go");
         assert!(matches!(
             driver
@@ -552,21 +591,31 @@ mod tests {
             Err(ErrorKind::ElementNotFound { .. })
         ));
 
-        driver.type_text("#txt", "ada").await.unwrap();
-        driver.click("#go").await.unwrap();
+        driver
+            .type_text("#txt", "ada")
+            .await
+            .expect("type text should succeed");
+        driver.click("#go").await.expect("click element");
         assert_eq!(
-            driver.evaluate("document.title").await.unwrap(),
+            driver
+                .evaluate("document.title")
+                .await
+                .expect("evaluate script on page"),
             "clicked:ada"
         );
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let shot = dir.path().join("shot.png");
-        driver.screenshot(&shot).await.unwrap();
-        assert!(std::fs::read(&shot).unwrap().starts_with(b"\x89PNG"));
+        driver.screenshot(&shot).await.expect("capture screenshot");
+        assert!(
+            std::fs::read(&shot)
+                .expect("read file bytes")
+                .starts_with(b"\x89PNG")
+        );
 
-        driver.stop().await.unwrap();
+        driver.stop().await.expect("stop session or service");
         // Detaching leaves the browser the driver did not start running.
         assert!(browser.is_connected());
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 }

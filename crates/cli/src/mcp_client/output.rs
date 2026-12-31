@@ -15,6 +15,63 @@ use seleniumbase_rs::mcp::client::{
 };
 use serde_json::{Value, json};
 
+/// Presentation format for `sbrs-mcp` client output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    /// Human-readable tables and formatted text.
+    Human,
+    /// Machine-readable compact JSON.
+    RawJson,
+}
+
+impl OutputFormat {
+    /// Builds an [`OutputFormat`] from a CLI `--raw` flag.
+    #[must_use]
+    pub const fn from_raw(raw: bool) -> Self {
+        if raw { Self::RawJson } else { Self::Human }
+    }
+}
+
+/// Whether `sbrs-mcp` client output emits ANSI colour sequences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorStyle {
+    /// Plain escape-free output (pipes, scripts, `NO_COLOR`).
+    Plain,
+    /// Terminal ANSI syntax highlighting.
+    Colored,
+}
+
+impl ColorStyle {
+    /// Builds a [`ColorStyle`] from detected terminal colour support.
+    #[must_use]
+    pub const fn from_enabled(enabled: bool) -> Self {
+        if enabled { Self::Colored } else { Self::Plain }
+    }
+
+    const fn is_colored(self) -> bool {
+        matches!(self, Self::Colored)
+    }
+}
+
+/// Combined format and colour configuration for `sbrs-mcp` client writers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputStyle {
+    pub format: OutputFormat,
+    pub color: ColorStyle,
+}
+
+impl OutputStyle {
+    #[must_use]
+    pub const fn new(format: OutputFormat, color: ColorStyle) -> Self {
+        Self { format, color }
+    }
+
+    #[must_use]
+    pub const fn from_cli(raw: bool, color: bool) -> Self {
+        Self::new(OutputFormat::from_raw(raw), ColorStyle::from_enabled(color))
+    }
+}
+
 /// Highlights a compact single-line JSON value when `color` is `true`, or
 /// returns raw compact JSON otherwise.
 fn compact_json(value: &Value, color: bool) -> String {
@@ -104,19 +161,21 @@ fn line(out: &mut dyn Write, text: &str) -> io::Result<()> {
 /// The tools in a table: the name and the first line of the description.
 #[cfg(test)]
 pub fn write_tools(tools: &[ToolSummary], raw: bool, out: &mut dyn Write) -> io::Result<()> {
-    write_tools_styled(tools, raw, false, out)
+    write_tools_styled(tools, OutputStyle::from_cli(raw, false), out)
 }
 
 /// The tools in a table or JSON, with optional ANSI highlighting on TTY.
 pub fn write_tools_styled(
     tools: &[ToolSummary],
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    if raw {
+    if style.format == OutputFormat::RawJson {
         let listed: Vec<Value> = tools.iter().map(tool_json).collect();
-        return line(out, &compact_json(&Value::Array(listed), color));
+        return line(
+            out,
+            &compact_json(&Value::Array(listed), style.color.is_colored()),
+        );
     }
     let width = tools.iter().map(|tool| tool.name.len()).max().unwrap_or(0);
     for tool in tools {
@@ -144,17 +203,17 @@ fn tool_json(tool: &ToolSummary) -> Value {
 /// One tool in full: its description and the schema of its arguments.
 #[cfg(test)]
 pub fn write_tool(tool: &ToolSummary, raw: bool, out: &mut dyn Write) -> io::Result<()> {
-    write_tool_styled(tool, raw, false, out)
+    write_tool_styled(tool, OutputStyle::from_cli(raw, false), out)
 }
 
 /// One tool in full with optional JSON syntax highlighting on TTY.
 pub fn write_tool_styled(
     tool: &ToolSummary,
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    if raw {
+    let color = style.color.is_colored();
+    if style.format == OutputFormat::RawJson {
         return line(out, &compact_json(&tool_json(tool), color));
     }
     writeln!(out, "{}", tool.name)?;
@@ -174,18 +233,18 @@ pub fn write_tool_styled(
 /// the text when it has none).
 #[cfg(test)]
 pub fn write_outcome(outcome: &CallOutcome, raw: bool, out: &mut dyn Write) -> io::Result<()> {
-    write_outcome_styled(outcome, raw, false, out)
+    write_outcome_styled(outcome, OutputStyle::from_cli(raw, false), out)
 }
 
 /// What a call returned, with optional syntax highlighting on TTY.
 pub fn write_outcome_styled(
     outcome: &CallOutcome,
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    match (&outcome.structured, raw) {
-        (Some(structured), true) => line(out, &compact_json(structured, color)),
+    let color = style.color.is_colored();
+    match (&outcome.structured, style.format) {
+        (Some(structured), OutputFormat::RawJson) => line(out, &compact_json(structured, color)),
         _ => line(
             out,
             &style_text(&outcome.text, SyntaxLanguage::Plain, color),
@@ -281,17 +340,16 @@ pub fn write_resources(
     raw: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    write_resources_styled(resources, raw, false, out)
+    write_resources_styled(resources, OutputStyle::from_cli(raw, false), out)
 }
 
 /// The resources in a table or JSON, with optional ANSI highlighting on TTY.
 pub fn write_resources_styled(
     resources: &[ResourceSummary],
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    if raw {
+    if style.format == OutputFormat::RawJson {
         let listed: Vec<Value> = resources
             .iter()
             .map(|r| {
@@ -302,7 +360,10 @@ pub fn write_resources_styled(
                 })
             })
             .collect();
-        return line(out, &compact_json(&Value::Array(listed), color));
+        return line(
+            out,
+            &compact_json(&Value::Array(listed), style.color.is_colored()),
+        );
     }
     let width = resources.iter().map(|r| r.uri.len()).max().unwrap_or(0);
     for resource in resources {
@@ -374,17 +435,16 @@ pub fn write_contents_styled(
 /// line of the description.
 #[cfg(test)]
 pub fn write_prompts(prompts: &[PromptSummary], raw: bool, out: &mut dyn Write) -> io::Result<()> {
-    write_prompts_styled(prompts, raw, false, out)
+    write_prompts_styled(prompts, OutputStyle::from_cli(raw, false), out)
 }
 
 /// The prompts in a table or JSON, with optional ANSI highlighting on TTY.
 pub fn write_prompts_styled(
     prompts: &[PromptSummary],
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    if raw {
+    if style.format == OutputFormat::RawJson {
         let listed: Vec<Value> = prompts
             .iter()
             .map(|p| {
@@ -396,7 +456,10 @@ pub fn write_prompts_styled(
                 json!({ "name": p.name, "title": p.title, "description": p.description, "arguments": arguments })
             })
             .collect();
-        return line(out, &compact_json(&Value::Array(listed), color));
+        return line(
+            out,
+            &compact_json(&Value::Array(listed), style.color.is_colored()),
+        );
     }
     let width = prompts.iter().map(|p| p.name.len()).max().unwrap_or(0);
     for prompt in prompts {
@@ -419,24 +482,23 @@ pub fn write_prompts_styled(
 /// A rendered prompt: each message with its role, or with `raw` as JSON.
 #[cfg(test)]
 pub fn write_prompt(prompt: &PromptOutcome, raw: bool, out: &mut dyn Write) -> io::Result<()> {
-    write_prompt_styled(prompt, raw, false, out)
+    write_prompt_styled(prompt, OutputStyle::from_cli(raw, false), out)
 }
 
 /// A rendered prompt, with optional ANSI highlighting for JSON output on TTY.
 pub fn write_prompt_styled(
     prompt: &PromptOutcome,
-    raw: bool,
-    color: bool,
+    style: OutputStyle,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    if raw {
+    if style.format == OutputFormat::RawJson {
         let messages: Vec<Value> = prompt
             .messages
             .iter()
             .map(|(role, text)| json!({ "role": role, "text": text }))
             .collect();
         let payload = json!({ "description": prompt.description, "messages": messages });
-        return line(out, &compact_json(&payload, color));
+        return line(out, &compact_json(&payload, style.color.is_colored()));
     }
     for (role, text) in &prompt.messages {
         writeln!(out, "[{role}]")?;

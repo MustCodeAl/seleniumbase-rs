@@ -58,7 +58,10 @@ struct Witness {
 
 impl Witness {
     fn note(&self, entry: impl Into<String>) {
-        self.log.lock().unwrap().push(entry.into());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push(entry.into());
     }
 }
 
@@ -164,7 +167,7 @@ async fn the_hooks_work_against_a_real_chrome() -> Result<(), SeleniumBaseError>
     browser.close().await?;
 
     assert_eq!(
-        log.lock().unwrap().clone(),
+        log.lock().expect("acquire mutex lock").clone(),
         [
             "navigated status=Some(200)",
             "navigated status=Some(404)",

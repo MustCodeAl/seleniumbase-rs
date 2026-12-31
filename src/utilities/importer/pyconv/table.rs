@@ -15,6 +15,10 @@ pub(super) enum K {
     Int,
     /// A number written as a float (`f64`).
     Float,
+    /// A whole-second duration (`std::time::Duration::from_secs(...)`).
+    DurationSecs,
+    /// A fractional-second duration (`std::time::Duration::from_secs_f64(...)`).
+    DurationFloat,
     /// A `bool` expression.
     Bool,
     /// A slice of strings (`&[&str]`).
@@ -131,11 +135,20 @@ pub(super) const fn n(name: &'static str) -> P {
     }
 }
 
-/// A required float.
-pub(super) const fn f(name: &'static str) -> P {
+/// A required whole-second duration (`std::time::Duration::from_secs(...)`).
+pub(super) const fn d(name: &'static str) -> P {
     P {
         name,
-        kind: K::Float,
+        kind: K::DurationSecs,
+        fill: Fill::Required,
+    }
+}
+
+/// A required fractional-second duration (`std::time::Duration::from_secs_f64(...)`).
+pub(super) const fn df(name: &'static str) -> P {
+    P {
+        name,
+        kind: K::DurationFloat,
         fill: Fill::Required,
     }
 }
@@ -224,11 +237,11 @@ pub(super) const TIMEOUT: P = drop("timeout");
 /// different one cannot be carried over.
 pub(super) const ASSERT_TIMEOUT: P = omit("timeout");
 
-/// The timeout of a wait, in seconds: Rust takes it as an argument.
+/// The timeout of a wait, as a `std::time::Duration`.
 pub(super) const WAIT_TIMEOUT: P = P {
     name: "timeout",
-    kind: K::Int,
-    fill: Fill::Default("10"),
+    kind: K::DurationSecs,
+    fill: Fill::Default("std::time::Duration::from_secs(10)"),
 };
 
 pub(super) const fn call(
@@ -744,7 +757,7 @@ pub(super) static TABLE: &[Call] = &[
     call(
         &["sleep"],
         "sleep",
-        &[f("seconds")],
+        &[df("seconds")],
         Flow::AwaitInfallible,
         Ret::Unit,
     ),

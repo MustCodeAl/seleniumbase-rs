@@ -441,8 +441,9 @@ mod tests {
 
     fn write(dir: &Path, name: &str, text: &str) {
         let path = dir.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        std::fs::write(path, text).expect("write test file");
     }
 
     #[test]
@@ -509,7 +510,7 @@ mod tests {
 
     #[test]
     fn a_folder_is_listed_file_by_file_and_test_by_test() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         write(
             dir.path(),
             "tests/login.rs",
@@ -520,7 +521,7 @@ mod tests {
         write(dir.path(), "tests/notes.txt", "not rust");
         write(dir.path(), "examples/demo.rs", "fn main() {}\n");
 
-        let found = test_ids(dir.path(), Path::new(".")).unwrap();
+        let found = test_ids(dir.path(), Path::new(".")).expect("test ids should succeed");
 
         assert_eq!(
             found,
@@ -536,33 +537,34 @@ mod tests {
 
     #[test]
     fn a_folder_without_tests_or_examples_is_listed_itself() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         write(dir.path(), "suite/one.rs", "#[test]\nfn a() {}\n");
         write(dir.path(), "suite/nested/two.rs", "#[test]\nfn b() {}\n");
 
-        let found = test_ids(dir.path(), Path::new("suite")).unwrap();
+        let found = test_ids(dir.path(), Path::new("suite")).expect("test ids should succeed");
 
         assert_eq!(found, ["suite/one.rs::a"]);
     }
 
     #[test]
     fn one_file_can_be_asked_for() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         write(dir.path(), "tests/login.rs", "#[test]\nfn valid() {}\n");
         write(dir.path(), "tests/other.rs", "#[test]\nfn x() {}\n");
 
-        let found = test_ids(dir.path(), Path::new("tests/login.rs")).unwrap();
+        let found =
+            test_ids(dir.path(), Path::new("tests/login.rs")).expect("test ids should succeed");
 
         assert_eq!(found, ["tests/login.rs::valid"]);
     }
 
     #[test]
     fn a_target_that_is_not_there_has_no_tests() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         assert!(
             test_ids(dir.path(), Path::new("nowhere"))
-                .unwrap()
+                .expect("test ids should succeed")
                 .is_empty()
         );
     }
@@ -614,32 +616,38 @@ mod tests {
 
     #[test]
     fn a_plan_is_written_read_back_and_replaced_on_save() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let id = "tests/login.rs::valid";
         assert!(!has_plan(dir.path(), id));
         assert_eq!(
-            read_plan(dir.path(), id).unwrap_err().kind(),
+            read_plan(dir.path(), id)
+                .expect_err("read plan should fail")
+                .kind(),
             io::ErrorKind::NotFound
         );
 
-        let path = write_plan(dir.path(), id, "first\n").unwrap();
+        let path = write_plan(dir.path(), id, "first\n").expect("write plan should succeed");
         assert_eq!(path, dir.path().join("tests/case_plans/login.valid.md"));
         assert!(has_plan(dir.path(), id));
-        write_plan(dir.path(), id, "second\n").unwrap();
+        write_plan(dir.path(), id, "second\n").expect("write plan should succeed");
 
-        assert_eq!(read_plan(dir.path(), id).unwrap(), "second\n");
+        assert_eq!(
+            read_plan(dir.path(), id).expect("read plan should succeed"),
+            "second\n"
+        );
     }
 
     #[test]
     fn boilerplates_are_written_only_for_tests_without_a_plan() {
-        let dir = tempfile::tempdir().unwrap();
-        write_plan(dir.path(), "tests/a.rs::one", "my own steps\n").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        write_plan(dir.path(), "tests/a.rs::one", "my own steps\n")
+            .expect("write plan should succeed");
 
         let made = create_boilerplates(
             dir.path(),
             &ids(&["tests/a.rs::one", "tests/a.rs::two", "tests/b.rs"]),
         )
-        .unwrap();
+        .expect("create boilerplates should succeed");
 
         assert_eq!(made.kept, 1);
         assert_eq!(
@@ -650,12 +658,12 @@ mod tests {
             ]
         );
         assert_eq!(
-            read_plan(dir.path(), "tests/a.rs::one").unwrap(),
+            read_plan(dir.path(), "tests/a.rs::one").expect("read plan should succeed"),
             "my own steps\n",
             "an existing plan is never replaced"
         );
         assert_eq!(
-            read_plan(dir.path(), "tests/a.rs::two").unwrap(),
+            read_plan(dir.path(), "tests/a.rs::two").expect("read plan should succeed"),
             boilerplate("tests/a.rs::two")
         );
     }
@@ -697,7 +705,7 @@ mod tests {
             ("tests/a.rs::two".to_owned(), customized.to_owned()),
             ("tests/a.rs::three".to_owned(), unfinished),
         ])
-        .unwrap();
+        .expect("summarize should succeed");
 
         assert_eq!(
             (summary.customized, summary.boilerplate, summary.unfinished),
@@ -748,7 +756,7 @@ mod tests {
             ("tests/a.rs::one".to_owned(), template.clone()),
             ("tests/a.rs::two".to_owned(), template),
         ])
-        .unwrap();
+        .expect("summarize should succeed");
 
         assert!(
             summary
@@ -771,7 +779,8 @@ mod tests {
     fn a_plan_without_its_title_line_gets_one() {
         let body = "| # | Step | Result |\n| - | ---- | ------ |\n| 1 | Open | Page   |\n";
 
-        let summary = summarize(&[("tests/a.rs::one".to_owned(), body.to_owned())]).unwrap();
+        let summary = summarize(&[("tests/a.rs::one".to_owned(), body.to_owned())])
+            .expect("summarize should succeed");
 
         assert_eq!(summary.customized, 1);
         // The title the plan lacked is folded into the summary line, and a
@@ -790,17 +799,25 @@ mod tests {
 
     #[test]
     fn the_summary_file_covers_only_tests_with_a_plan_and_is_written_in_the_base() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let all = ids(&["tests/a.rs::one", "tests/a.rs::two"]);
-        assert_eq!(write_summary(dir.path(), &all).unwrap(), None);
+        assert_eq!(
+            write_summary(dir.path(), &all).expect("write summary should succeed"),
+            None
+        );
         assert!(!dir.path().join(SUMMARY_FILE).exists());
 
-        create_boilerplates(dir.path(), &all[..1]).unwrap();
-        let (path, summary) = write_summary(dir.path(), &all).unwrap().unwrap();
+        create_boilerplates(dir.path(), &all[..1]).expect("create boilerplates should succeed");
+        let (path, summary) = write_summary(dir.path(), &all)
+            .expect("write summary should succeed")
+            .expect("inner value should be present");
 
         assert_eq!(path, dir.path().join(SUMMARY_FILE));
         assert_eq!(summary.boilerplate, 1);
-        assert_eq!(std::fs::read_to_string(path).unwrap(), summary.markdown);
+        assert_eq!(
+            std::fs::read_to_string(path).expect("read file to string"),
+            summary.markdown
+        );
         assert!(!summary.markdown.contains("tests/a.rs::two"));
     }
 }

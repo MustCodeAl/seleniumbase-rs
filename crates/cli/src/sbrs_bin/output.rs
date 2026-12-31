@@ -5,10 +5,11 @@
 //! preserving raw valid JSON and exact plain text on pipes or under `NO_COLOR`.
 
 use std::io::Write as _;
+use std::path::Path;
 
 use seleniumbase_rs::common::color::{
-    BatHighlighter, SyntaxLanguage, TerminalCaps, UseColor, highlight_json, write_json_styled,
-    write_styled,
+    BatHighlighter, Color, Style, SyntaxLanguage, TerminalCaps, UseColor, highlight_cli_prose,
+    highlight_json, sanitize, write_json_styled, write_styled,
 };
 
 use crate::style::write_code_or_numbered_stdout;
@@ -108,6 +109,97 @@ pub(crate) fn write_stdout_for(caps: TerminalCaps, text: &str) -> std::io::Resul
     write_styled(std::io::stdout(), choice, text)
 }
 
+const OK_ICON: Style = Style::PLAIN.fg(Color::Green).bold();
+const NOTE_ICON: Style = Style::PLAIN.fg(Color::Yellow).bold();
+const LINK_STYLE: Style = Style::PLAIN.fg(Color::Cyan).underline();
+const DIM_STYLE: Style = Style::PLAIN.dim();
+
+/// Formats a positive status line (`✓ <highlighted prose>` on TTY, exact plain text on pipes).
+#[must_use]
+pub(crate) fn format_status_ok(message: &str, caps: TerminalCaps) -> String {
+    let clean = sanitize(message);
+    if !caps.supports_color() {
+        return clean;
+    }
+    format!(
+        "{} {}",
+        OK_ICON.paint_for("✓", caps),
+        highlight_cli_prose(&clean, Style::PLAIN, caps)
+    )
+}
+
+/// Formats an informational or neutral status line (`• <highlighted prose>` on TTY, exact plain
+/// text on pipes).
+#[must_use]
+pub(crate) fn format_status_note(message: &str, caps: TerminalCaps) -> String {
+    let clean = sanitize(message);
+    if !caps.supports_color() {
+        return clean;
+    }
+    format!(
+        "{} {}",
+        NOTE_ICON.paint_for("•", caps),
+        highlight_cli_prose(&clean, Style::PLAIN, caps)
+    )
+}
+
+/// Formats the `Now at: <url> (<title>)` summary line with URL/label accents on TTY and exact
+/// plain text when colour is disabled.
+#[must_use]
+pub(crate) fn format_now_at(url: &str, title: &str, caps: TerminalCaps) -> String {
+    let clean_url = sanitize(url);
+    let clean_title = sanitize(title);
+    if !caps.supports_color() {
+        return format!("Now at: {clean_url} ({clean_title})");
+    }
+    format!(
+        "{} {} {}",
+        Style::singleton().paint_for("Now at:", caps),
+        LINK_STYLE.paint_for(&clean_url, caps),
+        DIM_STYLE.paint_for(format!("({clean_title})"), caps),
+    )
+}
+
+/// Formats a saved-artifact notice (`Saved screenshot: <path>`) with TTY styling and exact plain
+/// text when colour is disabled.
+#[must_use]
+pub(crate) fn format_saved_artifact(label: &str, path: &Path, caps: TerminalCaps) -> String {
+    let shown = sanitize(&path.display().to_string());
+    if !caps.supports_color() {
+        return format!("{label}: {shown}");
+    }
+    format!(
+        "{} {} {}",
+        OK_ICON.paint_for("✓", caps),
+        DIM_STYLE.paint_for(format!("{label}:"), caps),
+        LINK_STYLE.paint_for(&shown, caps),
+    )
+}
+
+/// Prints a positive status line to standard output.
+pub(crate) fn print_status_ok(message: &str) {
+    let caps = TerminalCaps::detect_stdout();
+    anstream::println!("{}", format_status_ok(message, caps));
+}
+
+/// Prints a neutral/informational status line to standard output.
+pub(crate) fn print_status_note(message: &str) {
+    let caps = TerminalCaps::detect_stdout();
+    anstream::println!("{}", format_status_note(message, caps));
+}
+
+/// Prints `Now at: <url> (<title>)` to standard output.
+pub(crate) fn print_now_at(url: &str, title: &str) {
+    let caps = TerminalCaps::detect_stdout();
+    anstream::println!("{}", format_now_at(url, title, caps));
+}
+
+/// Prints `<label>: <path>` for a saved artifact to standard output.
+pub(crate) fn print_saved_artifact(label: &str, path: &Path) {
+    let caps = TerminalCaps::detect_stdout();
+    anstream::println!("{}", format_saved_artifact(label, path, caps));
+}
+
 #[cfg(test)]
 mod tests {
     use seleniumbase_rs::common::color::strip_ansi;
@@ -137,5 +229,64 @@ mod tests {
         assert!(!compact_plain.contains('\x1b'));
         assert!(compact_tty.contains('\x1b'));
         assert_eq!(strip_ansi(&compact_tty), compact_plain);
+    }
+
+    #[test]
+    fn status_and_navigation_printers_keep_plain_pipes_exact_and_color_ttys() {
+        assert_eq!(
+            format_status_ok("The page shows 'nowsecure'.", TerminalCaps::PLAIN),
+            "The page shows 'nowsecure'."
+        );
+        let ok_tty = format_status_ok("The page shows 'nowsecure'.", TerminalCaps::ANSI16);
+        assert!(ok_tty.contains("\x1b[32;1m✓\x1b[0m"), "{ok_tty:?}");
+        assert!(ok_tty.contains("\x1b[32m'nowsecure'\x1b[0m"), "{ok_tty:?}");
+        assert_eq!(strip_ansi(&ok_tty), "✓ The page shows 'nowsecure'.");
+
+        assert_eq!(
+            format_status_note(
+                "No supported CAPTCHA was found on the page.",
+                TerminalCaps::PLAIN
+            ),
+            "No supported CAPTCHA was found on the page."
+        );
+        let note_tty = format_status_note(
+            "No supported CAPTCHA was found on the page.",
+            TerminalCaps::ANSI16,
+        );
+        assert!(note_tty.contains("\x1b[33;1m•\x1b[0m"), "{note_tty:?}");
+        assert_eq!(
+            strip_ansi(&note_tty),
+            "• No supported CAPTCHA was found on the page."
+        );
+
+        assert_eq!(
+            format_now_at("https://nowsecure.nl/", "nowsecure", TerminalCaps::PLAIN),
+            "Now at: https://nowsecure.nl/ (nowsecure)"
+        );
+        let now_tty = format_now_at("https://nowsecure.nl/", "nowsecure", TerminalCaps::ANSI16);
+        assert!(now_tty.contains("\x1b[36;1mNow at:\x1b[0m"), "{now_tty:?}");
+        assert!(
+            now_tty.contains("\x1b[36;4mhttps://nowsecure.nl/\x1b[0m"),
+            "{now_tty:?}"
+        );
+        assert_eq!(
+            strip_ansi(&now_tty),
+            "Now at: https://nowsecure.nl/ (nowsecure)"
+        );
+
+        let shot = Path::new("latest_logs/page.png");
+        assert_eq!(
+            format_saved_artifact("Saved screenshot", shot, TerminalCaps::PLAIN),
+            "Saved screenshot: latest_logs/page.png"
+        );
+        let shot_tty = format_saved_artifact("Saved screenshot", shot, TerminalCaps::ANSI16);
+        assert!(
+            shot_tty.contains("\x1b[36;4mlatest_logs/page.png\x1b[0m"),
+            "{shot_tty:?}"
+        );
+        assert_eq!(
+            strip_ansi(&shot_tty),
+            "✓ Saved screenshot: latest_logs/page.png"
+        );
     }
 }

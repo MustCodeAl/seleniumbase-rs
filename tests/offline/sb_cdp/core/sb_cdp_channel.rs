@@ -24,7 +24,7 @@ struct Channel {
 impl Channel {
     /// Every command handed over so far, oldest first.
     fn sent(&self) -> Vec<CdpRequest> {
-        self.log.lock().unwrap().clone()
+        self.log.lock().expect("acquire mutex lock").clone()
     }
 
     fn methods(&self) -> Vec<String> {
@@ -50,7 +50,10 @@ fn channel_with(
     let (agent_inbox, agent_log) = (inbox.clone(), Arc::clone(&log));
     tokio::spawn(async move {
         while let Some(request) = incoming.recv().await {
-            agent_log.lock().unwrap().push(request.clone());
+            agent_log
+                .lock()
+                .expect("acquire mutex lock")
+                .push(request.clone());
             if let Some(outcome) = answer(&request, &agent_inbox) {
                 agent_inbox.respond(request.id, outcome);
             }
@@ -93,7 +96,11 @@ fn page_agent(request: &CdpRequest, inbox: &CdpInbox) -> Answer {
 async fn the_page_is_prepared_over_the_channel_without_targets_or_sessions() {
     let channel = channel_with(page_agent);
 
-    let page = channel.browser.default_page().await.unwrap();
+    let page = channel
+        .browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
     let sent = channel.sent();
     assert!(
@@ -108,7 +115,15 @@ async fn the_page_is_prepared_over_the_channel_without_targets_or_sessions() {
     for wanted in ["Page.enable", "Page.addScriptToEvaluateOnNewDocument"] {
         assert!(methods.iter().any(|method| method == wanted), "{methods:?}");
     }
-    assert_eq!(page.id(), channel.browser.list_pages().await.unwrap()[0].id);
+    assert_eq!(
+        page.id(),
+        channel
+            .browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed")[0]
+            .id
+    );
     assert!(channel.browser.is_connected());
 }
 
@@ -116,7 +131,11 @@ async fn the_page_is_prepared_over_the_channel_without_targets_or_sessions() {
 async fn the_channels_page_is_listed_with_its_address_and_title() {
     let channel = channel_with(page_agent);
 
-    let pages = channel.browser.list_pages().await.unwrap();
+    let pages = channel
+        .browser
+        .list_pages()
+        .await
+        .expect("list pages should succeed");
 
     assert_eq!(pages.len(), 1);
     assert_eq!(pages[0].url, "tauri://localhost/");
@@ -126,7 +145,11 @@ async fn the_channels_page_is_listed_with_its_address_and_title() {
 #[test_log::test(tokio::test)]
 async fn goto_waits_for_the_load_event_the_channel_reports() {
     let channel = channel_with(page_agent);
-    let page = channel.browser.default_page().await.unwrap();
+    let page = channel
+        .browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
     tokio::time::timeout(
         Duration::from_secs(5),
@@ -134,7 +157,7 @@ async fn goto_waits_for_the_load_event_the_channel_reports() {
     )
     .await
     .expect("the load event ends the wait")
-    .unwrap();
+    .expect("operation should complete before timeout");
 
     let navigate = channel
         .sent()
@@ -162,7 +185,7 @@ async fn a_command_the_agent_refuses_fails_with_its_message() {
             json!({ "timezoneId": "Mars/Base" }),
         )
         .await
-        .unwrap_err();
+        .expect_err("execute should fail");
 
     assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     let shown = error.to_string();
@@ -189,7 +212,7 @@ async fn closing_the_inbox_fails_a_waiting_command_at_once() {
     let outcome = tokio::time::timeout(Duration::from_secs(2), waiting)
         .await
         .expect("closing does not leave the command to its timeout")
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert!(
         matches!(
             outcome.as_ref().map_err(SeleniumBaseError::kind),
@@ -209,7 +232,10 @@ async fn a_transport_that_cannot_hand_over_fails_the_command() {
         Err("the webview was destroyed".into())
     });
 
-    let error = browser.execute("Page.enable", json!({})).await.unwrap_err();
+    let error = browser
+        .execute("Page.enable", json!({}))
+        .await
+        .expect_err("execute should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::BrowserDisconnected { .. }),
@@ -235,23 +261,23 @@ async fn raw_messages_are_taken_as_a_websocket_would_carry_them() {
                 r#"{{"id":{},"result":{{"product":"Chrome/140"}}}}"#,
                 request.id
             );
-            agent.deliver(&reply).unwrap();
+            agent.deliver(&reply).expect("deliver should succeed");
             agent
                 .deliver(r#"{"method":"Page.frameNavigated","params":{"frame":{"id":"F1"}}}"#)
-                .unwrap();
+                .expect("deliver should succeed");
         }
     });
 
     let answer = browser
         .execute("Browser.getVersion", json!({}))
         .await
-        .unwrap();
+        .expect("execute command");
 
     assert_eq!(answer["product"], "Chrome/140");
     let event = events
         .wait_for("Page.frameNavigated", Duration::from_secs(2))
         .await
-        .unwrap();
+        .expect("wait for should succeed");
     assert_eq!(event.params["frame"]["id"], "F1");
     assert!(inbox.deliver("{ not json").is_err());
 }
@@ -260,7 +286,11 @@ async fn raw_messages_are_taken_as_a_websocket_would_carry_them() {
 async fn opening_another_tab_is_refused_without_asking_the_browser() {
     let channel = channel_with(page_agent);
 
-    let error = channel.browser.new_page().await.unwrap_err();
+    let error = channel
+        .browser
+        .new_page()
+        .await
+        .expect_err("new page should fail");
 
     assert!(error.to_string().contains("channel"), "{error}");
     assert!(
@@ -276,9 +306,13 @@ async fn opening_another_tab_is_refused_without_asking_the_browser() {
 #[test_log::test(tokio::test)]
 async fn closing_the_browser_detaches_nothing_and_ends_the_channel() {
     let channel = channel_with(page_agent);
-    let _page = channel.browser.default_page().await.unwrap();
+    let _page = channel
+        .browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
-    channel.browser.close().await.unwrap();
+    channel.browser.close().await.expect("close handle");
 
     let methods = channel.methods();
     assert!(

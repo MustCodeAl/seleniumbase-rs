@@ -141,7 +141,7 @@ fn stderr(output: &Output) -> String {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn open_and_smoke_print_their_answer_and_only_that_on_standard_output() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
 
     // The default log level is on: the answer must still be all that stdout carries.
@@ -193,7 +193,7 @@ fn open_and_smoke_print_their_answer_and_only_that_on_standard_output() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn every_mode_opens_the_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     for mode in ["--cdp", "--uc"] {
         let opened = headless(dir.path(), &[mode, "open", &format!("{base}/")]);
@@ -206,7 +206,7 @@ fn every_mode_opens_the_page() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn the_commands_that_speak_the_devtools_protocol_work_without_asking_for_a_mode() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
 
@@ -283,7 +283,7 @@ fn the_commands_that_speak_the_devtools_protocol_work_without_asking_for_a_mode(
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn pages_files_and_assertions_are_handled_by_their_own_commands() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
 
@@ -301,12 +301,12 @@ fn pages_files_and_assertions_are_handled_by_their_own_commands() {
     );
     assert!(downloaded.status.success(), "{}", stderr(&downloaded));
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("got.txt")).unwrap(),
+        std::fs::read_to_string(dir.path().join("got.txt")).expect("read file to string"),
         "hello from the download\n"
     );
 
     // A file into a file input.
-    std::fs::write(dir.path().join("up.txt"), "upload me").unwrap();
+    std::fs::write(dir.path().join("up.txt"), "upload me").expect("write test file");
     let chosen = headless(
         dir.path(),
         &["choose-file", "#upload", "up.txt", "--url", &page],
@@ -362,7 +362,7 @@ fn pages_files_and_assertions_are_handled_by_their_own_commands() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn a_scenario_runs_and_leaves_a_dashboard_and_a_recording_replays() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
 
@@ -377,7 +377,7 @@ fn a_scenario_runs_and_leaves_a_dashboard_and_a_recording_replays() {
             ]}}"##
         ),
     )
-    .unwrap();
+    .expect("write test file");
     let ran = headless(
         dir.path(),
         &[
@@ -406,10 +406,14 @@ fn a_scenario_runs_and_leaves_a_dashboard_and_a_recording_replays() {
             ]}}"##
         ),
     )
-    .unwrap();
+    .expect("write test file");
     let broke = headless(
         dir.path(),
-        &["run-scenario", "--file", failing.to_str().unwrap()],
+        &[
+            "run-scenario",
+            "--file",
+            failing.to_str().expect("convert to UTF-8 string"),
+        ],
     );
     assert!(!broke.status.success(), "a failed step is a failed run");
 
@@ -418,7 +422,7 @@ fn a_scenario_runs_and_leaves_a_dashboard_and_a_recording_replays() {
         dir.path().join("actions.json"),
         format!(r##"[{{"name":"goto","target":"{page}"}},{{"name":"click","target":"#title"}}]"##),
     )
-    .unwrap();
+    .expect("write test file");
     let replayed = headless(dir.path(), &["replay", "actions.json"]);
     assert!(replayed.status.success(), "{}", stderr(&replayed));
     assert!(
@@ -432,7 +436,7 @@ fn a_scenario_runs_and_leaves_a_dashboard_and_a_recording_replays() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn screenshot_and_save_source_write_where_they_are_told_and_a_blank_session_has_no_element() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let shot = headless(
         dir.path(),
@@ -449,7 +453,7 @@ fn screenshot_and_save_source_write_where_they_are_told_and_a_blank_session_has_
     assert!(source.status.success(), "{}", stderr(&source));
     assert!(
         std::fs::read_to_string(dir.path().join("src.html"))
-            .unwrap()
+            .expect("read file to string")
             .contains("<html")
     );
 
@@ -467,7 +471,7 @@ fn screenshot_and_save_source_write_where_they_are_told_and_a_blank_session_has_
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn get_text_reads_the_start_page_under_any_of_its_spellings() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
     let answer = "Text for '#title': Welcome to the fixture\n";
@@ -496,7 +500,7 @@ fn get_text_reads_the_start_page_under_any_of_its_spellings() {
         dir.path().join("local.html"),
         "<!doctype html><title>Local</title><h1 id=\"title\">From a file</h1>",
     )
-    .unwrap();
+    .expect("write test file");
     let output = headless(
         dir.path(),
         &["--url", "local.html", "text", "--css", "#title"],
@@ -509,7 +513,7 @@ fn get_text_reads_the_start_page_under_any_of_its_spellings() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn save_screenshot_writes_a_png_just_before_the_browser_quits() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
 
@@ -536,7 +540,7 @@ fn save_screenshot_writes_a_png_just_before_the_browser_quits() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 fn a_click_that_navigates_says_where_the_browser_ended() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let page = format!("{base}/");
 

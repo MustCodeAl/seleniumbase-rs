@@ -54,7 +54,7 @@ mod tests_cdp_input {
         sent(driver, "Input.dispatchMouseEvent")
             .iter()
             .filter(|params| params["type"] == "mousePressed")
-            .map(|params| (params["x"].as_f64().unwrap(), params["y"].as_f64().unwrap()))
+            .map(|params| (params["x"].as_f64().expect("JSON value should be f64"), params["y"].as_f64().expect("JSON value should be f64")))
             .collect()
     }
 
@@ -65,7 +65,7 @@ mod tests_cdp_input {
         let driver = page();
         let mut sb = driver.cdp_base_case().await;
 
-        sb.cdp_click("#go").await.unwrap();
+        sb.cdp_click("#go").await.expect("cdp click should succeed");
 
         assert_eq!(clicks(&driver), [(60.0, 45.0)]);
         assert!(
@@ -78,8 +78,8 @@ mod tests_cdp_input {
     async fn a_click_is_recorded_as_cdp_click() {
         let driver = page();
         let mut sb = driver.cdp_base_case().await;
-        sb.cdp_click("#go").await.unwrap();
-        let recorded = sb.recorded_actions().unwrap();
+        sb.cdp_click("#go").await.expect("cdp click should succeed");
+        let recorded = sb.recorded_actions().expect("recorded actions should succeed");
         let names: Vec<_> = recorded
             .iter()
             .filter(|action| action.command.name().starts_with("cdp_click"))
@@ -93,11 +93,11 @@ mod tests_cdp_input {
         let driver = page();
         let sb = driver.cdp_base_case().await;
 
-        sb.cdp_insert_text("hello").await.unwrap();
+        sb.cdp_insert_text("hello").await.expect("cdp insert text should succeed");
 
         let inserted: Vec<_> = sent(&driver, "Input.insertText")
             .iter()
-            .map(|params| params["text"].as_str().unwrap().to_owned())
+            .map(|params| params["text"].as_str().expect("JSON value should be a string").to_owned())
             .collect();
         assert_eq!(inserted, ["hello"]);
         assert!(sent(&driver, "Input.dispatchKeyEvent").is_empty());
@@ -126,7 +126,7 @@ mod tests_cdp_refusal {
         let error = sb
             .execute_cdp_cmd("Bogus.method", json!({}))
             .await
-            .unwrap_err();
+            .expect_err("execute cdp cmd should fail");
 
         assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
         assert!(error.to_string().contains("Bogus.method"), "{error}");

@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 /// `path` made absolute the way the crate reports download paths: canonical,
 /// without the `\\?\` prefix Windows' canonical paths have.
 fn canonical(path: &Path) -> PathBuf {
-    let full = path.canonicalize().unwrap();
+    let full = path.canonicalize().expect("canonicalize path");
     full.to_str()
         .and_then(|text| text.strip_prefix(r"\\?\"))
         .map_or(full.clone(), PathBuf::from)
@@ -94,7 +94,10 @@ fn exception(description: &str) -> Value {
 /// the failure tests finish quickly.
 async fn quick_page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (page.with_timeout(Duration::from_millis(300)), mock)
 }
 
@@ -144,7 +147,7 @@ fn begin(
 ) {
     let dir = folder
         .lock()
-        .unwrap()
+        .expect("acquire mutex lock")
         .clone()
         .expect("the browser was told where to save before the download began");
     let name = named.unwrap_or_else(|| download.suggested.to_owned());
@@ -169,7 +172,7 @@ fn begin(
         Ending::Completes => {
             let saved = saved_name(&dir, &name);
             if let Some(contents) = download.contents {
-                fs::write(&saved, contents).unwrap();
+                fs::write(&saved, contents).expect("write test file");
             }
             let mut done = json!({ "guid": "g1", "totalBytes": 8, "receivedBytes": 8,
                                    "state": "completed" });
@@ -194,7 +197,8 @@ fn script_browser(mock: &MockCtrl, download: &Download, trigger: Trigger) {
     let folder: Arc<Mutex<Option<PathBuf>>> = Arc::default();
     let remembered = Arc::clone(&folder);
     mock.on("Browser.setDownloadBehavior", move |params| {
-        *remembered.lock().unwrap() = params["downloadPath"].as_str().map(PathBuf::from);
+        *remembered.lock().expect("acquire mutex lock") =
+            params["downloadPath"].as_str().map(PathBuf::from);
         Ok(json!({}))
     });
     let (browser, download) = (mock.clone(), download.clone());
@@ -268,7 +272,7 @@ fn fetching_scripts(mock: &MockCtrl) -> Vec<String> {
 #[test_log::test(tokio::test)]
 async fn downloading_a_url_tells_the_browser_where_to_save_and_returns_the_saved_file() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(
         &mock,
         &Download::completing("report.csv", "a,b\n1,2\n"),
@@ -278,11 +282,14 @@ async fn downloading_a_url_tells_the_browser_where_to_save_and_returns_the_saved
     let saved = page
         .download_file("https://files.test/export?id=7", folder.path())
         .await
-        .unwrap();
+        .expect("download file should succeed");
 
     let dir = canonical(folder.path());
     assert_eq!(saved, dir.join("report.csv"));
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "a,b\n1,2\n");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "a,b\n1,2\n"
+    );
     assert_eq!(
         steps(&mock),
         ["choose the folder", "fetch"],
@@ -298,11 +305,13 @@ async fn downloading_a_url_tells_the_browser_where_to_save_and_returns_the_saved
 #[test_log::test(tokio::test)]
 async fn the_script_that_fetches_keeps_the_url_inside_its_string() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(&mock, &Download::completing("x.bin", "x"), Trigger::Fetch);
     let hostile = "https://files.test/a'); alert(1); ('</script>\u{2028}";
 
-    page.download_file(hostile, folder.path()).await.unwrap();
+    page.download_file(hostile, folder.path())
+        .await
+        .expect("download file should succeed");
 
     let scripts = fetching_scripts(&mock);
     assert_eq!(scripts.len(), 1);
@@ -317,7 +326,7 @@ async fn the_script_that_fetches_keeps_the_url_inside_its_string() {
 #[test_log::test(tokio::test)]
 async fn without_a_reported_path_the_file_is_the_suggested_name_in_the_folder() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     let mut download = Download::completing("notes.txt", "hello");
     download.reports_path = false;
     script_browser(&mock, &download, Trigger::Fetch);
@@ -325,7 +334,7 @@ async fn without_a_reported_path_the_file_is_the_suggested_name_in_the_folder() 
     let saved = page
         .download_file("https://files.test/notes", folder.path())
         .await
-        .unwrap();
+        .expect("download file should succeed");
 
     assert_eq!(saved, canonical(folder.path()).join("notes.txt"));
 }
@@ -333,7 +342,7 @@ async fn without_a_reported_path_the_file_is_the_suggested_name_in_the_folder() 
 #[test_log::test(tokio::test)]
 async fn a_name_that_would_leave_the_folder_is_refused() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     let mut download = Download::completing("../escape.txt", "x");
     download.reports_path = false;
     download.contents = None;
@@ -353,7 +362,7 @@ async fn a_name_that_would_leave_the_folder_is_refused() {
 #[test_log::test(tokio::test)]
 async fn a_download_the_browser_says_finished_but_left_no_file_for_is_an_error() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     let mut download = Download::completing("ghost.bin", "");
     download.contents = None;
     script_browser(&mock, &download, Trigger::Fetch);
@@ -372,23 +381,29 @@ async fn a_download_the_browser_says_finished_but_left_no_file_for_is_an_error()
 #[test_log::test(tokio::test)]
 async fn the_path_the_browser_reports_is_returned_even_when_it_is_not_the_suggested_name() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(
         &mock,
         &Download::completing("data.csv", "second"),
         Trigger::Fetch,
     );
-    fs::write(folder.path().join("data.csv"), "first").unwrap();
+    fs::write(folder.path().join("data.csv"), "first").expect("write test file");
 
     let saved = page
         .download_file("https://files.test/data", folder.path())
         .await
-        .unwrap();
+        .expect("download file should succeed");
 
-    assert_eq!(saved.file_name().unwrap(), "data (1).csv");
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "second");
     assert_eq!(
-        fs::read_to_string(folder.path().join("data.csv")).unwrap(),
+        saved.file_name().expect("path should have file name"),
+        "data (1).csv"
+    );
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "second"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.path().join("data.csv")).expect("read file to string"),
         "first"
     );
 }
@@ -396,7 +411,7 @@ async fn the_path_the_browser_reports_is_returned_even_when_it_is_not_the_sugges
 #[test_log::test(tokio::test)]
 async fn a_download_the_browser_cancels_is_reported_as_failed() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     let download = Download::completing("big.iso", "").ending(Ending::Cancelled);
     script_browser(&mock, &download, Trigger::Fetch);
 
@@ -414,7 +429,7 @@ async fn a_download_the_browser_cancels_is_reported_as_failed() {
 #[test_log::test(tokio::test)]
 async fn a_download_that_never_begins_times_out_naming_the_address() {
     let (page, _mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
 
     let error = page
         .download_file("https://files.test/never", folder.path())
@@ -431,7 +446,7 @@ async fn a_download_that_never_begins_times_out_naming_the_address() {
 #[test_log::test(tokio::test)]
 async fn a_download_that_never_finishes_times_out_and_says_it_began() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     let download = Download::completing("slow.bin", "").ending(Ending::NeverFinishes);
     script_browser(&mock, &download, Trigger::Fetch);
 
@@ -452,9 +467,9 @@ async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(30));
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     mock.on("Runtime.evaluate", |_| {
         Ok(exception("Error: HTTP 404 Not Found"))
     });
@@ -479,7 +494,10 @@ async fn a_page_that_cannot_fetch_the_url_fails_at_once_with_the_reason() {
 #[tokio::test(start_paused = true)]
 async fn assert_downloaded_file_uses_virtual_tokio_clock_when_paused() {
     let (browser, _mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     let wall = std::time::Instant::now();
     let started = tokio::time::Instant::now();
 
@@ -503,7 +521,7 @@ async fn assert_downloaded_file_uses_virtual_tokio_clock_when_paused() {
 #[test_log::test(tokio::test)]
 async fn saving_a_file_as_a_path_names_the_file_and_returns_that_path() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(
         &mock,
         &Download::completing("server-name.csv", "rows"),
@@ -514,13 +532,16 @@ async fn saving_a_file_as_a_path_names_the_file_and_returns_that_path() {
     let saved = page
         .save_file_as("https://files.test/data", &target)
         .await
-        .unwrap();
+        .expect("save file as should succeed");
 
     assert_eq!(
         saved,
         canonical(folder.path()).join("exports").join("renamed.csv")
     );
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "rows");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "rows"
+    );
     let scripts = fetching_scripts(&mock);
     assert_eq!(scripts.len(), 1);
     let script = &scripts[0];
@@ -533,21 +554,24 @@ async fn saving_a_file_as_a_path_names_the_file_and_returns_that_path() {
 #[test_log::test(tokio::test)]
 async fn saving_over_a_file_replaces_it_whatever_name_the_browser_gave_the_new_one() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(&mock, &Download::completing("x.csv", "new"), Trigger::Fetch);
     let target = folder.path().join("renamed.csv");
-    fs::write(&target, "old").unwrap();
+    fs::write(&target, "old").expect("write test file");
 
     let saved = page
         .save_file_as("https://files.test/data", &target)
         .await
-        .unwrap();
+        .expect("save file as should succeed");
 
     assert_eq!(saved, canonical(&target));
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "new");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "new"
+    );
     let names: Vec<_> = fs::read_dir(folder.path())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
+        .expect("read directory")
+        .map(|entry| entry.expect("entry should succeed").file_name())
         .collect();
     assert_eq!(
         names,
@@ -575,7 +599,7 @@ async fn a_path_with_no_file_name_is_refused_before_the_browser_is_asked() {
 #[test_log::test(tokio::test)]
 async fn clicking_a_link_downloads_what_the_browser_saves() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     script_browser(
         &mock,
         &Download::completing("invoice.pdf", "%PDF"),
@@ -585,10 +609,13 @@ async fn clicking_a_link_downloads_what_the_browser_saves() {
     let saved = page
         .download_by_click("#download", folder.path())
         .await
-        .unwrap();
+        .expect("download by click should succeed");
 
     assert_eq!(saved, canonical(folder.path()).join("invoice.pdf"));
-    assert_eq!(fs::read_to_string(&saved).unwrap(), "%PDF");
+    assert_eq!(
+        fs::read_to_string(&saved).expect("read file to string"),
+        "%PDF"
+    );
     assert_eq!(
         steps(&mock),
         ["choose the folder", "click"],
@@ -599,7 +626,7 @@ async fn clicking_a_link_downloads_what_the_browser_saves() {
 #[test_log::test(tokio::test)]
 async fn a_click_that_starts_no_download_times_out_naming_the_selector() {
     let (page, mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     // A download is scripted, but never triggered: nothing is a download link.
     script_browser(&mock, &Download::completing("a.bin", "x"), Trigger::Click);
     mock.on("Input.dispatchMouseEvent", |_| Ok(json!({})));
@@ -619,21 +646,21 @@ async fn a_click_that_starts_no_download_times_out_naming_the_selector() {
 #[tokio::test(start_paused = true)]
 async fn a_downloaded_file_is_found_in_the_folder_downloads_go_to() {
     let (page, _mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     page.browser()
         .set_download_dir(folder.path())
         .await
-        .unwrap();
+        .expect("set download dir should succeed");
     let late = folder.path().join("late.txt");
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
-        fs::write(late, "arrived").unwrap();
+        fs::write(late, "arrived").expect("write test file");
     });
 
     let found = page
         .assert_downloaded_file("late.txt", Duration::from_secs(5))
         .await
-        .unwrap();
+        .expect("assert downloaded file should succeed");
 
     assert_eq!(found, canonical(folder.path()).join("late.txt"));
 }
@@ -641,13 +668,13 @@ async fn a_downloaded_file_is_found_in_the_folder_downloads_go_to() {
 #[test_log::test(tokio::test)]
 async fn a_file_that_does_not_arrive_times_out_naming_it_and_the_folder() {
     let (page, _mock) = quick_page().await;
-    let folder = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().expect("create temp directory");
     page.browser()
         .set_download_dir(folder.path())
         .await
-        .unwrap();
+        .expect("set download dir should succeed");
     // The browser's unfinished file does not count.
-    fs::write(folder.path().join("half.zip.crdownload"), "partial").unwrap();
+    fs::write(folder.path().join("half.zip.crdownload"), "partial").expect("write test file");
 
     let error = page
         .assert_downloaded_file("half.zip", Duration::from_millis(200))

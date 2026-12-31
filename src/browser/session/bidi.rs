@@ -77,6 +77,153 @@ fn format_bidi_log_error(entry: &LogEntryAdded) -> Option<String> {
 /// Default capacity for asynchronous BiDi event streaming channels.
 pub const DEFAULT_BIDI_BUFFER_SIZE: usize = 256;
 
+/// Typed URL matching rule for WebDriver BiDi network interception (`network.UrlPattern`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BidiUrlPattern {
+    /// Exact URL string match (`{ "type": "string", "pattern": ... }`).
+    String(String),
+    /// Component-level URL pattern (`{ "type": "pattern", ... }`).
+    Pattern {
+        /// Optional URL scheme without `:` (for example `"https"`).
+        protocol: Option<String>,
+        /// Optional host name (for example `"example.com"`).
+        hostname: Option<String>,
+        /// Optional port string (for example `"8443"`).
+        port: Option<String>,
+        /// Optional path pattern (for example `"/api/*"`).
+        pathname: Option<String>,
+        /// Optional query string without leading `?`.
+        search: Option<String>,
+    },
+}
+
+impl BidiUrlPattern {
+    /// Creates an exact URL string pattern.
+    #[must_use]
+    pub fn string(pattern: impl Into<String>) -> Self {
+        Self::String(pattern.into())
+    }
+
+    /// Creates an empty component-level URL pattern that matches any URL until
+    /// narrowed with [`with_protocol`](Self::with_protocol),
+    /// [`with_hostname`](Self::with_hostname), [`with_port`](Self::with_port),
+    /// [`with_pathname`](Self::with_pathname), or [`with_search`](Self::with_search).
+    #[must_use]
+    pub const fn pattern() -> Self {
+        Self::Pattern {
+            protocol: None,
+            hostname: None,
+            port: None,
+            pathname: None,
+            search: None,
+        }
+    }
+
+    /// Sets the `protocol` component on a [`Self::Pattern`] (converting `String` if needed).
+    #[must_use]
+    pub fn with_protocol(self, protocol: impl Into<String>) -> Self {
+        let mut pat = self.into_pattern();
+        if let Self::Pattern { protocol: slot, .. } = &mut pat {
+            *slot = Some(protocol.into());
+        }
+        pat
+    }
+
+    /// Sets the `hostname` component on a [`Self::Pattern`] (converting `String` if needed).
+    #[must_use]
+    pub fn with_hostname(self, hostname: impl Into<String>) -> Self {
+        let mut pat = self.into_pattern();
+        if let Self::Pattern { hostname: slot, .. } = &mut pat {
+            *slot = Some(hostname.into());
+        }
+        pat
+    }
+
+    /// Sets the `port` component on a [`Self::Pattern`] (converting `String` if needed).
+    #[must_use]
+    pub fn with_port(self, port: impl Into<String>) -> Self {
+        let mut pat = self.into_pattern();
+        if let Self::Pattern { port: slot, .. } = &mut pat {
+            *slot = Some(port.into());
+        }
+        pat
+    }
+
+    /// Sets the `pathname` component on a [`Self::Pattern`] (converting `String` if needed).
+    #[must_use]
+    pub fn with_pathname(self, pathname: impl Into<String>) -> Self {
+        let mut pat = self.into_pattern();
+        if let Self::Pattern { pathname: slot, .. } = &mut pat {
+            *slot = Some(pathname.into());
+        }
+        pat
+    }
+
+    /// Sets the `search` component on a [`Self::Pattern`] (converting `String` if needed).
+    #[must_use]
+    pub fn with_search(self, search: impl Into<String>) -> Self {
+        let mut pat = self.into_pattern();
+        if let Self::Pattern { search: slot, .. } = &mut pat {
+            *slot = Some(search.into());
+        }
+        pat
+    }
+
+    fn into_pattern(self) -> Self {
+        match self {
+            pattern @ Self::Pattern { .. } => pattern,
+            Self::String(_) => Self::pattern(),
+        }
+    }
+
+    /// Encodes this rule into the W3C WebDriver BiDi `network.UrlPattern` JSON shape.
+    #[must_use]
+    pub(crate) fn to_bidi_value(&self) -> Value {
+        match self {
+            Self::String(pattern) => json!({ "type": "string", "pattern": pattern }),
+            Self::Pattern {
+                protocol,
+                hostname,
+                port,
+                pathname,
+                search,
+            } => {
+                let mut map = serde_json::Map::new();
+                map.insert("type".to_owned(), Value::String("pattern".to_owned()));
+                if let Some(value) = protocol {
+                    map.insert("protocol".to_owned(), Value::String(value.clone()));
+                }
+                if let Some(value) = hostname {
+                    map.insert("hostname".to_owned(), Value::String(value.clone()));
+                }
+                if let Some(value) = port {
+                    map.insert("port".to_owned(), Value::String(value.clone()));
+                }
+                if let Some(value) = pathname {
+                    map.insert("pathname".to_owned(), Value::String(value.clone()));
+                }
+                if let Some(value) = search {
+                    map.insert("search".to_owned(), Value::String(value.clone()));
+                }
+                Value::Object(map)
+            }
+        }
+    }
+}
+
+impl From<String> for BidiUrlPattern {
+    fn from(pattern: String) -> Self {
+        Self::String(pattern)
+    }
+}
+
+impl From<&str> for BidiUrlPattern {
+    fn from(pattern: &str) -> Self {
+        Self::String(pattern.to_owned())
+    }
+}
+
 /// A network lifecycle event received over WebDriver BiDi.
 ///
 /// Encapsulates the various network lifecycle stages defined by the W3C WebDriver BiDi
@@ -647,12 +794,18 @@ impl BrowserSession {
     /// Returns [`SeleniumBaseError`] if registering the intercept fails.
     pub async fn bidi_add_intercept(
         &self,
-        phases: Vec<InterceptPhase>,
-        url_patterns: Option<Vec<Value>>,
+        phases: impl IntoIterator<Item = InterceptPhase>,
+        url_patterns: Option<Vec<BidiUrlPattern>>,
     ) -> Result<InterceptGuard, SeleniumBaseError> {
         let bidi = self.bidi().await?;
+        let raw_patterns = url_patterns.map(|patterns| {
+            patterns
+                .iter()
+                .map(BidiUrlPattern::to_bidi_value)
+                .collect::<Vec<_>>()
+        });
         bidi.network()
-            .add_intercept(phases, url_patterns)
+            .add_intercept(phases.into_iter().collect(), raw_patterns)
             .await
             .map_err(Into::into)
     }
@@ -1201,7 +1354,8 @@ mod tests {
             },
             "timestamp": 1_700_000_000_800_u64,
         });
-        let resp: ResponseCompleted = serde_json::from_value(raw_resp).unwrap();
+        let resp: ResponseCompleted =
+            serde_json::from_value(raw_resp).expect("deserialize JSON value");
         tx.send(resp.into()).await.expect("channel send succeeds");
 
         let received = rx.recv().await.expect("receives event");
@@ -1643,6 +1797,33 @@ mod tests {
             3
         );
         session.quit().await.expect("quits mock session");
+    }
+
+    #[test]
+    fn bidi_url_pattern_serializes_string_and_pattern_variants() {
+        let exact: BidiUrlPattern = "https://example.com/api".into();
+        assert_eq!(
+            exact.to_bidi_value(),
+            json!({ "type": "string", "pattern": "https://example.com/api" })
+        );
+
+        let structured = BidiUrlPattern::pattern()
+            .with_protocol("https")
+            .with_hostname("api.example.com")
+            .with_port("443")
+            .with_pathname("/v1/*")
+            .with_search("token=1");
+        assert_eq!(
+            structured.to_bidi_value(),
+            json!({
+                "type": "pattern",
+                "protocol": "https",
+                "hostname": "api.example.com",
+                "port": "443",
+                "pathname": "/v1/*",
+                "search": "token=1"
+            })
+        );
     }
 
     #[test]

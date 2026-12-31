@@ -474,15 +474,104 @@ fn save_registry(store_dir: &Path, registry: &PluginRegistry) -> Result<(), Plug
     fs::write(&path, format!("{json}\n")).map_err(|source| PluginManagerError::Io { path, source })
 }
 
+/// Whether [`directory_info`] creates missing plugin store directories and registry files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DirectoryPolicy {
+    /// Inspect only without modifying the filesystem.
+    #[default]
+    InspectOnly,
+    /// Create `installed/` and `registry.json` if missing.
+    CreateIfMissing,
+}
+
+impl DirectoryPolicy {
+    /// Converts a boolean `--ensure` flag into a [`DirectoryPolicy`].
+    #[must_use]
+    pub const fn from_ensure(ensure: bool) -> Self {
+        if ensure {
+            Self::CreateIfMissing
+        } else {
+            Self::InspectOnly
+        }
+    }
+
+    /// Returns `true` when missing directories should be created.
+    #[must_use]
+    pub const fn should_create(self) -> bool {
+        matches!(self, Self::CreateIfMissing)
+    }
+}
+
+/// Overwrite behavior when installing a plugin that already exists in the store.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum InstallPolicy {
+    /// Fail with [`PluginManagerError::AlreadyInstalled`] if the name already exists.
+    #[default]
+    FailIfExists,
+    /// Replace any previously installed plugin with the same name.
+    Overwrite,
+}
+
+impl InstallPolicy {
+    /// Converts a boolean `--force` flag into an [`InstallPolicy`].
+    #[must_use]
+    pub const fn from_force(force: bool) -> Self {
+        if force {
+            Self::Overwrite
+        } else {
+            Self::FailIfExists
+        }
+    }
+
+    /// Returns `true` when overwriting an existing installation is permitted.
+    #[must_use]
+    pub const fn allows_overwrite(self) -> bool {
+        matches!(self, Self::Overwrite)
+    }
+}
+
+/// Activation state for a managed or built-in catalog plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PluginState {
+    /// Plugin is enabled.
+    Enabled,
+    /// Plugin is disabled.
+    Disabled,
+}
+
+impl PluginState {
+    /// Converts a boolean enabled flag into a [`PluginState`].
+    #[must_use]
+    pub const fn from_enabled(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+
+    /// Returns `true` when enabled.
+    #[must_use]
+    pub const fn is_enabled(self) -> bool {
+        matches!(self, Self::Enabled)
+    }
+}
+
 /// Inspects `store_dir` and optionally initializes `installed/` and `registry.json`.
 ///
 /// # Errors
 ///
 /// Returns [`PluginManagerError::Io`] or [`PluginManagerError::InvalidRegistry`].
-pub fn directory_info(store_dir: &Path, ensure: bool) -> Result<DirectoryInfo, PluginManagerError> {
+pub fn directory_info(
+    store_dir: &Path,
+    policy: DirectoryPolicy,
+) -> Result<DirectoryInfo, PluginManagerError> {
     let installed_dir = store_dir.join(INSTALLED_SUBDIR);
     let registry_path = store_dir.join(REGISTRY_FILE);
-    if ensure {
+    if policy.should_create() {
         fs::create_dir_all(&installed_dir).map_err(|source| PluginManagerError::Io {
             path: installed_dir.clone(),
             source,
@@ -507,12 +596,12 @@ pub fn directory_info(store_dir: &Path, ensure: bool) -> Result<DirectoryInfo, P
 /// # Errors
 ///
 /// Returns [`PluginManagerError`] if the source is missing, the name is invalid,
-/// the plugin is already installed (without `force`), or `git` fails.
+/// the plugin is already installed under [`InstallPolicy::FailIfExists`], or `git` fails.
 pub fn install_plugin(
     store_dir: &Path,
     source: &str,
     name_override: Option<&str>,
-    force: bool,
+    policy: InstallPolicy,
 ) -> Result<InstallOutcome, PluginManagerError> {
     let trimmed = source.trim();
     if trimmed.is_empty() {
@@ -546,7 +635,7 @@ pub fn install_plugin(
                 reason: "could not determine plugin name from local path".to_owned(),
             })?;
         let name = validate_name(&raw_name)?;
-        if registry.plugins.contains_key(&name) && !force {
+        if registry.plugins.contains_key(&name) && !policy.allows_overwrite() {
             return Err(PluginManagerError::AlreadyInstalled(name));
         }
 
@@ -590,7 +679,7 @@ pub fn install_plugin(
     let (remote_url, subpath, default_name) = resolve_remote_source(trimmed)?;
     let raw_name = name_override.unwrap_or(&default_name);
     let name = validate_name(raw_name)?;
-    if registry.plugins.contains_key(&name) && !force {
+    if registry.plugins.contains_key(&name) && !policy.allows_overwrite() {
         return Err(PluginManagerError::AlreadyInstalled(name));
     }
 
@@ -677,8 +766,9 @@ pub fn uninstall_plugin(store_dir: &Path, raw_name: &str) -> Result<PathBuf, Plu
 pub fn set_plugin_enabled(
     store_dir: &Path,
     raw_name: &str,
-    enabled: bool,
+    state: PluginState,
 ) -> Result<String, PluginManagerError> {
+    let enabled = state.is_enabled();
     let name = validate_name(raw_name)?;
     let mut registry = load_registry(store_dir)?;
     if let Some(entry) = registry.plugins.get_mut(&name) {
@@ -1457,76 +1547,96 @@ mod tests {
     use super::*;
 
     fn create_sample_local_plugin(dir: &Path, name: &str, version: &str) {
-        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::create_dir_all(dir.join("src")).expect("create directory");
         fs::write(
             dir.join("Cargo.toml"),
             format!(
                 "[package]\nname = \"{name}\"\nversion = \"{version}\"\ndescription = \"Sample local plugin\"\n"
             ),
         )
-        .unwrap();
+        .expect("write test file");
         fs::write(
             dir.join("src/lib.rs"),
             "pub fn ping() -> &'static str { \"ok\" }\n",
         )
-        .unwrap();
+        .expect("write test file");
     }
 
     #[test]
     fn install_disable_enable_upgrade_and_uninstall_local_plugin() {
-        let store = tempfile::tempdir().unwrap();
-        let src_dir = tempfile::tempdir().unwrap();
+        let store = tempfile::tempdir().expect("create temp directory");
+        let src_dir = tempfile::tempdir().expect("create temp directory");
         let plugin_src = src_dir.path().join("demo-plug");
         create_sample_local_plugin(&plugin_src, "demo-plug", "0.1.0");
 
-        let info_before = directory_info(store.path(), true).unwrap();
+        let info_before = directory_info(store.path(), DirectoryPolicy::CreateIfMissing)
+            .expect("directory info should succeed");
         assert!(info_before.exists);
         assert_eq!(info_before.installed_count, 0);
 
-        let installed =
-            install_plugin(store.path(), &plugin_src.display().to_string(), None, false).unwrap();
+        let installed = install_plugin(
+            store.path(),
+            &plugin_src.display().to_string(),
+            None,
+            InstallPolicy::FailIfExists,
+        )
+        .expect("install plugin should succeed");
         assert_eq!(installed.plugin.name, "demo-plug");
         assert!(installed.plugin.enabled);
         assert!(installed.plugin.installed_path.join("src/lib.rs").is_file());
 
-        set_plugin_enabled(store.path(), "demo-plug", false).unwrap();
-        let reg = load_registry(store.path()).unwrap();
+        set_plugin_enabled(store.path(), "demo-plug", PluginState::Disabled)
+            .expect("set plugin enabled should succeed");
+        let reg = load_registry(store.path()).expect("load registry should succeed");
         assert!(!reg.plugins["demo-plug"].enabled);
 
-        set_plugin_enabled(store.path(), "demo-plug", true).unwrap();
-        let reg = load_registry(store.path()).unwrap();
+        set_plugin_enabled(store.path(), "demo-plug", PluginState::Enabled)
+            .expect("set plugin enabled should succeed");
+        let reg = load_registry(store.path()).expect("load registry should succeed");
         assert!(reg.plugins["demo-plug"].enabled);
 
         create_sample_local_plugin(&plugin_src, "demo-plug", "0.2.0");
-        let upgraded = upgrade_plugins(store.path(), Some("demo-plug")).unwrap();
+        let upgraded = upgrade_plugins(store.path(), Some("demo-plug"))
+            .expect("upgrade plugins should succeed");
         assert_eq!(upgraded.len(), 1);
         assert_eq!(upgraded[0].version, "0.2.0");
 
-        let section = format_installed_section(store.path()).unwrap().unwrap();
+        let section = format_installed_section(store.path())
+            .expect("format installed section should succeed")
+            .expect("inner value should be present");
         assert!(section.contains("demo-plug"));
         assert!(section.contains("0.2.0"));
 
-        let removed_path = uninstall_plugin(store.path(), "demo-plug").unwrap();
+        let removed_path =
+            uninstall_plugin(store.path(), "demo-plug").expect("uninstall plugin should succeed");
         assert!(!removed_path.exists());
-        assert!(load_registry(store.path()).unwrap().plugins.is_empty());
+        assert!(
+            load_registry(store.path())
+                .expect("load registry should succeed")
+                .plugins
+                .is_empty()
+        );
     }
 
     #[test]
     fn search_finds_catalog_and_installed_plugins() {
-        let store = tempfile::tempdir().unwrap();
-        let hits = search_plugins(store.path(), Some("owasp")).unwrap();
+        let store = tempfile::tempdir().expect("create temp directory");
+        let hits =
+            search_plugins(store.path(), Some("owasp")).expect("search plugins should succeed");
         assert!(
             hits.iter().any(|hit| hit.name == "owasp" && !hit.installed),
             "{hits:?}"
         );
-        let zap_hits = search_plugins(store.path(), Some("zap")).unwrap();
+        let zap_hits =
+            search_plugins(store.path(), Some("zap")).expect("search plugins should succeed");
         assert!(
             zap_hits
                 .iter()
                 .any(|hit| hit.name == "zap" && !hit.installed),
             "{zap_hits:?}"
         );
-        let burp_hits = search_plugins(store.path(), Some("burp")).unwrap();
+        let burp_hits =
+            search_plugins(store.path(), Some("burp")).expect("search plugins should succeed");
         assert!(
             burp_hits
                 .iter()
@@ -1564,7 +1674,7 @@ mod tests {
         assert!(burp.summary.contains("Burp"), "{:?}", burp.summary);
 
         assert_eq!(
-            resolve_remote_source("owasp").unwrap(),
+            resolve_remote_source("owasp").expect("resolve remote source should succeed"),
             (
                 OFFICIAL_PLUGINS_REPO.to_owned(),
                 Some("plugins/community/owasp".to_owned()),
@@ -1572,7 +1682,7 @@ mod tests {
             )
         );
         assert_eq!(
-            resolve_remote_source("zap").unwrap(),
+            resolve_remote_source("zap").expect("resolve remote source should succeed"),
             (
                 OFFICIAL_PLUGINS_REPO.to_owned(),
                 Some("plugins/community/zap".to_owned()),
@@ -1580,7 +1690,7 @@ mod tests {
             )
         );
         assert_eq!(
-            resolve_remote_source("burp").unwrap(),
+            resolve_remote_source("burp").expect("resolve remote source should succeed"),
             (
                 OFFICIAL_PLUGINS_REPO.to_owned(),
                 Some("plugins/community/burp".to_owned()),
@@ -1598,14 +1708,20 @@ mod tests {
 
     #[test]
     fn verify_and_sync_detect_drift_missing_files_and_untracked_dirs() {
-        let store = tempfile::tempdir().unwrap();
-        let src_dir = tempfile::tempdir().unwrap();
+        let store = tempfile::tempdir().expect("create temp directory");
+        let src_dir = tempfile::tempdir().expect("create temp directory");
         let plugin_src = src_dir.path().join("alpha");
         create_sample_local_plugin(&plugin_src, "alpha", "0.1.0");
 
-        install_plugin(store.path(), &plugin_src.display().to_string(), None, false).unwrap();
+        install_plugin(
+            store.path(),
+            &plugin_src.display().to_string(),
+            None,
+            InstallPolicy::FailIfExists,
+        )
+        .expect("install plugin should succeed");
 
-        let clean = verify_plugins(store.path(), None).unwrap();
+        let clean = verify_plugins(store.path(), None).expect("verify plugins should succeed");
         assert!(clean.is_clean(), "{clean:?}");
         assert_eq!(clean.plugins.len(), 1);
         assert!(clean.plugins[0].ok);
@@ -1613,15 +1729,15 @@ mod tests {
         // Drop an untracked plugin folder inside installed/ and delete alpha's copy.
         let orphan = store.path().join("installed").join("beta");
         create_sample_local_plugin(&orphan, "beta", "0.3.0");
-        fs::remove_dir_all(store.path().join("installed").join("alpha")).unwrap();
+        fs::remove_dir_all(store.path().join("installed").join("alpha")).expect("remove directory");
 
-        let broken = verify_plugins(store.path(), None).unwrap();
+        let broken = verify_plugins(store.path(), None).expect("verify plugins should succeed");
         assert!(!broken.is_clean());
         assert!(!broken.plugins[0].ok);
         assert_eq!(broken.untracked_dirs, ["beta"]);
 
         // Sync without prune restores alpha from its local source and registers beta.
-        let synced = sync_plugins(store.path(), None, false).unwrap();
+        let synced = sync_plugins(store.path(), None, false).expect("sync plugins should succeed");
         assert!(
             synced
                 .entries
@@ -1636,12 +1752,16 @@ mod tests {
                 .any(|entry| entry.name == "beta" && entry.action == "registered"),
             "{synced:?}"
         );
-        assert!(verify_plugins(store.path(), None).unwrap().is_clean());
+        assert!(
+            verify_plugins(store.path(), None)
+                .expect("verify plugins should succeed")
+                .is_clean()
+        );
 
         // Sync with prune removes untracked directories.
         let stray = store.path().join("installed").join("stray");
-        fs::create_dir_all(&stray).unwrap();
-        let pruned = sync_plugins(store.path(), None, true).unwrap();
+        fs::create_dir_all(&stray).expect("create directory");
+        let pruned = sync_plugins(store.path(), None, true).expect("sync plugins should succeed");
         assert!(
             pruned
                 .entries

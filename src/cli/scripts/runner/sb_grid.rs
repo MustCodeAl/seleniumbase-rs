@@ -648,17 +648,17 @@ mod tests {
                 then.status(200).body(body.clone());
             })
             .await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let jar = download_server_from(&server.base_url(), Some("4.99.0"), dir.path())
             .await
-            .unwrap();
+            .expect("download server from should succeed");
 
         release.assert_async().await;
         assert_eq!(jar.path, dir.path().join("selenium-server-4.99.0.jar"));
         assert!(!jar.verified && !jar.reused, "no hash is pinned for 4.99.0");
         assert_eq!(jar.sha256, sha256_hex(&body));
-        assert_eq!(std::fs::read(&jar.path).unwrap(), body);
+        assert_eq!(std::fs::read(&jar.path).expect("read file bytes"), body);
     }
 
     #[test_log::test(tokio::test)]
@@ -673,17 +673,22 @@ mod tests {
                 then.status(200).body("not the jar GitHub lists");
             })
             .await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let error = download_server_from(&server.base_url(), None, dir.path())
             .await
-            .unwrap_err()
+            .expect_err("download server from should fail")
             .to_string();
 
         release.assert_async().await;
         assert!(error.contains("not the pinned"), "{error}");
         assert!(error.contains(SERVER_SHA256), "{error}");
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[test_log::test(tokio::test)]
@@ -698,11 +703,11 @@ mod tests {
                 then.status(404);
             })
             .await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let error = download_server_from(&server.base_url(), Some("4.98.0"), dir.path())
             .await
-            .unwrap_err()
+            .expect_err("download server from should fail")
             .to_string();
 
         release.assert_async().await;
@@ -711,7 +716,12 @@ mod tests {
             "{error}"
         );
         assert!(error.contains("404"), "{error}");
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     fn jar_server(body: &[u8]) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
@@ -719,10 +729,13 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let address = listener.local_addr().unwrap();
-        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        listener
+            .set_nonblocking(true)
+            .expect("configure non-blocking socket");
+        let address = listener.local_addr().expect("read local socket address");
+        let listener = tokio::net::TcpListener::from_std(listener)
+            .expect("TcpListener::from_std should succeed");
         let hits = Arc::new(AtomicUsize::new(0));
         let (counter, body) = (Arc::clone(&hits), body.to_vec());
         tokio::spawn(async move {
@@ -757,29 +770,31 @@ mod tests {
     async fn a_download_that_matches_its_hash_is_saved_and_verified() {
         let body = b"pretend this is a jar".to_vec();
         let (url, _) = jar_server(&body);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir
             .path()
             .join("downloaded_drivers/selenium-server-4.99.0.jar");
         let hash = sha256_hex(&body);
 
-        let jar = fetch_jar(&url, &dest, Some(&hash), 1024).await.unwrap();
+        let jar = fetch_jar(&url, &dest, Some(&hash), 1024)
+            .await
+            .expect("fetch jar should succeed");
 
         assert_eq!(jar.path, dest);
         assert_eq!(jar.sha256, hash);
         assert!(jar.verified && !jar.reused);
-        assert_eq!(std::fs::read(&dest).unwrap(), body);
+        assert_eq!(std::fs::read(&dest).expect("read file bytes"), body);
     }
 
     #[tokio::test]
     async fn a_download_that_does_not_match_its_hash_is_not_saved() {
         let (url, _) = jar_server(b"something else");
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("selenium-server-4.99.0.jar");
 
         let error = fetch_jar(&url, &dest, Some(&sha256_hex(b"the real jar")), 1024)
             .await
-            .unwrap_err()
+            .expect_err("fetch jar should fail")
             .to_string();
 
         assert!(error.contains("not the pinned"), "{error}");
@@ -787,35 +802,44 @@ mod tests {
             !dest.exists(),
             "a jar that fails its check must not be left behind"
         );
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[tokio::test]
     async fn a_version_without_a_pinned_hash_reports_its_hash_as_not_verified() {
         let body = b"another release".to_vec();
         let (url, _) = jar_server(&body);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("selenium-server-4.1.0.jar");
 
-        let jar = fetch_jar(&url, &dest, None, 1024).await.unwrap();
+        let jar = fetch_jar(&url, &dest, None, 1024)
+            .await
+            .expect("fetch jar should succeed");
 
         assert!(!jar.verified && !jar.reused);
         assert_eq!(jar.sha256, sha256_hex(&body));
-        assert_eq!(std::fs::read(&dest).unwrap(), body);
+        assert_eq!(std::fs::read(&dest).expect("read file bytes"), body);
     }
 
     #[tokio::test]
     async fn a_jar_that_is_there_already_is_not_downloaded_again() {
         let body = b"the jar".to_vec();
         let (url, hits) = jar_server(&body);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("selenium-server-4.99.0.jar");
-        std::fs::write(&dest, &body).unwrap();
+        std::fs::write(&dest, &body).expect("write test file");
 
         let pinned = fetch_jar(&url, &dest, Some(&sha256_hex(&body)), 1024)
             .await
-            .unwrap();
-        let unpinned = fetch_jar(&url, &dest, None, 1024).await.unwrap();
+            .expect("fetch jar should succeed");
+        let unpinned = fetch_jar(&url, &dest, None, 1024)
+            .await
+            .expect("fetch jar should succeed");
 
         assert!(pinned.reused && pinned.verified);
         assert!(unpinned.reused && !unpinned.verified);
@@ -826,28 +850,28 @@ mod tests {
     async fn a_pinned_jar_that_is_damaged_is_downloaded_again() {
         let body = b"the real jar".to_vec();
         let (url, hits) = jar_server(&body);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("selenium-server-4.99.0.jar");
-        std::fs::write(&dest, b"half a jar").unwrap();
+        std::fs::write(&dest, b"half a jar").expect("write test file");
 
         let jar = fetch_jar(&url, &dest, Some(&sha256_hex(&body)), 1024)
             .await
-            .unwrap();
+            .expect("fetch jar should succeed");
 
         assert!(!jar.reused && jar.verified);
-        assert_eq!(std::fs::read(&dest).unwrap(), body);
+        assert_eq!(std::fs::read(&dest).expect("read file bytes"), body);
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
     async fn a_download_over_the_size_limit_is_refused() {
         let (url, _) = jar_server(&[7_u8; 2048]);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("selenium-server-4.99.0.jar");
 
         let error = fetch_jar(&url, &dest, None, 1024)
             .await
-            .unwrap_err()
+            .expect_err("fetch jar should fail")
             .to_string();
 
         assert!(error.contains("larger than 1024 bytes"), "{error}");
@@ -856,9 +880,17 @@ mod tests {
 
     #[test]
     fn only_selenium_four_releases_can_be_asked_for() {
-        assert_eq!(server_version("4.51.0").unwrap(), "4.51.0");
-        assert_eq!(server_version("4.9.12").unwrap(), "4.9.12");
-        let old = server_version("3.141.59").unwrap_err().to_string();
+        assert_eq!(
+            server_version("4.51.0").expect("server version should succeed"),
+            "4.51.0"
+        );
+        assert_eq!(
+            server_version("4.9.12").expect("server version should succeed"),
+            "4.9.12"
+        );
+        let old = server_version("3.141.59")
+            .expect_err("server version should fail")
+            .to_string();
         assert!(old.contains("Grid 3 is gone"), "{old}");
         for bad in [
             "4.51",
@@ -896,7 +928,7 @@ mod tests {
 
     #[test]
     fn the_newest_jar_is_the_highest_version_not_the_last_name() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for name in [
             "selenium-server-4.9.0.jar",
             "selenium-server-4.51.0.jar",
@@ -906,9 +938,10 @@ mod tests {
             "selenium-server-latest.jar",
             "chromedriver",
         ] {
-            std::fs::write(dir.path().join(name), b"x").unwrap();
+            std::fs::write(dir.path().join(name), b"x").expect("write test file");
         }
-        std::fs::create_dir(dir.path().join("selenium-server-4.99.0.jar")).unwrap();
+        std::fs::create_dir(dir.path().join("selenium-server-4.99.0.jar"))
+            .expect("create directory");
 
         assert_eq!(
             newest_downloaded_jar(dir.path()),
@@ -919,16 +952,17 @@ mod tests {
 
     #[test]
     fn a_downloaded_jar_is_used_only_when_nothing_else_names_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let downloaded = dir.path().join("selenium-server-4.2.0.jar");
-        std::fs::write(&downloaded, b"x").unwrap();
+        std::fs::write(&downloaded, b"x").expect("write test file");
 
         assert_eq!(
-            resolve_server_jar(None, None, dir.path()).unwrap(),
+            resolve_server_jar(None, None, dir.path()).expect("resolve server jar should succeed"),
             downloaded
         );
         assert_eq!(
-            resolve_server_jar(None, Some("env.jar".into()), dir.path()).unwrap(),
+            resolve_server_jar(None, Some("env.jar".into()), dir.path())
+                .expect("resolve server jar should succeed"),
             Path::new("env.jar")
         );
         assert_eq!(
@@ -937,11 +971,11 @@ mod tests {
                 Some("env.jar".into()),
                 dir.path()
             )
-            .unwrap(),
+            .expect("resolve server jar should succeed"),
             Path::new("flag.jar")
         );
         let error = resolve_server_jar(None, None, &dir.path().join("empty"))
-            .unwrap_err()
+            .expect_err("resolve server jar should fail")
             .to_string();
         assert!(error.contains("sbrs download server"), "{error}");
     }
@@ -949,16 +983,19 @@ mod tests {
     #[test]
 
     fn the_explicit_jar_beats_the_environment() {
-        let jar = resolve_jar(Some(Path::new("a.jar")), Some("b.jar".into())).unwrap();
+        let jar = resolve_jar(Some(Path::new("a.jar")), Some("b.jar".into()))
+            .expect("resolve jar should succeed");
         assert_eq!(jar, Path::new("a.jar"));
-        let from_env = resolve_jar(None, Some("b.jar".into())).unwrap();
+        let from_env = resolve_jar(None, Some("b.jar".into())).expect("resolve jar should succeed");
         assert_eq!(from_env, Path::new("b.jar"));
     }
 
     #[test]
     fn no_jar_is_an_error_that_says_nothing_is_downloaded() {
         for env in [None, Some(OsString::new())] {
-            let error = resolve_jar(None, env).unwrap_err().to_string();
+            let error = resolve_jar(None, env)
+                .expect_err("resolve jar should fail")
+                .to_string();
             assert!(error.contains("--jar"), "{error}");
             assert!(error.contains(JAR_ENV), "{error}");
             assert!(error.contains("does not download"), "{error}");
@@ -988,8 +1025,13 @@ mod tests {
 
         /// Answers every request with a ready hub status listing one node.
         async fn serve_ready() -> u16 {
-            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let port = listener.local_addr().unwrap().port();
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind test TCP listener");
+            let port = listener
+                .local_addr()
+                .expect("read local socket address")
+                .port();
             let body = json!({ "value": {
                 "ready": true, "message": "Selenium Grid ready.",
                 "nodes": [ { "slots": [ { "session": null }, { "session": {} } ] } ]
@@ -1018,22 +1060,23 @@ mod tests {
         }
 
         fn fixture(role: GridRole, action: GridAction, java_body: &str) -> Fixture {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = tempfile::tempdir().expect("create temp directory");
             let jar = dir.path().join("selenium-server-test.jar");
-            std::fs::write(&jar, b"not a real jar").unwrap();
+            std::fs::write(&jar, b"not a real jar").expect("write test file");
             let java = dir.path().join("fake-java");
             std::fs::write(
                 &java,
                 format!("#!/bin/sh\nif [ \"$1\" = \"--warm\" ]; then exit 0; fi\n{java_body}\n"),
             )
-            .unwrap();
-            std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+            .expect("write test file");
+            std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755))
+                .expect("set file permissions");
             // macOS scans a freshly written script on its first run, which can take seconds
             // under load: run it once now so the Grid under test starts it promptly.
             std::process::Command::new(&java)
                 .arg("--warm")
                 .status()
-                .unwrap();
+                .expect("wait for child process");
             let mut command = GridCommand::new(role, action, dir.path().join("state"));
             command.jar = Some(jar);
             command.java = Some(java);
@@ -1046,8 +1089,13 @@ mod tests {
 
         /// A port that nothing listens on right now.
         async fn free_port() -> u16 {
-            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            listener.local_addr().unwrap().port()
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind test TCP listener");
+            listener
+                .local_addr()
+                .expect("read local socket address")
+                .port()
         }
 
         struct ReadySignal {
@@ -1114,7 +1162,9 @@ mod tests {
                 {
                     return;
                 }
-                let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+                let listener = TcpListener::bind(("127.0.0.1", port))
+                    .await
+                    .expect("bind test TCP listener");
                 let body = r#"{"value":{"ready":true,"message":"ready"}}"#;
                 while let Ok((mut socket, _)) = listener.accept().await {
                     let mut buffer = [0_u8; 1024];
@@ -1147,13 +1197,13 @@ mod tests {
         #[tokio::test]
         async fn start_waits_for_ready_then_status_and_stop_work() {
             let port = serve_ready().await;
-            let signal_dir = tempfile::tempdir().unwrap();
+            let signal_dir = tempfile::tempdir().expect("create temp directory");
             let (fifo, mut ready) = ready_fifo(signal_dir.path());
             let mut fix = fixture(GridRole::Hub, GridAction::Start, &waits_and_signals(&fifo));
             fix.command.port = Some(port);
             fix.command.session_timeout = Some(Duration::from_secs(230));
 
-            let started = run(&fix.command).await.unwrap();
+            let started = run(&fix.command).await.expect("run operation");
 
             assert!(started[0].contains("started (process"), "{started:?}");
             assert!(
@@ -1171,16 +1221,22 @@ mod tests {
             let log = std::fs::read_to_string(&log_path).unwrap_or_default();
             assert!(log.contains(&wanted), "{log}");
 
-            let status = run(&with_action(&fix, GridAction::Status)).await.unwrap();
+            let status = run(&with_action(&fix, GridAction::Status))
+                .await
+                .expect("run operation");
             assert!(status[0].contains("is running (process"), "{status:?}");
             assert_eq!(status[1], "Ready: 1 node(s), 2 slot(s), 1 in use.");
 
-            let stopped = run(&with_action(&fix, GridAction::Stop)).await.unwrap();
+            let stopped = run(&with_action(&fix, GridAction::Stop))
+                .await
+                .expect("run operation");
             assert!(
                 stopped[0].starts_with("Stopped the Grid hub"),
                 "{stopped:?}"
             );
-            let after = run(&with_action(&fix, GridAction::Status)).await.unwrap();
+            let after = run(&with_action(&fix, GridAction::Status))
+                .await
+                .expect("run operation");
             assert_eq!(after, ["The Grid hub is not running."]);
         }
 
@@ -1189,9 +1245,11 @@ mod tests {
             let port = serve_ready().await;
             let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
             fix.command.port = Some(port);
-            let first = run(&fix.command).await.unwrap();
+            let first = run(&fix.command).await.expect("run operation");
 
-            let restarted = run(&with_action(&fix, GridAction::Restart)).await.unwrap();
+            let restarted = run(&with_action(&fix, GridAction::Restart))
+                .await
+                .expect("run operation");
 
             assert!(
                 restarted[0].starts_with("Stopped the Grid hub"),
@@ -1199,7 +1257,9 @@ mod tests {
             );
             assert!(restarted[1].contains("started (process"), "{restarted:?}");
             assert_ne!(first[0], restarted[1], "a different process");
-            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop))
+                .await
+                .expect("run operation");
         }
 
         #[tokio::test]
@@ -1208,11 +1268,13 @@ mod tests {
             let mut fix = fixture(GridRole::Hub, GridAction::Restart, WAITS);
             fix.command.port = Some(port);
 
-            let lines = run(&fix.command).await.unwrap();
+            let lines = run(&fix.command).await.expect("run operation");
 
             assert_eq!(lines[0], "The Grid hub is not running.");
             assert!(lines[1].contains("started (process"), "{lines:?}");
-            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop))
+                .await
+                .expect("run operation");
         }
 
         #[tokio::test]
@@ -1222,7 +1284,7 @@ mod tests {
             fix.command.port = Some(port);
             fix.command.hub = Some("hub.example.com".to_owned());
 
-            let lines = run(&fix.command).await.unwrap();
+            let lines = run(&fix.command).await.expect("run operation");
 
             assert!(
                 lines[1].contains("Registered with the hub at hub.example.com"),
@@ -1231,26 +1293,38 @@ mod tests {
             let log = std::fs::read_to_string(
                 GridProcess::new(&fix.command.state_dir, GridRole::Node).log_path(),
             )
-            .unwrap();
+            .expect("read file to string");
             assert!(log.contains("--hub http://hub.example.com:4444"), "{log}");
-            run(&with_action(&fix, GridAction::Stop)).await.unwrap();
+            run(&with_action(&fix, GridAction::Stop))
+                .await
+                .expect("run operation");
         }
 
         #[tokio::test]
         async fn a_grid_that_never_becomes_ready_is_stopped_and_reported() {
             let port = {
-                let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-                listener.local_addr().unwrap().port()
+                let listener = TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .expect("bind test TCP listener");
+                listener
+                    .local_addr()
+                    .expect("read local socket address")
+                    .port()
             };
             let mut fix = fixture(GridRole::Hub, GridAction::Start, WAITS);
             fix.command.port = Some(port);
             fix.command.wait = Duration::from_millis(600);
 
-            let error = run(&fix.command).await.unwrap_err().to_string();
+            let error = run(&fix.command)
+                .await
+                .expect_err("run should fail")
+                .to_string();
 
             assert!(error.contains("did not come up"), "{error}");
             assert!(error.contains("grid-hub.log"), "{error}");
-            let after = run(&with_action(&fix, GridAction::Status)).await.unwrap();
+            let after = run(&with_action(&fix, GridAction::Status))
+                .await
+                .expect("run operation");
             assert_eq!(
                 after,
                 ["The Grid hub is not running."],
@@ -1265,12 +1339,18 @@ mod tests {
             fix.command.port = Some(port);
             fix.command.skip_port_check = false;
 
-            let error = run(&fix.command).await.unwrap_err().to_string();
+            let error = run(&fix.command)
+                .await
+                .expect_err("run should fail")
+                .to_string();
 
             assert!(error.contains(&format!("port {port}")), "{error}");
             assert!(error.contains("already in use"), "{error}");
             let process = GridProcess::new(&fix.command.state_dir, GridRole::Hub);
-            assert_eq!(process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(
+                process.state().expect("state should succeed"),
+                RunState::NotRunning
+            );
             assert!(!process.log_path().exists(), "nothing was started");
         }
 
@@ -1315,7 +1395,10 @@ mod tests {
             );
             fix.command.port = Some(free_port().await);
 
-            let error = run(&fix.command).await.unwrap_err().to_string();
+            let error = run(&fix.command)
+                .await
+                .expect_err("run should fail")
+                .to_string();
 
             assert!(error.contains("exited"), "{error}");
             assert!(error.contains("bad jar"), "{error}");
@@ -1336,7 +1419,7 @@ mod tests {
             let error = tokio::time::timeout(Duration::from_secs(30), run(&fix.command))
                 .await
                 .expect("waited out the timeout instead of noticing the late exit")
-                .unwrap_err()
+                .expect_err("operation should time out")
                 .to_string();
 
             assert!(error.contains("exited while starting"), "{error}");
@@ -1346,7 +1429,7 @@ mod tests {
         #[tokio::test]
         async fn stop_with_nothing_running_says_so() {
             let fix = fixture(GridRole::Hub, GridAction::Stop, WAITS);
-            let lines = run(&fix.command).await.unwrap();
+            let lines = run(&fix.command).await.expect("run operation");
             assert_eq!(lines, ["The Grid hub is not running."]);
         }
 
@@ -1355,11 +1438,17 @@ mod tests {
             let mut fix = fixture(GridRole::Node, GridAction::Start, WAITS);
             fix.command.hub = Some("ftp://nope".to_owned());
 
-            let error = run(&fix.command).await.unwrap_err().to_string();
+            let error = run(&fix.command)
+                .await
+                .expect_err("run should fail")
+                .to_string();
 
             assert!(error.contains("not a Selenium Grid address"), "{error}");
             let process = GridProcess::new(&fix.command.state_dir, GridRole::Node);
-            assert_eq!(process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(
+                process.state().expect("state should succeed"),
+                RunState::NotRunning
+            );
         }
     }
 }

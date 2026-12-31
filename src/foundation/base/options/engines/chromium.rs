@@ -530,7 +530,7 @@ mod tests {
             window_size: Some("1920,1080".to_owned()),
             ..Default::default()
         };
-        opts.apply_to(&mut caps).unwrap();
+        opts.apply_to(&mut caps).expect("apply to should succeed");
         let args = caps.args();
         assert!(args.contains(&"--disable-blink-features=AutomationControlled".to_owned()));
         assert!(args.contains(&"--window-size=1920,1080".to_owned()));
@@ -544,7 +544,9 @@ mod tests {
             uc: true,
             ..Default::default()
         };
-        default_opts.apply_to(&mut default_caps).unwrap();
+        default_opts
+            .apply_to(&mut default_caps)
+            .expect("apply to should succeed");
         assert!(
             default_caps
                 .args()
@@ -559,7 +561,9 @@ mod tests {
             browser,
             ..Default::default()
         };
-        blocking_opts.apply_to(&mut blocking_caps).unwrap();
+        blocking_opts
+            .apply_to(&mut blocking_caps)
+            .expect("apply to should succeed");
         assert!(
             !blocking_caps
                 .args()
@@ -577,7 +581,7 @@ mod tests {
             ad_block: true,
             ..Default::default()
         };
-        let args = blocking.args().unwrap();
+        let args = blocking.args().expect("args should succeed");
         assert!(
             !args.iter().any(|a| a.contains("imagesEnabled")),
             "{args:?}"
@@ -592,7 +596,7 @@ mod tests {
             window_size: Some("500,900".to_owned()),
             ..Default::default()
         };
-        let args = own.args().unwrap();
+        let args = own.args().expect("args should succeed");
         assert_eq!(
             args.iter()
                 .filter(|a| a.starts_with("--user-agent="))
@@ -613,27 +617,27 @@ mod tests {
             mobile: true,
             ..Default::default()
         };
-        let args = bare.args().unwrap();
+        let args = bare.args().expect("args should succeed");
         assert!(args.contains(&"--window-size=390,844".to_owned()));
         assert!(args.iter().any(|a| a.contains("Android")));
 
         // Dynamically adopts the installed browser major from binary_path.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let contents = dir.path().join("Google Chrome.app/Contents");
-        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
         std::fs::write(
             contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.42</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let bin = contents.join("MacOS/Google Chrome");
-        std::fs::write(&bin, b"").unwrap();
+        std::fs::write(&bin, b"").expect("write test file");
         let dynamic = StealthOptions {
             mobile: true,
             binary_path: Some(bin),
             ..Default::default()
         };
-        let dynamic_args = dynamic.args().unwrap();
+        let dynamic_args = dynamic.args().expect("args should succeed");
         assert!(
             dynamic_args.contains(&format!(
                 "--user-agent={}",
@@ -645,7 +649,9 @@ mod tests {
 
     #[test]
     fn gpu_stays_on_unless_headless() {
-        let shown = StealthOptions::default().args().unwrap();
+        let shown = StealthOptions::default()
+            .args()
+            .expect("args should succeed");
         assert!(!shown.contains(&"--disable-gpu".to_owned()));
         let headless = StealthOptions {
             headless: true,
@@ -654,7 +660,7 @@ mod tests {
         assert!(
             headless
                 .args()
-                .unwrap()
+                .expect("args should succeed")
                 .contains(&"--disable-gpu".to_owned())
         );
     }

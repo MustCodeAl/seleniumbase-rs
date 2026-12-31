@@ -11,7 +11,7 @@ use crate::sb_cdp::launch::options::LaunchOptionsBuilder;
 use crate::sb_cdp::launch::types::{BrowserSource, DEFAULT_STARTUP_TIMEOUT, ProfileMode, Proxy};
 
 fn built(builder: LaunchOptionsBuilder) -> LaunchOptions {
-    builder.build().unwrap()
+    builder.build().expect("build instance")
 }
 
 fn chromium_config() -> BrowserConfig {
@@ -178,16 +178,16 @@ fn the_phone_is_on_for_a_screen_or_mobile_and_off_for_mobile_false() {
     );
 
     // An explicit executable path adapts the default mobile UA to that browser's major.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let contents = dir.path().join("Google Chrome.app/Contents");
-    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
     std::fs::write(
         contents.join("Info.plist"),
         "<dict><key>CFBundleShortVersionString</key><string>165.0.9100.8</string></dict>",
     )
-    .unwrap();
+    .expect("write test file");
     let bin = contents.join("MacOS/Google Chrome");
-    std::fs::write(&bin, b"").unwrap();
+    std::fs::write(&bin, b"").expect("write test file");
     let dynamic = built(LaunchOptions::builder().mobile(true).executable_path(&bin));
     let expected_165 = mobile_user_agent_for_major(165);
     assert_eq!(dynamic.user_agent.as_deref(), Some(expected_165.as_str()));
@@ -246,10 +246,18 @@ fn the_plugins_of_the_builder_replace_the_configs_and_named_ones_come_after() {
     }
 
     let config = BrowserConfig::builder()
-        .plugins(PluginSet::new().with(Theirs).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(Theirs)
+                .expect("register plugin in PluginSet"),
+        )
         .build()
         .expect("a valid config");
-    let mine = || PluginSet::new().with(Mine).unwrap();
+    let mine = || {
+        PluginSet::new()
+            .with(Mine)
+            .expect("register plugin in PluginSet")
+    };
     assert_eq!(
         built(LaunchOptions::builder().browser_config(&config))
             .plugins

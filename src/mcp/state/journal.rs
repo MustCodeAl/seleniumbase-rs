@@ -434,7 +434,7 @@ mod tests {
         let shape = regex::Regex::new(
             r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3}|\.\d{6}|\.\d{9})?[+-]\d{2}:\d{2}$",
         )
-        .unwrap();
+        .expect("compile regex");
         assert!(shape.is_match(&stamp), "{stamp}");
     }
 
@@ -518,15 +518,28 @@ mod tests {
         let call = CallRecord::new(
             "get_content",
             Effect::Observe,
-            json!({ "selector": long }).as_object().unwrap(),
+            json!({ "selector": long })
+                .as_object()
+                .expect("JSON value should be an object"),
             false,
             &"z".repeat(1000),
         );
 
         assert!(call.outcome.len() <= OUTCOME_LIMIT + 3);
-        assert!(call.arguments["selector"].as_str().unwrap().len() < 2100);
+        assert!(
+            call.arguments["selector"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .len()
+                < 2100
+        );
         assert_eq!(call.redacted()["outcome"], Value::Null);
-        assert!(call.redacted()["error"].as_str().unwrap().ends_with("..."));
+        assert!(
+            call.redacted()["error"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .ends_with("...")
+        );
     }
 
     #[test]

@@ -354,19 +354,11 @@ impl Page {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) or
     /// [`ErrorKind::Screenshot`](crate::ErrorKind::Screenshot) if the browser cannot capture.
     pub async fn full_page_screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        self.screenshot_with(&ScreenshotOptions::default().full_page())
+        self.core()
+            .screenshot_raw(
+                r#"{"format":"png","captureBeyondViewport":true,"optimizeForSpeed":true}"#,
+            )
             .await
-    }
-
-    /// Captures the full scrollable page as PNG bytes (parity alias for
-    /// [`full_page_screenshot`](Self::full_page_screenshot)).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) or
-    /// [`ErrorKind::Screenshot`](crate::ErrorKind::Screenshot) if the browser cannot capture.
-    pub async fn full_page_screenshot_as_png(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        self.full_page_screenshot().await
     }
 
     /// Captures a screenshot configured by `options`.
@@ -402,8 +394,8 @@ impl Page {
             restore?;
             return decode_capture_bytes(&response, CaptureKind::Screenshot);
         }
-        let response = self.execute("Page.captureScreenshot", params).await?;
-        decode_capture_bytes(&response, CaptureKind::Screenshot)
+        let raw_params = serde_json::to_string(&params)?;
+        self.core().screenshot_raw(&raw_params).await
     }
 
     /// Renders the page to PDF bytes.

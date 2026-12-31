@@ -118,7 +118,7 @@ impl Server {
         let drain = Arc::clone(&log);
         tokio::spawn(async move {
             while let Ok(Some(line)) = lines.next_line().await {
-                let mut log = drain.lock().unwrap();
+                let mut log = drain.lock().expect("acquire mutex lock");
                 log.push('\n');
                 log.push_str(&line);
             }
@@ -148,7 +148,7 @@ impl Server {
     }
 
     pub fn log(&self) -> String {
-        self.log.lock().unwrap().clone()
+        self.log.lock().expect("acquire mutex lock").clone()
     }
 
     /// Sends the signal the way an orchestrator would.
@@ -169,7 +169,7 @@ impl Server {
         timeout(Duration::from_secs(30), self.child.wait())
             .await
             .expect("the server stopped within 30 seconds")
-            .unwrap()
+            .expect("operation should complete before timeout")
             .code()
     }
 }

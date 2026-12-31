@@ -78,7 +78,7 @@ mod tests_demo_pauses {
     async fn opening_a_page_pauses_in_full_without_reading_the_url() {
         let driver = page(false);
         let mut sb = demo_case(&driver).await;
-        sb.open("https://example.test/").await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
         assert_eq!(sb.demo_pauses(), [PauseKind::Full]);
         assert_eq!(url_reads(&driver), 0);
     }
@@ -87,7 +87,7 @@ mod tests_demo_pauses {
     async fn a_click_that_stays_on_the_page_pauses_short_in_demo_mode() {
         let driver = page(false);
         let mut sb = demo_case(&driver).await;
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         assert_eq!(sb.demo_pauses(), [PauseKind::Short]);
         // One read before the click and one after.
         assert_eq!(url_reads(&driver), 2);
@@ -97,7 +97,7 @@ mod tests_demo_pauses {
     async fn a_click_that_changes_the_url_pauses_in_full() {
         let driver = page(true);
         let mut sb = demo_case(&driver).await;
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         assert_eq!(sb.demo_pauses(), [PauseKind::Full]);
     }
 
@@ -106,7 +106,7 @@ mod tests_demo_pauses {
         for navigates in [false, true] {
             let driver = page(navigates);
             let mut sb = slow_case(&driver).await;
-            sb.click("#a").await.unwrap();
+            sb.click("#a").await.expect("click element");
             assert_eq!(sb.demo_pauses(), [PauseKind::Full], "navigates: {navigates}");
             assert_eq!(url_reads(&driver), 0, "slow mode does not need the URL");
         }
@@ -116,10 +116,10 @@ mod tests_demo_pauses {
     async fn neither_mode_pauses_or_reads_the_url() {
         let driver = page(true);
         let mut sb = driver.base_case().await;
-        sb.open("https://example.test/").await.unwrap();
-        sb.click("#a").await.unwrap();
-        sb.type_text("#a", "x").await.unwrap();
-        sb.go_back().await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
+        sb.click("#a").await.expect("click element");
+        sb.type_text("#a", "x").await.expect("type text should succeed");
+        sb.go_back().await.expect("go back should succeed");
         assert!(sb.demo_pauses().is_empty());
         assert_eq!(url_reads(&driver), 0);
     }
@@ -135,7 +135,7 @@ mod tests_demo_pauses {
                     1 => sb.update_text("#a", "x").await,
                     _ => sb.add_text("#a", "x").await,
                 }
-                .unwrap();
+                .expect("expected value to be present");
                 assert_eq!(
                     sb.demo_pauses(),
                     [expected],
@@ -149,8 +149,8 @@ mod tests_demo_pauses {
     async fn pressing_keys_pauses_in_full_only_for_a_typed_enter() {
         let driver = page(false);
         let sb = demo_case(&driver).await;
-        sb.press_keys("#a", "abc").await.unwrap();
-        sb.press_keys("#a", "abc\n").await.unwrap();
+        sb.press_keys("#a", "abc").await.expect("press keys should succeed");
+        sb.press_keys("#a", "abc\n").await.expect("press keys should succeed");
         assert_eq!(sb.demo_pauses(), [PauseKind::Short, PauseKind::Full]);
     }
 
@@ -158,11 +158,11 @@ mod tests_demo_pauses {
     async fn the_other_clicks_follow_the_url_rule() {
         let driver = page(false);
         let mut sb = demo_case(&driver).await;
-        sb.double_click("#a").await.unwrap();
-        sb.context_click("#a").await.unwrap();
-        sb.click_active_element().await.unwrap();
-        sb.click_link("Home").await.unwrap();
-        sb.click_partial_link_text("Ho").await.unwrap();
+        sb.double_click("#a").await.expect("double click should succeed");
+        sb.context_click("#a").await.expect("context click should succeed");
+        sb.click_active_element().await.expect("click active element should succeed");
+        sb.click_link("Home").await.expect("click link should succeed");
+        sb.click_partial_link_text("Ho").await.expect("click partial link text should succeed");
         assert_eq!(sb.demo_pauses(), [PauseKind::Short; 5]);
     }
 
@@ -170,16 +170,16 @@ mod tests_demo_pauses {
     async fn the_actions_that_always_pause_in_full_do() {
         let driver = page(false);
         let mut sb = demo_case(&driver).await;
-        sb.go_back().await.unwrap();
-        sb.go_forward().await.unwrap();
-        sb.js_click("#a").await.unwrap();
-        sb.jquery_click("#a").await.unwrap();
-        sb.jquery_click_all("#a").await.unwrap();
-        sb.set_value("#a", "v").await.unwrap();
-        sb.set_text("#a", "t").await.unwrap();
-        sb.focus("#a").await.unwrap();
-        sb.jquery_update_text("#a", "t").await.unwrap();
-        sb.submit("#a").await.unwrap();
+        sb.go_back().await.expect("go back should succeed");
+        sb.go_forward().await.expect("go forward should succeed");
+        sb.js_click("#a").await.expect("js click should succeed");
+        sb.jquery_click("#a").await.expect("jquery click should succeed");
+        sb.jquery_click_all("#a").await.expect("jquery click all should succeed");
+        sb.set_value("#a", "v").await.expect("set value should succeed");
+        sb.set_text("#a", "t").await.expect("set text should succeed");
+        sb.focus("#a").await.expect("focus should succeed");
+        sb.jquery_update_text("#a", "t").await.expect("jquery update text should succeed");
+        sb.submit("#a").await.expect("submit request");
         assert_eq!(sb.demo_pauses(), [PauseKind::Full; 10]);
     }
 
@@ -187,16 +187,16 @@ mod tests_demo_pauses {
     async fn resizing_the_window_pauses_short_in_demo_mode_and_in_full_in_slow_mode() {
         let driver = page(false);
         let demo = demo_case(&driver).await;
-        demo.set_window_size(500, 400).await.unwrap();
-        demo.maximize_window().await.unwrap();
-        demo.minimize_window().await.unwrap();
-        demo.set_window_rect(1, 2, 300, 200).await.unwrap();
-        demo.set_window_position(3, 4).await.unwrap();
+        demo.set_window_size(500, 400).await.expect("set window size should succeed");
+        demo.maximize_window().await.expect("maximize window should succeed");
+        demo.minimize_window().await.expect("minimize window should succeed");
+        demo.set_window_rect(1, 2, 300, 200).await.expect("set window rect should succeed");
+        demo.set_window_position(3, 4).await.expect("set window position should succeed");
         assert_eq!(demo.demo_pauses(), [PauseKind::Short; 5]);
 
         // Python's slow mode pauses for the whole time whatever the action.
         let slow = slow_case(&driver).await;
-        slow.set_window_size(500, 400).await.unwrap();
+        slow.set_window_size(500, 400).await.expect("set window size should succeed");
         assert_eq!(slow.demo_pauses(), [PauseKind::Short]);
         assert_eq!(slow.run_settings().pause_for(PauseKind::Short), PAUSE);
     }
@@ -206,7 +206,7 @@ mod tests_demo_pauses {
         // Python highlights the drag selector and the drop selector.
         let driver = page(false);
         let mut sb = demo_case(&driver).await;
-        sb.drag_and_drop("#src", "#dst").await.unwrap();
+        sb.drag_and_drop("#src", "#dst").await.expect("drag and drop should succeed");
         let scripts: Vec<String> = driver
             .requests("/execute/sync")
             .iter()
@@ -226,7 +226,7 @@ mod tests_demo_pauses {
             RunSettings::builder().demo_mode(true).demo_sleep(Duration::from_millis(340)).build(),
         );
         let started = std::time::Instant::now();
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         // A click that stays on the page pauses for 1/3.4 of 340 ms.
         assert!(
             started.elapsed() >= Duration::from_millis(100),
@@ -234,7 +234,7 @@ mod tests_demo_pauses {
             started.elapsed()
         );
         let started = std::time::Instant::now();
-        sb.open("https://example.test/").await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
         assert!(
             started.elapsed() >= Duration::from_millis(340),
             "{:?}",
@@ -253,9 +253,9 @@ mod tests_messages {
     }
 
     fn last_script(driver: &MockWebDriver) -> String {
-        driver.requests("/execute/sync").last().unwrap().body["script"]
+        driver.requests("/execute/sync").last().expect("slice should be non-empty").body["script"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .to_owned()
     }
 
@@ -326,7 +326,7 @@ mod tests_messages {
         });
         let mut config = config.into_builder().webdriver_url(driver.url().to_owned()).build().expect("a valid config");
         config.session.auto_start_driver = false;
-        let sb = BaseCase::new(config).await.unwrap();
+        let sb = BaseCase::new(config).await.expect("construct instance");
         (driver, sb)
     }
 
@@ -346,7 +346,7 @@ mod tests_messages {
         .await;
 
         let started = std::time::Instant::now();
-        sb.post_message("Hello").await.unwrap();
+        sb.post_message("Hello").await.expect("post message should succeed");
         // The duration and 0.15 s more, as Python's `pause=True` waits.
         assert!(
             started.elapsed() >= Duration::from_millis(270),
@@ -369,7 +369,7 @@ mod tests_messages {
             .style(MessageStyle::Error)
             .duration(Duration::from_millis(40))
             .await
-            .unwrap();
+            .expect("duration should succeed");
         assert!(
             started.elapsed() >= Duration::from_millis(190),
             "{:?}",
@@ -385,7 +385,7 @@ mod tests_messages {
         let (_driver, sb) = messenger_case(headed().into_builder().run_settings(RunSettings::builder().message_duration(Duration::from_secs(30)).build(),).build().expect("a valid config"))
         .await;
         let started = std::time::Instant::now();
-        sb.post_message("x").pause(false).await.unwrap();
+        sb.post_message("x").pause(false).await.expect("pause should succeed");
         assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     }
 
@@ -396,7 +396,7 @@ mod tests_messages {
             .duration(Duration::from_secs(5))
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         assert!(last_script(&driver).contains("hideAfter: 0.75,"));
 
         // A shorter time is kept.
@@ -404,7 +404,7 @@ mod tests_messages {
             .duration(Duration::from_millis(100))
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         assert!(last_script(&driver).contains("hideAfter: 0.1,"));
     }
 
@@ -417,14 +417,14 @@ mod tests_messages {
             .duration(quick)
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         assert!(last_script(&driver).contains("type: \"success\","));
 
         sb.post_error_message("bad")
             .duration(quick)
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         assert!(last_script(&driver).contains("type: \"error\","));
 
         sb.post_success_message("odd")
@@ -432,7 +432,7 @@ mod tests_messages {
             .duration(quick)
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         assert!(last_script(&driver).contains("type: \"info\","));
     }
 
@@ -442,7 +442,7 @@ mod tests_messages {
         sb.post_message("<b>Saved</b> & \"more\"")
             .pause(false)
             .await
-            .unwrap();
+            .expect("pause should succeed");
         let script = last_script(&driver);
         assert!(
             script.contains(r#"message: "<b>Saved</b> & \"more\"","#),
@@ -472,7 +472,7 @@ mod tests_messages {
     async fn case_on(driver: &MockWebDriver, config: BrowserConfig) -> BaseCase {
         let mut config = config.into_builder().webdriver_url(driver.url().to_owned()).build().expect("a valid config");
         config.session.auto_start_driver = false;
-        BaseCase::new(config).await.unwrap()
+        BaseCase::new(config).await.expect("construct instance")
     }
 
     #[tokio::test]
@@ -480,7 +480,7 @@ mod tests_messages {
         let driver = page_that_loads_messenger_on_request();
         let sb = case_on(&driver, headed()).await;
 
-        sb.post_message("Hello").pause(false).await.unwrap();
+        sb.post_message("Hello").pause(false).await.expect("pause should succeed");
 
         let scripts = messenger_scripts(&driver);
         assert_eq!(scripts.len(), 4, "{scripts:?}");
@@ -504,7 +504,7 @@ mod tests_messages {
         let driver = page_that_loads_messenger_on_request();
         let sb = case_on(&driver, headed().into_builder().mobile(true).build().expect("a valid config")).await;
 
-        sb.post_message("Hello").pause(false).await.unwrap();
+        sb.post_message("Hello").pause(false).await.expect("pause should succeed");
 
         let scripts = messenger_scripts(&driver);
         assert_eq!(scripts.len(), 4, "{scripts:?}");
@@ -529,7 +529,7 @@ mod tests_messages {
         .await;
 
         let started = std::time::Instant::now();
-        sb.post_message("Hello").await.unwrap();
+        sb.post_message("Hello").await.expect("post message should succeed");
         assert!(
             started.elapsed() >= Duration::from_millis(270),
             "{:?}",

@@ -267,13 +267,24 @@ mod tests {
             force: false,
             language: Some(LanguageFlag::Zh),
         };
-        assert!(pres.presentation_file().unwrap().render().contains("你好"));
+        assert!(
+            pres.presentation_file()
+                .expect("presentation file should succeed")
+                .render()
+                .contains("你好")
+        );
         let chart = MkchartArgs {
             file: "chart".to_owned(),
             force: false,
             language: Some(LanguageFlag::Ja),
         };
-        assert!(chart.chart_file().unwrap().render().contains("物体 A"));
+        assert!(
+            chart
+                .chart_file()
+                .expect("chart file should succeed")
+                .render()
+                .contains("物体 A")
+        );
         let plain = MkpresArgs {
             file: "deck".to_owned(),
             force: false,
@@ -282,7 +293,7 @@ mod tests {
         assert!(
             plain
                 .presentation_file()
-                .unwrap()
+                .expect("presentation file should succeed")
                 .render()
                 .contains("Hello")
         );

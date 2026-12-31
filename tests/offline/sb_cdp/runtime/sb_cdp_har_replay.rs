@@ -12,7 +12,13 @@ use serde_json::{Value, json};
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 fn pause(mock: &MockCtrl, id: &str, url: &str, method: &str, kind: &str) {
@@ -151,9 +157,12 @@ fn sample_har_json() -> String {
 #[test_log::test(tokio::test)]
 async fn replay_har_serves_text_and_base64_entries_and_skips_status_zero() {
     let (page, mock) = page().await;
-    let har = Har::from_json(&sample_har_json()).unwrap();
+    let har = Har::from_json(&sample_har_json()).expect("parse from JSON");
 
-    let replayer = page.replay_har(&har).await.unwrap();
+    let replayer = page
+        .replay_har(&har)
+        .await
+        .expect("replay har should succeed");
     assert_eq!(replayer.entry_count(), 2);
 
     pause(
@@ -167,26 +176,32 @@ async fn replay_har_serves_text_and_base64_entries_and_skips_status_zero() {
     let fulfilled = only(&mock, "Fetch.fulfillRequest");
     assert_eq!(fulfilled["requestId"], "R1");
     assert_eq!(fulfilled["responseCode"], 200);
-    let headers = fulfilled["responseHeaders"].as_array().unwrap();
+    let headers = fulfilled["responseHeaders"]
+        .as_array()
+        .expect("JSON value should be an array");
     let names: Vec<_> = headers
         .iter()
-        .map(|h| h["name"].as_str().unwrap())
+        .map(|h| h["name"].as_str().expect("JSON value should be a string"))
         .collect();
     assert!(names.contains(&"Content-Type"));
     assert!(!names.contains(&":status"));
     assert!(!names.contains(&"Content-Encoding"));
 
     let decoded = base64::engine::general_purpose::STANDARD
-        .decode(fulfilled["body"].as_str().unwrap())
-        .unwrap();
+        .decode(
+            fulfilled["body"]
+                .as_str()
+                .expect("JSON value should be a string"),
+        )
+        .expect("decode payload");
     assert_eq!(decoded, br#"{"name":"ada"}"#);
 
-    replayer.stop().await.unwrap();
+    replayer.stop().await.expect("stop session or service");
 }
 
 #[test_log::test(tokio::test)]
 async fn replay_har_unmatched_policies_abort_not_found_and_fallback() {
-    let har = Har::from_json(&sample_har_json()).unwrap();
+    let har = Har::from_json(&sample_har_json()).expect("parse from JSON");
 
     // Abort policy
     let (page_abort, mock_abort) = page().await;
@@ -196,7 +211,7 @@ async fn replay_har_unmatched_policies_abort_not_found_and_fallback() {
             HarReplayOptions::new().unmatched(HarUnmatchedPolicy::Abort),
         )
         .await
-        .unwrap();
+        .expect("replay har with should succeed");
     pause(
         &mock_abort,
         "R_MISS",
@@ -216,7 +231,7 @@ async fn replay_har_unmatched_policies_abort_not_found_and_fallback() {
             HarReplayOptions::new().unmatched(HarUnmatchedPolicy::NotFound),
         )
         .await
-        .unwrap();
+        .expect("replay har with should succeed");
     pause(&mock_404, "R_404", "https://app.test/other", "GET", "Fetch");
     settle().await;
     let fulfilled = only(&mock_404, "Fetch.fulfillRequest");
@@ -224,20 +239,26 @@ async fn replay_har_unmatched_policies_abort_not_found_and_fallback() {
 
     // Fallback policy
     let (page_fb, mock_fb) = page().await;
-    let r3 = page_fb.replay_har(&har).await.unwrap();
+    let r3 = page_fb
+        .replay_har(&har)
+        .await
+        .expect("replay har should succeed");
     pause(&mock_fb, "R_FB", "https://app.test/other", "GET", "Fetch");
     settle().await;
     let continued = only(&mock_fb, "Fetch.continueRequest");
     assert_eq!(continued["requestId"], "R_FB");
-    assert_eq!(r3.log().last().unwrap().outcome, Outcome::Continued);
+    assert_eq!(
+        r3.log().last().expect("slice should be non-empty").outcome,
+        Outcome::Continued
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn replay_har_ignore_query_and_file_loading() {
     let (page, mock) = page().await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let har_path = dir.path().join("fixture.har");
-    std::fs::write(&har_path, sample_har_json()).unwrap();
+    std::fs::write(&har_path, sample_har_json()).expect("write test file");
 
     let replayer = page
         .replay_har_file(
@@ -247,7 +268,7 @@ async fn replay_har_ignore_query_and_file_loading() {
                 .url_filter("/api/"),
         )
         .await
-        .unwrap();
+        .expect("replay har file should succeed");
     assert_eq!(replayer.entry_count(), 1);
 
     pause(
@@ -289,7 +310,10 @@ async fn replay_har_rejects_invalid_base64_body() {
         }
     })
     .to_string();
-    let har = Har::from_json(&bad_har).unwrap();
-    let err = page.replay_har(&har).await.unwrap_err();
+    let har = Har::from_json(&bad_har).expect("parse from JSON");
+    let err = page
+        .replay_har(&har)
+        .await
+        .expect_err("replay har should fail");
     assert!(matches!(err.kind(), ErrorKind::Parse { .. }));
 }

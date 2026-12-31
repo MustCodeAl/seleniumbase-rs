@@ -285,15 +285,22 @@ mod tests {
 
     #[test]
     fn parses_json_format() {
-        assert_eq!(parse_log_format("json").unwrap(), LogFormat::Json);
-        assert_eq!(parse_log_format("JSON").unwrap(), LogFormat::Json);
+        assert_eq!(
+            parse_log_format("json").expect("parse log format should succeed"),
+            LogFormat::Json
+        );
+        assert_eq!(
+            parse_log_format("JSON").expect("parse log format should succeed"),
+            LogFormat::Json
+        );
         assert!(parse_log_format("xml").is_err());
     }
 
     #[test]
     fn configured_implicit_wait_distinguishes_unset_blank_zero_valid_and_invalid() {
         assert_eq!(
-            RuntimeConfig::configured_implicit_wait_from_vars(|_| None).unwrap(),
+            RuntimeConfig::configured_implicit_wait_from_vars(|_| None)
+                .expect("RuntimeConfig::configured_implicit_wait_from_vars should succeed"),
             None
         );
         assert_eq!(
@@ -301,7 +308,7 @@ mod tests {
                 "SB_IMPLICIT_WAIT_SECS",
                 ""
             )]))
-            .unwrap(),
+            .expect("RuntimeConfig::configured_implicit_wait_from_vars should succeed"),
             None
         );
         assert_eq!(
@@ -309,7 +316,7 @@ mod tests {
                 "SB_IMPLICIT_WAIT_SECS",
                 "   \t "
             )]))
-            .unwrap(),
+            .expect("RuntimeConfig::configured_implicit_wait_from_vars should succeed"),
             None
         );
         assert_eq!(
@@ -317,7 +324,7 @@ mod tests {
                 "SB_IMPLICIT_WAIT_SECS",
                 " 5 "
             )]))
-            .unwrap(),
+            .expect("RuntimeConfig::configured_implicit_wait_from_vars should succeed"),
             Some(Duration::from_secs(5))
         );
         assert_eq!(
@@ -325,14 +332,14 @@ mod tests {
                 "SB_IMPLICIT_WAIT_SECS",
                 "0"
             )]))
-            .unwrap(),
+            .expect("RuntimeConfig::configured_implicit_wait_from_vars should succeed"),
             Some(Duration::ZERO)
         );
         let err = RuntimeConfig::configured_implicit_wait_from_vars(vars(&[(
             "SB_IMPLICIT_WAIT_SECS",
             "abc",
         )]))
-        .unwrap_err();
+        .expect_err("RuntimeConfig::configured_implicit_wait_from_vars should fail");
         assert!(
             matches!(err.kind(), crate::ErrorKind::InvalidConfig(_)),
             "expected InvalidConfig, got {err:?}"

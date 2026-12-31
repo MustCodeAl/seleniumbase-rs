@@ -25,7 +25,7 @@ use crate::api::recording::{
 use crate::api::run_settings::{HEADLESS_MESSAGE_CAP, PauseKind, RunSettings};
 use crate::api::tour::Tour;
 use crate::artifacts::{artifact_path, ensure_latest_logs_dir, ensure_latest_logs_dir_async};
-use crate::base::config::{BrowserConfig, whole_seconds};
+use crate::base::config::BrowserConfig;
 use crate::base::options::NetworkThrottle;
 use crate::base::selectors::{Selector, SelectorRef, css_to_xpath};
 use crate::browser::element::Element;
@@ -47,6 +47,30 @@ const SET_VALUE_SCRIPT: &str =
 
 /// How much longer than the message lasts Python's `post_message` waits.
 const MESSAGE_SETTLE: Duration = Duration::from_millis(150);
+
+/// Formats a wait duration concisely for timeout and assertion messages
+/// (`"5s"`, `"250ms"`, `"1.5s"`).
+pub(crate) fn format_timeout_short(timeout: Duration) -> String {
+    if timeout.subsec_nanos() == 0 {
+        format!("{}s", timeout.as_secs())
+    } else if timeout.as_secs() == 0 {
+        format!("{}ms", timeout.as_millis())
+    } else {
+        let secs = timeout.as_secs_f64();
+        let formatted = format!("{secs:.2}");
+        let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
+        format!("{trimmed}s")
+    }
+}
+
+/// Paths written by [`BaseCase::save_recording_to_logs`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedRecordingLogs {
+    /// Path to the serialized JSON actions file (`recording.json`).
+    pub json_path: PathBuf,
+    /// Path to the generated Rust test script (`recording.rs`).
+    pub rust_path: PathBuf,
+}
 
 /// High-level browser test driver providing SeleniumBase-style actions, waits,
 /// assertions, frames, windows, storage, and CDP/UC helpers.
@@ -80,11 +104,11 @@ pub struct BaseCase {
     deadline: Option<Arc<crate::core::deadline::Deadline>>,
     /// When this test case was created, which is where the time limit counts from.
     started: tokio::time::Instant,
-    /// Default implicit wait timeout used by [`wait_for_element_visible_default`].
-    timeout_secs: u64,
+    /// Default implicit wait timeout used by actions and assertions.
+    default_timeout: Duration,
     /// The default timeout that [`BaseCase::set_default_timeout`] replaced, so
     /// [`BaseCase::reset_default_timeout`] can put it back.
-    default_timeout_before: Option<u64>,
+    default_timeout_before: Option<Duration>,
     #[cfg(feature = "gui")]
     gui_held: Option<(i32, i32)>,
     /// The browsers of this case other than the active one, which is
@@ -121,7 +145,7 @@ impl std::fmt::Debug for BaseCase {
         f.debug_struct("BaseCase")
             .field("test_name", &self.test_name)
             .field("session", &self.session)
-            .field("timeout_secs", &self.timeout_secs)
+            .field("default_timeout", &self.default_timeout)
             .finish_non_exhaustive()
     }
 }
@@ -188,12 +212,14 @@ impl BaseCase {
     ///
     /// The case starts with the run settings of `config`
     /// ([`run_settings`](crate::BrowserConfigBuilder::run_settings)): demo and slow mode, the message
-    /// duration and, if they carry one, the default timeout, in whole seconds
-    /// rounded up, that [`set_timeout`](Self::set_timeout) would set.
+    /// duration and, if they carry one, the default timeout that
+    /// [`set_timeout`](Self::set_timeout) would set.
     #[instrument(skip(config, session))]
     pub fn with_session(config: BrowserConfig, session: BrowserSession) -> Self {
         let run_settings = config.run_settings().clone();
-        let timeout_secs = run_settings.default_timeout().map_or(10, whole_seconds);
+        let default_timeout = run_settings
+            .default_timeout()
+            .unwrap_or(Duration::from_secs(10));
         Self {
             session,
             config,
@@ -209,7 +235,7 @@ impl BaseCase {
             #[cfg(feature = "testing")]
             deadline: None,
             started: tokio::time::Instant::now(),
-            timeout_secs,
+            default_timeout,
             default_timeout_before: None,
             #[cfg(feature = "gui")]
             gui_held: None,
@@ -346,8 +372,8 @@ impl BaseCase {
         Self::with_session(config, BrowserSession::disconnected())
     }
 
-    /// Sets the default implicit wait timeout used by helper macros and returns
-    /// the previous value.
+    /// Sets the default implicit wait timeout used by actions and assertions and
+    /// returns the previous value.
     ///
     /// The timeout is capped by the time left of the optional test time limit
     /// ([`set_time_limit`](Self::set_time_limit)).
@@ -355,24 +381,24 @@ impl BaseCase {
     /// # Errors
     ///
     /// Never fails; returns `Result` for async API consistency.
-    pub async fn set_timeout(&mut self, secs: u64) -> Result<u64, SeleniumBaseError> {
-        let old = self.timeout_secs;
-        self.timeout_secs = secs;
+    pub async fn set_timeout(&mut self, timeout: Duration) -> Result<Duration, SeleniumBaseError> {
+        let old = self.default_timeout;
+        self.default_timeout = timeout;
         Ok(old)
     }
 
     /// Returns the current default implicit wait timeout.
-    pub fn timeout_secs(&self) -> u64 {
-        self.timeout_secs
+    #[must_use]
+    pub const fn timeout(&self) -> Duration {
+        self.default_timeout
     }
 
     /// Runs `action` with the default action timeout temporarily set to `timeout`,
     /// restoring the previous timeout once `action` completes (whether it
     /// succeeds, returns an error, or is dropped/cancelled mid-await).
     ///
-    /// Fractional durations are rounded up to whole seconds, matching
-    /// [`set_timeout`](Self::set_timeout), and remain capped by any test-level
-    /// [`set_time_limit`](Self::set_time_limit).
+    /// Sub-second durations are preserved without rounding and remain capped by
+    /// any test-level [`set_time_limit`](Self::set_time_limit).
     ///
     /// # Errors
     ///
@@ -387,20 +413,20 @@ impl BaseCase {
     {
         struct TimeoutGuard<'a> {
             case: &'a mut BaseCase,
-            previous: u64,
+            previous: Duration,
         }
 
         impl Drop for TimeoutGuard<'_> {
             fn drop(&mut self) {
-                self.case.timeout_secs = self.previous;
+                self.case.default_timeout = self.previous;
             }
         }
 
         let guard = TimeoutGuard {
-            previous: self.timeout_secs,
+            previous: self.default_timeout,
             case: self,
         };
-        guard.case.timeout_secs = crate::api::demo_helpers::whole_seconds_up(timeout);
+        guard.case.default_timeout = timeout;
         action(&mut *guard.case).await
     }
 
@@ -417,7 +443,7 @@ impl BaseCase {
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
-        self.assert_text_inner(text, css).await
+        self.assert_text_inner(text, css, None).await
     }
 
     /// Asserts that `text` is not visible inside the element selected by
@@ -442,7 +468,7 @@ impl BaseCase {
         css: &Selector,
     ) -> Result<(), SeleniumBaseError> {
         self.check_time_limit()?;
-        poll_until_true(self.default_wait_secs(), String::new(), || async {
+        poll_until_true(self.default_wait(), String::new(), || async {
             Ok(!self.is_text_visible(text, css).await?)
         })
         .await
@@ -469,33 +495,47 @@ impl BaseCase {
     /// differs at the end of the timeout. The message names the selector, the
     /// attribute, the expected value and the value last seen.
     pub async fn assert_attribute(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         attribute: &str,
         value: &str,
     ) -> Result<(), SeleniumBaseError> {
-        self.assert_attribute_inner(&selector.into(), attribute, value)
+        self.assert_attribute_inner(&selector.into(), attribute, value, None)
+            .await
+    }
+
+    /// Asserts that `attribute` on `selector` equals `value`, polling for at
+    /// most `timeout` instead of the case's default timeout.
+    ///
+    /// # Errors
+    ///
+    /// As [`assert_attribute`](Self::assert_attribute).
+    pub async fn assert_attribute_with_timeout(
+        &self,
+        selector: impl Into<Selector>,
+        attribute: &str,
+        value: &str,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
+        self.assert_attribute_inner(&selector.into(), attribute, value, Some(timeout))
             .await
     }
 
     async fn assert_attribute_inner(
-        &mut self,
+        &self,
         css: &Selector,
         attribute: &str,
         value: &str,
+        timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
-        // `get_attribute` takes `&mut self`, which a poll cannot hold across
-        // tries. Finding the element and reading the attribute only need a
-        // shared borrow, the same one the text assertions poll with.
-        let this = &*self;
-        this.check_time_limit()?;
+        self.check_time_limit()?;
         let seen_slot = std::sync::Mutex::new(String::new());
         let seen = &seen_slot;
-        poll_until_true(this.default_wait_secs(), String::new(), || async {
+        poll_until_true(self.wait_duration(timeout), String::new(), || async {
             let selector = shadow_find::checked(css)?;
-            let actual = match this.session.find(selector).await {
+            let actual = match self.session.find(selector).await {
                 Ok(element) => {
-                    this.session
+                    self.session
                         .attribute_or_property(&element, attribute)
                         .await?
                 }
@@ -521,7 +561,7 @@ impl BaseCase {
             }
         })?;
         let message = demo::attribute_message(css, attribute, Some(value));
-        this.demo_assert_success(&message, Some(css)).await;
+        self.demo_assert_success(&message, Some(css)).await;
         Ok(())
     }
 
@@ -533,7 +573,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] if the page title does not equal
     /// `expected` before the default timeout expires.
     pub async fn assert_title(&self, expected: &str) -> Result<(), SeleniumBaseError> {
-        let timeout = std::time::Duration::from_secs(self.default_wait_secs());
+        let timeout = self.default_wait();
         let started = tokio::time::Instant::now();
         let mut last_title = String::new();
         let mut delay = Duration::from_millis(25);
@@ -591,7 +631,7 @@ impl BaseCase {
         }
         self.check_time_limit()?;
         poll_until_true(
-            self.default_wait_secs(),
+            self.default_wait(),
             "Page readyState did not become 'complete'".to_owned(),
             || async {
                 let state = self.execute_script("return document.readyState;").await?;
@@ -604,15 +644,16 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Returns the current browser window position as `(x, y)`.
+    /// Returns the current browser window position in screen pixels.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
     /// driver error when reading the window rectangle.
-    pub async fn window_position(&self) -> Result<(i64, i64), SeleniumBaseError> {
-        let (x, y, _, _) = self.session.window_rect().await?;
-        Ok((x, y))
+    pub async fn window_position(
+        &self,
+    ) -> Result<crate::base::options::WindowPosition, SeleniumBaseError> {
+        Ok(self.session.window_rect().await?.position())
     }
 
     /// Moves the browser window to `(x, y)`.
@@ -622,14 +663,10 @@ impl BaseCase {
     /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
     /// driver error when reading or updating the window position.
     pub async fn set_window_position(&self, x: u32, y: u32) -> Result<(), SeleniumBaseError> {
-        let (_, _, width, height) = self.session.window_rect().await?;
+        let rect = self.session.window_rect().await?;
+        let size = rect.size();
         self.session
-            .set_window_rect(
-                x.into(),
-                y.into(),
-                width.try_into().unwrap_or(0),
-                height.try_into().unwrap_or(0),
-            )
+            .set_window_rect(x.into(), y.into(), size.width, size.height)
             .await?;
         self.demo_pause(PauseKind::Short).await;
         Ok(())
@@ -698,7 +735,7 @@ impl BaseCase {
         }
     }
 
-    async fn displayed_or_log(&mut self, css: &Selector, context: &str) -> bool {
+    async fn displayed_or_log(&self, css: &Selector, context: &str) -> bool {
         match self.is_displayed(css).await {
             Ok(shown) => shown,
             Err(error) => {
@@ -773,42 +810,39 @@ impl BaseCase {
         }
     }
 
-    /// Waits up to `timeout` seconds for the element at `selector` to become invisible.
+    /// Waits up to `timeout` for the element at `selector` to become invisible.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::TestLifecycle`] if the test time limit has elapsed,
     /// [`ErrorKind::InvalidSelector`] if `selector` is invalid, or
-    /// [`ErrorKind::WaitTimeout`] if the element remains visible after `timeout`
-    /// seconds.
+    /// [`ErrorKind::WaitTimeout`] if the element remains visible after `timeout`.
     pub async fn wait_for_element_not_visible(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.wait_for_element_not_visible_inner(&selector.into(), timeout)
             .await
     }
 
     async fn wait_for_element_not_visible_inner(
-        &mut self,
+        &self,
         css: &Selector,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.check_time_limit()?;
         self.record_selector("wait_for_element_not_visible", css, None);
         let selector = shadow_find::checked(css)?;
         let start = tokio::time::Instant::now();
-        let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
+        let timeout_dur = self.effective_timeout(timeout);
         let mut delay = Duration::from_millis(25);
         loop {
             if start.elapsed() > timeout_dur {
+                let shown = format_timeout_short(timeout_dur);
                 return Err(SeleniumBaseError::wait_timeout(
-                    format!(
-                        "Element {} did not become invisible within {} seconds",
-                        css, timeout
-                    ),
-                    None,
+                    format!("Element {css} did not become invisible within {shown}"),
+                    Some(timeout_dur),
                 ));
             }
             match self.session.find(selector.clone()).await {
@@ -1015,13 +1049,13 @@ impl BaseCase {
     ///
     /// Returns the errors of [`property`](Self::property).
     pub async fn is_checked(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<bool, SeleniumBaseError> {
         self.is_checked_inner(&selector.into()).await
     }
 
-    async fn is_checked_inner(&mut self, css: &Selector) -> Result<bool, SeleniumBaseError> {
+    async fn is_checked_inner(&self, css: &Selector) -> Result<bool, SeleniumBaseError> {
         let is_checked = self.property(css, "checked").await?;
         Ok(is_checked.as_deref() == Some("true"))
     }
@@ -1263,20 +1297,20 @@ impl BaseCase {
         }
     }
 
-    /// Waits up to `timeout` seconds for `css` to appear in the DOM.
+    /// Waits up to `timeout` for `css` to appear in the DOM.
     ///
     /// The element is looked for at least once, so an element that is already
-    /// there is found even with a `timeout` of zero.
+    /// there is found even with a `timeout` of [`Duration::ZERO`].
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or
     /// [`ErrorKind::WaitTimeout`] if no matching element appears in the DOM within
-    /// `timeout` seconds.
+    /// `timeout`.
     pub async fn wait_for_element_present(
         &self,
         selector: impl Into<Selector>,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.wait_for_element_present_inner(&selector.into(), timeout)
             .await
@@ -1285,20 +1319,21 @@ impl BaseCase {
     async fn wait_for_element_present_inner(
         &self,
         css: &Selector,
-        timeout: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let start = tokio::time::Instant::now();
-        let timeout_dur = Duration::from_secs(self.effective_timeout(timeout));
+        let timeout_dur = self.effective_timeout(timeout);
         let mut delay = Duration::from_millis(25);
         loop {
             if self.session.find(selector.clone()).await.is_ok() {
                 return Ok(());
             }
             if start.elapsed() > timeout_dur {
+                let shown = format_timeout_short(timeout_dur);
                 return Err(SeleniumBaseError::wait_timeout(
-                    format!("Element {} not present after {} seconds", css, timeout),
-                    None,
+                    format!("Element {css} not present after {shown}"),
+                    Some(timeout_dur),
                 ));
             }
             tokio::time::sleep(delay).await;

@@ -20,15 +20,12 @@ pub struct BasecaseStatements {
     pub lines: Vec<String>,
 }
 
-fn format_sleep_seconds(ms: i64) -> String {
-    let whole = ms / 1000;
-    let frac = ms % 1000;
-    if frac == 0 {
-        return format!("{whole}.0");
+fn format_sleep_duration(ms: i64) -> String {
+    if ms % 1000 == 0 {
+        format!("std::time::Duration::from_secs({})", ms / 1000)
+    } else {
+        format!("std::time::Duration::from_millis({ms})")
     }
-    let frac_str = format!("{frac:03}");
-    let trimmed = frac_str.trim_end_matches('0');
-    format!("{whole}.{trimmed}")
 }
 
 fn emit_simple_target_call(
@@ -95,11 +92,11 @@ fn emit_change_or_set_value(lines: &mut Vec<String>, sel: Option<&str>, step: &S
         return;
     };
     if step.step_type == StepType::Change && step.sensitive == Some(true) {
-        let (variable, comment) = secret_note(step);
-        lines.push(comment);
+        let note = secret_note(step);
+        lines.push(note.comment);
         lines.push(format!(
             "sb.type_text({s}, &std::env::var({}).unwrap_or_default()).await?;",
-            rust_str(&variable)
+            rust_str(&note.env_var)
         ));
     } else {
         let val = step.value.as_deref().unwrap_or("");
@@ -182,7 +179,9 @@ pub fn basecase_statements(step: &Step) -> BasecaseStatements {
                 } else {
                     "wait_for_element_visible"
                 };
-                lines.push(format!("sb.{method}({s}, 10).await?;"));
+                lines.push(format!(
+                    "sb.{method}({s}, std::time::Duration::from_secs(10)).await?;"
+                ));
             } else {
                 lines.push(skipped("waitFor has no selector"));
             }
@@ -222,7 +221,7 @@ pub fn basecase_statements(step: &Step) -> BasecaseStatements {
         }
         StepType::Sleep => match int_literal(step.duration_ms) {
             Some(ms) if ms >= 0 => {
-                lines.push(format!("sb.sleep({}).await;", format_sleep_seconds(ms)));
+                lines.push(format!("sb.sleep({}).await;", format_sleep_duration(ms)));
             }
             _ => lines.push(skipped("sleep has no duration")),
         },

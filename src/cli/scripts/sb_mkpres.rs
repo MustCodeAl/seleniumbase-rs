@@ -337,7 +337,7 @@ mod tests {
     ];
 
     fn file(name: &str) -> PresentationFile {
-        PresentationFile::try_new(name).unwrap()
+        PresentationFile::try_new(name).expect("construct instance")
     }
 
     #[test]
@@ -426,18 +426,18 @@ mod tests {
             ),
             "{source}"
         );
-        syn::parse_file(&source).unwrap();
+        syn::parse_file(&source).expect("syn::parse_file should succeed");
     }
 
     #[test]
     fn create_writes_the_file_and_never_replaces_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let scaffold = Scaffold::new(dir.path());
         let deck = file("slides/deck");
-        let created = deck.create(&scaffold).unwrap();
+        let created = deck.create(&scaffold).expect("create file or resource");
         assert_eq!(created, std::path::Path::new("slides/deck.rs"));
         assert_eq!(
-            std::fs::read_to_string(dir.path().join(&created)).unwrap(),
+            std::fs::read_to_string(dir.path().join(&created)).expect("read file to string"),
             deck.render()
         );
         assert!(matches!(

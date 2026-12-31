@@ -1092,7 +1092,10 @@ mod tests {
 
     #[test]
     fn two_shorthands_for_one_variable_are_refused() {
-        let error = parse(&["--firefox", "--chrome"]).options.env().unwrap_err();
+        let error = parse(&["--firefox", "--chrome"])
+            .options
+            .env()
+            .expect_err("env should fail");
         assert_eq!(
             error,
             "--chrome and --firefox both choose SB_BROWSER: give only one of them"
@@ -1118,14 +1121,15 @@ mod tests {
 
     #[test]
     fn a_test_run_is_planned_with_its_reports_and_handed_to_cargo() {
-        let plan = plan(&["--dashboard", "--html", "r.html", "--dash-title", "A_B"]).unwrap();
+        let plan = plan(&["--dashboard", "--html", "r.html", "--dash-title", "A_B"])
+            .expect("build window plan");
 
         let report = plan.report.as_ref().expect("a test run has a run");
         assert!(report.settings.dashboard);
         assert_eq!(report.settings.title(), "A B");
         assert_eq!(
             report.settings.html,
-            Some(std::path::absolute("r.html").unwrap()),
+            Some(std::path::absolute("r.html").expect("path::absolute should succeed")),
             "the tests run in their package's folder, so the path is made absolute"
         );
         assert!(report.run_id.starts_with("sbrs-"), "{}", report.run_id);
@@ -1139,25 +1143,35 @@ mod tests {
         assert_eq!(env_of("SB_RUN_ID"), Some(report.run_id.clone()));
         assert_eq!(
             env_of("SB_REPORT_ROOT").map(PathBuf::from),
-            Some(std::env::current_dir().unwrap())
+            Some(std::env::current_dir().expect("read current directory"))
         );
     }
 
     #[test]
     fn a_listing_or_an_example_is_no_run() {
-        assert!(plan(&["--list", "--dashboard"]).unwrap().report.is_none());
         assert!(
-            plan(&["--example", "demo", "--dashboard"])
-                .unwrap()
+            plan(&["--list", "--dashboard"])
+                .expect("build window plan")
                 .report
                 .is_none()
         );
-        assert!(plan(&["--dashboard"]).unwrap().report.is_some());
+        assert!(
+            plan(&["--example", "demo", "--dashboard"])
+                .expect("build window plan")
+                .report
+                .is_none()
+        );
+        assert!(
+            plan(&["--dashboard"])
+                .expect("build window plan")
+                .report
+                .is_some()
+        );
     }
 
     #[test]
     fn show_report_needs_a_report_to_show() {
-        let error = plan(&["--show-report"]).unwrap_err();
+        let error = plan(&["--show-report"]).expect_err("plan should fail");
         assert!(
             format!("{error:?}").contains("--show-report needs --html or --dashboard"),
             "{error:?}"
@@ -1169,7 +1183,7 @@ mod tests {
     #[test]
     #[cfg(not(feature = "turso"))]
     fn db_reporting_needs_a_build_with_turso() {
-        let error = plan(&["--with-db-reporting"]).unwrap_err();
+        let error = plan(&["--with-db-reporting"]).expect_err("plan should fail");
         assert!(
             format!("{error:?}")
                 .contains("--with-db-reporting needs sbrs built with the turso feature"),
@@ -1254,12 +1268,16 @@ mod tests {
             ])
         );
         let args = parse(&["--no-sandbox"]);
-        assert_eq!(args.options.env().unwrap(), [pair("SB_NO_SANDBOX", "true")]);
+        assert_eq!(
+            args.options.env().expect("env should succeed"),
+            [pair("SB_NO_SANDBOX", "true")]
+        );
     }
 
     #[test]
     fn the_cargo_command_follows_the_options() {
-        let plan = plan(&["login", "--release", "--features", "a,b", "-s", "-n", "3"]).unwrap();
+        let plan = plan(&["login", "--release", "--features", "a,b", "-s", "-n", "3"])
+            .expect("build window plan");
         assert_eq!(
             args_of(&plan),
             [
@@ -1274,38 +1292,38 @@ mod tests {
                 "--nocapture"
             ]
         );
-        let plan = self::plan(&["-n", "auto"]).unwrap();
+        let plan = self::plan(&["-n", "auto"]).expect("build window plan");
         assert_eq!(args_of(&plan), ["test"]);
     }
 
     #[test]
     fn k_and_m_become_filters_and_skips() {
-        let built = plan(&["-k", "login or signup"]).unwrap();
+        let built = plan(&["-k", "login or signup"]).expect("build window plan");
         assert_eq!(args_of(&built), ["test", "login", "signup"]);
-        let built = plan(&["-k", "not admin"]).unwrap();
+        let built = plan(&["-k", "not admin"]).expect("build window plan");
         assert_eq!(args_of(&built), ["test", "--", "--skip", "admin"]);
-        let built = plan(&["-m", "smoke"]).unwrap();
+        let built = plan(&["-m", "smoke"]).expect("build window plan");
         assert_eq!(args_of(&built), ["test", "smoke::"]);
-        let built = plan(&["-k", "a and b", "--runner", "nextest"]).unwrap();
+        let built = plan(&["-k", "a and b", "--runner", "nextest"]).expect("build window plan");
         assert_eq!(
             args_of(&built),
             ["nextest", "run", "-E", "test(~a) and test(~b)"]
         );
-        let error = plan(&["-k", "a and b"]).unwrap_err();
+        let error = plan(&["-k", "a and b"]).expect_err("plan should fail");
         assert!(
             error.to_string().contains("needs the nextest runner"),
             "{error}"
         );
-        let error = plan(&["x", "-k", "y"]).unwrap_err();
+        let error = plan(&["x", "-k", "y"]).expect_err("plan should fail");
         assert_eq!(error.to_string(), "give either FILTER or -k, not both");
     }
 
     #[test]
     fn collecting_lists_the_tests() {
-        let built = plan(&["--list"]).unwrap();
+        let built = plan(&["--list"]).expect("build window plan");
         assert!(built.list);
         assert_eq!(args_of(&built), ["test", "--", "--list"]);
-        let error = plan(&["--list", "--example", "x"]).unwrap_err();
+        let error = plan(&["--list", "--example", "x"]).expect_err("plan should fail");
         assert!(error.to_string().contains("an example has none"), "{error}");
     }
 
@@ -1318,14 +1336,14 @@ mod tests {
             "--debug-on-start",
             "--debug-on-exit",
         ] {
-            let built = plan(&[flag, "-n", "4"]).unwrap();
+            let built = plan(&[flag, "-n", "4"]).expect("build window plan");
             assert_eq!(
                 args_of(&built),
                 ["test", "--", "--test-threads", "1", "--nocapture"],
                 "{flag}"
             );
         }
-        let error = plan(&["--sbdb", "--runner", "nextest"]).unwrap_err();
+        let error = plan(&["--sbdb", "--runner", "nextest"]).expect_err("plan should fail");
         assert_eq!(
             error.to_string(),
             "--sbdb needs the cargo runner: nextest gives tests no standard input"
@@ -1337,15 +1355,24 @@ mod tests {
     fn the_recorder_runs_the_tests_one_at_a_time() {
         let one = ["test", "--", "--test-threads", "1"];
         for flag in ["--rec", "--rec-print", "--rec-gherkin", "--rec-script"] {
-            assert_eq!(args_of(&plan(&[flag]).unwrap()), one, "{flag}");
+            assert_eq!(
+                args_of(&plan(&[flag]).expect("build window plan")),
+                one,
+                "{flag}"
+            );
         }
-        assert_eq!(args_of(&plan(&["--rec", "-n", "4"]).unwrap()), one);
+        assert_eq!(
+            args_of(&plan(&["--rec", "-n", "4"]).expect("build window plan")),
+            one
+        );
         let mut settings = Settings::default();
         settings.browser.set(LaunchSwitch::RecorderMode, true);
-        let built = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
+        let built = parse(&[])
+            .plan(&settings, Vec::new(), None)
+            .expect("build window plan");
         assert_eq!(args_of(&built), one);
         assert_eq!(
-            args_of(&plan(&["-n", "4"]).unwrap()),
+            args_of(&plan(&["-n", "4"]).expect("build window plan")),
             ["test", "--", "--test-threads", "4"]
         );
     }
@@ -1354,14 +1381,16 @@ mod tests {
     fn a_debug_mode_of_the_settings_counts_too() {
         let mut settings = Settings::default();
         settings.test.debug_on_exit = true;
-        let built = parse(&[]).plan(&settings, Vec::new(), None).unwrap();
+        let built = parse(&[])
+            .plan(&settings, Vec::new(), None)
+            .expect("build window plan");
         assert_eq!(
             args_of(&built),
             ["test", "--", "--test-threads", "1", "--nocapture"]
         );
         let built = parse(&["--debug-on-exit=false"])
             .plan(&settings, Vec::new(), None)
-            .unwrap();
+            .expect("build window plan");
         assert_eq!(args_of(&built), ["test"]);
         settings.test.runner = Some("nextest".into());
         assert!(parse(&[]).plan(&settings, Vec::new(), None).is_err());
@@ -1369,7 +1398,7 @@ mod tests {
 
     #[test]
     fn a_bad_value_is_refused_before_cargo_runs() {
-        let error = plan(&["--env", "nosuch"]).unwrap_err();
+        let error = plan(&["--env", "nosuch"]).expect_err("plan should fail");
         let text = error.to_string();
         assert!(
             text.starts_with(
@@ -1394,7 +1423,7 @@ mod tests {
                 vec![("SB_HEADLESS".to_owned(), "true".to_owned())],
                 Some("conf.toml"),
             )
-            .unwrap();
+            .expect("build window plan");
         let envs: Vec<(String, String)> = built
             .run
             .command()
@@ -1433,7 +1462,7 @@ mod tests {
 
     #[test]
     fn archiving_comes_from_the_flags_or_the_settings() {
-        let built = plan(&["--archive-logs"]).unwrap();
+        let built = plan(&["--archive-logs"]).expect("build window plan");
         assert!(built.archive_logs && !built.archive_downloads);
         let built = plan(&["--archive-downloads"]).unwrap_or_else(|_| unreachable!());
         assert!(built.archive_downloads);
@@ -1441,7 +1470,7 @@ mod tests {
         settings.report.archive_logs = true;
         let built = parse(&["--archive-logs=false"])
             .plan(&settings, Vec::new(), None)
-            .unwrap();
+            .expect("build window plan");
         assert!(!built.archive_logs);
     }
 }

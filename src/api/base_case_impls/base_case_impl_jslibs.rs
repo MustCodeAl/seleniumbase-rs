@@ -355,9 +355,9 @@ mod tests_jslibs {
     #[test]
     fn css_value_accepts_colours_and_lengths() {
         for value in ["red", "#336699", "rgb(10, 20, 30)", "rgba(0,0,0,.5)", "hsl(120 50% 50%)", "12px", "-1.5em"] {
-            assert_eq!(css_value("colour", value).unwrap(), value);
+            assert_eq!(css_value("colour", value).expect("css value should succeed"), value);
         }
-        assert_eq!(css_value("colour", " blue ").unwrap(), "blue");
+        assert_eq!(css_value("colour", " blue ").expect("css value should succeed"), "blue");
     }
 
     #[test]
@@ -412,23 +412,23 @@ mod tests_jslibs {
         let (browser, page) = open(&format!("{base}/page")).await;
 
         let loaded = load_resource_script(PageResource::Script, &format!("{base}/lib.js"), None);
-        assert_eq!(page.evaluate(as_async_script(&loaded)).await.unwrap(), true);
+        assert_eq!(page.evaluate(as_async_script(&loaded)).await.expect("evaluate script on page"), true);
         // Loaded means the code has run, not merely that the tag exists.
-        assert_eq!(page.evaluate("window.libLoaded === true").await.unwrap(), true);
+        assert_eq!(page.evaluate("window.libLoaded === true").await.expect("evaluate script on page"), true);
 
         let sheet = load_resource_script(PageResource::Stylesheet, &format!("{base}/lib.css"), None);
-        assert_eq!(page.evaluate(as_async_script(&sheet)).await.unwrap(), true);
+        assert_eq!(page.evaluate(as_async_script(&sheet)).await.expect("evaluate script on page"), true);
 
         let missing = load_resource_script(PageResource::Script, &format!("{base}/nope.js"), None);
-        assert_eq!(page.evaluate(as_async_script(&missing)).await.unwrap(), false);
+        assert_eq!(page.evaluate(as_async_script(&missing)).await.expect("evaluate script on page"), false);
 
         let guarded = load_resource_script(PageResource::Script, &format!("{base}/nope.js"), Some("window.libLoaded"));
         assert_eq!(
-            page.evaluate(as_async_script(&guarded)).await.unwrap(),
+            page.evaluate(as_async_script(&guarded)).await.expect("evaluate script on page"),
             true,
             "a library that is already there is not fetched again"
         );
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -447,17 +447,17 @@ mod tests_jslibs {
         )]);
         let (browser, page) = open(&format!("{base}/")).await;
         // Chrome only asks when the user has interacted with the page.
-        page.locator("#b").click().await.unwrap();
-        page.evaluate(format!("(function () {{ {DISABLE_BEFOREUNLOAD_SCRIPT} }})()")).await.unwrap();
+        page.locator("#b").click().await.expect("click element");
+        page.evaluate(format!("(function () {{ {DISABLE_BEFOREUNLOAD_SCRIPT} }})()")).await.expect("evaluate script on page");
         // A handler the page installs afterwards is dropped as well.
         page.evaluate("window.addEventListener('beforeunload', function (e) { e.preventDefault(); e.returnValue = ''; }); 1")
             .await
-            .unwrap();
-        page.evaluate("window.onbeforeunload = function () { return 'again'; }; 1").await.unwrap();
+            .expect("evaluate script on page");
+        page.evaluate("window.onbeforeunload = function () { return 'again'; }; 1").await.expect("evaluate script on page");
 
         let page = page.with_timeout(std::time::Duration::from_secs(5));
         page.goto(format!("{other}/")).await.expect("no beforeunload prompt blocks the navigation");
-        assert_eq!(page.evaluate("document.title").await.unwrap(), "other");
-        browser.close().await.unwrap();
+        assert_eq!(page.evaluate("document.title").await.expect("evaluate script on page"), "other");
+        browser.close().await.expect("close handle");
     }
 }

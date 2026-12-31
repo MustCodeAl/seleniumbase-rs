@@ -122,7 +122,7 @@ fn at(secs: u64) -> SystemTime {
 
 #[test]
 fn a_version_is_remembered_for_the_ttl_and_only_for_the_same_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut cache = VersionCache::open(dir.path().join("cache.json"));
     let driver = Path::new("/opt/drivers/chromedriver");
     let t0 = 1_800_000_000;
@@ -149,7 +149,7 @@ fn a_version_is_remembered_for_the_ttl_and_only_for_the_same_file() {
 
 #[test]
 fn the_cache_survives_in_its_file_without_the_expired_entries() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("deeper").join("cache.json");
     let t0 = 1_800_000_000;
     let mut cache = VersionCache::open(path.clone());
@@ -160,7 +160,9 @@ fn the_cache_survives_in_its_file_without_the_expired_entries() {
         Some(155),
         at(t0 + CACHE_TTL.as_secs()),
     );
-    cache.save(at(t0 + CACHE_TTL.as_secs())).unwrap();
+    cache
+        .save(at(t0 + CACHE_TTL.as_secs()))
+        .expect("save state or data");
 
     let reopened = VersionCache::open(path.clone());
     let now = at(t0 + CACHE_TTL.as_secs());
@@ -171,34 +173,34 @@ fn the_cache_survives_in_its_file_without_the_expired_entries() {
     assert_eq!(reopened.entry_count(), 1, "the expired entry was dropped");
 
     // A damaged file is an empty cache, not an error.
-    std::fs::write(&path, b"{ not json").unwrap();
+    std::fs::write(&path, b"{ not json").expect("write test file");
     let damaged = VersionCache::open(path);
     assert_eq!(damaged.get(Path::new("/a/new"), stamp(2), now), None);
 }
 
 #[test]
 fn nothing_is_written_without_news_or_when_the_cache_is_off() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("cache.json");
     let mut untouched = VersionCache::open(path.clone());
-    untouched.save(at(1)).unwrap();
+    untouched.save(at(1)).expect("save state or data");
     assert!(!path.exists(), "a cache with nothing new writes no file");
 
     let mut off = VersionCache::disabled();
     off.put(Path::new("/a/driver"), stamp(1), Some(155), at(1));
     assert_eq!(off.get(Path::new("/a/driver"), stamp(1), at(1)), None);
-    off.save(at(1)).unwrap();
+    off.save(at(1)).expect("save state or data");
 }
 
 #[test]
 fn a_files_stamp_changes_with_its_content() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("chromedriver");
     assert_eq!(FileStamp::of(&file), None);
-    std::fs::write(&file, b"one").unwrap();
+    std::fs::write(&file, b"one").expect("write test file");
     let first = FileStamp::of(&file).expect("a stamp");
     assert_eq!(FileStamp::of(&file), Some(first));
-    std::fs::write(&file, b"three").unwrap();
+    std::fs::write(&file, b"three").expect("write test file");
     assert_ne!(FileStamp::of(&file), Some(first));
 }
 
@@ -242,16 +244,16 @@ fn plist(version: &str) -> String {
 /// itself if it is ever started, so a test can tell it was not.
 fn bundled_browser(dir: &Path, app: &str, name: &str, version: &str) -> PathBuf {
     let contents = dir.join(app).join("Contents");
-    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
-    std::fs::write(contents.join("Info.plist"), plist(version)).unwrap();
+    std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
+    std::fs::write(contents.join("Info.plist"), plist(version)).expect("write test file");
     let binary = contents.join("MacOS").join(name);
-    std::fs::write(&binary, "#!/bin/sh\ntouch \"$0.ran\"\n").unwrap();
+    std::fs::write(&binary, "#!/bin/sh\ntouch \"$0.ran\"\n").expect("write test file");
     binary
 }
 
 #[tokio::test]
 async fn no_browser_gives_no_segment_and_says_why() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut cache = VersionCache::disabled();
     let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
 
@@ -285,7 +287,7 @@ async fn no_browser_gives_no_segment_and_says_why() {
 
 #[tokio::test]
 async fn a_bundled_browser_is_read_without_starting_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_browser(
         dir.path(),
         "Google Chrome.app",
@@ -338,8 +340,9 @@ fn driver_script(dir: &Path, name: &str, output: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
     let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\necho '{output}'\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(&path, format!("#!/bin/sh\necho '{output}'\n")).expect("write test file");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("set file permissions");
     let _ = std::process::Command::new(&path).arg("--version").output();
     path
 }
@@ -347,7 +350,7 @@ fn driver_script(dir: &Path, name: &str, output: &str) -> PathBuf {
 #[cfg(unix)]
 #[tokio::test]
 async fn the_driver_is_ready_only_at_the_browsers_major() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_browser(
         dir.path(),
         "Google Chrome.app",
@@ -385,7 +388,7 @@ async fn the_driver_is_ready_only_at_the_browsers_major() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_driver_version_read_by_running_it_is_cached_and_reused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_browser(
         dir.path(),
         "Google Chrome.app",
@@ -404,7 +407,7 @@ async fn a_driver_version_read_by_running_it_is_cached_and_reused() {
 
     let found = probe(&browser, &lookup, &mut cache, now).await;
     assert_eq!(found.segment, Some(segment(DriverStatus::Ready)));
-    let stamp = FileStamp::of(&driver).unwrap();
+    let stamp = FileStamp::of(&driver).expect("FileStamp::of should succeed");
     assert_eq!(cache.get(&driver, stamp, now), Some(Some(155)));
 
     // What the cache says wins while the file is unchanged: an entry that
@@ -425,7 +428,7 @@ async fn a_driver_version_read_by_running_it_is_cached_and_reused() {
 #[cfg(unix)]
 #[tokio::test]
 async fn probe_browser_supports_firefox_edge_and_brave() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
     let mut cache = VersionCache::disabled();
 

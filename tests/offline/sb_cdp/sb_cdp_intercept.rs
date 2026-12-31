@@ -8,7 +8,13 @@ use serde_json::{Value, json};
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 /// Pauses a request the way Chrome does.
@@ -41,7 +47,10 @@ fn only(mock: &MockCtrl, method: &str) -> Value {
 async fn starting_enables_the_fetch_domain_for_every_url() {
     let (page, mock) = page().await;
 
-    let _interception = page.intercept(vec![Rule::block()]).await.unwrap();
+    let _interception = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
 
     let enable = only(&mock, "Fetch.enable");
     assert_eq!(enable["patterns"][0]["urlPattern"], "*");
@@ -57,7 +66,7 @@ async fn a_blocked_request_is_failed_as_blocked_by_the_client() {
     let _i = page
         .intercept(vec![Rule::block().resource_type(ResourceType::Image)])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R1", "https://a.test/logo.png", "GET", "Image");
     settle().await;
@@ -76,7 +85,7 @@ async fn a_fulfilled_request_gets_the_made_up_response() {
             Rule::fulfill(Response::json(200, &json!({"plan": "pro"}))).url("*/api/account"),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R2", "https://a.test/api/account", "GET", "Fetch");
     settle().await;
@@ -97,7 +106,7 @@ async fn a_modified_request_continues_with_its_headers_changed() {
                 .remove_header("Cookie"),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R3", "https://a.test/", "GET", "Document");
     settle().await;
@@ -105,9 +114,14 @@ async fn a_modified_request_continues_with_its_headers_changed() {
     let sent = only(&mock, "Fetch.continueRequest");
     let names: Vec<_> = sent["headers"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|h| h["name"].as_str().unwrap().to_owned())
+        .map(|h| {
+            h["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert!(names.contains(&"X-Run".to_owned()));
     assert!(
@@ -123,7 +137,7 @@ async fn a_request_no_rule_matches_continues_untouched() {
     let _i = page
         .intercept(vec![Rule::block().url("*.png")])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R4", "https://a.test/page.html", "GET", "Document");
     settle().await;
@@ -141,7 +155,7 @@ async fn the_first_matching_rule_wins() {
             Rule::block(),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R5", "https://a.test/x", "GET", "Fetch");
     pause(&mock, "R6", "https://b.test/x", "GET", "Fetch");
@@ -160,7 +174,7 @@ async fn the_log_records_each_request_and_how_it_was_answered() {
             Rule::modify().set_header("X", "1").method("POST"),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "A", "https://a.test/i.png", "GET", "Image");
     pause(&mock, "B", "https://a.test/form", "POST", "Fetch");
@@ -187,7 +201,10 @@ async fn the_log_records_each_request_and_how_it_was_answered() {
 #[test_log::test(tokio::test)]
 async fn requests_paused_for_another_tab_are_left_alone() {
     let (page, mock) = page().await;
-    let _i = page.intercept(vec![Rule::block()]).await.unwrap();
+    let _i = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
 
     mock.emit(
         "Fetch.requestPaused",
@@ -205,7 +222,10 @@ async fn requests_paused_for_another_tab_are_left_alone() {
 #[test_log::test(tokio::test)]
 async fn one_failed_answer_does_not_stop_the_next_request_being_handled() {
     let (page, mock) = page().await;
-    let interception = page.intercept(vec![Rule::block()]).await.unwrap();
+    let interception = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
     mock.fail("Fetch.failRequest", "request already gone");
 
     pause(&mock, "R7", "https://a.test/1", "GET", "Image");
@@ -225,9 +245,12 @@ async fn one_failed_answer_does_not_stop_the_next_request_being_handled() {
 #[test_log::test(tokio::test)]
 async fn stopping_disables_fetch_and_later_requests_are_ignored() {
     let (page, mock) = page().await;
-    let interception = page.intercept(vec![Rule::block()]).await.unwrap();
+    let interception = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
 
-    interception.stop().await.unwrap();
+    interception.stop().await.expect("stop session or service");
     pause(&mock, "R9", "https://a.test/", "GET", "Image");
     settle().await;
 
@@ -239,7 +262,10 @@ async fn stopping_disables_fetch_and_later_requests_are_ignored() {
 async fn dropping_an_interception_also_disables_fetch() {
     let (page, mock) = page().await;
     {
-        let _interception = page.intercept(vec![Rule::block()]).await.unwrap();
+        let _interception = page
+            .intercept(vec![Rule::block()])
+            .await
+            .expect("intercept should succeed");
     }
     settle().await;
 

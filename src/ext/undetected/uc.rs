@@ -14,7 +14,7 @@ pub const UC_STEALTH_SCRIPT: &str = r#"
 (function() {
   'use strict';
 
-  // 1. Remove known chromedriver markers from window and document.
+  // Remove chromedriver cdc_ markers from window and document prototypes.
   const cdcRegex = /^[a-z]{3}_[a-zA-Z0-9]{22}_.*/i;
   const scrub = (obj) => {
     if (!obj) return;
@@ -33,8 +33,7 @@ pub const UC_STEALTH_SCRIPT: &str = r#"
     while (d) { scrub(d); d = Object.getPrototypeOf(d); }
   }
 
-  // 2. Only override navigator.webdriver when not already false (preserves native getter
-  //    when --disable-blink-features=AutomationControlled is active).
+  // Preserve the native getter when --disable-blink-features=AutomationControlled already reports false.
   try {
     if (typeof navigator !== 'undefined' && navigator.webdriver !== false) {
       try {

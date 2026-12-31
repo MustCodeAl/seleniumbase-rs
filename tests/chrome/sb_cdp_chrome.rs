@@ -144,10 +144,15 @@ async fn open() -> (Browser, Page, String) {
         .no_sandbox(std::env::var_os("CI").is_some())
         .window_size(1000, 800)
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     (browser, page.with_timeout(Duration::from_secs(3)), base)
 }
 
@@ -157,21 +162,49 @@ async fn open() -> (Browser, Page, String) {
 async fn finds_elements_by_css_xpath_and_link_text() {
     let (browser, page, _) = open().await;
 
-    assert_eq!(page.locator("#title").count().await.unwrap(), 1);
-    assert_eq!(page.locator("//h1").count().await.unwrap(), 1);
     assert_eq!(
-        page.locator("link=Sign in").count().await.unwrap(),
+        page.locator("#title")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
+    assert_eq!(
+        page.locator("//h1")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
+    assert_eq!(
+        page.locator("link=Sign in")
+            .count()
+            .await
+            .expect("count should succeed"),
         1,
         "exact link text"
     );
     assert_eq!(
-        page.locator("partial_link=Sign in").count().await.unwrap(),
+        page.locator("partial_link=Sign in")
+            .count()
+            .await
+            .expect("count should succeed"),
         2,
         "partial link text"
     );
-    assert_eq!(page.locator("#items li").count().await.unwrap(), 4);
     assert_eq!(
-        page.locator("#items li").visible().count().await.unwrap(),
+        page.locator("#items li")
+            .count()
+            .await
+            .expect("count should succeed"),
+        4
+    );
+    assert_eq!(
+        page.locator("#items li")
+            .visible()
+            .count()
+            .await
+            .expect("count should succeed"),
         3
     );
     assert_eq!(
@@ -180,15 +213,19 @@ async fn finds_elements_by_css_xpath_and_link_text() {
             .nth(1)
             .text()
             .await
-            .unwrap(),
+            .expect("read HTTP response text"),
         "three"
     );
     assert_eq!(
-        page.locator("#items li").last().text().await.unwrap(),
+        page.locator("#items li")
+            .last()
+            .text()
+            .await
+            .expect("read HTTP response text"),
         "four"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -198,7 +235,7 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
     let (browser, page, base) = open().await;
 
     let items = page.locator("#items li").strict();
-    let error = items.click().await.unwrap_err();
+    let error = items.click().await.expect_err("click should fail");
     assert!(
         matches!(
             error.kind(),
@@ -206,8 +243,11 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
         ),
         "unexpected error: {error}"
     );
-    assert_eq!(items.first().text().await.unwrap(), "one");
-    assert_eq!(items.count().await.unwrap(), 4);
+    assert_eq!(
+        items.first().text().await.expect("read HTTP response text"),
+        "one"
+    );
+    assert_eq!(items.count().await.expect("count should succeed"), 4);
     let visible = items.visible();
     assert!(
         matches!(
@@ -217,27 +257,36 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
         "only the visible ones count"
     );
     assert_eq!(
-        page.locator("#title").strict().text().await.unwrap(),
+        page.locator("#title")
+            .strict()
+            .text()
+            .await
+            .expect("read HTTP response text"),
         "Welcome"
     );
 
     // One frame of another origin holds the only match, and a second one makes two.
-    page.goto(format!("{base}/frames")).await.unwrap();
+    page.goto(format!("{base}/frames"))
+        .await
+        .expect("goto should succeed");
     let secret = page.locator("iframe[src]").locator("#secret").strict();
-    assert_eq!(secret.text().await.unwrap(), "Foreign");
+    assert_eq!(
+        secret.text().await.expect("read HTTP response text"),
+        "Foreign"
+    );
     page.evaluate(
         "const twin = document.createElement('iframe');\
          twin.id = 'twin'; twin.src = document.getElementById('foreign').src;\
          document.body.append(twin);",
     )
     .await
-    .unwrap();
+    .expect("evaluate script on page");
     page.locator("#twin")
         .locator("#secret")
         .wait_for(State::Present)
         .await
-        .unwrap();
-    let error = secret.text().await.unwrap_err();
+        .expect("wait for should succeed");
+    let error = secret.text().await.expect_err("text should fail");
     assert!(
         matches!(
             error.kind(),
@@ -246,7 +295,7 @@ async fn a_strict_locator_refuses_several_matches_in_the_page_and_across_frames(
         "unexpected error: {error}"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -257,13 +306,19 @@ async fn an_xpath_inside_a_parent_only_matches_within_it() {
 
     // "//span" on its own matches both spans; scoped to #card it must not
     // reach the one outside.
-    assert_eq!(page.locator("//span").count().await.unwrap(), 2);
+    assert_eq!(
+        page.locator("//span")
+            .count()
+            .await
+            .expect("count should succeed"),
+        2
+    );
     assert_eq!(
         page.locator("#card")
             .locator("//span")
             .count()
             .await
-            .unwrap(),
+            .expect("count should succeed"),
         1
     );
     assert_eq!(
@@ -271,30 +326,42 @@ async fn an_xpath_inside_a_parent_only_matches_within_it() {
             .locator(".label")
             .text()
             .await
-            .unwrap(),
+            .expect("read HTTP response text"),
         "inside"
     );
     // Relative paths may lead out of the scope they start from.
     let card = page.locator("#card");
     assert_eq!(
-        card.parent().count().await.unwrap(),
+        card.parent().count().await.expect("count should succeed"),
         1,
         "the parent of #card is <body>"
     );
-    assert_eq!(card.locator("./..").count().await.unwrap(), 1);
-    assert_eq!(card.locator("parent::body").count().await.unwrap(), 1);
+    assert_eq!(
+        card.locator("./..")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
+    assert_eq!(
+        card.locator("parent::body")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
     assert_eq!(
         page.locator(".label")
             .first()
             .parent()
             .attribute("id")
             .await
-            .unwrap()
+            .expect("attribute should succeed")
             .as_deref(),
         Some("card")
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -303,14 +370,20 @@ async fn an_xpath_inside_a_parent_only_matches_within_it() {
 async fn fills_a_form_and_submits_it() {
     let (browser, page, _) = open().await;
 
-    page.locator("#user").fill("demo_user").await.unwrap();
-    page.locator("#submit").click().await.unwrap();
+    page.locator("#user")
+        .fill("demo_user")
+        .await
+        .expect("fill should succeed");
+    page.locator("#submit")
+        .click()
+        .await
+        .expect("click element");
 
     page.expect()
         .to_have_title("submitted:demo_user")
         .await
-        .unwrap();
-    browser.close().await.unwrap();
+        .expect("to have title should succeed");
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -319,22 +392,31 @@ async fn fills_a_form_and_submits_it() {
 async fn typing_produces_trusted_key_events_one_per_character() {
     let (browser, page, _) = open().await;
 
-    page.locator("#keys").type_text("ab").await.unwrap();
+    page.locator("#keys")
+        .type_text("ab")
+        .await
+        .expect("type text should succeed");
 
-    let log = page.evaluate("window.keylog").await.unwrap();
+    let log = page
+        .evaluate("window.keylog")
+        .await
+        .expect("evaluate script on page");
     assert_eq!(log, json!([["a", true], ["b", true]]));
     assert_eq!(
-        page.locator("#keys").attribute("value").await.unwrap(),
+        page.locator("#keys")
+            .attribute("value")
+            .await
+            .expect("attribute should succeed"),
         None,
         "value is a property, not an attribute"
     );
     assert_eq!(
         page.evaluate("document.getElementById('keys').value")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         "ab"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -344,15 +426,19 @@ async fn clicks_are_trusted_events() {
     let (browser, page, _) = open().await;
     let counter = page.locator("#counter");
 
-    counter.click().await.unwrap();
-    counter.click().await.unwrap();
+    counter.click().await.expect("click element");
+    counter.click().await.expect("click element");
 
-    assert_eq!(counter.text().await.unwrap(), "2");
+    assert_eq!(counter.text().await.expect("read HTTP response text"), "2");
     assert_eq!(
-        counter.attribute("data-trusted").await.unwrap().as_deref(),
+        counter
+            .attribute("data-trusted")
+            .await
+            .expect("attribute should succeed")
+            .as_deref(),
         Some("true")
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -363,19 +449,24 @@ async fn waits_and_expectations_see_elements_that_arrive_later() {
     let late = page.locator("#late");
 
     assert!(
-        !late.exists().await.unwrap(),
+        !late.exists().await.expect("exists should succeed"),
         "the element is not there yet"
     );
-    late.wait_for(State::Visible).await.unwrap();
-    late.expect().to_have_text("arrived").await.unwrap();
+    late.wait_for(State::Visible)
+        .await
+        .expect("wait for should succeed");
+    late.expect()
+        .to_have_text("arrived")
+        .await
+        .expect("to have text should succeed");
 
     page.locator("#nothing")
         .expect()
         .not()
         .to_exist()
         .await
-        .unwrap();
-    browser.close().await.unwrap();
+        .expect("to exist should succeed");
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -387,23 +478,33 @@ async fn hidden_elements_exist_but_refuse_to_be_clicked() {
 
     for selector in ["#hidden", "#zero"] {
         let locator = page.locator(selector);
-        assert!(locator.exists().await.unwrap(), "{selector} is in the DOM");
         assert!(
-            !locator.is_visible().await.unwrap(),
+            locator.exists().await.expect("exists should succeed"),
+            "{selector} is in the DOM"
+        );
+        assert!(
+            !locator
+                .is_visible()
+                .await
+                .expect("is visible should succeed"),
             "{selector} is not visible"
         );
-        let error = locator.click().await.unwrap_err();
+        let error = locator.click().await.expect_err("click should fail");
         assert!(
             matches!(error.kind(), ErrorKind::ElementNotInteractable { .. }),
             "{selector}: {error}"
         );
     }
-    let error = page.locator("#absent").click().await.unwrap_err();
+    let error = page
+        .locator("#absent")
+        .click()
+        .await
+        .expect_err("click should fail");
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
         "{error}"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -417,32 +518,44 @@ async fn chooses_dropdown_options_and_toggles_checkboxes() {
     country
         .select_option(SelectBy::Text("Germany"))
         .await
-        .unwrap();
-    assert_eq!(value().await.unwrap(), "de");
-    country.select_option(SelectBy::Value("fr")).await.unwrap();
-    assert_eq!(value().await.unwrap(), "fr");
-    country.select_option(SelectBy::Index(0)).await.unwrap();
-    assert_eq!(value().await.unwrap(), "us");
+        .expect("select option should succeed");
+    assert_eq!(value().await.expect("value should succeed"), "de");
+    country
+        .select_option(SelectBy::Value("fr"))
+        .await
+        .expect("select option should succeed");
+    assert_eq!(value().await.expect("value should succeed"), "fr");
+    country
+        .select_option(SelectBy::Index(0))
+        .await
+        .expect("select option should succeed");
+    assert_eq!(value().await.expect("value should succeed"), "us");
     let error = country
         .select_option(SelectBy::Text("Mars"))
         .await
-        .unwrap_err();
+        .expect_err("select option should fail");
     assert!(
         matches!(error.kind(), ErrorKind::InvalidSelector(_)),
         "{error}"
     );
 
     let agree = page.locator("#agree");
-    agree.check().await.unwrap();
-    assert!(agree.is_checked().await.unwrap());
-    agree.check().await.unwrap();
+    agree
+        .check()
+        .await
+        .expect("plugin compatibility check should succeed");
+    assert!(agree.is_checked().await.expect("is checked should succeed"));
+    agree
+        .check()
+        .await
+        .expect("plugin compatibility check should succeed");
     assert!(
-        agree.is_checked().await.unwrap(),
+        agree.is_checked().await.expect("is checked should succeed"),
         "checking twice leaves it checked"
     );
-    agree.uncheck().await.unwrap();
-    assert!(!agree.is_checked().await.unwrap());
-    browser.close().await.unwrap();
+    agree.uncheck().await.expect("uncheck should succeed");
+    assert!(!agree.is_checked().await.expect("is checked should succeed"));
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -450,9 +563,11 @@ async fn chooses_dropdown_options_and_toggles_checkboxes() {
 #[serial_test::serial(chrome)]
 async fn cookies_and_storage_round_trip() {
     let (browser, page, base) = open().await;
-    page.goto(format!("{base}/cookie")).await.unwrap();
+    page.goto(format!("{base}/cookie"))
+        .await
+        .expect("goto should succeed");
 
-    let cookies = page.cookies().all().await.unwrap();
+    let cookies = page.cookies().all().await.expect("all should succeed");
     assert!(
         cookies.iter().any(|c| c.name == "sid"),
         "the server's cookie arrived: {cookies:?}"
@@ -461,32 +576,63 @@ async fn cookies_and_storage_round_trip() {
         page.cookies()
             .header()
             .await
-            .unwrap()
+            .expect("response header should be present")
             .contains("sid=abc123")
     );
 
-    let file = tempfile::NamedTempFile::new().unwrap();
+    let file = tempfile::NamedTempFile::new().expect("construct instance");
     assert_eq!(
-        page.cookies().save(file.path(), Some("sid")).await.unwrap(),
+        page.cookies()
+            .save(file.path(), Some("sid"))
+            .await
+            .expect("save state or data"),
         1
     );
-    page.cookies().clear().await.unwrap();
-    assert!(page.cookies().all().await.unwrap().is_empty());
-    assert_eq!(page.cookies().load(file.path(), None).await.unwrap(), 1);
+    page.cookies().clear().await.expect("clear state");
+    assert!(
+        page.cookies()
+            .all()
+            .await
+            .expect("all should succeed")
+            .is_empty()
+    );
+    assert_eq!(
+        page.cookies()
+            .load(file.path(), None)
+            .await
+            .expect("load state or data"),
+        1
+    );
     assert!(
         page.cookies()
             .header()
             .await
-            .unwrap()
+            .expect("response header should be present")
             .contains("sid=abc123")
     );
 
     let local = page.local_storage();
-    local.set("theme", "dark").await.unwrap();
-    assert_eq!(local.get("theme").await.unwrap().as_deref(), Some("dark"));
-    local.remove("theme").await.unwrap();
-    assert_eq!(local.get("theme").await.unwrap(), None);
-    browser.close().await.unwrap();
+    local
+        .set("theme", "dark")
+        .await
+        .expect("set should succeed");
+    assert_eq!(
+        local
+            .get("theme")
+            .await
+            .expect("entry should be present")
+            .as_deref(),
+        Some("dark")
+    );
+    local
+        .remove("theme")
+        .await
+        .expect("entry should exist to remove");
+    assert_eq!(
+        local.get("theme").await.expect("entry should be present"),
+        None
+    );
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -495,17 +641,21 @@ async fn cookies_and_storage_round_trip() {
 async fn captures_png_and_pdf_and_an_element() {
     let (browser, page, _) = open().await;
 
-    let png = page.screenshot().await.unwrap();
+    let png = page.screenshot().await.expect("capture screenshot");
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-    let pdf = page.pdf().await.unwrap();
+    let pdf = page.pdf().await.expect("pdf should succeed");
     assert_eq!(&pdf[..5], b"%PDF-");
-    let element = page.locator("#title").screenshot().await.unwrap();
+    let element = page
+        .locator("#title")
+        .screenshot()
+        .await
+        .expect("capture screenshot");
     assert_eq!(&element[..4], b"\x89PNG");
     assert!(
         element.len() < png.len(),
         "an element is smaller than the page"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -514,21 +664,44 @@ async fn captures_png_and_pdf_and_an_element() {
 async fn manages_tabs_independently() {
     let (browser, first, base) = open().await;
 
-    let second = browser.new_page_at(format!("{base}/")).await.unwrap();
-    assert_eq!(browser.list_pages().await.unwrap().len(), 2);
+    let second = browser
+        .new_page_at(format!("{base}/"))
+        .await
+        .expect("new page at should succeed");
+    assert_eq!(
+        browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed")
+            .len(),
+        2
+    );
 
     // Each handle talks to its own tab, concurrently.
-    first.evaluate("document.title = 'first'").await.unwrap();
-    second.evaluate("document.title = 'second'").await.unwrap();
+    first
+        .evaluate("document.title = 'first'")
+        .await
+        .expect("evaluate script on page");
+    second
+        .evaluate("document.title = 'second'")
+        .await
+        .expect("evaluate script on page");
     let (a, b) = tokio::join!(first.title(), second.title());
     assert_eq!(
-        (a.unwrap(), b.unwrap()),
+        (a.expect("a should succeed"), b.expect("b should succeed")),
         ("first".to_owned(), "second".to_owned())
     );
 
-    second.close().await.unwrap();
-    assert_eq!(browser.list_pages().await.unwrap().len(), 1);
-    browser.close().await.unwrap();
+    second.close().await.expect("close handle");
+    assert_eq!(
+        browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed")
+            .len(),
+        1
+    );
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -537,12 +710,15 @@ async fn manages_tabs_independently() {
 async fn reports_and_changes_the_window() {
     let (browser, page, _) = open().await;
 
-    let before = page.window().bounds().await.unwrap();
+    let before = page.window().bounds().await.expect("bounds should succeed");
     assert!(before.width > 0 && before.height > 0);
-    page.window().set_bounds(10, 10, 700, 500).await.unwrap();
-    let after = page.window().bounds().await.unwrap();
+    page.window()
+        .set_bounds(10, 10, 700, 500)
+        .await
+        .expect("set bounds should succeed");
+    let after = page.window().bounds().await.expect("bounds should succeed");
     assert_eq!((after.width, after.height), (700, 500));
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -551,15 +727,32 @@ async fn reports_and_changes_the_window() {
 async fn navigation_history_and_reload_work() {
     let (browser, page, base) = open().await;
 
-    page.goto(format!("{base}/cookie")).await.unwrap();
-    assert!(page.url().await.unwrap().ends_with("/cookie"));
-    page.back().await.unwrap();
-    assert!(page.url().await.unwrap().ends_with('/'));
-    page.forward().await.unwrap();
-    assert!(page.url().await.unwrap().ends_with("/cookie"));
-    page.reload().await.unwrap();
-    assert!(page.content().await.unwrap().contains("Welcome"));
-    browser.close().await.unwrap();
+    page.goto(format!("{base}/cookie"))
+        .await
+        .expect("goto should succeed");
+    assert!(
+        page.url()
+            .await
+            .expect("read page URL")
+            .ends_with("/cookie")
+    );
+    page.back().await.expect("back should succeed");
+    assert!(page.url().await.expect("read page URL").ends_with('/'));
+    page.forward().await.expect("forward connection");
+    assert!(
+        page.url()
+            .await
+            .expect("read page URL")
+            .ends_with("/cookie")
+    );
+    page.reload().await.expect("reload should succeed");
+    assert!(
+        page.content()
+            .await
+            .expect("content should succeed")
+            .contains("Welcome")
+    );
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -567,31 +760,52 @@ async fn navigation_history_and_reload_work() {
 #[serial_test::serial(chrome)]
 async fn locators_reach_into_same_origin_frames_and_clicks_land_through_the_frame_offset() {
     let (browser, page, base) = open().await;
-    page.goto(format!("{base}/frames")).await.unwrap();
+    page.goto(format!("{base}/frames"))
+        .await
+        .expect("goto should succeed");
 
     let inner = page.locator("#inner");
     let button = inner.locator("#inside");
-    assert_eq!(button.text().await.unwrap(), "In");
-    assert!(button.is_visible().await.unwrap());
+    assert_eq!(button.text().await.expect("read HTTP response text"), "In");
+    assert!(
+        button
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
 
     // A trusted click, delivered at the frame's offset, reaches the right button.
-    button.click().await.unwrap();
-    assert_eq!(page.title().await.unwrap(), "clicked-inside:true");
+    button.click().await.expect("click element");
+    assert_eq!(
+        page.title().await.expect("read page title"),
+        "clicked-inside:true"
+    );
 
     // Typing goes to the field inside the frame.
-    inner.locator("#name").fill("framed").await.unwrap();
+    inner
+        .locator("#name")
+        .fill("framed")
+        .await
+        .expect("fill should succeed");
     let typed: String = page
         .evaluate_as(
             "document.getElementById('inner').contentDocument.getElementById('name').value",
         )
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(typed, "framed");
 
     // XPath works inside a frame too.
-    assert_eq!(inner.locator("//button").count().await.unwrap(), 1);
+    assert_eq!(
+        inner
+            .locator("//button")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -599,7 +813,9 @@ async fn locators_reach_into_same_origin_frames_and_clicks_land_through_the_fram
 #[serial_test::serial(chrome)]
 async fn frames_nest_and_a_cross_origin_frame_is_entered_through_the_protocol() {
     let (browser, page, base) = open().await;
-    page.goto(format!("{base}/frames")).await.unwrap();
+    page.goto(format!("{base}/frames"))
+        .await
+        .expect("goto should succeed");
 
     // A frame inside a frame: both offsets are added.
     page.locator("#inner")
@@ -607,20 +823,28 @@ async fn frames_nest_and_a_cross_origin_frame_is_entered_through_the_protocol() 
         .locator("#bottom")
         .click()
         .await
-        .unwrap();
-    assert_eq!(page.title().await.unwrap(), "clicked-deep");
+        .expect("click element");
+    assert_eq!(page.title().await.expect("read page title"), "clicked-deep");
 
     // A script of the page cannot read the foreign frame, so the locator enters
     // it through the protocol (more in tests/sb_cdp_frames_chrome.rs).
     let foreign = page.locator("#foreign").locator("#secret");
-    assert_eq!(foreign.count().await.unwrap(), 1);
-    assert!(foreign.exists().await.unwrap());
-    assert_eq!(foreign.text().await.unwrap(), "Foreign");
+    assert_eq!(foreign.count().await.expect("count should succeed"), 1);
+    assert!(foreign.exists().await.expect("exists should succeed"));
+    assert_eq!(
+        foreign.text().await.expect("read HTTP response text"),
+        "Foreign"
+    );
 
     // The frame element itself is still an ordinary element.
-    assert!(page.locator("#foreign").is_visible().await.unwrap());
+    assert!(
+        page.locator("#foreign")
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -633,12 +857,18 @@ async fn human_input_is_trusted_moves_in_many_steps_and_types_with_varied_timing
             .typing_wpm(120.0)
             .seed(11)
             .build()
-            .unwrap(),
+            .expect("build instance"),
     );
 
     // A click: many trusted mousemove events, then one trusted click.
-    person.click(&page.locator("#counter")).await.unwrap();
-    let moves: u32 = page.evaluate_as("window.moves").await.unwrap();
+    person
+        .click(&page.locator("#counter"))
+        .await
+        .expect("click element");
+    let moves: u32 = page
+        .evaluate_as("window.moves")
+        .await
+        .expect("evaluate as should succeed");
     assert!(
         moves > 10,
         "the page should see a path of moves, saw {moves}"
@@ -646,28 +876,37 @@ async fn human_input_is_trusted_moves_in_many_steps_and_types_with_varied_timing
     let trusted: String = page
         .evaluate_as("document.getElementById('counter').dataset.trusted")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(trusted, "true");
-    assert_eq!(page.locator("#counter").text().await.unwrap(), "1");
+    assert_eq!(
+        page.locator("#counter")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        "1"
+    );
 
     // Typing: the right text, every key trusted, and an uneven rhythm.
     let text = "hello human typing";
     person
         .type_text(&page.locator("#keys"), text)
         .await
-        .unwrap();
+        .expect("type text should succeed");
     let typed: String = page
         .evaluate_as("document.getElementById('keys').value")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(typed, text);
     let untrusted: u32 = page
         .evaluate_as("window.keylog.filter(k => !k[1]).length")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(untrusted, 0, "every key must be a trusted event");
 
-    let times: Vec<f64> = page.evaluate_as("window.keytimes").await.unwrap();
+    let times: Vec<f64> = page
+        .evaluate_as("window.keytimes")
+        .await
+        .expect("evaluate as should succeed");
     let gaps: Vec<f64> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
     let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
     let spread = (gaps.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / gaps.len() as f64).sqrt();
@@ -677,7 +916,7 @@ async fn human_input_is_trusted_moves_in_many_steps_and_types_with_varied_timing
         "the rhythm should vary, spread {spread:.1} ms"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -690,12 +929,12 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
             .headless(true)
             .no_sandbox(std::env::var_os("CI").is_some())
             .build()
-            .unwrap(),
+            .expect("build instance"),
         PoolOptions::builder()
             .max_browsers(2)
             .contexts_per_browser(2)
             .build()
-            .unwrap(),
+            .expect("build instance"),
     );
 
     // Four workers at once, each setting a cookie that only it may see.
@@ -704,10 +943,19 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
     for n in 0..4 {
         let (pool, base, barrier) = (pool.clone(), base.clone(), barrier.clone());
         workers.spawn(async move {
-            let lease = pool.acquire().await.unwrap();
-            lease.page().goto(format!("{base}/")).await.unwrap();
+            let lease = pool.acquire().await.expect("acquire should succeed");
+            lease
+                .page()
+                .goto(format!("{base}/"))
+                .await
+                .expect("goto should succeed");
             let mine = Cookie::new("who", format!("worker-{n}")).domain("127.0.0.1");
-            lease.page().cookies().set(&[mine]).await.unwrap();
+            lease
+                .page()
+                .cookies()
+                .set(&[mine])
+                .await
+                .expect("set should succeed");
             // Hold all four contexts open together before any worker reads back its cookie.
             barrier.wait().await;
             let seen: Vec<String> = lease
@@ -715,7 +963,7 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
                 .cookies()
                 .all()
                 .await
-                .unwrap()
+                .expect("all should succeed")
                 .into_iter()
                 .filter(|cookie| cookie.name == "who")
                 .map(|cookie| cookie.value)
@@ -725,7 +973,7 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
         });
     }
     while let Some(done) = workers.join_next().await {
-        let (n, seen) = done.unwrap();
+        let (n, seen) = done.expect("done should succeed");
         assert_eq!(
             seen,
             [format!("worker-{n}")],
@@ -739,21 +987,45 @@ async fn pooled_workers_are_isolated_and_can_share_a_session_in_memory() {
     );
 
     // One worker signs in; another, in a fresh context, starts signed in.
-    let alice = pool.acquire().await.unwrap();
-    alice.page().goto(format!("{base}/cookie")).await.unwrap();
-    alice.save_session("alice").await.unwrap();
+    let alice = pool.acquire().await.expect("acquire should succeed");
+    alice
+        .page()
+        .goto(format!("{base}/cookie"))
+        .await
+        .expect("goto should succeed");
+    alice
+        .save_session("alice")
+        .await
+        .expect("save session should succeed");
     alice.release().await;
     assert_eq!(pool.sessions().names(), ["alice"]);
 
-    let bob = pool.acquire().await.unwrap();
-    bob.page().goto(format!("{base}/")).await.unwrap();
-    let before = bob.page().cookies().all().await.unwrap();
+    let bob = pool.acquire().await.expect("acquire should succeed");
+    bob.page()
+        .goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
+    let before = bob
+        .page()
+        .cookies()
+        .all()
+        .await
+        .expect("all should succeed");
     assert!(
         before.iter().all(|cookie| cookie.name != "sid"),
         "a new context starts empty"
     );
-    assert!(bob.load_session("alice").await.unwrap());
-    let after = bob.page().cookies().all().await.unwrap();
+    assert!(
+        bob.load_session("alice")
+            .await
+            .expect("load session should succeed")
+    );
+    let after = bob
+        .page()
+        .cookies()
+        .all()
+        .await
+        .expect("all should succeed");
     assert!(
         after
             .iter()
@@ -779,7 +1051,7 @@ fn serve_routes() -> String {
         use base64::Engine as _;
         let pixel = base64::engine::general_purpose::STANDARD
             .decode(PIXEL)
-            .unwrap();
+            .expect("decode payload");
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             let mut buffer = [0_u8; 4096];
@@ -817,14 +1089,14 @@ async fn interception_blocks_mocks_and_rewrites_real_requests_and_stops_cleanly(
             .headless(true)
             .no_sandbox(std::env::var_os("CI").is_some())
             .build()
-            .unwrap(),
+            .expect("build instance"),
     )
     .await
-    .unwrap();
+    .expect("launch instance");
     let page = browser
         .default_page()
         .await
-        .unwrap()
+        .expect("default page should succeed")
         .with_timeout(Duration::from_secs(5));
 
     let interception = page
@@ -834,24 +1106,32 @@ async fn interception_blocks_mocks_and_rewrites_real_requests_and_stops_cleanly(
             Rule::modify().set_header("X-Probe", "yes").url("*/echo"),
         ])
         .await
-        .unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+        .expect("intercept should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     page.wait_for_function("document.title.startsWith('{')")
         .await
-        .unwrap();
+        .expect("wait for function should succeed");
     page.wait_for_function("window.echoed !== undefined")
         .await
-        .unwrap();
+        .expect("wait for function should succeed");
 
     // The API answer is the made-up one, the image never loaded, and the
     // server saw the header we added.
-    assert_eq!(page.title().await.unwrap(), r#"{"mocked":true}"#);
+    assert_eq!(
+        page.title().await.expect("read page title"),
+        r#"{"mocked":true}"#
+    );
     let blocked: bool = page
         .evaluate_as("document.getElementById('pic').complete && document.getElementById('pic').naturalWidth === 0")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert!(blocked, "the blocked image must not have loaded");
-    let echoed: String = page.evaluate_as("window.echoed").await.unwrap();
+    let echoed: String = page
+        .evaluate_as("window.echoed")
+        .await
+        .expect("evaluate as should succeed");
     assert!(echoed.contains("x-probe: yes"), "{echoed}");
 
     let outcomes: Vec<(String, Outcome)> = interception
@@ -883,19 +1163,24 @@ async fn interception_blocks_mocks_and_rewrites_real_requests_and_stops_cleanly(
     );
 
     // Stopped: the real network answers again.
-    interception.stop().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    interception.stop().await.expect("stop session or service");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     page.wait_for_function("document.title.startsWith('{')")
         .await
-        .unwrap();
-    assert_eq!(page.title().await.unwrap(), r#"{"real":true}"#);
+        .expect("wait for function should succeed");
+    assert_eq!(
+        page.title().await.expect("read page title"),
+        r#"{"real":true}"#
+    );
     let loaded: bool = page
         .evaluate_as("document.getElementById('pic').naturalWidth === 1")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert!(loaded, "without interception the image loads");
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 /// An HTTP proxy that wants a password. It answers 407 until a request carries
@@ -929,7 +1214,9 @@ fn serve_password_proxy(
                     })
                 });
                 let response = if authorised {
-                    log.lock().unwrap().push(first_line.clone());
+                    log.lock()
+                        .expect("acquire mutex lock")
+                        .push(first_line.clone());
                     let body = format!("<title>via-proxy</title><h1 id=who>{first_line}</h1>");
                     format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -957,23 +1244,31 @@ async fn a_context_can_have_its_own_password_protected_proxy_while_others_go_dir
             .headless(true)
             .no_sandbox(std::env::var_os("CI").is_some())
             .build()
-            .unwrap(),
+            .expect("build instance"),
     )
     .await
-    .unwrap();
+    .expect("launch instance");
     // `target.test` cannot be resolved by anyone but the proxy.
     let url = "http://target.test/hello";
 
     // A context behind the proxy: the password is supplied for it automatically.
     let behind = browser
         .new_context_with(
-            ContextOptions::new().proxy(Proxy::parse(&format!("alice:s3cret@{proxy}")).unwrap()),
+            ContextOptions::new()
+                .proxy(Proxy::parse(&format!("alice:s3cret@{proxy}")).expect("parse value")),
         )
         .await
-        .unwrap();
-    let page = behind.new_page_at(url).await.unwrap();
-    assert_eq!(page.title().await.unwrap(), "via-proxy");
-    let asked = page.locator("#who").text().await.unwrap();
+        .expect("new context with should succeed");
+    let page = behind
+        .new_page_at(url)
+        .await
+        .expect("new page at should succeed");
+    assert_eq!(page.title().await.expect("read page title"), "via-proxy");
+    let asked = page
+        .locator("#who")
+        .text()
+        .await
+        .expect("read HTTP response text");
     assert!(
         asked
             .to_lowercase()
@@ -982,17 +1277,20 @@ async fn a_context_can_have_its_own_password_protected_proxy_while_others_go_dir
     );
 
     // A context beside it, with no proxy, cannot reach the host at all.
-    let direct = browser.new_context().await.unwrap();
-    let error = direct.new_page_at(url).await.unwrap_err();
+    let direct = browser.new_context().await.expect("create browser context");
+    let error = direct
+        .new_page_at(url)
+        .await
+        .expect_err("new page at should fail");
     assert!(
         matches!(error.kind(), seleniumbase_rs::ErrorKind::Navigation { .. }),
         "the direct context must not reach the host: {error}"
     );
 
     // The proxy only ever served requests that carried the password.
-    assert!(!served.lock().unwrap().is_empty());
-    behind.dispose().await.unwrap();
-    direct.dispose().await.unwrap();
+    assert!(!served.lock().expect("acquire mutex lock").is_empty());
+    behind.dispose().await.expect("dispose should succeed");
+    direct.dispose().await.expect("dispose should succeed");
 
     // The same through a pool lease.
     let pool = BrowserPool::new(
@@ -1000,24 +1298,28 @@ async fn a_context_can_have_its_own_password_protected_proxy_while_others_go_dir
             .headless(true)
             .no_sandbox(std::env::var_os("CI").is_some())
             .build()
-            .unwrap(),
+            .expect("build instance"),
         PoolOptions::builder()
             .max_browsers(1)
             .contexts_per_browser(2)
             .build()
-            .unwrap(),
+            .expect("build instance"),
     );
     let lease = pool
         .acquire_with(
-            ContextOptions::new().proxy(Proxy::parse(&format!("alice:s3cret@{proxy}")).unwrap()),
+            ContextOptions::new()
+                .proxy(Proxy::parse(&format!("alice:s3cret@{proxy}")).expect("parse value")),
         )
         .await
-        .unwrap();
-    lease.page().goto(url).await.unwrap();
-    assert_eq!(lease.page().title().await.unwrap(), "via-proxy");
+        .expect("acquire with should succeed");
+    lease.page().goto(url).await.expect("goto should succeed");
+    assert_eq!(
+        lease.page().title().await.expect("read page title"),
+        "via-proxy"
+    );
     lease.release().await;
     pool.close().await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 async fn webrtc_report_under(shield: bool) -> seleniumbase_rs::sb_cdp::WebRtcReport {
@@ -1028,14 +1330,22 @@ async fn webrtc_report_under(shield: bool) -> seleniumbase_rs::sb_cdp::WebRtcRep
             .no_sandbox(std::env::var_os("CI").is_some())
             .shield_webrtc(shield)
             .build()
-            .unwrap(),
+            .expect("build instance"),
     )
     .await
-    .unwrap();
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
-    let report = page.webrtc_report().await.unwrap();
-    browser.close().await.unwrap();
+    .expect("launch instance");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
+    let report = page
+        .webrtc_report()
+        .await
+        .expect("webrtc report should succeed");
+    browser.close().await.expect("close handle");
     report
 }
 
@@ -1087,14 +1397,22 @@ async fn the_shield_works_together_with_chromes_ip_handling_flag() {
             .webrtc_policy(WebRtcPolicy::DisableNonProxiedUdp)
             .shield_webrtc(true)
             .build()
-            .unwrap(),
+            .expect("build instance"),
     )
     .await
-    .unwrap();
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
-    let report = page.webrtc_report().await.unwrap();
-    browser.close().await.unwrap();
+    .expect("launch instance");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
+    let report = page
+        .webrtc_report()
+        .await
+        .expect("webrtc report should succeed");
+    browser.close().await.expect("close handle");
     assert!(
         report.candidates().is_empty(),
         "flag and shield together: {report:?}"
@@ -1111,13 +1429,21 @@ async fn a_running_tab_can_be_shielded_after_the_fact() {
             .headless(true)
             .no_sandbox(std::env::var_os("CI").is_some())
             .build()
-            .unwrap(),
+            .expect("build instance"),
     )
     .await
-    .unwrap();
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
-    let before = page.webrtc_report().await.unwrap();
+    .expect("launch instance");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
+    let before = page
+        .webrtc_report()
+        .await
+        .expect("webrtc report should succeed");
     if before.candidates().is_empty() {
         println!("no candidates on this machine; nothing to shield");
         assert!(
@@ -1125,20 +1451,30 @@ async fn a_running_tab_can_be_shielded_after_the_fact() {
             "no candidates means clean report: {before:?}"
         );
     } else {
-        page.shield_webrtc().await.unwrap();
+        page.shield_webrtc()
+            .await
+            .expect("shield webrtc should succeed");
         assert!(
-            page.webrtc_report().await.unwrap().is_clean(),
+            page.webrtc_report()
+                .await
+                .expect("webrtc report should succeed")
+                .is_clean(),
             "the current document is shielded"
         );
     }
 
-    page.goto(format!("{base}/cookie")).await.unwrap();
+    page.goto(format!("{base}/cookie"))
+        .await
+        .expect("goto should succeed");
     assert!(
-        page.webrtc_report().await.unwrap().is_clean(),
+        page.webrtc_report()
+            .await
+            .expect("webrtc report should succeed")
+            .is_clean(),
         "and so is the next one"
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 // ----------------------------------------------------------------------
@@ -1154,13 +1490,18 @@ async fn script_errors_are_collected_and_a_broken_image_is_not_one() {
         .await
         .expect("the fixture page is clean");
 
-    page.goto(format!("{base}/errors")).await.unwrap();
+    page.goto(format!("{base}/errors"))
+        .await
+        .expect("goto should succeed");
     // Wait for the timer-thrown error and unhandled rejection to reach the collector.
     page.wait_for_function("typeof __sbcdp !== 'undefined' && __sbcdp.errors.length >= 2")
         .await
-        .unwrap();
-    let errors = page.js_errors().await.unwrap();
-    let failure = page.assert_no_js_errors().await.unwrap_err();
+        .expect("wait for function should succeed");
+    let errors = page.js_errors().await.expect("js errors should succeed");
+    let failure = page
+        .assert_no_js_errors()
+        .await
+        .expect_err("assert no js errors should fail");
 
     assert!(errors.iter().any(|e| e.contains("kaboom")), "{errors:?}");
     assert!(errors.iter().any(|e| e.contains("rejected")), "{errors:?}");
@@ -1174,12 +1515,17 @@ async fn script_errors_are_collected_and_a_broken_image_is_not_one() {
         "{failure}"
     );
 
-    page.goto(format!("{base}/")).await.unwrap();
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     assert!(
-        page.js_errors().await.unwrap().is_empty(),
+        page.js_errors()
+            .await
+            .expect("js errors should succeed")
+            .is_empty(),
         "cleared by navigation"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -1190,19 +1536,22 @@ async fn every_tab_takes_input_not_only_the_frontmost() {
     let second = browser
         .new_page_at(format!("{base}/"))
         .await
-        .unwrap()
+        .expect("new page at should succeed")
         .with_timeout(Duration::from_secs(3));
 
     // Before every tab was told it has focus, a click on the tab that was not
     // frontmost waited for the 60 second command timeout.
     tokio::time::timeout(Duration::from_secs(10), async {
         for page in [&first, &second, &first, &second] {
-            page.locator("#counter").click().await.unwrap();
+            page.locator("#counter")
+                .click()
+                .await
+                .expect("click element");
         }
     })
     .await
     .expect("clicks on non-frontmost tabs completed within 10s");
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 /// Runs a `build_shadow_*` script, which is a function body for WebDriver's
@@ -1241,7 +1590,7 @@ async fn shadow_dom_scripts_run_in_a_real_page() {
         })()"##,
     )
     .await
-    .unwrap();
+    .expect("evaluate script on page");
     let pierce =
         |tail: &str| split_shadow_selector(&format!("my-app ::shadow .form ::shadow {tail}"));
 
@@ -1258,9 +1607,12 @@ async fn shadow_dom_scripts_run_in_a_real_page() {
              .shadowRoot.querySelector('input').value",
         )
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(value, text);
-    let events: Vec<String> = page.evaluate_as("window.events").await.unwrap();
+    let events: Vec<String> = page
+        .evaluate_as("window.events")
+        .await
+        .expect("evaluate as should succeed");
     assert_eq!(events, ["click", "input", "change"]);
 
     let label: String = run_script_body(&page, &build_shadow_text(&pierce(".go"))).await;
@@ -1289,7 +1641,7 @@ async fn shadow_dom_scripts_run_in_a_real_page() {
         ))
         .await;
     let hacked: Option<bool> = page.evaluate_as("window.hacked").await.ok();
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
     assert!(!result.as_ref().is_ok_and(|clicked| *clicked), "{result:?}");
     assert_ne!(hacked, Some(true), "the selector ran as code");
 }
@@ -1301,7 +1653,7 @@ async fn the_cdc_cleanup_script_runs_twice_and_removes_the_property() {
     let (browser, page, _) = open().await;
     page.evaluate("window.cdc_adoQpoasnfa76pfcZLmcfl_Array = [1]; window.keep = 1; true")
         .await
-        .unwrap();
+        .expect("evaluate script on page");
 
     for round in 1..=2 {
         let response = page
@@ -1311,7 +1663,7 @@ async fn the_cdc_cleanup_script_runs_twice_and_removes_the_property() {
                         "returnByValue": true }),
             )
             .await
-            .unwrap();
+            .expect("execute command");
         assert!(
             response.get("exceptionDetails").is_none(),
             "round {round}: {response}"
@@ -1321,9 +1673,12 @@ async fn the_cdc_cleanup_script_runs_twice_and_removes_the_property() {
     let left: bool = page
         .evaluate_as("'cdc_adoQpoasnfa76pfcZLmcfl_Array' in window")
         .await
-        .unwrap();
-    let kept: bool = page.evaluate_as("window.keep === 1").await.unwrap();
-    browser.close().await.unwrap();
+        .expect("evaluate as should succeed");
+    let kept: bool = page
+        .evaluate_as("window.keep === 1")
+        .await
+        .expect("evaluate as should succeed");
+    browser.close().await.expect("close handle");
     assert!(!left, "the cdc_ property is still there");
     assert!(kept, "an unrelated property was removed");
 }
@@ -1338,20 +1693,31 @@ async fn the_cdc_cleanup_script_runs_twice_and_removes_the_property() {
 async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
     const SECRET: &str = "hunter2-secret-value";
     let (browser, page, base) = open().await;
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("create temp directory");
     let dir = temp.path().join("trace");
 
-    let recorder = page.start_trace(&dir).await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     page.evaluate(
         "console.log('hello from the page'); \
          console.error('</script><script>window.pwned = 1</script>'); 0",
     )
     .await
-    .unwrap();
-    page.locator("#counter").click().await.unwrap();
-    page.locator("#pass").fill(SECRET).await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    .expect("evaluate script on page");
+    page.locator("#counter")
+        .click()
+        .await
+        .expect("click element");
+    page.locator("#pass")
+        .fill(SECRET)
+        .await
+        .expect("fill should succeed");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     // The page has its console back and no longer carries the trace script.
     let clean: bool = page
@@ -1360,7 +1726,7 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
              && console.log.toString().includes('[native code]')",
         )
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert!(clean, "the page still carries the trace script");
 
     for name in [
@@ -1373,33 +1739,59 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
         assert!(dir.join(name).is_file(), "{name} was not written");
     }
     assert_eq!(trace.actions, 3);
-    let shot = std::fs::read(dir.join("screenshots/0002.jpg")).unwrap();
+    let shot = std::fs::read(dir.join("screenshots/0002.jpg")).expect("read file bytes");
     assert_eq!(shot[..2], [0xff, 0xd8], "the screenshot is not a JPEG");
 
-    let file: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.join("trace.json")).unwrap()).unwrap();
-    let actions = file["actions"].as_array().unwrap();
+    let file: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("trace.json")).expect("read file to string"),
+    )
+    .expect("parse JSON string");
+    let actions = file["actions"]
+        .as_array()
+        .expect("JSON value should be an array");
     let names: Vec<_> = actions
         .iter()
-        .map(|action| action["name"].as_str().unwrap())
+        .map(|action| {
+            action["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     assert_eq!(names, ["goto", "click", "fill"]);
     assert!(actions.iter().all(|action| action["ok"] == true));
     assert_eq!(actions[1]["selector"], "#counter");
     assert_eq!(actions[2]["detail"], "[text not recorded]");
-    let console = file["console"].as_array().unwrap();
+    let console = file["console"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert!(
         console
             .iter()
             .any(|message| message["text"] == "hello from the page" && message["level"] == "log")
     );
-    assert!(console.iter().any(|message| message["level"] == "error"
-        && message["text"].as_str().unwrap().contains("window.pwned")));
-    assert!(file["network"].as_array().unwrap().iter().any(|request| {
-        request["status"] == 200 && request["url"].as_str().unwrap().starts_with(&base)
+    assert!(console.iter().any(|message| {
+        message["level"] == "error"
+            && message["text"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .contains("window.pwned")
     }));
+    assert!(
+        file["network"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .iter()
+            .any(|request| {
+                request["status"] == 200
+                    && request["url"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .starts_with(&base)
+            })
+    );
     // The snapshot after the click shows the counter at 1 and has no script.
-    let snapshot = std::fs::read_to_string(dir.join("snapshots/0002.html")).unwrap();
+    let snapshot =
+        std::fs::read_to_string(dir.join("snapshots/0002.html")).expect("read file to string");
     assert!(snapshot.contains(">1</button>"), "{snapshot}");
     assert!(!snapshot.to_ascii_lowercase().contains("<script"));
 
@@ -1412,25 +1804,25 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
         "snapshots/0002.html",
         "snapshots/0003.html",
     ] {
-        let text = std::fs::read_to_string(dir.join(name)).unwrap();
+        let text = std::fs::read_to_string(dir.join(name)).expect("read file to string");
         assert!(!text.contains(SECRET), "the typed text is in {name}");
     }
-    let html = std::fs::read_to_string(dir.join("index.html")).unwrap();
+    let html = std::fs::read_to_string(dir.join("index.html")).expect("read file to string");
     assert_eq!(html.to_ascii_lowercase().matches("<script").count(), 2);
 
     // Open the viewer in the same Chrome.
     page.goto(format!("file://{}", trace.viewer.display()))
         .await
-        .unwrap();
+        .expect("goto should succeed");
     let rows: i64 = page
         .evaluate_as("document.querySelectorAll('ol.actions li button').length")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(rows, 3, "the viewer did not list the actions");
     let quiet: bool = page
         .evaluate_as("typeof window.pwned === 'undefined'")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert!(quiet, "text from the page ran as a script in the viewer");
     // The screenshot decodes.
     page.wait_for_function(
@@ -1443,16 +1835,28 @@ async fn a_trace_of_a_click_and_a_fill_is_written_and_its_viewer_renders_it() {
     page.locator("ol.actions li:nth-child(2) button")
         .click()
         .await
-        .unwrap();
-    page.locator("button.tab").nth(2).click().await.unwrap();
-    let details = page.locator("dl.details").text().await.unwrap();
+        .expect("click element");
+    page.locator("button.tab")
+        .nth(2)
+        .click()
+        .await
+        .expect("click element");
+    let details = page
+        .locator("dl.details")
+        .text()
+        .await
+        .expect("read HTTP response text");
     assert!(details.contains("#counter"), "{details}");
     // The snapshot tab shows a frame with an empty sandbox.
-    page.locator("button.tab").nth(1).click().await.unwrap();
+    page.locator("button.tab")
+        .nth(1)
+        .click()
+        .await
+        .expect("click element");
     let sandbox: String = page
         .evaluate_as("document.querySelector('iframe.snapframe').getAttribute('sandbox')")
         .await
-        .unwrap();
+        .expect("evaluate as should succeed");
     assert_eq!(sandbox, "", "the snapshot frame is not sandboxed");
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }

@@ -2,12 +2,12 @@ use super::super::lexer::tokenize;
 use super::*;
 
 fn js(source: &str) -> Vec<Stmt> {
-    let lexed = tokenize(source, Dialect::Js).unwrap();
+    let lexed = tokenize(source, Dialect::Js).expect("tokenize should succeed");
     parse(&lexed, Dialect::Js)
 }
 
 fn py(source: &str) -> Vec<Stmt> {
-    let lexed = tokenize(source, Dialect::Python).unwrap();
+    let lexed = tokenize(source, Dialect::Python).expect("tokenize should succeed");
     parse(&lexed, Dialect::Python)
 }
 

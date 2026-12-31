@@ -264,8 +264,14 @@ mod tests {
     }
 
     async fn send(client: &mut DuplexStream, line: &str) {
-        client.write_all(line.as_bytes()).await.unwrap();
-        client.write_all(b"\n").await.unwrap();
+        client
+            .write_all(line.as_bytes())
+            .await
+            .expect("write bytes to stream");
+        client
+            .write_all(b"\n")
+            .await
+            .expect("write bytes to stream");
     }
 
     /// Reads from the server until it has sent a full line.
@@ -273,9 +279,12 @@ mod tests {
         let mut line = Vec::new();
         let mut byte = [0_u8; 1];
         loop {
-            client.read_exact(&mut byte).await.unwrap();
+            client
+                .read_exact(&mut byte)
+                .await
+                .expect("read exact bytes");
             if byte[0] == b'\n' {
-                return String::from_utf8(line).unwrap();
+                return String::from_utf8(line).expect("decode UTF-8");
             }
             line.push(byte[0]);
         }
@@ -392,12 +401,16 @@ mod tests {
                 )
                 .await;
                 let listed: serde_json::Value =
-                    serde_json::from_str(&read_line(&mut client).await).unwrap();
+                    serde_json::from_str(&read_line(&mut client).await).expect("parse JSON string");
                 let names: Vec<&str> = listed["result"]["tools"]
                     .as_array()
-                    .unwrap()
+                    .expect("JSON value should be an array")
                     .iter()
-                    .map(|tool| tool["name"].as_str().unwrap())
+                    .map(|tool| {
+                        tool["name"]
+                            .as_str()
+                            .expect("JSON value should be a string")
+                    })
                     .collect();
                 assert_eq!(names, expected);
                 assert_eq!(names.len(), 14);
@@ -408,13 +421,15 @@ mod tests {
                 )
                 .await;
                 let called: serde_json::Value =
-                    serde_json::from_str(&read_line(&mut client).await).unwrap();
+                    serde_json::from_str(&read_line(&mut client).await).expect("parse JSON string");
                 assert_ne!(
                     called["result"]["isError"],
                     serde_json::json!(true),
                     "{called}"
                 );
-                let text = called["result"]["content"][0]["text"].as_str().unwrap();
+                let text = called["result"]["content"][0]["text"]
+                    .as_str()
+                    .expect("JSON value should be a string");
                 assert!(text.contains("\"name\": \"save_screenshot\""), "{text}");
 
                 send(
@@ -423,7 +438,7 @@ mod tests {
                 )
                 .await;
                 let missing: serde_json::Value =
-                    serde_json::from_str(&read_line(&mut client).await).unwrap();
+                    serde_json::from_str(&read_line(&mut client).await).expect("parse JSON string");
                 assert!(
                     missing["error"]["message"]
                         .as_str()

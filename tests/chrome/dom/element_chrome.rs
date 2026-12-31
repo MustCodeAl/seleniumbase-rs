@@ -66,7 +66,7 @@ async fn get_text_of_an_input_and_a_textarea_is_what_they_hold() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
 
         // What the markup says first, then what was typed: the rendered text of an
         // `input` is empty, and a `textarea`'s own text is the markup's, so only the
@@ -94,7 +94,7 @@ async fn the_text_checks_read_the_value_of_a_field() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         sb.type_text("#name", "Grace Hopper").await?;
         sb.type_text("#notes", "Typed note").await?;
 
@@ -106,8 +106,11 @@ async fn the_text_checks_read_the_value_of_a_field() -> Result<()> {
         sb.find_text("Typed", "#notes").await?;
         assert!(sb.is_non_empty_text_visible("#name").await?);
         sb.assert_non_empty_text("#name").await?;
-        sb.wait_for_non_empty_text("#name", 1).await?;
-        sb.find_exact_text("Grace", "#name").await.unwrap_err();
+        sb.wait_for_non_empty_text("#name", std::time::Duration::from_secs(1))
+            .await?;
+        sb.find_exact_text("Grace", "#name")
+            .await
+            .expect_err("find exact text should fail");
         Ok(())
     })
     .await
@@ -120,7 +123,7 @@ async fn a_role_or_text_selector_from_an_element_finds_only_what_is_inside_it() 
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
 
         // From the page, `.//` is the whole document: both buttons.
         let save = Selector::role("button", Some("Save"), TextMatching::Contains);
@@ -162,11 +165,14 @@ async fn a_union_with_a_branch_from_the_root_is_refused_and_one_from_the_element
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         let panel = sb.find_element("#panel").await?;
 
         // `//button` would match the button outside the container too.
-        let error = panel.find(".//p | //button").await.unwrap_err();
+        let error = panel
+            .find(".//p | //button")
+            .await
+            .expect_err("find should fail");
         assert!(error.to_string().contains("'//button'"), "{error}");
         assert!(panel.find_all("(.//p | //button)[1]").await.is_err());
 

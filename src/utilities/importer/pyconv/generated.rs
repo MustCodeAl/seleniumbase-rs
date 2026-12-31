@@ -4,7 +4,7 @@
 //! leaves out and whose Rust call is mechanical. Write it again with
 //! `SB_UPDATE_GENERATED=1 cargo test -p seleniumbase-rs --lib the_generated_table`.
 
-use super::table::{call, n, omit, s, Call, Flow, Ret, BY, TIMEOUT, WAIT_TIMEOUT};
+use super::table::{call, d, n, omit, s, Call, Flow, Ret, BY, TIMEOUT, WAIT_TIMEOUT};
 
 /// Mechanical `BaseCase` mappings synced from `parity/api.toml`.
 pub(super) static GENERATED: &[Call] = &[
@@ -47,9 +47,9 @@ pub(super) static GENERATED: &[Call] = &[
     call(&["convert_css_to_xpath"], "convert_css_to_xpath", &[s("css")], Flow::Try, Ret::Str),
     call(&["create_folder"], "create_folder", &[s("folder")], Flow::Try, Ret::Other),
     call(&["deactivate_design_mode"], "deactivate_design_mode", &[omit("url")], Flow::Await, Ret::Unit),
-    call(&["delayed_assert_element_present"], "delayed_assert_element_present", &[s("selector"), BY, TIMEOUT, omit("fs")], Flow::Await, Ret::Unit),
-    call(&["delayed_assert_non_empty_text"], "delayed_assert_non_empty_text", &[s("selector"), BY, TIMEOUT, omit("fs")], Flow::Await, Ret::Unit),
-    call(&["delayed_check_window"], "delayed_check_window", &[s("name"), n("level"), omit("baseline"), omit("check_domain"), omit("full_diff"), omit("fs")], Flow::Await, Ret::Unit),
+    call(&["delayed_assert_element_present"], "delayed_assert_element_present", &[s("selector"), BY, TIMEOUT, omit("fs")], Flow::Await, Ret::Bool),
+    call(&["delayed_assert_non_empty_text"], "delayed_assert_non_empty_text", &[s("selector"), BY, TIMEOUT, omit("fs")], Flow::Await, Ret::Bool),
+    call(&["delayed_check_window"], "delayed_check_window", &[s("name"), n("level"), omit("baseline"), omit("check_domain"), omit("full_diff"), omit("fs")], Flow::Await, Ret::Bool),
     call(&["delete_downloaded_file"], "delete_downloaded_file", &[s("file"), omit("browser")], Flow::Try, Ret::Unit),
     call(&["delete_local_storage"], "delete_local_storage", &[], Flow::Await, Ret::Unit),
     call(&["delete_saved_cookies"], "delete_saved_cookies", &[s("name")], Flow::Await, Ret::Unit),
@@ -107,6 +107,7 @@ pub(super) static GENERATED: &[Call] = &[
     call(&["get_session_storage_item"], "session_storage_item", &[s("key")], Flow::Await, Ret::Other),
     call(&["get_session_storage_items"], "session_storage_items", &[], Flow::Await, Ret::Other),
     call(&["get_session_storage_keys"], "session_storage_keys", &[], Flow::Await, Ret::ListStr),
+    call(&["get_text_content"], "text_content", &[s("selector"), BY, TIMEOUT], Flow::Await, Ret::Str),
     call(&["get_totp_code"], "totp_code", &[s("totp_key")], Flow::Try, Ret::Str),
     call(&["get_unique_links"], "unique_links", &[], Flow::Await, Ret::ListStr),
     call(&["get_user_agent"], "user_agent", &[], Flow::Await, Ret::Str),
@@ -181,7 +182,7 @@ pub(super) static GENERATED: &[Call] = &[
     call(&["set_content_to_parent_frame"], "set_content_to_parent_frame", &[], Flow::Await, Ret::Unit),
     call(&["set_local_storage_item"], "set_local_storage_item", &[s("key"), s("value")], Flow::Await, Ret::Unit),
     call(&["set_session_storage_item"], "set_session_storage_item", &[s("key"), s("value")], Flow::Await, Ret::Unit),
-    call(&["set_time_limit"], "set_time_limit", &[n("time_limit")], Flow::Try, Ret::Unit),
+    call(&["set_time_limit"], "set_time_limit", &[d("time_limit")], Flow::Try, Ret::Unit),
     call(&["set_window_position"], "set_window_position", &[n("x"), n("y")], Flow::Await, Ret::Unit),
     call(&["set_window_size"], "set_window_size", &[n("width"), n("height")], Flow::Await, Ret::Unit),
     call(&["show_element"], "show_element", &[s("selector"), BY], Flow::Await, Ret::Unit),

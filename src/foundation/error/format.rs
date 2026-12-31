@@ -20,12 +20,12 @@ pub(super) fn write_plain_or_styled(
         TerminalCaps::PLAIN
     };
     let rendered = sanitize(&display.to_string());
-    color::write_env_highlighted_with(out, &rendered, palette::ERROR, caps)?;
+    color::write_cli_prose_highlighted(out, &rendered, palette::ERROR, caps)?;
     if let Some(hint) = hint {
         out.write_char('\n')?;
         palette::WARNING.write(out, "hint:", on)?;
         out.write_char(' ')?;
-        color::write_env_highlighted_with(out, &sanitize(hint), palette::DIM, caps)?;
+        color::write_cli_prose_highlighted(out, &sanitize(hint), palette::DIM, caps)?;
     }
     #[cfg(feature = "error-backtrace")]
     append_debug_backtrace(out, backtrace, on)?;
@@ -157,7 +157,7 @@ fn append_pretty_message(
         }
     }
     let full = format!("x {message}");
-    color::write_env_highlighted_with(out, &full, palette::ERROR, caps)
+    color::write_cli_prose_highlighted(out, &full, palette::ERROR, caps)
 }
 
 fn append_pretty_causes(
@@ -204,7 +204,7 @@ fn append_pretty_hint(
             "\n  {} ",
             palette::WARNING.paint("hint:", caps.supports_color())
         )?;
-        color::write_env_highlighted_with(out, &clean_hint, palette::PATH, caps)?;
+        color::write_cli_prose_highlighted(out, &clean_hint, palette::PATH, caps)?;
     }
     Ok(())
 }

@@ -723,7 +723,11 @@ mod tests {
     fn proxies_are_handed_out_in_turn_and_wrap_around() {
         let list = list(&["a.test:8080", "b.test:8080"]);
         let order: Vec<_> = (0..5)
-            .map(|_| list.next_round_robin().unwrap().server())
+            .map(|_| {
+                list.next_round_robin()
+                    .expect("next round robin should succeed")
+                    .server()
+            })
             .collect();
         assert_eq!(
             order,
@@ -750,7 +754,7 @@ mod tests {
         let list = list(&["a.test:1", "b.test:2", "c.test:3"]);
         let mut seen = std::collections::BTreeSet::new();
         for _ in 0..300 {
-            let pick = list.random().unwrap();
+            let pick = list.random().expect("random should succeed");
             assert!(servers(&list).contains(&pick.server()));
             seen.insert(pick.server().to_owned());
         }
@@ -765,13 +769,21 @@ mod tests {
             for _ in 0..4 {
                 scope.spawn(|| {
                     for _ in 0..100 {
-                        let server = list.next_round_robin().unwrap().server().to_owned();
-                        *counts.lock().unwrap().entry(server).or_default() += 1;
+                        let server = list
+                            .next_round_robin()
+                            .expect("next round robin should succeed")
+                            .server()
+                            .to_owned();
+                        *counts
+                            .lock()
+                            .expect("acquire mutex lock")
+                            .entry(server)
+                            .or_default() += 1;
                     }
                 });
             }
         });
-        let counts = counts.into_inner().unwrap();
+        let counts = counts.into_inner().expect("extract inner value");
         assert_eq!(
             counts.values().copied().collect::<Vec<_>>(),
             [100, 100, 100, 100]
@@ -788,25 +800,36 @@ mod tests {
              socks = socks5://10.0.0.9:1080\n\
              192.0.2.7:8080\n",
         )
-        .unwrap();
+        .expect("parse value");
 
         assert_eq!(list.len(), 4);
-        assert_eq!(list.get("proxy1").unwrap().server(), "10.0.0.5:3128");
-        let with_login = list.get("proxy-2").unwrap();
+        assert_eq!(
+            list.get("proxy1")
+                .expect("entry should be present")
+                .server(),
+            "10.0.0.5:3128"
+        );
+        let with_login = list.get("proxy-2").expect("entry should be present");
         assert_eq!(with_login.server(), "proxy.example.com:8080");
         assert_eq!(with_login.spec(), "alice:s3cret@proxy.example.com:8080");
         assert!(with_login.proxy().has_credentials());
         assert_eq!(
-            list.get("socks").unwrap().server(),
+            list.get("socks").expect("entry should be present").server(),
             "socks5://10.0.0.9:1080"
         );
-        assert_eq!(list.iter().last().unwrap().name(), None);
+        assert_eq!(
+            list.iter()
+                .last()
+                .expect("slice should be non-empty")
+                .name(),
+            None
+        );
     }
 
     #[test]
     fn a_password_may_contain_an_equals_sign() {
-        let list = ProxyList::parse("alice:pa=ss@proxy.test:8080\n").unwrap();
-        let entry = list.iter().next().unwrap();
+        let list = ProxyList::parse("alice:pa=ss@proxy.test:8080\n").expect("parse value");
+        let entry = list.iter().next().expect("iterator should yield item");
         assert_eq!(entry.name(), None);
         assert_eq!(entry.spec(), "alice:pa=ss@proxy.test:8080");
     }
@@ -814,7 +837,7 @@ mod tests {
     #[test]
     fn a_bad_line_is_reported_by_number_without_its_password() {
         let error = ProxyList::parse("ok.test:80\n\nbob:topsecret@no-port.test\n")
-            .unwrap_err()
+            .expect_err("ProxyList::parse should fail")
             .to_string();
         assert!(error.contains("line 3"), "{error}");
         assert!(!error.contains("topsecret"), "{error}");
@@ -858,7 +881,8 @@ mod tests {
     #[test]
     fn a_name_is_used_once_and_must_be_plain() {
         let mut list = ProxyList::new();
-        list.insert(Some("p1"), "a.test:1").unwrap();
+        list.insert(Some("p1"), "a.test:1")
+            .expect("insert should succeed");
         assert!(list.insert(Some("p1"), "b.test:2").is_err());
         assert!(list.insert(Some("two words"), "b.test:2").is_err());
         assert!(list.insert(Some("1st"), "b.test:2").is_err());
@@ -867,11 +891,21 @@ mod tests {
 
     #[test]
     fn resolving_prefers_a_name_and_otherwise_validates() {
-        let list = ProxyList::parse("proxy1 = u:p@a.test:1\n").unwrap();
+        let list = ProxyList::parse("proxy1 = u:p@a.test:1\n").expect("parse value");
 
-        assert_eq!(list.resolve("proxy1").unwrap(), "u:p@a.test:1");
-        assert_eq!(list.resolve("  b.test:2 ").unwrap(), "b.test:2");
-        let unknown = list.resolve("proxy2").unwrap_err().to_string();
+        assert_eq!(
+            list.resolve("proxy1").expect("resolve dependency order"),
+            "u:p@a.test:1"
+        );
+        assert_eq!(
+            list.resolve("  b.test:2 ")
+                .expect("resolve dependency order"),
+            "b.test:2"
+        );
+        let unknown = list
+            .resolve("proxy2")
+            .expect_err("resolve should fail")
+            .to_string();
         assert!(unknown.contains("no proxy named \"proxy2\""), "{unknown}");
         assert!(unknown.contains("known names: proxy1"), "{unknown}");
     }
@@ -881,15 +915,16 @@ mod tests {
         let list = ProxyList::new();
         let error = list
             .resolve("bob:topsecret@no-port.test")
-            .unwrap_err()
+            .expect_err("resolve should fail")
             .to_string();
         assert!(!error.contains("topsecret"), "{error}");
     }
 
     #[test]
     fn debug_and_display_never_show_a_password() {
-        let list = ProxyList::parse("p1 = alice:hunter2-secret@proxy.test:8080\n").unwrap();
-        let entry = list.get("p1").unwrap();
+        let list =
+            ProxyList::parse("p1 = alice:hunter2-secret@proxy.test:8080\n").expect("parse value");
+        let entry = list.get("p1").expect("entry should be present");
 
         for shown in [
             format!("{entry:?}"),
@@ -905,26 +940,46 @@ mod tests {
     #[test]
     fn a_clone_continues_from_the_same_turn() {
         let list = list(&["a.test:1", "b.test:2"]);
-        assert_eq!(list.next_round_robin().unwrap().server(), "a.test:1");
+        assert_eq!(
+            list.next_round_robin()
+                .expect("next round robin should succeed")
+                .server(),
+            "a.test:1"
+        );
         let copy = list.clone();
-        assert_eq!(copy.next_round_robin().unwrap().server(), "b.test:2");
-        assert_eq!(list.next_round_robin().unwrap().server(), "b.test:2");
+        assert_eq!(
+            copy.next_round_robin()
+                .expect("next round robin should succeed")
+                .server(),
+            "b.test:2"
+        );
+        assert_eq!(
+            list.next_round_robin()
+                .expect("next round robin should succeed")
+                .server(),
+            "b.test:2"
+        );
     }
 
     #[test]
     fn a_list_can_be_read_from_a_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("proxies.txt");
-        std::fs::write(&path, "p1 = a.test:1\n").unwrap();
+        std::fs::write(&path, "p1 = a.test:1\n").expect("write test file");
 
-        assert_eq!(ProxyList::from_file(&path).unwrap().len(), 1);
+        assert_eq!(
+            ProxyList::from_file(&path).expect("load from file").len(),
+            1
+        );
         assert!(ProxyList::from_file(dir.path().join("missing.txt")).is_err());
     }
 
     #[test]
     fn round_robin_is_the_pick_by_default() {
         let list = list(&["a.test:1", "b.test:2", "c.test:3"]);
-        let order: Vec<_> = (0..4).map(|_| list.pick(None).unwrap().server()).collect();
+        let order: Vec<_> = (0..4)
+            .map(|_| list.pick(None).expect("pick should succeed").server())
+            .collect();
         assert_eq!(order, ["a.test:1", "b.test:2", "c.test:3", "a.test:1"]);
     }
 
@@ -934,7 +989,12 @@ mod tests {
         let order = |seed| {
             let list = list(&specs).rotation(RotationStrategy::Random { seed: Some(seed) });
             (0..12)
-                .map(|_| list.pick(None).unwrap().server().to_owned())
+                .map(|_| {
+                    list.pick(None)
+                        .expect("pick should succeed")
+                        .server()
+                        .to_owned()
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(order(7), order(7));
@@ -949,14 +1009,22 @@ mod tests {
     #[test]
     fn least_failures_keeps_away_from_a_proxy_that_failed() {
         let list = list(&["a.test:1", "b.test:2"]).rotation(RotationStrategy::LeastFailures);
-        let first = list.iter().next().unwrap().clone();
+        let first = list
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
         list.report(&first, ProxyOutcome::ConnectFailed);
         for _ in 0..4 {
-            assert_eq!(list.pick(None).unwrap().server(), "b.test:2");
+            assert_eq!(
+                list.pick(None).expect("pick should succeed").server(),
+                "b.test:2"
+            );
         }
         list.report(&first, ProxyOutcome::Success);
-        let both: std::collections::HashSet<_> =
-            (0..4).map(|_| list.pick(None).unwrap().server()).collect();
+        let both: std::collections::HashSet<_> = (0..4)
+            .map(|_| list.pick(None).expect("pick should succeed").server())
+            .collect();
         assert_eq!(both.len(), 2, "a success puts it back in turn");
     }
 
@@ -964,19 +1032,31 @@ mod tests {
     fn a_site_sticks_to_its_proxy_and_moves_with_pick_other() {
         let list =
             list(&["a.test:1", "b.test:2", "c.test:3"]).rotation(RotationStrategy::StickyPerSite);
-        let first = list.pick(Some("shop.test")).unwrap().clone();
+        let first = list
+            .pick(Some("shop.test"))
+            .expect("pick should succeed")
+            .clone();
         assert_eq!(
-            list.pick(Some("shop.test")).unwrap().server(),
+            list.pick(Some("shop.test"))
+                .expect("pick should succeed")
+                .server(),
             first.server()
         );
         assert_ne!(
-            list.pick(Some("news.test")).unwrap().server(),
+            list.pick(Some("news.test"))
+                .expect("pick should succeed")
+                .server(),
             first.server()
         );
-        let moved = list.pick_other(&first, Some("shop.test")).unwrap().clone();
+        let moved = list
+            .pick_other(&first, Some("shop.test"))
+            .expect("pick other should succeed")
+            .clone();
         assert_ne!(moved.server(), first.server());
         assert_eq!(
-            list.pick(Some("shop.test")).unwrap().server(),
+            list.pick(Some("shop.test"))
+                .expect("pick should succeed")
+                .server(),
             moved.server()
         );
     }
@@ -984,21 +1064,36 @@ mod tests {
     #[test]
     fn a_proxy_rests_after_its_failures_and_a_short_rest_ends() {
         let list = list(&["a.test:1", "b.test:2"]).quarantine(2, Duration::from_secs(600));
-        let first = list.iter().next().unwrap().clone();
+        let first = list
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
         list.report(&first, ProxyOutcome::Blocked);
         assert!(
-            (0..4).any(|_| list.pick(None).unwrap().server() == first.server()),
+            (0..4)
+                .any(|_| list.pick(None).expect("pick should succeed").server() == first.server()),
             "one failure is not enough"
         );
         list.report(&first, ProxyOutcome::Challenged);
-        assert!((0..6).all(|_| list.pick(None).unwrap().server() == "b.test:2"));
-        let second = list.iter().nth(1).unwrap().clone();
+        assert!(
+            (0..6).all(|_| list.pick(None).expect("pick should succeed").server() == "b.test:2")
+        );
+        let second = list
+            .iter()
+            .nth(1)
+            .expect("expected nth iterator element")
+            .clone();
         list.report(&second, ProxyOutcome::ConnectFailed);
         list.report(&second, ProxyOutcome::ConnectFailed);
         assert!(list.pick(None).is_none(), "every proxy is resting");
 
         let quick = self::list(&["a.test:1"]).quarantine(1, Duration::ZERO);
-        let only = quick.iter().next().unwrap().clone();
+        let only = quick
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
         quick.report(&only, ProxyOutcome::ConnectFailed);
         assert_eq!(
             quick.pick(None).map(ProxyEntry::server),
@@ -1010,10 +1105,23 @@ mod tests {
     #[test]
     fn pick_other_never_returns_the_current_proxy() {
         let list = list(&["a.test:1", "b.test:2"]);
-        let first = list.iter().next().unwrap().clone();
-        assert!((0..5).all(|_| list.pick_other(&first, None).unwrap().server() == "b.test:2"));
+        let first = list
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
+        assert!((0..5).all(|_| {
+            list.pick_other(&first, None)
+                .expect("pick other should succeed")
+                .server()
+                == "b.test:2"
+        }));
         let alone = self::list(&["a.test:1"]);
-        let only = alone.iter().next().unwrap().clone();
+        let only = alone
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
         assert!(alone.pick_other(&only, None).is_none());
         assert!(ProxyList::new().pick(None).is_none());
     }
@@ -1034,11 +1142,23 @@ mod tests {
     fn round_robin_holds_its_order_around_a_proxy_that_starts_to_rest_mid_cycle() {
         let list =
             list(&["a.test:1", "b.test:2", "c.test:3"]).quarantine(1, Duration::from_secs(600));
-        let first = list.iter().next().unwrap().clone();
-        assert_eq!(list.pick(None).unwrap().server(), "a.test:1");
-        assert_eq!(list.pick(None).unwrap().server(), "b.test:2");
+        let first = list
+            .iter()
+            .next()
+            .expect("iterator should yield item")
+            .clone();
+        assert_eq!(
+            list.pick(None).expect("pick should succeed").server(),
+            "a.test:1"
+        );
+        assert_eq!(
+            list.pick(None).expect("pick should succeed").server(),
+            "b.test:2"
+        );
         list.report(&first, ProxyOutcome::Blocked);
-        let order: Vec<_> = (0..4).map(|_| list.pick(None).unwrap().server()).collect();
+        let order: Vec<_> = (0..4)
+            .map(|_| list.pick(None).expect("pick should succeed").server())
+            .collect();
         assert_eq!(
             order,
             ["c.test:3", "b.test:2", "c.test:3", "b.test:2"],
@@ -1245,16 +1365,21 @@ mod tests {
         let list = three()
             .rotation(RotationStrategy::StickyPerSite)
             .quarantine(1, Duration::from_secs(600));
-        let first = list.pick_at(Some("a.test"), at(0)).unwrap().clone();
+        let first = list
+            .pick_at(Some("a.test"), at(0))
+            .expect("pick at should succeed")
+            .clone();
         list.report_at(&first, ProxyOutcome::Blocked, at(0));
         let next = list
             .pick_at(Some("a.test"), at(1))
-            .unwrap()
+            .expect("pick at should succeed")
             .server()
             .to_owned();
         assert_ne!(next, first.server());
         assert_eq!(
-            list.pick_at(Some("a.test"), at(1)).unwrap().server(),
+            list.pick_at(Some("a.test"), at(1))
+                .expect("pick at should succeed")
+                .server(),
             next,
             "the site now sticks to the replacement"
         );
@@ -1278,17 +1403,28 @@ mod tests {
     fn pick_other_at_never_returns_the_current_proxy_and_moves_a_sticky_site() {
         let list = three();
         let p2 = entry_of(&list, P2);
-        assert!((0..6).all(|_| list.pick_other_at(&p2, None, at(0)).unwrap().server() != P2));
+        assert!((0..6).all(|_| {
+            list.pick_other_at(&p2, None, at(0))
+                .expect("pick other at should succeed")
+                .server()
+                != P2
+        }));
 
         let sticky = three().rotation(RotationStrategy::StickyPerSite);
-        let first = sticky.pick_at(Some("a.test"), at(0)).unwrap().clone();
+        let first = sticky
+            .pick_at(Some("a.test"), at(0))
+            .expect("pick at should succeed")
+            .clone();
         let moved = sticky
             .pick_other_at(&first, Some("a.test"), at(0))
-            .unwrap()
+            .expect("pick other at should succeed")
             .clone();
         assert_ne!(moved.server(), first.server());
         assert_eq!(
-            sticky.pick_at(Some("a.test"), at(0)).unwrap().server(),
+            sticky
+                .pick_at(Some("a.test"), at(0))
+                .expect("pick at should succeed")
+                .server(),
             moved.server()
         );
     }
@@ -1343,7 +1479,11 @@ mod tests {
     fn pick_where_at_only_returns_proxies_that_pass_and_takes_turns_among_them() {
         let list = by_country();
         let order: Vec<_> = (0..4)
-            .map(|_| list.pick_where_at(german, None, at(0)).unwrap().server())
+            .map(|_| {
+                list.pick_where_at(german, None, at(0))
+                    .expect("pick where at should succeed")
+                    .server()
+            })
             .collect();
         assert_eq!(
             order,
@@ -1356,7 +1496,7 @@ mod tests {
     fn pick_where_at_finds_nothing_when_every_proxy_that_passes_rests() {
         let list = by_country().quarantine(1, Duration::from_secs(600));
         for name in ["de1", "de2"] {
-            let entry = list.get(name).unwrap().clone();
+            let entry = list.get(name).expect("entry should be present").clone();
             list.report_at(&entry, ProxyOutcome::Blocked, at(0));
         }
         assert!(list.pick_where_at(german, None, at(1)).is_none());
@@ -1371,16 +1511,20 @@ mod tests {
     fn a_sticky_site_moves_to_a_proxy_that_passes_and_sticks_to_it() {
         let list = by_country().rotation(RotationStrategy::StickyPerSite);
         assert_eq!(
-            list.pick_at(Some("shop.test"), at(0)).unwrap().server(),
+            list.pick_at(Some("shop.test"), at(0))
+                .expect("pick at should succeed")
+                .server(),
             "fr.test:1"
         );
         let moved = list
             .pick_where_at(german, Some("shop.test"), at(0))
-            .unwrap()
+            .expect("pick where at should succeed")
             .clone();
         assert!(german(&moved));
         assert_eq!(
-            list.pick_at(Some("shop.test"), at(0)).unwrap().server(),
+            list.pick_at(Some("shop.test"), at(0))
+                .expect("pick at should succeed")
+                .server(),
             moved.server()
         );
     }
@@ -1395,7 +1539,7 @@ mod tests {
         assert!(
             (0..6).all(|_| list
                 .pick_at(None, until - Duration::from_secs(10))
-                .unwrap()
+                .expect("pick at should succeed")
                 .server()
                 != P1),
             "a rest recorded by the clock is still on before the recorded deadline"
@@ -1403,7 +1547,7 @@ mod tests {
         assert!(
             (0..6).any(|_| list
                 .pick_at(None, until + Duration::from_secs(10))
-                .unwrap()
+                .expect("pick at should succeed")
                 .server()
                 == P1),
             "and over after it"
@@ -1412,10 +1556,10 @@ mod tests {
         let far_future = UNIX_EPOCH + Duration::from_secs(10_000_000_000);
         let other = three().quarantine(1, Duration::from_secs(600));
         other.report_at(&entry_of(&other, P1), ProxyOutcome::Blocked, far_future);
-        assert!((0..6).all(|_| other.pick(None).unwrap().server() != P1));
+        assert!((0..6).all(|_| other.pick(None).expect("pick should succeed").server() != P1));
 
         let expired = three().quarantine(1, Duration::from_secs(600));
         expired.report_at(&entry_of(&expired, P1), ProxyOutcome::Blocked, UNIX_EPOCH);
-        assert!((0..6).any(|_| expired.pick(None).unwrap().server() == P1));
+        assert!((0..6).any(|_| expired.pick(None).expect("pick should succeed").server() == P1));
     }
 }

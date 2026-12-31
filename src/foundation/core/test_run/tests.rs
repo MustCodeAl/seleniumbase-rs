@@ -42,8 +42,8 @@ fn the_title_reads_underscores_as_spaces_and_has_a_default() {
 #[test]
 fn the_time_a_run_writes_has_milliseconds_and_the_offset() {
     let stamp = now_string();
-    let shape =
-        regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$").unwrap();
+    let shape = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$")
+        .expect("compile regex");
     assert!(shape.is_match(&stamp), "{stamp}");
     // It reads back as the same moment, to the millisecond.
     let read = parse_time(&stamp);
@@ -93,12 +93,12 @@ async fn result_store_plugin_attaches_from_report_settings() {
     use crate::plugins::observer::Plugins;
     use crate::storage::ResultStore;
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let off = ReportSettings::default();
     assert!(
         off.result_store_plugin_in(dir.path())
             .await
-            .unwrap()
+            .expect("result store plugin in should succeed")
             .is_none()
     );
 
@@ -112,7 +112,7 @@ async fn result_store_plugin_attaches_from_report_settings() {
     let mut plugins = settings
         .attach_result_store(dir.path(), Plugins::new())
         .await
-        .unwrap();
+        .expect("attach result store should succeed");
     assert_eq!(plugins.len(), 1);
 
     plugins
@@ -128,13 +128,18 @@ async fn result_store_plugin_attaches_from_report_settings() {
 
     let db_file = dir.path().join("db/staging.db");
     assert!(db_file.is_file());
-    let store = ResultStore::open(&db_file).await.unwrap();
-    let runs = store.runs(5).await.unwrap();
+    let store = ResultStore::open(&db_file)
+        .await
+        .expect("open file or resource");
+    let runs = store.runs(5).await.expect("runs should succeed");
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].label, "Nightly Suite");
     assert_eq!(runs[0].environment, "staging");
     assert_eq!((runs[0].passed, runs[0].failed), (1, 1));
-    let results = store.results(runs[0].id).await.unwrap();
+    let results = store
+        .results(runs[0].id)
+        .await
+        .expect("results should succeed");
     assert_eq!(results.len(), 2);
     assert_eq!(results[0].name, "checkout::passes");
     assert_eq!(results[1].name, "checkout::fails");

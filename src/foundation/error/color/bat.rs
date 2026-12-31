@@ -11,11 +11,14 @@
 //! zero failure propagation.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::code_highlight::{highlight_gherkin, highlight_rust};
 use super::highlight::{highlight_json, highlight_xml, sanitize_structured};
+use super::{RESET, palette};
 
 /// Environment variable that disables optional `bat` / `batcat` invocation.
 pub const SB_NO_BAT_ENV: &str = "SB_NO_BAT";
@@ -244,6 +247,33 @@ pub fn highlight_snippet_auto(content: &str, language: SyntaxLanguage, color: bo
     BatHighlighter::detect(color).highlight_snippet(content, language, None, color)
 }
 
+/// Formats `content` with 1-based line numbers and syntax highlighting when
+/// `color` is `true` (preferring `bat`/`batcat` and falling back to built-in
+/// highlighters), or plain `{:>4}  {line}` lines when `color` is `false`.
+#[must_use]
+pub fn format_numbered_code(
+    content: &str,
+    language: SyntaxLanguage,
+    file_name: Option<&str>,
+    color: bool,
+) -> String {
+    if !color {
+        let mut out = String::with_capacity(content.len() + 64);
+        for (number, line) in content.lines().enumerate() {
+            let _ = writeln!(out, "{:>4}  {line}", number + 1);
+        }
+        return out;
+    }
+    let highlighted =
+        BatHighlighter::detect(color).highlight_snippet(content, language, file_name, color);
+    let mut out = String::with_capacity(highlighted.len() + 128);
+    for (number, line) in highlighted.lines().enumerate() {
+        let gutter = palette::DIM.paint_ansi(format!("{:>4} │", number + 1));
+        let _ = writeln!(out, "{gutter} {line}{RESET}");
+    }
+    out
+}
+
 #[derive(Clone, Copy)]
 enum RenderColor {
     Plain,
@@ -255,6 +285,8 @@ fn fallback_highlight(content: &str, language: SyntaxLanguage, mode: RenderColor
     match language {
         SyntaxLanguage::Json => highlight_json(content, color),
         SyntaxLanguage::Xml | SyntaxLanguage::Html => highlight_xml(content, color),
+        SyntaxLanguage::Rust => highlight_rust(content, color),
+        SyntaxLanguage::Gherkin => highlight_gherkin(content, color),
         _ => sanitize_structured(content),
     }
 }

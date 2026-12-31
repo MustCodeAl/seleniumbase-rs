@@ -6,8 +6,9 @@ use crate::rust_fmt::{comment_text, env_name, rust_str};
 use crate::steps::Step;
 
 /// Entry-point attribute for generated Rust programs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Entry {
     /// `#[tokio::test]` async test function.
     #[default]
@@ -74,12 +75,21 @@ pub fn skipped(reason: &str) -> String {
     format!("// skipped: {}", comment_text(reason))
 }
 
-/// Returns `(env_var, comment)` for a sensitive input step whose value was withheld.
+/// Environment variable placeholder and explanatory comment for a withheld secret field.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SecretNote {
+    /// Environment variable name callers should populate at runtime.
+    pub env_var: String,
+    /// Single-line Rust comment explaining why the value was not recorded.
+    pub comment: String,
+}
+
+/// Returns the environment variable and comment for a sensitive input step whose value was withheld.
 #[must_use]
-pub fn secret_note(step: &Step) -> (String, String) {
-    let variable = env_name(step.secret.as_deref().unwrap_or(""));
-    let comment = format!("// the value of this field was not recorded: set {variable}");
-    (variable, comment)
+pub fn secret_note(step: &Step) -> SecretNote {
+    let env_var = env_name(step.secret.as_deref().unwrap_or(""));
+    let comment = format!("// the value of this field was not recorded: set {env_var}");
+    SecretNote { env_var, comment }
 }
 
 /// Formats recorded upload file names as safe Rust string literals, defaulting to `"path/to/file"`.

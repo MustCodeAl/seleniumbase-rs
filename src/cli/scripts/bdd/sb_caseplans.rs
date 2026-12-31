@@ -54,21 +54,21 @@ mod tests {
 
     #[test]
     fn a_second_run_keeps_the_plans_the_user_has_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join(FILE_NAME);
 
-        write_case_plans(&path).unwrap();
+        write_case_plans(&path).expect("write case plans should succeed");
         assert!(
             std::fs::read_to_string(&path)
-                .unwrap()
+                .expect("read file to string")
                 .contains("## Smoke Tests")
         );
-        std::fs::write(&path, "- [x] my own plan\n").unwrap();
-        let error = write_case_plans(&path).unwrap_err();
+        std::fs::write(&path, "- [x] my own plan\n").expect("write test file");
+        let error = write_case_plans(&path).expect_err("write case plans should fail");
 
         assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
+            std::fs::read_to_string(&path).expect("read file to string"),
             "- [x] my own plan\n"
         );
     }

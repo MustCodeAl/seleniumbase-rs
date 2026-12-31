@@ -34,22 +34,43 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         .expect("a valid config");
     config.session.auto_start_driver = true;
     let mut sb = BaseCase::new(config).await.expect("Chrome starts");
-    sb.open(PAGE).await.unwrap();
+    sb.open(PAGE).await.expect("open file or resource");
 
     // The button is far below the fold: the click scrolls to it first.
-    sb.cdp_click("#low").await.unwrap();
-    assert_eq!(sb.cdp_get_text("#out").await.unwrap(), "clicked");
+    sb.cdp_click("#low")
+        .await
+        .expect("cdp click should succeed");
+    assert_eq!(
+        sb.cdp_get_text("#out")
+            .await
+            .expect("cdp get text should succeed"),
+        "clicked"
+    );
 
     // Reads.
     // A field's text is its value, as Python's `sb.cdp.get_text` gives it.
-    assert_eq!(sb.cdp_get_text("#name").await.unwrap(), "Ada");
-    assert_eq!(sb.cdp_get_text("#bio").await.unwrap(), "Typed");
     assert_eq!(
-        sb.cdp_get_attribute("#planet", "id").await.unwrap(),
+        sb.cdp_get_text("#name")
+            .await
+            .expect("cdp get text should succeed"),
+        "Ada"
+    );
+    assert_eq!(
+        sb.cdp_get_text("#bio")
+            .await
+            .expect("cdp get text should succeed"),
+        "Typed"
+    );
+    assert_eq!(
+        sb.cdp_get_attribute("#planet", "id")
+            .await
+            .expect("cdp get attribute should succeed"),
         Some("planet".to_owned())
     );
     assert_eq!(
-        sb.cdp_get_attribute("#link", "download").await.unwrap(),
+        sb.cdp_get_attribute("#link", "download")
+            .await
+            .expect("cdp get attribute should succeed"),
         None
     );
     assert!(matches!(
@@ -65,16 +86,20 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         Err(ErrorKind::ElementNotFound { .. })
     ));
     assert_eq!(
-        sb.cdp_get_property("#planet", "value").await.unwrap(),
+        sb.cdp_get_property("#planet", "value")
+            .await
+            .expect("cdp get property should succeed"),
         Some("earth".to_owned())
     );
 
     // Dropdowns: a value that is there, one that is not, and no dropdown.
     sb.cdp_select_option_by_value("#planet", "mars")
         .await
-        .unwrap();
+        .expect("cdp select option by value should succeed");
     assert_eq!(
-        sb.cdp_get_property("#planet", "value").await.unwrap(),
+        sb.cdp_get_property("#planet", "value")
+            .await
+            .expect("cdp get property should succeed"),
         Some("mars".to_owned())
     );
     assert!(matches!(
@@ -84,7 +109,9 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
         Err(ErrorKind::InvalidSelector(_))
     ));
     assert_eq!(
-        sb.cdp_get_property("#planet", "value").await.unwrap(),
+        sb.cdp_get_property("#planet", "value")
+            .await
+            .expect("cdp get property should succeed"),
         Some("mars".to_owned()),
         "a value the dropdown lacks must not change it"
     );
@@ -96,8 +123,10 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
     ));
     sb.cdp_select_option_by_text("#planet", "Earth")
         .await
-        .unwrap();
-    sb.cdp_select_option_by_index("#planet", 1).await.unwrap();
+        .expect("cdp select option by text should succeed");
+    sb.cdp_select_option_by_index("#planet", 1)
+        .await
+        .expect("cdp select option by index should succeed");
     assert!(matches!(
         sb.cdp_select_option_by_index("#planet", 9)
             .await
@@ -106,18 +135,23 @@ async fn the_cdp_helpers_click_read_select_and_report_what_is_missing() {
     ));
 
     // Scripts: a value comes back, a final `return` is dropped, a throw is an error.
-    assert_eq!(sb.cdp_evaluate("1 + 1").await.unwrap(), 2);
+    assert_eq!(
+        sb.cdp_evaluate("1 + 1")
+            .await
+            .expect("cdp evaluate should succeed"),
+        2
+    );
     assert_eq!(
         sb.cdp_evaluate("const a = 20;\nreturn a + 1")
             .await
-            .unwrap(),
+            .expect("cdp evaluate should succeed"),
         21
     );
     assert!(
         matches!(sb.cdp_evaluate("throw new Error('boom')").await.map_err(SeleniumBaseError::into_kind), Err(ErrorKind::CdpDriver(message)) if message.contains("boom"))
     );
 
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -131,16 +165,23 @@ async fn cdp_click_hits_the_button_on_a_page_scrolled_down() {
         .expect("a valid config");
     config.session.auto_start_driver = true;
     let mut sb = BaseCase::new(config).await.expect("Chrome starts");
-    sb.open(PAGE).await.unwrap();
+    sb.open(PAGE).await.expect("open file or resource");
 
     // The button is 2000 px down. With the page scrolled to it, its place in
     // the document (WebDriver's rectangle) is 1900 px below its place in the
     // viewport, which is where the click must go.
     sb.execute_script("window.scrollTo(0, 1900);")
         .await
-        .unwrap();
-    sb.cdp_click("#low").await.unwrap();
-    assert_eq!(sb.cdp_get_text("#out").await.unwrap(), "clicked");
+        .expect("execute script");
+    sb.cdp_click("#low")
+        .await
+        .expect("cdp click should succeed");
+    assert_eq!(
+        sb.cdp_get_text("#out")
+            .await
+            .expect("cdp get text should succeed"),
+        "clicked"
+    );
 
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }

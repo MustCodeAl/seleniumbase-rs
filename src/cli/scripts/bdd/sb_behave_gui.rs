@@ -160,19 +160,19 @@ mod tests {
     fn run(dir: &Path, answers: &str) -> (io::Result<PathBuf>, String) {
         let mut output = Vec::new();
         let result = run_gui_in(dir, answers.as_bytes(), &mut output);
-        (result, String::from_utf8(output).unwrap())
+        (result, String::from_utf8(output).expect("decode UTF-8"))
     }
 
     #[test]
     fn the_feature_it_writes_is_one_the_behave_parser_reads_back() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let features = dir.path().join("features");
 
         let (path, _) = run(&features, ANSWERS);
 
-        let path = path.unwrap();
+        let path = path.expect("path should exist");
         assert_eq!(path, features.join("login.feature"));
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = std::fs::read_to_string(&path).expect("read file to string");
         let lines: Vec<String> = text.lines().map(String::from).collect();
         let feature = parse_feature(&lines);
         assert_eq!(feature.name, "Log in");
@@ -195,14 +195,20 @@ mod tests {
 
     #[test]
     fn answers_that_run_out_end_the_prompt_instead_of_looping() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // Ends in the middle of the step loop: this used to append empty
         // lines to the file for ever.
-        let cut = ANSWERS.split("Then I see").next().unwrap();
+        let cut = ANSWERS
+            .split("Then I see")
+            .next()
+            .expect("iterator should yield item");
 
         let (result, _) = run(dir.path(), cut);
 
-        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(
+            result.expect_err("result should fail").kind(),
+            io::ErrorKind::UnexpectedEof
+        );
         assert!(
             !dir.path().join("login.feature").exists(),
             "nothing is written"
@@ -211,13 +217,14 @@ mod tests {
 
     #[test]
     fn a_line_that_is_not_a_step_is_explained_and_left_out() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let answers = "f\nt\na\nb\nc\n1\ns\nAndroid rocks\n\nGiven ok\ndone\n";
 
         let (path, out) = run(dir.path(), answers);
 
         assert!(out.contains("Not a step"), "{out}");
-        let text = std::fs::read_to_string(path.unwrap()).unwrap();
+        let text =
+            std::fs::read_to_string(path.expect("path should exist")).expect("read file to string");
         assert!(
             text.contains("    Given ok\n") && !text.contains("Android"),
             "{text}"
@@ -227,53 +234,71 @@ mod tests {
 
     #[test]
     fn a_name_that_is_a_path_is_refused_before_anything_is_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         for name in ["../escape", "a/b", "a\\b", "", "..", "x:y"] {
             let (result, _) = run(dir.path(), &format!("{name}\n"));
             assert_eq!(
-                result.unwrap_err().kind(),
+                result.expect_err("result should fail").kind(),
                 io::ErrorKind::InvalidInput,
                 "{name:?}"
             );
         }
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[test]
     fn a_trailing_dot_feature_is_not_doubled() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let (path, _) = run(
             dir.path(),
             &ANSWERS.replacen("login\n", "login.feature\n", 1),
         );
 
-        assert_eq!(path.unwrap(), dir.path().join("login.feature"));
+        assert_eq!(
+            path.expect("path should exist"),
+            dir.path().join("login.feature")
+        );
     }
 
     #[test]
     fn running_it_twice_keeps_the_feature_and_the_readme_the_user_edited() {
-        let dir = tempfile::tempdir().unwrap();
-        run(dir.path(), ANSWERS).0.unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        run(dir.path(), ANSWERS)
+            .0
+            .expect("expected value to be present");
         let feature = dir.path().join("login.feature");
-        std::fs::write(&feature, "my edits").unwrap();
-        std::fs::write(dir.path().join("README.md"), "my notes").unwrap();
+        std::fs::write(&feature, "my edits").expect("write test file");
+        std::fs::write(dir.path().join("README.md"), "my notes").expect("write test file");
 
         let (again, _) = run(dir.path(), ANSWERS);
 
-        assert_eq!(again.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read_to_string(&feature).unwrap(), "my edits");
         assert_eq!(
-            std::fs::read_to_string(dir.path().join("README.md")).unwrap(),
+            again.expect_err("again should fail").kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            std::fs::read_to_string(&feature).expect("read file to string"),
+            "my edits"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("README.md")).expect("read file to string"),
             "my notes"
         );
 
         // Another feature in the same folder leaves the README alone too.
         let other = ANSWERS.replacen("login\n", "cart\n", 1);
-        run(dir.path(), &other).0.unwrap();
+        run(dir.path(), &other)
+            .0
+            .expect("expected value to be present");
         assert_eq!(
-            std::fs::read_to_string(dir.path().join("README.md")).unwrap(),
+            std::fs::read_to_string(dir.path().join("README.md")).expect("read file to string"),
             "my notes"
         );
     }

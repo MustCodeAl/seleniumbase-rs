@@ -151,7 +151,7 @@ mod tests_traffic {
 
         sb.generate_referral("https://start.test/home", "https://dest.test/landing", None)
             .await
-            .unwrap();
+            .expect("generate referral should succeed");
 
         let mut expected = vec![open("https://start.test/home"), Step::WaitForLoad];
         expected.extend(hop("https://dest.test/landing"));
@@ -165,7 +165,7 @@ mod tests_traffic {
 
         sb.generate_referral("", "https://dest.test/landing", None)
             .await
-            .unwrap();
+            .expect("generate referral should succeed");
 
         assert_eq!(steps(&driver), hop("https://dest.test/landing"));
     }
@@ -177,7 +177,7 @@ mod tests_traffic {
 
         sb.generate_referral("", "https://dest.test/landing", Some("#read-more"))
             .await
-            .unwrap();
+            .expect("generate referral should succeed");
 
         let mut expected = hop("https://dest.test/landing");
         expected.extend([find("#read-more"), Step::Click]);
@@ -214,7 +214,7 @@ mod tests_traffic {
 
         sb.generate_traffic("https://start.test/home", "https://dest.test/landing", 2, None)
             .await
-            .unwrap();
+            .expect("generate traffic should succeed");
 
         let mut once = vec![open("https://start.test/home"), Step::WaitForLoad];
         once.extend(hop("https://dest.test/landing"));
@@ -234,7 +234,7 @@ mod tests_traffic {
 
         sb.generate_traffic("https://start.test/home", "https://dest.test/landing", 0, None)
             .await
-            .unwrap();
+            .expect("generate traffic should succeed");
 
         assert_eq!(steps(&driver), []);
     }
@@ -246,7 +246,7 @@ mod tests_traffic {
 
         sb.generate_referral_chain(&["https://a.test/one", "https://b.test/two", "https://c.test/three"])
             .await
-            .unwrap();
+            .expect("generate referral chain should succeed");
 
         let expected: Vec<Step> = ["https://a.test/one", "https://b.test/two", "https://c.test/three"]
             .iter()
@@ -288,7 +288,7 @@ mod tests_traffic {
 
         sb.generate_traffic_chain(&["https://a.test/one", "https://b.test/two"], 2)
             .await
-            .unwrap();
+            .expect("generate traffic chain should succeed");
 
         let expected: Vec<Step> = ["https://a.test/one", "https://b.test/two"]
             .iter()

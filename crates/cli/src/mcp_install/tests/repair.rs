@@ -13,13 +13,14 @@ use crate::mcp_install::repair::{Finding, Issue, RepairRequest, examine, repair}
 
 /// Makes a file that stands for a program; `executable` sets its mode bits on Unix.
 pub(super) fn program(path: &Path, executable: bool) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::create_dir_all(path.parent().expect("path should have parent directory"))
+        .expect("create directory");
+    fs::write(path, "#!/bin/sh\nexit 0\n").expect("write test file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = if executable { 0o755 } else { 0o644 };
-        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("set file permissions");
     }
     #[cfg(not(unix))]
     let _ = executable;
@@ -42,14 +43,15 @@ pub(super) fn launch(command: &str, args: &[&str]) -> LaunchSpec {
 
 /// The config text of a JSON client holding `entries`, in that order.
 pub(super) fn config(client: Client, entries: &[(&str, LaunchSpec)]) -> String {
-    let layout = client.layout().unwrap();
+    let layout = client.layout().expect("layout should succeed");
     let servers: Map<String, Value> = entries
         .iter()
         .map(|(name, spec)| ((*name).to_owned(), encode_entry(&layout, spec)))
         .collect();
     let mut root = Map::new();
     root.insert(layout.key.to_owned(), Value::Object(servers));
-    let mut text = serde_json::to_string_pretty(&Value::Object(root)).unwrap();
+    let mut text =
+        serde_json::to_string_pretty(&Value::Object(root)).expect("serialize JSON to string");
     text.push('\n');
     text
 }
@@ -68,8 +70,8 @@ fn run(sb: &Sandbox, request: &RepairRequest) -> Outcome {
     let code = repair(&sb.env, request, &mut out, &mut err);
     Outcome {
         code,
-        out: String::from_utf8(out).unwrap(),
-        err: String::from_utf8(err).unwrap(),
+        out: String::from_utf8(out).expect("decode UTF-8"),
+        err: String::from_utf8(err).expect("decode UTF-8"),
     }
 }
 
@@ -89,7 +91,11 @@ fn issue(entry: &str, finding: Finding) -> Issue {
 /// The command of the entry `name` in a Cursor config.
 fn command_of(sb: &Sandbox, name: &str) -> String {
     let entries = sb.entries(Client::Cursor, Scope::User);
-    entries[name].as_ref().unwrap().command.clone()
+    entries[name]
+        .as_ref()
+        .expect("expected Some value")
+        .command
+        .clone()
 }
 
 // -- what is found and fixed ----------------------------------------------------------------
@@ -125,8 +131,13 @@ fn a_program_that_is_not_there_is_found_and_the_entry_points_at_this_program() {
     assert!(outcome.out.contains("/gone/sbrs-mcp"), "{}", outcome.out);
     assert!(outcome.out.contains("fixed"), "{}", outcome.out);
     let entries = sb.entries(Client::Cursor, Scope::User);
-    let fixed = entries["seleniumbase"].as_ref().unwrap();
-    assert_eq!(fixed.command, exe.to_str().unwrap());
+    let fixed = entries["seleniumbase"]
+        .as_ref()
+        .expect("expected Some value");
+    assert_eq!(
+        fixed.command,
+        exe.to_str().expect("convert to UTF-8 string")
+    );
     assert_eq!(fixed.args, stale.args, "the arguments stay");
     assert_eq!(fixed.env, stale.env, "the environment stays");
     assert_eq!(
@@ -171,7 +182,10 @@ fn a_config_with_nothing_wrong_is_left_alone_and_exits_zero() {
     let sb = Sandbox::mac();
     let exe = current(&sb);
     let file = sb.user(Client::Cursor);
-    let healthy = launch(exe.to_str().unwrap(), &["--server", "cdp"]);
+    let healthy = launch(
+        exe.to_str().expect("convert to UTF-8 string"),
+        &["--server", "cdp"],
+    );
     let before = config(Client::Cursor, &[("seleniumbase", healthy)]);
     sb.put(&file, &before);
 
@@ -216,7 +230,10 @@ fn another_sbrs_mcp_is_pointed_at_this_one() {
             Client::Cursor,
             &[(
                 "seleniumbase",
-                launch(older.to_str().unwrap(), &["--server", "cdp"]),
+                launch(
+                    older.to_str().expect("convert to UTF-8 string"),
+                    &["--server", "cdp"],
+                ),
             )],
         ),
     );
@@ -227,12 +244,15 @@ fn another_sbrs_mcp_is_pointed_at_this_one() {
         [issue(
             "seleniumbase",
             Finding::OtherBinary {
-                path: older.to_str().unwrap().to_owned()
+                path: older.to_str().expect("convert to UTF-8 string").to_owned()
             }
         )]
     );
     assert_eq!(run(&sb, &request).code, 0);
-    assert_eq!(command_of(&sb, "seleniumbase"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "seleniumbase"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
 }
 
 #[cfg(unix)]
@@ -249,7 +269,10 @@ fn a_program_that_cannot_be_run_is_found() {
             Client::Cursor,
             &[(
                 "seleniumbase",
-                launch(flat.to_str().unwrap(), &["--server", "cdp"]),
+                launch(
+                    flat.to_str().expect("convert to UTF-8 string"),
+                    &["--server", "cdp"],
+                ),
             )],
         ),
     );
@@ -260,12 +283,15 @@ fn a_program_that_cannot_be_run_is_found() {
         [issue(
             "seleniumbase",
             Finding::BinaryNotExecutable {
-                path: flat.to_str().unwrap().to_owned()
+                path: flat.to_str().expect("convert to UTF-8 string").to_owned()
             }
         )]
     );
     assert_eq!(run(&sb, &request).code, 0);
-    assert_eq!(command_of(&sb, "seleniumbase"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "seleniumbase"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
 }
 
 #[cfg(unix)]
@@ -273,7 +299,10 @@ fn a_program_that_cannot_be_run_is_found() {
 fn a_program_named_without_a_path_is_found_and_made_absolute() {
     let mut sb = Sandbox::mac();
     let exe = current(&sb);
-    let bin = exe.parent().unwrap().to_path_buf();
+    let bin = exe
+        .parent()
+        .expect("path should have parent directory")
+        .to_path_buf();
     program(&bin.join("sbrs-mcp"), true);
     sb.env.path = Some(bin.into_os_string());
     let file = sb.user(Client::Cursor);
@@ -296,7 +325,10 @@ fn a_program_named_without_a_path_is_found_and_made_absolute() {
         )]
     );
     assert_eq!(run(&sb, &request).code, 0);
-    assert_eq!(command_of(&sb, "seleniumbase"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "seleniumbase"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
 }
 
 #[test]
@@ -311,7 +343,10 @@ fn an_entry_that_starts_another_program_is_not_ours_and_is_left_alone() {
         &[
             (
                 "seleniumbase",
-                launch(python.to_str().unwrap(), &["-m", "seleniumbase", "mcp"]),
+                launch(
+                    python.to_str().expect("convert to UTF-8 string"),
+                    &["-m", "seleniumbase", "mcp"],
+                ),
             ),
             ("tool", launch("/gone/tool", &[])),
         ],
@@ -352,7 +387,10 @@ fn an_entry_whose_program_is_gone_is_ours_by_its_name() {
         )]
     );
     assert_eq!(run(&sb, &request).code, 0);
-    assert_eq!(command_of(&sb, "seleniumbase-dev"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "seleniumbase-dev"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
 }
 
 // -- duplicates and names -------------------------------------------------------------------
@@ -361,7 +399,10 @@ fn an_entry_whose_program_is_gone_is_ours_by_its_name() {
 fn duplicate_entries_collapse_to_the_one_with_the_name_install_uses() {
     let sb = Sandbox::mac();
     let exe = current(&sb);
-    let same = launch(exe.to_str().unwrap(), &["--server", "cdp"]);
+    let same = launch(
+        exe.to_str().expect("convert to UTF-8 string"),
+        &["--server", "cdp"],
+    );
     let file = sb.user(Client::Cursor);
     sb.put(
         &file,
@@ -414,8 +455,11 @@ fn a_duplicate_whose_program_is_gone_is_fixed_by_keeping_one_entry() {
     let entries = sb.entries(Client::Cursor, Scope::User);
     assert_eq!(entries.len(), 1);
     assert_eq!(
-        entries["seleniumbase"].as_ref().unwrap().command,
-        exe.to_str().unwrap()
+        entries["seleniumbase"]
+            .as_ref()
+            .expect("expected Some value")
+            .command,
+        exe.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -428,7 +472,10 @@ fn a_name_that_is_not_ours_but_starts_this_program_is_reported_and_kept() {
         Client::Cursor,
         &[(
             "browser",
-            launch(exe.to_str().unwrap(), &["--server", "sb"]),
+            launch(
+                exe.to_str().expect("convert to UTF-8 string"),
+                &["--server", "sb"],
+            ),
         )],
     );
     sb.put(&file, &before);
@@ -473,7 +520,10 @@ fn a_name_that_is_not_ours_with_a_missing_program_is_fixed_where_it_stands() {
         ]
     );
     assert_eq!(run(&sb, &request).code, 0);
-    assert_eq!(command_of(&sb, "browser"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "browser"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
     assert_eq!(
         sb.entries(Client::Cursor, Scope::User).len(),
         1,
@@ -564,10 +614,13 @@ fn an_unreadable_config_does_not_stop_the_others_from_being_repaired() {
     let outcome = run(&sb, &request(&exe));
 
     assert_eq!(outcome.code, 2, "the unreadable one is left broken");
-    let entries = registered(&sb.env, Client::Zed, Scope::User).unwrap();
+    let entries = registered(&sb.env, Client::Zed, Scope::User).expect("registered should succeed");
     assert_eq!(
-        entries["seleniumbase"].as_ref().unwrap().command,
-        exe.to_str().unwrap()
+        entries["seleniumbase"]
+            .as_ref()
+            .expect("expected Some value")
+            .command,
+        exe.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -592,7 +645,10 @@ fn the_client_flag_limits_the_check_to_the_clients_named() {
     let outcome = run(&sb, &request);
 
     assert_eq!(outcome.code, 0, "{}{}", outcome.out, outcome.err);
-    assert_eq!(command_of(&sb, "seleniumbase"), exe.to_str().unwrap());
+    assert_eq!(
+        command_of(&sb, "seleniumbase"),
+        exe.to_str().expect("convert to UTF-8 string")
+    );
     assert_eq!(read(&zed), zed_before, "zed was not named");
 }
 
@@ -643,8 +699,11 @@ fn the_config_in_the_working_folder_is_checked_too() {
     assert_eq!(run(&sb, &request).code, 0);
     let entries = sb.entries(Client::Cursor, Scope::Project);
     assert_eq!(
-        entries["seleniumbase"].as_ref().unwrap().command,
-        exe.to_str().unwrap()
+        entries["seleniumbase"]
+            .as_ref()
+            .expect("expected Some value")
+            .command,
+        exe.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -663,7 +722,10 @@ fn a_toml_client_is_fixed_and_keeps_its_comments_and_tables() {
     assert_eq!(outcome.code, 0, "{}{}", outcome.out, outcome.err);
     let text = read(&file);
     assert!(text.starts_with("# my grok\nmodel = \"x\"\n"), "{text}");
-    assert!(text.contains(exe.to_str().unwrap()), "{text}");
+    assert!(
+        text.contains(exe.to_str().expect("convert to UTF-8 string")),
+        "{text}"
+    );
     assert!(!text.contains("/gone/sbrs-mcp"), "{text}");
     assert!(text.contains("[other]\nkept = true\n"), "{text}");
     assert!(backup_path(&file).exists());
@@ -686,7 +748,10 @@ fn everything_outside_the_fixed_entry_keeps_its_bytes() {
     let after = read(&file);
     assert!(after.starts_with(head), "{after}");
     assert!(after.ends_with(tail), "{after}");
-    assert!(after.contains(exe.to_str().unwrap()), "{after}");
+    assert!(
+        after.contains(exe.to_str().expect("convert to UTF-8 string")),
+        "{after}"
+    );
 }
 
 #[cfg(unix)]
@@ -699,7 +764,7 @@ mod through_claude {
     fn claude_on_path(sb: &mut Sandbox) -> PathBuf {
         let bin = sb.root.join("bin");
         let log = sb.root.join("claude.log");
-        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&bin).expect("create directory");
         let script = bin.join("claude");
         fs::write(
             &script,
@@ -708,8 +773,9 @@ mod through_claude {
                 log.display()
             ),
         )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        .expect("write test file");
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         sb.env.path = Some(bin.into_os_string());
         log
     }
@@ -740,7 +806,10 @@ mod through_claude {
             lines[1].starts_with("mcp add-json --scope user seleniumbase "),
             "{calls}"
         );
-        assert!(lines[1].contains(exe.to_str().unwrap()), "{calls}");
+        assert!(
+            lines[1].contains(exe.to_str().expect("convert to UTF-8 string")),
+            "{calls}"
+        );
         assert_eq!(read(&file), before, "~/.claude.json is the CLI's to write");
     }
 

@@ -559,19 +559,19 @@ mod tests {
     #[test]
     fn parses_every_spec_kind() {
         assert_eq!(
-            DeferredSpec::parse("element=#login").unwrap(),
+            DeferredSpec::parse("element=#login").expect("parse value"),
             DeferredSpec::Element("#login".to_owned())
         );
         assert_eq!(
-            DeferredSpec::parse("text=#msg:Hello there").unwrap(),
+            DeferredSpec::parse("text=#msg:Hello there").expect("parse value"),
             DeferredSpec::Text("#msg".to_owned(), "Hello there".to_owned())
         );
         assert_eq!(
-            DeferredSpec::parse("TITLE=Demo Page").unwrap(),
+            DeferredSpec::parse("TITLE=Demo Page").expect("parse value"),
             DeferredSpec::Title("Demo Page".to_owned())
         );
         assert_eq!(
-            DeferredSpec::parse(" url=/demo_page ").unwrap(),
+            DeferredSpec::parse(" url=/demo_page ").expect("parse value"),
             DeferredSpec::Url("/demo_page".to_owned())
         );
     }
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn text_spec_keeps_colons_in_expected_value() {
         assert_eq!(
-            DeferredSpec::parse("text=#t:a:b").unwrap(),
+            DeferredSpec::parse("text=#t:a:b").expect("parse value"),
             DeferredSpec::Text("#t".to_owned(), "a:b".to_owned())
         );
     }
@@ -607,17 +607,21 @@ mod tests {
             "bad".to_owned(),
             "worse".to_owned(),
         ];
-        let err = parse_deferred_specs(&raw).unwrap_err().to_string();
+        let err = parse_deferred_specs(&raw)
+            .expect_err("parse deferred specs should fail")
+            .to_string();
         assert!(err.contains("bad"));
         assert!(err.contains("worse"));
     }
 
     #[test]
     fn parses_json_spec_files() {
-        let list = parse_deferred_spec_json(r#"["element=#a", "text=#b:c"]"#).unwrap();
+        let list = parse_deferred_spec_json(r#"["element=#a", "text=#b:c"]"#)
+            .expect("parse deferred spec json should succeed");
         assert_eq!(list.len(), 2);
 
-        let wrapped = parse_deferred_spec_json(r#"{"asserts": ["title=Demo"]}"#).unwrap();
+        let wrapped = parse_deferred_spec_json(r#"{"asserts": ["title=Demo"]}"#)
+            .expect("parse deferred spec json should succeed");
         assert_eq!(wrapped, vec![DeferredSpec::Title("Demo".to_owned())]);
 
         assert!(parse_deferred_spec_json("nope").is_err());
@@ -627,12 +631,14 @@ mod tests {
     #[test]
     fn describes_specs() {
         assert_eq!(
-            DeferredSpec::parse("element=#a").unwrap().describe(),
+            DeferredSpec::parse("element=#a")
+                .expect("parse value")
+                .describe(),
             "element exists: #a"
         );
         assert!(
             DeferredSpec::parse("url=/x")
-                .unwrap()
+                .expect("parse value")
                 .describe()
                 .contains("url contains")
         );
@@ -747,7 +753,7 @@ mod tests {
             ("text=a:hover", "a", "hover"),
         ] {
             assert_eq!(
-                DeferredSpec::parse(spec).unwrap(),
+                DeferredSpec::parse(spec).expect("parse value"),
                 DeferredSpec::Text(selector.to_owned(), expected.to_owned()),
                 "{spec}"
             );
@@ -773,7 +779,8 @@ mod tests {
             assert!(parse_deferred_spec_json(bad).is_err(), "{bad}");
         }
         assert_eq!(
-            parse_deferred_spec_json("  [ \"title=X\" ]").unwrap(),
+            parse_deferred_spec_json("  [ \"title=X\" ]")
+                .expect("parse deferred spec json should succeed"),
             vec![DeferredSpec::Title("X".to_owned())]
         );
     }
@@ -804,28 +811,34 @@ mod tests {
 
     #[test]
     fn write_new_file_keeps_what_is_there() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("sub").join("f.txt");
 
-        write_new_file(&path, "mine").unwrap();
-        let error = write_new_file(&path, "theirs").unwrap_err();
+        write_new_file(&path, "mine").expect("write new file should succeed");
+        let error = write_new_file(&path, "theirs").expect_err("write new file should fail");
 
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert!(error.to_string().contains("f.txt"), "{error}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read file to string"),
+            "mine"
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn write_new_file_does_not_write_through_a_link() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let target = dir.path().join("target.txt");
-        std::fs::write(&target, "precious").unwrap();
+        std::fs::write(&target, "precious").expect("write test file");
         let link = dir.path().join("link.txt");
-        std::os::unix::fs::symlink(&target, &link).unwrap();
+        std::os::unix::fs::symlink(&target, &link).expect("fs::symlink should succeed");
 
         assert!(write_new_file(&link, "overwritten").is_err());
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("read file to string"),
+            "precious"
+        );
     }
 
     #[test]

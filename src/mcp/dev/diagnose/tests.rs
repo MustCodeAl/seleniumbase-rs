@@ -13,7 +13,13 @@ use crate::mcp::tool::{Output, ToolError};
 
 async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
     crate::mcp::dev::host(ServerSettings::new("out"))
-        .call(tool, arguments.as_object().cloned().unwrap())
+        .call(
+            tool,
+            arguments
+                .as_object()
+                .cloned()
+                .expect("expected cloned option value"),
+        )
         .await
 }
 
@@ -43,7 +49,7 @@ fn every_category_of_the_library_is_in_both_tables_and_writes_the_prefix_listed(
 fn every_exit_code_of_every_category_has_a_meaning() {
     for (category, _) in CATEGORIES {
         let code = rebuild(category, placeholder(category))
-            .unwrap()
+            .expect("rebuild should succeed")
             .exit_code();
         assert!(
             EXIT_MEANING.iter().any(|(known, _)| *known == code),
@@ -97,16 +103,25 @@ fn the_hint_names_what_the_message_names() {
     assert_eq!(answer["recognized"], true);
     assert_eq!(answer["category"], "element_not_found");
     assert_eq!(answer["specific"], true);
-    let hint = answer["hint"].as_str().unwrap();
+    let hint = answer["hint"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(hint.contains("`lnk=Home`"), "{hint}");
     assert!(
         hint.contains("link="),
         "a mistyped prefix is pointed out: {hint}"
     );
     assert_eq!(answer["exit_code"], 3);
-    assert!(answer["exit_meaning"].as_str().unwrap().contains("element"));
+    assert!(
+        answer["exit_meaning"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("element")
+    );
     assert_eq!(answer["transient"], false);
-    let docs = answer["docs"].as_array().unwrap();
+    let docs = answer["docs"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(
         docs[0]["heading"],
         "An element is not found or a wait times out"
@@ -114,10 +129,15 @@ fn the_hint_names_what_the_message_names() {
     assert!(
         docs[0]["text"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("Check the selector")
     );
-    assert!(!docs[0]["text"].as_str().unwrap().contains("<Step"));
+    assert!(
+        !docs[0]["text"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("<Step")
+    );
 }
 
 #[test]
@@ -128,8 +148,18 @@ fn a_category_alone_gives_the_general_advice_and_says_so() {
     assert_eq!(answer["from"], "category");
     assert_eq!(answer["specific"], false);
     assert_eq!(answer["exit_code"], 4);
-    assert!(answer["note"].as_str().unwrap().contains("general advice"));
-    assert!(answer["hint"].as_str().unwrap().contains("sbrs doctor"));
+    assert!(
+        answer["note"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("general advice")
+    );
+    assert!(
+        answer["hint"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("sbrs doctor")
+    );
 }
 
 #[test]
@@ -140,7 +170,9 @@ fn transient_errors_are_marked_and_each_message_shape_is_rebuilt() {
     );
     assert_eq!(network["transient"], true);
     assert_eq!(network["exit_code"], 5);
-    let hint = network["hint"].as_str().unwrap();
+    let hint = network["hint"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(
         hint.contains("https://x.test/a") && hint.contains("Retry"),
         "{network}"
@@ -161,7 +193,7 @@ fn transient_errors_are_marked_and_each_message_shape_is_rebuilt() {
     assert!(
         json_error["hint"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("line 3, column 7"),
         "{json_error}"
     );
@@ -171,7 +203,10 @@ fn transient_errors_are_marked_and_each_message_shape_is_rebuilt() {
         None,
     );
     assert!(
-        driver["hint"].as_str().unwrap().contains("sbrs install"),
+        driver["hint"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("sbrs install"),
         "{driver}"
     );
 }
@@ -206,7 +241,9 @@ fn a_driver_failure_is_advised_by_the_words_the_driver_used() {
     ] {
         let answer = explain(Some(message), None);
         assert_eq!(answer["category"], "webdriver", "{message}");
-        let hint = answer["hint"].as_str().unwrap();
+        let hint = answer["hint"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(hint.contains(advice), "{message}: {hint}");
     }
 }
@@ -220,7 +257,12 @@ fn the_servers_own_errors_are_explained_as_the_servers() {
 
     assert_eq!(answer["category"], "no_browser");
     assert_eq!(answer["origin"], "the MCP server, not the library");
-    assert!(answer["hint"].as_str().unwrap().contains("start_browser"));
+    assert!(
+        answer["hint"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("start_browser")
+    );
 }
 
 #[test]
@@ -228,7 +270,13 @@ fn text_that_is_no_error_of_ours_is_not_guessed_at() {
     let answer = explain(Some("segmentation fault in libfoo"), None);
 
     assert_eq!(answer["recognized"], false);
-    assert!(answer["known_categories"].as_array().unwrap().len() > 30);
+    assert!(
+        answer["known_categories"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len()
+            > 30
+    );
     assert!(answer.get("category").is_none());
 }
 
@@ -282,14 +330,16 @@ fn every_heading_the_tool_cites_exists_on_the_page() {
 
 #[tokio::test]
 async fn the_tool_wants_a_message_or_a_category_and_checks_the_category() {
-    let nothing = call("explain_error", json!({})).await.unwrap_err();
+    let nothing = call("explain_error", json!({}))
+        .await
+        .expect_err("call task should fail");
     assert!(
         matches!(nothing, ToolError::InvalidArgument { .. }),
         "{nothing}"
     );
     let typo = call("explain_error", json!({ "category": "elemnt_not_found" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
     assert!(
         typo.to_string()
             .contains("did you mean \"element_not_found\""),
@@ -301,21 +351,24 @@ async fn the_tool_wants_a_message_or_a_category_and_checks_the_category() {
         json!({ "message": "stale element reference: #row" }),
     )
     .await
-    .unwrap();
-    assert_eq!(answer.as_json().unwrap()["category"], "stale_element");
+    .expect("invoke call");
+    assert_eq!(
+        answer.as_json().expect("as json should succeed")["category"],
+        "stale_element"
+    );
 
     let answer = call(
         "explain_error",
         json!({ "message": "click_element failed: strict mode violation: li matched 3 elements" }),
     )
     .await
-    .unwrap();
-    let report = answer.as_json().unwrap();
+    .expect("invoke call");
+    let report = answer.as_json().expect("as json should succeed");
     assert_eq!(report["category"], "strict_mode_violation");
     assert!(
         report["hint"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("`li` matched 3 elements"),
         "the selector and the count come from the text: {report}"
     );
@@ -326,9 +379,9 @@ async fn the_tool_wants_a_message_or_a_category_and_checks_the_category() {
         json!({ "category": "strict_mode_violation" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
     assert_eq!(
-        answer.as_json().unwrap()["category"],
+        answer.as_json().expect("as json should succeed")["category"],
         "strict_mode_violation"
     );
 }
@@ -369,11 +422,13 @@ fn every_setting_is_listed_by_its_path_with_the_variables_that_write_it() {
     let table = crate::config::test_options::TEST_OPTIONS;
     for (path, entry) in settings
         .as_object()
-        .unwrap()
+        .expect("JSON value should be an object")
         .iter()
         .filter(|(path, _)| path.as_str() != "would_launch")
     {
-        let variable = entry["variable"].as_str().unwrap();
+        let variable = entry["variable"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(!variable.is_empty(), "{path} has no variable");
         for name in variable.split(", ") {
             assert!(
@@ -399,8 +454,10 @@ fn vars(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Opti
 
 fn write_settings(contents: &str) -> tempfile::NamedTempFile {
     use std::io::Write as _;
-    let mut file = tempfile::NamedTempFile::with_suffix(".toml").unwrap();
-    file.write_all(contents.as_bytes()).unwrap();
+    let mut file = tempfile::NamedTempFile::with_suffix(".toml")
+        .expect("NamedTempFile::with_suffix should succeed");
+    file.write_all(contents.as_bytes())
+        .expect("write bytes to stream");
     file
 }
 
@@ -455,31 +512,33 @@ fn every_problem_is_reported_with_where_it_came_from_and_the_good_values_are_kep
     assert_eq!(report["ok"], false);
     let sources: Vec<&str> = report["problems"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|p| p["source"].as_str().unwrap())
+        .map(|p| p["source"].as_str().expect("JSON value should be a string"))
         .collect();
     assert_eq!(sources, ["SB_HEADLESS", "SB_THREADS", "validation"]);
     assert!(
         report["problems"][0]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("maybe")
     );
     assert!(
         report["problems"][2]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("window_width")
     );
     assert!(report["problems"][0]["hint"].is_string());
     // A runtime variable that does not parse is a warning: it is ignored.
-    let warnings = report["warnings"].as_array().unwrap();
+    let warnings = report["warnings"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(warnings.len(), 1);
     assert!(
         warnings[0]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("SB_SHUTDOWN_TIMEOUT_SECS")
     );
     assert_eq!(report["settings"]["browser.mobile"]["value"], true);
@@ -494,7 +553,9 @@ fn a_file_that_does_not_parse_is_reported_without_quoting_its_lines() {
     let report = config_report(Some(file.path()), &vars(&[]), &PluginSelection::new());
 
     assert_eq!(report["ok"], false);
-    let message = report["problems"][0]["message"].as_str().unwrap();
+    let message = report["problems"][0]["message"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(
         message.contains("failed to parse TOML settings"),
         "{message}"
@@ -522,7 +583,9 @@ fn an_unknown_plugin_is_reported_with_the_plugin_check() {
 
     assert_eq!(report["ok"], false);
     assert_eq!(report["plugins"]["enabled"], json!(["no-such-plugin"]));
-    let check = report["plugins"]["check"].as_str().unwrap();
+    let check = report["plugins"]["check"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(
         check.contains("no-such-plugin") || check.contains("plugins-builtin"),
         "{check}"
@@ -556,7 +619,7 @@ fn the_settings_path_stays_inside_the_folder() {
         );
     }
     assert_eq!(
-        confine("sbase_config.toml").unwrap(),
+        confine("sbase_config.toml").expect("confine should succeed"),
         PathBuf::from("sbase_config.toml")
     );
     assert!(confine("./conf/x.json").is_ok());
@@ -574,15 +637,21 @@ fn a_link_out_of_the_folder_is_refused() {
             link.display()
         );
     }
-    std::os::unix::fs::symlink("/etc/hosts", &link).unwrap();
-    let name = link.file_name().unwrap().to_str().unwrap().to_owned();
-    let previous = std::env::current_dir().unwrap();
-    std::env::set_current_dir(env!("CARGO_MANIFEST_DIR")).unwrap();
+    std::os::unix::fs::symlink("/etc/hosts", &link).expect("fs::symlink should succeed");
+    let name = link
+        .file_name()
+        .expect("path should have file name")
+        .to_str()
+        .expect("convert to UTF-8 string")
+        .to_owned();
+    let previous = std::env::current_dir().expect("read current directory");
+    std::env::set_current_dir(env!("CARGO_MANIFEST_DIR"))
+        .expect("env::set_current_dir should succeed");
 
     let outcome = confine(&name);
 
-    std::env::set_current_dir(previous).unwrap();
-    std::fs::remove_file(&link).unwrap();
+    std::env::set_current_dir(previous).expect("env::set_current_dir should succeed");
+    std::fs::remove_file(&link).expect("remove file");
     assert!(matches!(outcome, Err(ToolError::Refused(_))), "{outcome:?}");
 }
 
@@ -590,7 +659,7 @@ fn a_link_out_of_the_folder_is_refused() {
 async fn the_tool_refuses_a_path_outside_the_folder_before_reading_anything() {
     let error = call("check_config", json!({ "path": "/etc/hosts" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
     assert!(matches!(error, ToolError::Refused(_)), "{error}");
 }
 
@@ -601,15 +670,15 @@ async fn a_settings_file_that_is_not_there_is_a_problem_not_a_tool_error() {
         json!({ "path": "no-such-settings-file.toml" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
 
-    let report = answer.as_json().unwrap();
+    let report = answer.as_json().expect("as json should succeed");
     assert_eq!(report["ok"], false);
     assert_eq!(report["settings_file"], "no-such-settings-file.toml");
     assert!(
         report["problems"][0]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("failed to read")
     );
 }

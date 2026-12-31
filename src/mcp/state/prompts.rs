@@ -301,11 +301,13 @@ mod tests {
     }
 
     fn rendered(prompt: &PromptDef, args: &Value) -> String {
-        let messages = prompt.render(&arguments(args.clone())).unwrap();
+        let messages = prompt
+            .render(&arguments(args.clone()))
+            .expect("render page");
         assert_eq!(messages.len(), 1);
-        serde_json::to_value(&messages[0]).unwrap()["content"]["text"]
+        serde_json::to_value(&messages[0]).expect("serialize to JSON value")["content"]["text"]
             .as_str()
-            .unwrap()
+            .expect("serialize to JSON value")
             .to_owned()
     }
 
@@ -313,7 +315,7 @@ mod tests {
         browser()
             .into_iter()
             .find(|prompt| prompt.name() == name)
-            .unwrap()
+            .expect("matching item should exist")
     }
 
     #[test]

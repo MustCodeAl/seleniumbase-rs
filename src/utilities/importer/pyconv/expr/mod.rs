@@ -17,10 +17,21 @@ use crate::common::arena::ScratchArena;
 
 /// The Python method `name` (or an alias of it) and its Rust call.
 fn lookup(name: &str) -> Option<&'static Call> {
-    TABLE
-        .iter()
-        .chain(super::generated::GENERATED.iter())
-        .find(|entry| entry.py.contains(&name))
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    static INDEX: OnceLock<HashMap<&'static str, &'static Call>> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let entries = TABLE.iter().chain(super::generated::GENERATED.iter());
+        let mut map = HashMap::with_capacity(TABLE.len() + super::generated::GENERATED.len());
+        for entry in entries {
+            for &alias in entry.py {
+                map.entry(alias).or_insert(entry);
+            }
+        }
+        map
+    });
+    index.get(name).copied()
 }
 
 /// A piece of a string that is built from parts.
@@ -49,13 +60,23 @@ fn template_of<'p, PA: Allocator, AA: Allocator + Copy>(
     pieces: Vec<Piece<'p>, PA>,
     arg_alloc: AA,
 ) -> (String, Vec<String, AA>, String) {
-    let mut template = String::new();
-    let mut plain = String::new();
-    let mut args = Vec::new_in(arg_alloc);
+    let mut lit_bytes = 0_usize;
+    let mut arg_count = 0_usize;
+    for piece in &pieces {
+        match piece {
+            Piece::Lit(text) => lit_bytes += text.len(),
+            Piece::Arg(_) => arg_count += 1,
+        }
+    }
+    let mut template = String::with_capacity(lit_bytes + arg_count * 4);
+    let mut plain = String::with_capacity(if arg_count == 0 { lit_bytes } else { 0 });
+    let mut args = Vec::with_capacity_in(arg_count, arg_alloc);
     for piece in pieces {
         match piece {
             Piece::Lit(text) => {
-                plain.push_str(&text);
+                if arg_count == 0 {
+                    plain.push_str(&text);
+                }
                 extend_escaped_braces(&mut template, &text);
             }
             Piece::Arg(value) => {
@@ -76,6 +97,11 @@ pub(super) fn format_pieces<'p, PA: Allocator, AA: Allocator + Copy>(
     pieces: Vec<Piece<'p>, PA>,
     arg_alloc: AA,
 ) -> Val {
+    if pieces.len() == 1
+        && let Some(Piece::Lit(single)) = pieces.first()
+    {
+        return Val::new(quote(single), Ty::Str);
+    }
     let (template, args, plain) = template_of(pieces, arg_alloc);
     if args.is_empty() {
         return Val::new(quote(&plain), Ty::Str);
@@ -807,6 +833,14 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 }
             }
             K::Float => self.float_arg(expr),
+            K::DurationSecs => {
+                let secs = self.argument(K::Int, expr)?;
+                Ok(format!("std::time::Duration::from_secs({secs})"))
+            }
+            K::DurationFloat => {
+                let secs = self.float_arg(expr)?;
+                Ok(format!("std::time::Duration::from_secs_f64({secs})"))
+            }
             K::Bool => {
                 let value = self.expr(expr)?;
                 Ok(self.truthy(value)?.code)

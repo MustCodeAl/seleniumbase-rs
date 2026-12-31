@@ -92,7 +92,7 @@ fn succeeds(dir: &Path, args: &[&str]) -> String {
 
 /// Runs `sbrs mkfile stem ARGS` in a new folder and returns what it wrote to `stem.rs`.
 fn mkfile(stem: &str, extra: &[&str]) -> String {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut args = vec!["mkfile", stem];
     args.extend_from_slice(extra);
     let printed = succeeds(dir.path(), &args);
@@ -212,7 +212,7 @@ fn a_url_takes_a_full_address_or_a_bare_host() {
 
 #[test]
 fn mkfile_creates_missing_folders_and_new_is_an_alias() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let printed = succeeds(dir.path(), &["new", "tests/deep/Login-Flow.rs"]);
 
@@ -227,7 +227,7 @@ fn mkfile_creates_missing_folders_and_new_is_an_alias() {
 
 #[test]
 fn mkfile_rejects_a_bad_url_and_a_wrong_extension() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let output = sbrs(dir.path(), &["mkfile", "a", "--url", "javascript:alert(1)"]);
     assert!(!output.status.success());
@@ -238,7 +238,10 @@ fn mkfile_rejects_a_bad_url_and_a_wrong_extension() {
     assert!(stderr(&output).contains(".rs"), "{}", stderr(&output));
 
     assert!(
-        fs::read_dir(dir.path()).unwrap().next().is_none(),
+        fs::read_dir(dir.path())
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing may be created on failure"
     );
 }
@@ -246,7 +249,7 @@ fn mkfile_rejects_a_bad_url_and_a_wrong_extension() {
 #[test]
 fn class_fixtures_are_refused_and_the_message_names_the_way_out() {
     for flag in ["--cf", "--class-fixture"] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let output = sbrs(dir.path(), &["mkfile", "t", flag]);
 
@@ -257,7 +260,12 @@ fn class_fixtures_are_refused_and_the_message_names_the_way_out() {
             "{}",
             stderr(&output)
         );
-        assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
+        assert!(
+            fs::read_dir(dir.path())
+                .expect("read directory")
+                .next()
+                .is_none()
+        );
     }
 }
 
@@ -276,7 +284,7 @@ fn flags_that_cannot_go_together_exit_with_status_2_and_write_nothing() {
         &["--rec", "--dm"],
         &["--rec", "--driver-context"],
     ] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let mut args = vec!["mkfile", "t"];
         args.extend_from_slice(flags);
 
@@ -294,7 +302,10 @@ fn flags_that_cannot_go_together_exit_with_status_2_and_write_nothing() {
             stderr(&output)
         );
         assert!(
-            fs::read_dir(dir.path()).unwrap().next().is_none(),
+            fs::read_dir(dir.path())
+                .expect("read directory")
+                .next()
+                .is_none(),
             "{flags:?} must write nothing"
         );
     }
@@ -302,7 +313,7 @@ fn flags_that_cannot_go_together_exit_with_status_2_and_write_nothing() {
 
 #[test]
 fn mkdir_writes_the_suite() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let printed = succeeds(dir.path(), &["mkdir", "ui"]);
 
@@ -332,7 +343,7 @@ fn mkdir_writes_the_suite() {
 
 #[test]
 fn mkdir_basic_writes_only_the_scaffolding() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     succeeds(dir.path(), &["mkdir", "ui", "--basic"]);
 
@@ -345,7 +356,7 @@ fn mkdir_basic_writes_only_the_scaffolding() {
 
 #[test]
 fn mkdir_gha_writes_the_workflow_in_the_current_folder() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let printed = succeeds(dir.path(), &["mkdir", "tests/ui", "--gha"]);
 
@@ -370,13 +381,13 @@ fn mkdir_gha_writes_the_workflow_in_the_current_folder() {
 
 #[test]
 fn an_existing_workflow_is_left_untouched_and_nothing_else_is_written() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir_all(dir.path().join(".github/workflows")).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    fs::create_dir_all(dir.path().join(".github/workflows")).expect("create directory");
     fs::write(
         dir.path().join(".github/workflows/sbrs-tests.yml"),
         "# mine\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let output = sbrs(dir.path(), &["mkdir", "ui", "--gha"]);
 
@@ -391,7 +402,7 @@ fn an_existing_workflow_is_left_untouched_and_nothing_else_is_written() {
 
 #[test]
 fn mkdir_bdd_writes_a_scenario_on_the_built_in_steps() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     // The name is where the golden files live in the library, so that the scenario's
     // feature path is a real file there and the compile check can expand `#[scenario]`.
     let name = "tests/golden/cli/mkdir_bdd";
@@ -424,9 +435,9 @@ fn mkdir_bdd_writes_a_scenario_on_the_built_in_steps() {
 
 #[test]
 fn nothing_is_overwritten_without_force() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     succeeds(dir.path(), &["mkfile", "keep"]);
-    fs::write(dir.path().join("keep.rs"), "// my edits\n").unwrap();
+    fs::write(dir.path().join("keep.rs"), "// my edits\n").expect("write test file");
 
     let output = sbrs(dir.path(), &["mkfile", "keep"]);
 
@@ -444,9 +455,9 @@ fn nothing_is_overwritten_without_force() {
 
 #[test]
 fn a_suite_with_one_existing_file_is_left_untouched() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir(dir.path().join("ui")).unwrap();
-    fs::write(dir.path().join("ui/cdp_test.rs"), "// mine\n").unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    fs::create_dir(dir.path().join("ui")).expect("create directory");
+    fs::write(dir.path().join("ui/cdp_test.rs"), "// mine\n").expect("write test file");
 
     let output = sbrs(dir.path(), &["mkdir", "ui"]);
 
@@ -465,11 +476,11 @@ fn a_suite_with_one_existing_file_is_left_untouched() {
 
 #[test]
 fn names_cannot_leave_the_current_directory() {
-    let scratch = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().expect("create temp directory");
     let work = scratch.path().join("work");
     let outside = scratch.path().join("outside");
-    fs::create_dir(&work).unwrap();
-    fs::create_dir(&outside).unwrap();
+    fs::create_dir(&work).expect("create directory");
+    fs::create_dir(&outside).expect("create directory");
 
     let absolute = outside.join("abs.rs").display().to_string();
     let absolute_dir = outside.join("absdir").display().to_string();
@@ -499,11 +510,17 @@ fn names_cannot_leave_the_current_directory() {
     }
 
     assert!(
-        fs::read_dir(&outside).unwrap().next().is_none(),
+        fs::read_dir(&outside)
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing may be created outside the working folder"
     );
     assert!(
-        fs::read_dir(&work).unwrap().next().is_none(),
+        fs::read_dir(&work)
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing may be created inside it either"
     );
 }
@@ -511,12 +528,12 @@ fn names_cannot_leave_the_current_directory() {
 #[cfg(unix)]
 #[test]
 fn a_link_to_another_folder_is_not_followed() {
-    let scratch = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().expect("create temp directory");
     let work = scratch.path().join("work");
     let outside = scratch.path().join("outside");
-    fs::create_dir(&work).unwrap();
-    fs::create_dir(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, work.join("link")).unwrap();
+    fs::create_dir(&work).expect("create directory");
+    fs::create_dir(&outside).expect("create directory");
+    std::os::unix::fs::symlink(&outside, work.join("link")).expect("fs::symlink should succeed");
 
     let output = sbrs(&work, &["mkfile", "link/pwn.rs"]);
 
@@ -526,30 +543,41 @@ fn a_link_to_another_folder_is_not_followed() {
         "{}",
         stderr(&output)
     );
-    assert!(fs::read_dir(&outside).unwrap().next().is_none());
+    assert!(
+        fs::read_dir(&outside)
+            .expect("read directory")
+            .next()
+            .is_none()
+    );
 }
 
 #[cfg(unix)]
 #[test]
 fn a_linked_github_folder_is_not_followed() {
-    let scratch = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().expect("create temp directory");
     let work = scratch.path().join("work");
     let outside = scratch.path().join("outside");
-    fs::create_dir(&work).unwrap();
-    fs::create_dir(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, work.join(".github")).unwrap();
+    fs::create_dir(&work).expect("create directory");
+    fs::create_dir(&outside).expect("create directory");
+    std::os::unix::fs::symlink(&outside, work.join(".github")).expect("fs::symlink should succeed");
 
     let output = sbrs(&work, &["mkdir", "ui", "--gha"]);
 
     assert!(!output.status.success());
-    assert!(fs::read_dir(&outside).unwrap().next().is_none());
+    assert!(
+        fs::read_dir(&outside)
+            .expect("read directory")
+            .next()
+            .is_none()
+    );
     assert!(!work.join("ui").exists(), "nothing else may be written");
 }
 
 #[test]
 fn the_commands_do_not_need_a_readable_settings_file() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("sbase_config.toml"), "this is = not [toml").unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    fs::write(dir.path().join("sbase_config.toml"), "this is = not [toml")
+        .expect("write test file");
 
     succeeds(dir.path(), &["mkfile", "fine"]);
     succeeds(dir.path(), &["mkdir", "suite"]);
@@ -557,7 +585,7 @@ fn the_commands_do_not_need_a_readable_settings_file() {
 
 #[test]
 fn help_describes_the_new_arguments() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let mkdir = succeeds(dir.path(), &["mkdir", "--help"]);
     for flag in ["--basic", "--force", "--gha", "--bdd", "tests/ui"] {

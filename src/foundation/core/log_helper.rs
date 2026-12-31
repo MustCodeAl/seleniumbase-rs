@@ -814,7 +814,7 @@ mod tests {
         );
         assert_eq!(id.id, "tests.features.login.feature.Successful_login");
         assert_eq!(id.suite, "tests/features/login.feature");
-        let scenario = id.scenario.unwrap();
+        let scenario = id.scenario.expect("scenario should succeed");
         assert_eq!(
             (scenario.line, scenario.tags),
             (12, vec!["smoke".to_owned(), "ui".to_owned()])
@@ -869,42 +869,49 @@ mod tests {
 
     #[test]
     fn the_log_writers_make_the_folder_and_the_files() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let dir = root.path().join("latest_logs").join("a.b");
-        let info_path = log_test_failure_data(&dir, &info()).unwrap();
+        let info_path =
+            log_test_failure_data(&dir, &info()).expect("log test failure data should succeed");
         assert_eq!(info_path, dir.join("basic_test_info.txt"));
         assert!(
             fs::read_to_string(&info_path)
-                .unwrap()
+                .expect("read file to string")
                 .starts_with("login_chrome::tests::test_login\r\n")
         );
-        let skip = log_skipped_test_data(&dir, &info(), "no browser here").unwrap();
+        let skip = log_skipped_test_data(&dir, &info(), "no browser here")
+            .expect("log skipped test data should succeed");
         assert!(
             fs::read_to_string(skip)
-                .unwrap()
+                .expect("read file to string")
                 .ends_with("Skip Reason: no browser here\r\n")
         );
-        let shot = log_screenshot(&dir, b"\x89PNG\r\n\x1a\n").unwrap();
-        assert_eq!(fs::read(shot).unwrap(), b"\x89PNG\r\n\x1a\n");
+        let shot =
+            log_screenshot(&dir, b"\x89PNG\r\n\x1a\n").expect("log screenshot should succeed");
+        assert_eq!(
+            fs::read(shot).expect("read file bytes"),
+            b"\x89PNG\r\n\x1a\n"
+        );
     }
 
     #[test]
     fn the_page_source_gets_a_charset_and_a_base() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = log_page_source(
             dir.path(),
             Some("https://a.test/x?a=1&b=\"2\""),
             "<html><head><title>t</title></head></html>",
         )
-        .unwrap();
-        let saved = fs::read_to_string(path).unwrap();
+        .expect("log page source should succeed");
+        let saved = fs::read_to_string(path).expect("read file to string");
         assert!(
             saved.contains("<base href=\"https://a.test/x?a=1&amp;b=&quot;2&quot;\">"),
             "{saved}"
         );
         assert!(saved.contains("<meta charset=\"utf-8\">"));
         assert!(
-            saved.find("<head>").unwrap() < saved.find("<base").unwrap(),
+            saved.find("<head>").expect("matching item should exist")
+                < saved.find("<base").expect("matching item should exist"),
             "inside the head"
         );
         assert!(saved.contains("<title>t</title>"));
@@ -915,8 +922,8 @@ mod tests {
 
     fn logs_with_a_file(root: &Path, test: &str) {
         let dir = root.join(LATEST_LOGS_DIR).join(test);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("screenshot.png"), b"x").unwrap();
+        fs::create_dir_all(&dir).expect("create directory");
+        fs::write(dir.join("screenshot.png"), b"x").expect("write test file");
     }
 
     #[test]
@@ -929,16 +936,17 @@ mod tests {
     #[test]
 
     fn a_new_run_clears_the_old_logs() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         logs_with_a_file(root.path(), "old");
         assert_eq!(
-            log_folder_setup(root.path(), OldFiles::Clear).unwrap(),
+            log_folder_setup(root.path(), OldFiles::Clear)
+                .expect("log folder setup should succeed"),
             None
         );
         assert!(root.path().join(LATEST_LOGS_DIR).is_dir());
         assert_eq!(
             fs::read_dir(root.path().join(LATEST_LOGS_DIR))
-                .unwrap()
+                .expect("read directory")
                 .count(),
             0
         );
@@ -947,46 +955,53 @@ mod tests {
 
     #[test]
     fn archiving_keeps_the_old_logs_in_a_folder_named_by_the_time() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         logs_with_a_file(root.path(), "old");
         let archived = log_folder_setup(root.path(), OldFiles::Archive)
-            .unwrap()
-            .unwrap();
-        assert!(archived.parent().unwrap().ends_with(ARCHIVED_LOGS_DIR));
+            .expect("log folder setup should succeed")
+            .expect("inner value should be present");
+        assert!(
+            archived
+                .parent()
+                .expect("path should have parent directory")
+                .ends_with(ARCHIVED_LOGS_DIR)
+        );
         assert!(
             archived
                 .file_name()
-                .unwrap()
+                .expect("path should have file name")
                 .to_str()
-                .unwrap()
+                .expect("convert to UTF-8 string")
                 .starts_with("logs_")
         );
         assert!(archived.join("old/screenshot.png").is_file());
         assert_eq!(
             fs::read_dir(root.path().join(LATEST_LOGS_DIR))
-                .unwrap()
+                .expect("read directory")
                 .count(),
             0
         );
         // A second archive in the same second does not replace the first.
         logs_with_a_file(root.path(), "newer");
         let second = archive_logs_if_set(root.path(), OldFiles::Archive)
-            .unwrap()
-            .unwrap();
+            .expect("archive logs if set should succeed")
+            .expect("inner value should be present");
         assert_ne!(second, archived);
         assert!(archived.join("old/screenshot.png").is_file());
     }
 
     #[test]
     fn nothing_is_archived_when_there_is_nothing_or_it_is_off() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         assert_eq!(
-            archive_logs_if_set(root.path(), OldFiles::Archive).unwrap(),
+            archive_logs_if_set(root.path(), OldFiles::Archive)
+                .expect("archive logs if set should succeed"),
             None
         );
         logs_with_a_file(root.path(), "t");
         assert_eq!(
-            archive_logs_if_set(root.path(), OldFiles::Clear).unwrap(),
+            archive_logs_if_set(root.path(), OldFiles::Clear)
+                .expect("archive logs if set should succeed"),
             None
         );
     }
@@ -994,33 +1009,36 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_latest_logs_that_is_a_symbolic_link_is_refused_and_nothing_is_deleted() {
-        let root = tempfile::tempdir().unwrap();
-        let elsewhere = tempfile::tempdir().unwrap();
-        fs::write(elsewhere.path().join("precious"), b"keep").unwrap();
-        std::os::unix::fs::symlink(elsewhere.path(), root.path().join(LATEST_LOGS_DIR)).unwrap();
-        let error = log_folder_setup(root.path(), OldFiles::Clear).unwrap_err();
+        let root = tempfile::tempdir().expect("create temp directory");
+        let elsewhere = tempfile::tempdir().expect("create temp directory");
+        fs::write(elsewhere.path().join("precious"), b"keep").expect("write test file");
+        std::os::unix::fs::symlink(elsewhere.path(), root.path().join(LATEST_LOGS_DIR))
+            .expect("fs::symlink should succeed");
+        let error = log_folder_setup(root.path(), OldFiles::Clear)
+            .expect_err("log folder setup should fail");
         assert!(error.to_string().contains("symbolic link"), "{error}");
         assert!(elsewhere.path().join("precious").is_file());
     }
 
     #[test]
     fn a_latest_logs_that_is_a_file_is_refused() {
-        let root = tempfile::tempdir().unwrap();
-        fs::write(root.path().join(LATEST_LOGS_DIR), b"x").unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
+        fs::write(root.path().join(LATEST_LOGS_DIR), b"x").expect("write test file");
         assert!(log_folder_setup(root.path(), OldFiles::Clear).is_err());
         assert!(root.path().join(LATEST_LOGS_DIR).is_file());
     }
 
     #[test]
     fn only_the_empty_folders_are_removed() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         logs_with_a_file(root.path(), "full");
-        fs::create_dir_all(root.path().join(LATEST_LOGS_DIR).join("empty")).unwrap();
-        clear_empty_logs(root.path()).unwrap();
+        fs::create_dir_all(root.path().join(LATEST_LOGS_DIR).join("empty"))
+            .expect("create directory");
+        clear_empty_logs(root.path()).expect("clear empty logs should succeed");
         assert!(root.path().join(LATEST_LOGS_DIR).join("full").is_dir());
         assert!(!root.path().join(LATEST_LOGS_DIR).join("empty").exists());
-        let nowhere = tempfile::tempdir().unwrap();
-        clear_empty_logs(nowhere.path()).unwrap();
+        let nowhere = tempfile::tempdir().expect("create temp directory");
+        clear_empty_logs(nowhere.path()).expect("clear empty logs should succeed");
     }
 
     #[test]

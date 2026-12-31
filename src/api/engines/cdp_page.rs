@@ -879,7 +879,8 @@ mod tests {
     #[test]
     fn cdp_node_from_query_result() {
         let value = json!({"nodeId": 42, "backendNodeId": 100});
-        let node = CdpNode::from_query_result(&value, "#id").unwrap();
+        let node = CdpNode::from_query_result(&value, "#id")
+            .expect("CdpNode::from_query_result should succeed");
         assert_eq!(node.node_id, 42);
         assert_eq!(node.backend_node_id, Some(100));
         assert_eq!(node.object_id, None);
@@ -917,7 +918,7 @@ mod tests {
             "className": "HTMLDivElement", "objectId": "obj-1",
         }});
 
-        let node = parse_found_node(&response, "#id").unwrap();
+        let node = parse_found_node(&response, "#id").expect("parse found node should succeed");
 
         assert_eq!(node, CdpNode::from_object_id("obj-1", "#id"));
         assert_eq!(node.node_id, 0);
@@ -955,7 +956,7 @@ mod tests {
             {"name": "__proto__", "value": {"type": "object", "objectId": "proto"}},
         ]});
 
-        let nodes = parse_found_nodes(&properties, "li").unwrap();
+        let nodes = parse_found_nodes(&properties, "li").expect("parse found nodes should succeed");
 
         assert_eq!(
             nodes,
@@ -966,7 +967,7 @@ mod tests {
         );
         assert!(
             parse_found_nodes(&json!({"result": []}), "li")
-                .unwrap()
+                .expect("parse found nodes should succeed")
                 .is_empty()
         );
         assert!(parse_found_nodes(&json!({}), "li").is_err());
@@ -976,7 +977,7 @@ mod tests {
     fn the_click_point_is_the_center_of_the_rectangle() {
         let rectangle =
             json!({"type": "object", "subtype": "array", "value": [10.0, 20.0, 100.0, 50.0]});
-        let (x, y) = parse_center(&rectangle, "#b").unwrap();
+        let (x, y) = parse_center(&rectangle, "#b").expect("parse center should succeed");
         assert!((x - 60.0).abs() < f64::EPSILON);
         assert!((y - 45.0).abs() < f64::EPSILON);
     }
@@ -984,7 +985,10 @@ mod tests {
     #[test]
     fn a_rectangle_with_one_empty_side_still_has_a_center() {
         let line = json!({"type": "object", "value": [5.0, 5.0, 0.0, 10.0]});
-        assert_eq!(parse_center(&line, "#b").unwrap(), (5.0, 10.0));
+        assert_eq!(
+            parse_center(&line, "#b").expect("parse center should succeed"),
+            (5.0, 10.0)
+        );
     }
 
     #[test]
@@ -1279,7 +1283,10 @@ mod driven_tests {
     async fn a_click_scrolls_the_element_into_view_and_presses_at_its_centre() {
         let (driver, session) = driven(button_page).await;
 
-        CdpPage::new(&session).click("#go").await.unwrap();
+        CdpPage::new(&session)
+            .click("#go")
+            .await
+            .expect("click element");
 
         let rectangle = scripts(&driver)
             .into_iter()
@@ -1293,9 +1300,12 @@ mod driven_tests {
             .iter()
             .map(|p| {
                 (
-                    p["type"].as_str().unwrap().to_owned(),
-                    p["x"].as_f64().unwrap(),
-                    p["y"].as_f64().unwrap(),
+                    p["type"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
+                    p["x"].as_f64().expect("JSON value should be f64"),
+                    p["y"].as_f64().expect("JSON value should be f64"),
                 )
             })
             .collect();
@@ -1347,7 +1357,7 @@ mod driven_tests {
         CdpPage::new(&session)
             .click_with_timeout("#late", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
 
         assert!(looks.load(Ordering::SeqCst) >= 3);
     }
@@ -1366,7 +1376,7 @@ mod driven_tests {
         let error = CdpPage::new(&session)
             .click_with_timeout("#nowhere", Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
 
         assert!(
             matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
@@ -1381,9 +1391,13 @@ mod driven_tests {
         let page = CdpPage::new(&session);
 
         for error in [
-            page.text("#gone").await.unwrap_err(),
-            page.attribute("#gone", "href").await.unwrap_err(),
-            page.property("#gone", "value").await.unwrap_err(),
+            page.text("#gone").await.expect_err("text should fail"),
+            page.attribute("#gone", "href")
+                .await
+                .expect_err("attribute should fail"),
+            page.property("#gone", "value")
+                .await
+                .expect_err("property should fail"),
         ] {
             assert!(
                 matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#gone"),
@@ -1409,7 +1423,7 @@ mod driven_tests {
         )
         .await
         .expect("it kept polling a dead connection")
-        .unwrap_err();
+        .expect_err("operation should time out");
 
         assert!(
             !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
@@ -1428,10 +1442,16 @@ mod driven_tests {
         let page = CdpPage::new(&session);
 
         for error in [
-            page.text("#").await.unwrap_err(),
-            page.attribute("#", "id").await.unwrap_err(),
-            page.type_text("#", "x").await.unwrap_err(),
-            page.select_option_by_value("#", "x").await.unwrap_err(),
+            page.text("#").await.expect_err("text should fail"),
+            page.attribute("#", "id")
+                .await
+                .expect_err("attribute should fail"),
+            page.type_text("#", "x")
+                .await
+                .expect_err("type text should fail"),
+            page.select_option_by_value("#", "x")
+                .await
+                .expect_err("select option by value should fail"),
         ] {
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("not a valid selector")),
@@ -1447,7 +1467,7 @@ mod driven_tests {
         let attribute = CdpPage::new(&session)
             .attribute("a", "download")
             .await
-            .unwrap();
+            .expect("attribute should succeed");
 
         assert_eq!(attribute, None);
     }
@@ -1465,13 +1485,22 @@ mod driven_tests {
         .await;
         let page = CdpPage::new(&session);
 
-        assert_eq!(page.text("h1").await.unwrap(), "Hello");
         assert_eq!(
-            page.attribute("a", "href").await.unwrap().as_deref(),
+            page.text("h1").await.expect("read HTTP response text"),
+            "Hello"
+        );
+        assert_eq!(
+            page.attribute("a", "href")
+                .await
+                .expect("attribute should succeed")
+                .as_deref(),
             Some("/home")
         );
         assert_eq!(
-            page.property("a", "href").await.unwrap().as_deref(),
+            page.property("a", "href")
+                .await
+                .expect("property should succeed")
+                .as_deref(),
             Some("/home")
         );
     }
@@ -1491,7 +1520,10 @@ mod driven_tests {
         .await;
 
         assert_eq!(
-            CdpPage::new(&session).text("#name").await.unwrap(),
+            CdpPage::new(&session)
+                .text("#name")
+                .await
+                .expect("read HTTP response text"),
             "Ada Lovelace"
         );
     }
@@ -1503,11 +1535,13 @@ mod driven_tests {
         let value = CdpPage::new(&session)
             .evaluate("const a = 1;\nreturn a + 1")
             .await
-            .unwrap();
+            .expect("evaluate script on page");
 
         assert_eq!(value, 2);
         assert_eq!(
-            sent(&driver, "Runtime.evaluate").last().unwrap()["expression"],
+            sent(&driver, "Runtime.evaluate")
+                .last()
+                .expect("slice should be non-empty")["expression"],
             "const a = 1;\na + 1"
         );
     }
@@ -1521,7 +1555,10 @@ mod driven_tests {
         })
         .await;
 
-        let error = CdpPage::new(&session).evaluate("nope").await.unwrap_err();
+        let error = CdpPage::new(&session)
+            .evaluate("nope")
+            .await
+            .expect_err("evaluate should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::CdpDriver(m) if m == "ReferenceError: nope is not defined"),
@@ -1542,8 +1579,11 @@ mod driven_tests {
         .await;
         let page = CdpPage::new(&session);
 
-        assert_eq!(page.title().await.unwrap(), "Home");
-        assert_eq!(page.url().await.unwrap(), "https://example.test/");
+        assert_eq!(page.title().await.expect("read page title"), "Home");
+        assert_eq!(
+            page.url().await.expect("read page URL"),
+            "https://example.test/"
+        );
     }
 
     #[tokio::test]
@@ -1557,11 +1597,13 @@ mod driven_tests {
             for error in [
                 page.select_option_by_value("select", "mars")
                     .await
-                    .unwrap_err(),
+                    .expect_err("select option by value should fail"),
                 page.select_option_by_text("select", "Mars")
                     .await
-                    .unwrap_err(),
-                page.select_option_by_index("select", 9).await.unwrap_err(),
+                    .expect_err("select option by text should fail"),
+                page.select_option_by_index("select", 9)
+                    .await
+                    .expect_err("select option by index should fail"),
             ] {
                 match (expected, error.kind()) {
                     ("not found", ErrorKind::ElementNotFound { .. })
@@ -1575,7 +1617,7 @@ mod driven_tests {
         CdpPage::new(&session)
             .select_option_by_value("select", "earth")
             .await
-            .unwrap();
+            .expect("select option by value should succeed");
     }
 
     #[test]

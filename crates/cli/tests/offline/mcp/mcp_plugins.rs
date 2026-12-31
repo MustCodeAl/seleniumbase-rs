@@ -86,9 +86,15 @@ impl Server {
 
     async fn send(&mut self, message: &Value) {
         let line = message.to_string();
-        self.stdin.write_all(line.as_bytes()).await.unwrap();
-        self.stdin.write_all(b"\n").await.unwrap();
-        self.stdin.flush().await.unwrap();
+        self.stdin
+            .write_all(line.as_bytes())
+            .await
+            .expect("write bytes to stream");
+        self.stdin
+            .write_all(b"\n")
+            .await
+            .expect("write bytes to stream");
+        self.stdin.flush().await.expect("flush writer");
     }
 
     /// Sends a request and returns the reply that has its id.
@@ -102,7 +108,7 @@ impl Server {
             let read = timeout(STEP, self.stdout.read_line(&mut line))
                 .await
                 .expect("the server answered in time")
-                .unwrap();
+                .expect("operation should complete before timeout");
             assert!(
                 read > 0,
                 "the server closed its output before answering {method}"
@@ -225,24 +231,24 @@ async fn the_settings_file_and_sb_plugins_choose_the_plugins_too() {
 #[tokio::test]
 async fn a_settings_file_that_is_wrong_for_a_browser_does_not_stop_the_server() {
     // `headless` is not a boolean: only the `[plugins]` table of the file is read.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     std::fs::write(
         dir.path().join("sbase_config.toml"),
         "headless = \"maybe\"\n[plugins]\nenable = [\"json-capture\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let _server = Server::start(dir.path(), &[], &["--server", "cdp"]).await;
 }
 
 #[test]
 fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     std::fs::write(
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"json-capture\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     // The server ends when its input does; what it logged on the way is what counts.
     let output = command_in(MCP, dir.path(), &[("SB_LOG_LEVEL", "info")])
@@ -264,7 +270,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
 
 #[tokio::test]
 async fn the_cdp_server_launches_its_browser_with_the_plugins() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for (flags, expected) in [(&["--plugin", "shield"][..], true), (&[][..], false)] {
         let chrome = FakeChrome::new();
         let mut args = vec!["--server", "cdp"];
@@ -296,7 +302,7 @@ async fn the_cdp_server_launches_its_browser_with_the_plugins() {
 
 #[tokio::test]
 async fn no_tool_argument_adds_a_plugin() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = FakeChrome::new();
     let mut server = Server::start(
         dir.path(),
@@ -334,7 +340,7 @@ fn failure_of(result: &Value) -> String {
 
 #[tokio::test]
 async fn the_cdp_server_offers_the_run_plugin_task_tool() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server = Server::start(dir.path(), &[], &["--server", "cdp"]).await;
 
     let reply = server.request("tools/list", json!({})).await;
@@ -355,7 +361,7 @@ async fn the_cdp_server_offers_the_run_plugin_task_tool() {
 
 #[tokio::test]
 async fn run_plugin_task_refuses_a_plugin_the_operator_did_not_enable() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server = Server::start(dir.path(), &[], &["--server", "cdp"]).await;
 
     let result = server
@@ -372,7 +378,7 @@ async fn run_plugin_task_refuses_a_plugin_the_operator_did_not_enable() {
 
 #[tokio::test]
 async fn run_plugin_task_checks_the_task_the_input_and_the_plugin_list_before_any_browser_starts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut server =
         Server::start(dir.path(), &[], &["--server", "cdp", "--plugin", "shield"]).await;
 
@@ -407,7 +413,7 @@ async fn run_plugin_task_checks_the_task_the_input_and_the_plugin_list_before_an
 
 /// `sbrs-mcp args...` in an empty folder, which has to end at once.
 fn refused(env: &[(&str, &str)], args: &[&str]) -> std::process::Output {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let output = command_in(MCP, dir.path(), env)
         .args(args)
         .stdin(Stdio::null())
@@ -462,7 +468,7 @@ fn a_mistake_in_the_plugin_options_stops_the_server_before_it_listens() {
 
 #[test]
 fn help_describes_the_plugin_options_and_their_precedence() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let output = command_in(MCP, dir.path(), &[])
         .arg("--help")

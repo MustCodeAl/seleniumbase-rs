@@ -32,7 +32,10 @@ fn exception(description: &str) -> Value {
 /// tests finish quickly.
 async fn quick_page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (page.with_timeout(Duration::from_millis(150)), mock)
 }
 
@@ -71,16 +74,19 @@ async fn a_click_moves_presses_and_releases_at_the_elements_centre() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("#go").click().await.unwrap();
+    page.locator("#go").click().await.expect("click element");
 
     let events: Vec<_> = mock
         .calls_to("Input.dispatchMouseEvent")
         .into_iter()
         .map(|call| {
             (
-                call.params["type"].as_str().unwrap().to_owned(),
-                call.params["x"].as_f64().unwrap(),
-                call.params["y"].as_f64().unwrap(),
+                call.params["type"]
+                    .as_str()
+                    .expect("JSON value should be a string")
+                    .to_owned(),
+                call.params["x"].as_f64().expect("JSON value should be f64"),
+                call.params["y"].as_f64().expect("JSON value should be f64"),
             )
         })
         .collect();
@@ -99,7 +105,11 @@ async fn a_missing_element_is_reported_as_not_found_with_its_locator() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 0, false);
 
-    let error = page.locator("#nowhere").click().await.unwrap_err();
+    let error = page
+        .locator("#nowhere")
+        .click()
+        .await
+        .expect_err("click should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
@@ -116,7 +126,11 @@ async fn an_element_that_never_becomes_visible_is_not_interactable_rather_than_m
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, false);
 
-    let error = page.locator("#hidden").click().await.unwrap_err();
+    let error = page
+        .locator("#hidden")
+        .click()
+        .await
+        .expect_err("click should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotInteractable { .. }),
@@ -138,7 +152,7 @@ async fn waiting_succeeds_once_the_element_appears() {
         .locator("#late")
         .wait_for(State::Visible)
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
 
     assert!(
         probes.load(Ordering::SeqCst) >= 4,
@@ -155,7 +169,7 @@ async fn waiting_times_out_with_a_message_naming_the_locator_and_state() {
         .locator(".spinner")
         .wait_for(State::Visible)
         .await
-        .unwrap_err();
+        .expect_err("wait for should fail");
 
     let message = error.to_string();
     assert!(
@@ -174,13 +188,13 @@ async fn narrowing_a_locator_is_visible_to_the_page_as_a_resolution_chain() {
     script_locator(&mock, 3, true);
 
     let third_visible = page.locator("ul > li").visible().nth(2);
-    third_visible.count().await.unwrap();
+    third_visible.count().await.expect("count should succeed");
 
     let sent = mock
         .calls_to("Runtime.evaluate")
         .pop()
         .and_then(|call| call.params["expression"].as_str().map(str::to_owned))
-        .unwrap();
+        .expect("and then should succeed");
     assert!(sent.contains(r#""visible":true"#), "{sent}");
     assert!(sent.contains(r#""nth":2"#), "{sent}");
     assert_eq!(third_visible.to_string(), "ul > li [visible, nth=2]");
@@ -195,11 +209,15 @@ async fn nesting_locators_searches_inside_the_parent() {
         .locator("//button")
         .count()
         .await
-        .unwrap();
+        .expect("count should succeed");
 
-    let sent = mock.calls_to("Runtime.evaluate").pop().unwrap().params["expression"]
+    let sent = mock
+        .calls_to("Runtime.evaluate")
+        .pop()
+        .expect("collection should be non-empty")
+        .params["expression"]
         .as_str()
-        .unwrap()
+        .expect("JSON value should be a string")
         .to_owned();
     let card = sent.find(".card").expect("parent step is sent");
     let button = sent.find("//button").expect("child step is sent");
@@ -218,7 +236,10 @@ async fn fill_clears_then_inserts_in_one_step_and_type_text_sends_a_key_per_char
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("#name").fill("héllo").await.unwrap();
+    page.locator("#name")
+        .fill("héllo")
+        .await
+        .expect("fill should succeed");
     let filled = mock
         .calls_to("Runtime.evaluate")
         .into_iter()
@@ -238,12 +259,20 @@ async fn fill_clears_then_inserts_in_one_step_and_type_text_sends_a_key_per_char
         "fill sends no key events"
     );
 
-    page.locator("#name").type_text("ab").await.unwrap();
+    page.locator("#name")
+        .type_text("ab")
+        .await
+        .expect("type text should succeed");
     let downs: Vec<_> = mock
         .calls_to("Input.dispatchKeyEvent")
         .into_iter()
         .filter(|call| call.params["type"] == "keyDown")
-        .map(|call| call.params["text"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["text"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(downs, ["a", "b"]);
 }
@@ -276,7 +305,10 @@ async fn type_text_empties_the_field_first_like_pythons_type_and_send_keys_does_
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("#name").type_text("ab").await.unwrap();
+    page.locator("#name")
+        .type_text("ab")
+        .await
+        .expect("type text should succeed");
     assert_eq!(emptied_before_typing(&mock), (true, 2));
 }
 
@@ -285,7 +317,10 @@ async fn send_keys_types_after_what_the_field_holds() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("#name").send_keys("ab").await.unwrap();
+    page.locator("#name")
+        .send_keys("ab")
+        .await
+        .expect("send keys");
 
     let (emptied, keys) = emptied_before_typing(&mock);
     assert!(!emptied, "send_keys must not clear the field");
@@ -297,7 +332,10 @@ async fn pressing_enter_produces_a_character_so_forms_submit() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("input").press(Key::Enter).await.unwrap();
+    page.locator("input")
+        .press(Key::Enter)
+        .await
+        .expect("press should succeed");
 
     let down = &mock.calls_to("Input.dispatchKeyEvent")[0];
     assert_eq!(down.params["key"], "Enter");
@@ -323,7 +361,7 @@ async fn an_unknown_dropdown_option_is_a_selector_error_naming_the_option() {
         .locator("select")
         .select_option(SelectBy::Text("Mars"))
         .await
-        .unwrap_err();
+        .expect_err("select option should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::InvalidSelector(m) if m.contains("text=Mars")),
@@ -341,12 +379,12 @@ async fn an_invalid_selector_is_a_selector_error_for_reads_and_for_clicks() {
     });
     let broken = page.locator("div[");
 
-    let read = broken.text().await.unwrap_err();
+    let read = broken.text().await.expect_err("text should fail");
     assert!(
         matches!(read.kind(), ErrorKind::InvalidSelector(m) if m.contains("div[")),
         "a read said: {read}"
     );
-    let click = broken.click().await.unwrap_err();
+    let click = broken.click().await.expect_err("click should fail");
     assert!(
         matches!(click.kind(), ErrorKind::InvalidSelector(m) if m.contains("div[")),
         "a click said: {click}"
@@ -360,7 +398,11 @@ async fn a_lost_connection_is_not_reported_as_a_missing_element() {
     script_locator(&mock, 1, true);
     mock.disconnect();
 
-    let error = page.locator("#name").text().await.unwrap_err();
+    let error = page
+        .locator("#name")
+        .text()
+        .await
+        .expect_err("text should fail");
 
     assert!(
         !matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
@@ -372,7 +414,9 @@ async fn a_lost_connection_is_not_reported_as_a_missing_element() {
 async fn goto_normalises_a_bare_host_and_waits_for_the_load_event() {
     let (page, mock) = quick_page().await;
 
-    page.goto("seleniumbase.io").await.unwrap();
+    page.goto("seleniumbase.io")
+        .await
+        .expect("goto should succeed");
 
     let navigate = mock.calls_to("Page.navigate");
     assert_eq!(navigate.len(), 1);
@@ -387,7 +431,10 @@ async fn a_failed_navigation_reports_the_url_and_the_browsers_reason() {
         json!({ "errorText": "net::ERR_NAME_NOT_RESOLVED" }),
     );
 
-    let error = page.goto("https://no-such-host.invalid").await.unwrap_err();
+    let error = page
+        .goto("https://no-such-host.invalid")
+        .await
+        .expect_err("goto should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Navigation{ url, reason }
@@ -401,14 +448,16 @@ async fn a_navigation_that_becomes_a_download_is_not_an_error() {
     let (page, mock) = quick_page().await;
     mock.reply("Page.navigate", json!({ "errorText": "net::ERR_ABORTED" }));
 
-    page.goto("https://example.com/report.pdf").await.unwrap();
+    page.goto("https://example.com/report.pdf")
+        .await
+        .expect("goto should succeed");
 }
 
 #[test_log::test(tokio::test)]
 async fn going_back_at_the_start_of_history_does_nothing() {
     let (page, mock) = quick_page().await;
 
-    page.back().await.unwrap();
+    page.back().await.expect("back should succeed");
 
     assert!(mock.calls_to("Page.navigateToHistoryEntry").is_empty());
 }
@@ -430,7 +479,7 @@ async fn expectation_failures_say_what_was_expected_and_what_was_seen() {
         .expect()
         .to_have_text("Welcome")
         .await
-        .unwrap_err();
+        .expect_err("to have text should fail");
 
     let message = error.to_string();
     assert!(
@@ -453,7 +502,7 @@ async fn a_negated_expectation_passes_when_the_plain_one_would_fail() {
         .not()
         .to_be_visible()
         .await
-        .unwrap();
+        .expect("to be visible should succeed");
 }
 
 #[test_log::test(tokio::test)]
@@ -472,7 +521,10 @@ async fn page_expectations_retry_until_the_title_changes() {
         )))
     });
 
-    page.expect().to_have_title("Dashboard").await.unwrap();
+    page.expect()
+        .to_have_title("Dashboard")
+        .await
+        .expect("to have title should succeed");
 }
 
 #[test_log::test(tokio::test)]
@@ -486,19 +538,23 @@ async fn cookies_survive_a_save_and_load_and_their_values_stay_out_of_debug_outp
             { "name": "theme", "value": "dark", "domain": "other.org", "path": "/", "expires": 2_000_000_000.0 },
         ]}),
     );
-    let file = tempfile::NamedTempFile::new().unwrap();
+    let file = tempfile::NamedTempFile::new().expect("construct instance");
 
     let saved = page
         .cookies()
         .save(file.path(), Some("example"))
         .await
-        .unwrap();
+        .expect("save state or data");
     assert_eq!(
         saved, 1,
         "the filter keeps only cookies whose domain, name or value match"
     );
 
-    let loaded = page.cookies().load(file.path(), None).await.unwrap();
+    let loaded = page
+        .cookies()
+        .load(file.path(), None)
+        .await
+        .expect("load state or data");
     assert_eq!(loaded, 1);
     let sent = &mock.calls_to("Network.setCookies")[0].params["cookies"][0];
     assert_eq!(sent["name"], "session");
@@ -520,7 +576,7 @@ async fn a_session_cookie_has_no_expiry_and_a_persistent_one_keeps_it() {
         ]}),
     );
 
-    let cookies = page.cookies().all().await.unwrap();
+    let cookies = page.cookies().all().await.expect("all should succeed");
 
     assert_eq!(cookies[0].expires, None);
     assert_eq!(cookies[1].expires, Some(1_900_000_000.0));
@@ -545,7 +601,7 @@ async fn a_tab_sees_only_its_own_events() {
     let event = events
         .wait_for("Page.frameNavigated", Duration::from_secs(1))
         .await
-        .unwrap();
+        .expect("wait for should succeed");
     assert_eq!(event.params["from"], "this tab");
 }
 
@@ -553,7 +609,7 @@ async fn a_tab_sees_only_its_own_events() {
 async fn closing_a_tab_asks_the_browser_to_close_exactly_that_target() {
     let (page, mock) = quick_page().await;
 
-    page.close().await.unwrap();
+    page.close().await.expect("close handle");
 
     let closes = mock.calls_to("Target.closeTarget");
     assert_eq!(closes.len(), 1);
@@ -564,7 +620,10 @@ async fn closing_a_tab_asks_the_browser_to_close_exactly_that_target() {
 async fn opening_a_page_attaches_to_the_new_target() {
     let (browser, mock) = Browser::new_mocked();
 
-    let page = browser.new_page_at("example.com").await.unwrap();
+    let page = browser
+        .new_page_at("example.com")
+        .await
+        .expect("new page at should succeed");
 
     assert_eq!(page.id(), "T2");
     assert_eq!(
@@ -633,7 +692,10 @@ async fn solving_a_checkbox_captcha_clicks_near_its_left_edge_at_mid_height() {
         json!({ "kind": 0, "x": 100.0, "y": 200.0, "width": 300.0, "height": 65.0 }),
     );
 
-    let solved = page.solve_captcha().await.unwrap();
+    let solved = page
+        .solve_captcha()
+        .await
+        .expect("solve captcha should succeed");
 
     assert_eq!(
         solved.map(|kind| kind.to_string()),
@@ -645,8 +707,8 @@ async fn solving_a_checkbox_captcha_clicks_near_its_left_edge_at_mid_height() {
             .filter(|call| call.params["type"] == kind)
             .map(|call| {
                 (
-                    call.params["x"].as_f64().unwrap(),
-                    call.params["y"].as_f64().unwrap(),
+                    call.params["x"].as_f64().expect("JSON value should be f64"),
+                    call.params["y"].as_f64().expect("JSON value should be f64"),
                 )
             })
             .collect::<Vec<_>>()
@@ -673,23 +735,31 @@ async fn solving_a_slider_captcha_drags_across_the_widget() {
         json!({ "kind": 4, "x": 0.0, "y": 100.0, "width": 400.0, "height": 60.0 }),
     );
 
-    page.solve_captcha().await.unwrap();
+    page.solve_captcha()
+        .await
+        .expect("solve captcha should succeed");
 
     let events = mock.calls_to("Input.dispatchMouseEvent");
     let kinds: Vec<&str> = events
         .iter()
-        .map(|call| call.params["type"].as_str().unwrap())
+        .map(|call| {
+            call.params["type"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     let press = kinds
         .iter()
         .position(|kind| *kind == "mousePressed")
-        .unwrap();
+        .expect("matching element position should exist");
     let release = kinds
         .iter()
         .position(|kind| *kind == "mouseReleased")
-        .unwrap();
+        .expect("matching element position should exist");
     assert!(press < release, "the button goes down before it comes up");
-    let handle = events[press].params["x"].as_f64().unwrap();
+    let handle = events[press].params["x"]
+        .as_f64()
+        .expect("JSON value should be f64");
     assert!(
         (handle - 30.0).abs() <= 6.0,
         "starts at the handle, x = {handle}"
@@ -719,7 +789,12 @@ async fn a_page_with_no_captcha_is_left_alone() {
     let (page, mock) = quick_page().await;
     script_captcha(&mock, Value::Null);
 
-    assert!(page.solve_captcha().await.unwrap().is_none());
+    assert!(
+        page.solve_captcha()
+            .await
+            .expect("solve captcha should succeed")
+            .is_none()
+    );
     assert!(mock.calls_to("Input.dispatchMouseEvent").is_empty());
 }
 
@@ -727,8 +802,10 @@ async fn a_page_with_no_captcha_is_left_alone() {
 async fn reload_keeps_the_cache_and_hard_reload_bypasses_it() {
     let (page, mock) = quick_page().await;
 
-    page.reload().await.unwrap();
-    page.hard_reload().await.unwrap();
+    page.reload().await.expect("reload should succeed");
+    page.hard_reload()
+        .await
+        .expect("hard reload should succeed");
 
     let reloads: Vec<_> = mock
         .calls_to("Page.reload")
@@ -769,7 +846,7 @@ async fn click_with_offset_measures_from_the_elements_top_left() {
     page.locator("#target")
         .click_with_offset(10.0, 5.0, OffsetFrom::TopLeft)
         .await
-        .unwrap();
+        .expect("click with offset should succeed");
 
     let pressed: Vec<_> = mock
         .calls_to("Input.dispatchMouseEvent")
@@ -777,8 +854,8 @@ async fn click_with_offset_measures_from_the_elements_top_left() {
         .filter(|call| call.params["type"] == "mousePressed")
         .map(|call| {
             (
-                call.params["x"].as_f64().unwrap(),
-                call.params["y"].as_f64().unwrap(),
+                call.params["x"].as_f64().expect("JSON value should be f64"),
+                call.params["y"].as_f64().expect("JSON value should be f64"),
             )
         })
         .collect();
@@ -820,8 +897,8 @@ fn pressed_at(mock: &MockCtrl) -> Vec<(f64, f64)> {
         .filter(|call| call.params["type"] == "mousePressed")
         .map(|call| {
             (
-                call.params["x"].as_f64().unwrap(),
-                call.params["y"].as_f64().unwrap(),
+                call.params["x"].as_f64().expect("JSON value should be f64"),
+                call.params["y"].as_f64().expect("JSON value should be f64"),
             )
         })
         .collect()
@@ -836,15 +913,15 @@ async fn an_offset_click_measures_from_the_top_left_or_from_the_centre_as_asked(
     target
         .click_with_offset(10.0, 5.0, OffsetFrom::TopLeft)
         .await
-        .unwrap();
+        .expect("click with offset should succeed");
     target
         .click_with_offset(10.0, 5.0, OffsetFrom::Center)
         .await
-        .unwrap();
+        .expect("click with offset should succeed");
     target
         .click_with_offset(-50.0, -20.0, OffsetFrom::TopLeft)
         .await
-        .unwrap();
+        .expect("click with offset should succeed");
 
     assert_eq!(
         pressed_at(&mock),
@@ -857,7 +934,11 @@ async fn clicking_only_if_visible_clicks_a_visible_element_and_reports_it() {
     let (page, mock) = quick_page().await;
     script_sized_element(&mock, true);
 
-    let clicked = page.locator("#banner").click_if_visible().await.unwrap();
+    let clicked = page
+        .locator("#banner")
+        .click_if_visible()
+        .await
+        .expect("click if visible should succeed");
 
     assert!(clicked);
     assert_eq!(pressed_at(&mock), [(200.0, 100.0)]);
@@ -868,7 +949,11 @@ async fn clicking_only_if_visible_leaves_a_hidden_element_alone_without_waiting(
     let (page, mock) = quick_page().await;
     script_sized_element(&mock, false);
 
-    let clicked = page.locator("#banner").click_if_visible().await.unwrap();
+    let clicked = page
+        .locator("#banner")
+        .click_if_visible()
+        .await
+        .expect("click if visible should succeed");
 
     assert!(!clicked);
     assert!(mock.calls_to("Input.dispatchMouseEvent").is_empty());
@@ -909,7 +994,7 @@ async fn clicking_only_if_visible_waits_up_to_the_timeout_for_the_element() {
         .locator("#banner")
         .click_if_visible_with_timeout(Duration::from_secs(2))
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
 
     assert!(clicked);
     assert_eq!(pressed_at(&mock), [(20.0, 30.0)]);
@@ -922,7 +1007,11 @@ async fn clicking_only_if_visible_still_reports_a_selector_that_is_invalid() {
         Ok(exception("SyntaxError: 'div[' is not a valid selector."))
     });
 
-    let error = page.locator("div[").click_if_visible().await.unwrap_err();
+    let error = page
+        .locator("div[")
+        .click_if_visible()
+        .await
+        .expect_err("click if visible should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::InvalidSelector(_)),
@@ -947,7 +1036,11 @@ async fn an_elements_urls_are_absolute_unique_and_in_page_order() {
         })
     });
 
-    let urls = page.locator("body").urls().await.unwrap();
+    let urls = page
+        .locator("body")
+        .urls()
+        .await
+        .expect("urls should succeed");
 
     assert_eq!(
         urls,
@@ -980,7 +1073,11 @@ async fn an_elements_screen_rect_adds_the_window_origin_and_toolbar_and_removes_
         })
     });
 
-    let rect = page.locator("#target").screen_rect().await.unwrap();
+    let rect = page
+        .locator("#target")
+        .screen_rect()
+        .await
+        .expect("screen rect should succeed");
 
     assert_eq!(
         (rect.x, rect.y, rect.width, rect.height),
@@ -1004,7 +1101,10 @@ async fn the_webrtc_probe_turns_candidate_lines_into_a_report() {
         ])),
     );
 
-    let report = page.webrtc_report().await.unwrap();
+    let report = page
+        .webrtc_report()
+        .await
+        .expect("webrtc report should succeed");
 
     assert_eq!(
         report.candidates().len(),
@@ -1020,14 +1120,21 @@ async fn a_page_that_gathers_nothing_has_a_clean_report() {
     let (page, mock) = quick_page().await;
     mock.reply("Runtime.evaluate", value(json!([])));
 
-    assert!(page.webrtc_report().await.unwrap().is_clean());
+    assert!(
+        page.webrtc_report()
+            .await
+            .expect("webrtc report should succeed")
+            .is_clean()
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn shielding_webrtc_installs_the_shim_now_and_for_every_new_document() {
     let (page, mock) = quick_page().await;
 
-    page.shield_webrtc().await.unwrap();
+    page.shield_webrtc()
+        .await
+        .expect("shield webrtc should succeed");
 
     assert_eq!(
         shim_installs(&mock),
@@ -1076,8 +1183,13 @@ async fn a_page_without_script_errors_passes_the_assertion() {
     let (page, mock) = quick_page().await;
     mock.reply("Runtime.evaluate", value(json!([])));
 
-    assert_eq!(page.js_errors().await.unwrap(), Vec::<String>::new());
-    page.assert_no_js_errors().await.unwrap();
+    assert_eq!(
+        page.js_errors().await.expect("js errors should succeed"),
+        Vec::<String>::new()
+    );
+    page.assert_no_js_errors()
+        .await
+        .expect("assert no js errors should succeed");
 }
 
 #[test_log::test(tokio::test)]
@@ -1091,7 +1203,10 @@ async fn the_first_script_error_is_named_and_the_rest_counted() {
         ])),
     );
 
-    let error = page.assert_no_js_errors().await.unwrap_err();
+    let error = page
+        .assert_no_js_errors()
+        .await
+        .expect_err("assert no js errors should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::AssertionFailed(_)),
@@ -1142,7 +1257,7 @@ async fn a_helper_written_over_the_traits_runs_on_a_cdp_page() {
     let (mut page, mock) = quick_page().await;
     script_title_and_locator(&mock, "Dashboard");
 
-    sign_in(&mut page).await.unwrap();
+    sign_in(&mut page).await.expect("sign in should succeed");
 
     let navigations = mock.calls_to("Page.navigate");
     assert_eq!(navigations[0].params["url"], "https://example.com/login");
@@ -1163,7 +1278,7 @@ async fn the_same_helper_fails_when_the_title_is_wrong() {
     let (mut page, mock) = quick_page().await;
     script_title_and_locator(&mock, "Login");
 
-    let error = sign_in(&mut page).await.unwrap_err();
+    let error = sign_in(&mut page).await.expect_err("sign in should fail");
 
     assert!(
         error.to_string().contains("Dashboard"),
@@ -1175,7 +1290,7 @@ async fn the_same_helper_fails_when_the_title_is_wrong() {
 async fn quitting_through_the_trait_closes_the_tab() {
     let (mut page, mock) = quick_page().await;
 
-    BrowserApi::quit(&mut page).await.unwrap();
+    BrowserApi::quit(&mut page).await.expect("quit session");
 
     assert_eq!(mock.calls_to("Target.closeTarget").len(), 1);
 }
@@ -1190,7 +1305,12 @@ async fn a_screenshot_through_the_trait_is_the_browsers_png() {
         json!({ "data": base64::engine::general_purpose::STANDARD.encode(png) }),
     );
 
-    assert_eq!(ScreenshotApi::screenshot_as_png(&page).await.unwrap(), png);
+    assert_eq!(
+        ScreenshotApi::screenshot_as_png(&page)
+            .await
+            .expect("ScreenshotApi::screenshot_as_png should succeed"),
+        png
+    );
 }
 
 #[test_log::test(tokio::test)]
@@ -1201,7 +1321,7 @@ async fn a_screenshot_name_that_could_leave_the_logs_directory_is_refused() {
     for bad in ["../shot.png", "/tmp/shot.png", "a/b.png", ".."] {
         let error = ScreenshotApi::save_screenshot(&page, bad)
             .await
-            .unwrap_err();
+            .expect_err("ScreenshotApi::save_screenshot should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{bad}: {error}"
@@ -1216,8 +1336,14 @@ async fn a_screenshot_name_that_could_leave_the_logs_directory_is_refused() {
 #[test_log::test(tokio::test)]
 async fn every_tab_is_told_it_has_focus_so_input_reaches_it() {
     let (browser, mock) = Browser::new_mocked();
-    let _first = browser.default_page().await.unwrap();
-    let _second = browser.new_page_at("about:blank").await.unwrap();
+    let _first = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    let _second = browser
+        .new_page_at("about:blank")
+        .await
+        .expect("new page at should succeed");
 
     // Chrome only acknowledges input for the focused tab, so a click on any
     // other tab would wait for the command timeout.
@@ -1263,7 +1389,12 @@ async fn a_strict_locator_refuses_several_matches_and_says_how_many() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 3, true);
 
-    let error = page.locator("li").strict().click().await.unwrap_err();
+    let error = page
+        .locator("li")
+        .strict()
+        .click()
+        .await
+        .expect_err("click should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::StrictModeViolation{ selector, count: 3 } if selector == "li"),
@@ -1276,7 +1407,13 @@ async fn a_strict_locator_refuses_several_matches_and_says_how_many() {
     assert_eq!(error.category(), "strict_mode_violation");
     assert_eq!(error.exit_code(), 3);
     assert!(error.is_element_error());
-    assert!(error.hint().unwrap().contains(".first()"), "{error:?}");
+    assert!(
+        error
+            .hint()
+            .expect("hint should succeed")
+            .contains(".first()"),
+        "{error:?}"
+    );
     assert!(
         mock.calls_to("Input.dispatchMouseEvent").is_empty(),
         "nothing may be clicked when the match is ambiguous"
@@ -1304,7 +1441,11 @@ async fn a_strict_locator_with_one_match_acts_on_it() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 1, true);
 
-    page.locator("#go").strict().click().await.unwrap();
+    page.locator("#go")
+        .strict()
+        .click()
+        .await
+        .expect("click element");
 
     assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 3);
 }
@@ -1314,7 +1455,12 @@ async fn a_strict_locator_with_no_match_is_still_not_found() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 0, false);
 
-    let error = page.locator("#nowhere").strict().click().await.unwrap_err();
+    let error = page
+        .locator("#nowhere")
+        .strict()
+        .click()
+        .await
+        .expect_err("click should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#nowhere"),
@@ -1353,10 +1499,21 @@ async fn what_lists_every_match_stays_allowed_on_a_strict_locator() {
     script_locator(&mock, 3, true);
     let strict = page.locator("li").strict();
 
-    assert_eq!(strict.count().await.unwrap(), 3);
-    assert_eq!(strict.all().await.unwrap().len(), 3);
-    assert_eq!(strict.all_waiting().await.unwrap().len(), 3);
-    strict.expect().to_have_count(3).await.unwrap();
+    assert_eq!(strict.count().await.expect("count should succeed"), 3);
+    assert_eq!(strict.all().await.expect("all should succeed").len(), 3);
+    assert_eq!(
+        strict
+            .all_waiting()
+            .await
+            .expect("all waiting should succeed")
+            .len(),
+        3
+    );
+    strict
+        .expect()
+        .to_have_count(3)
+        .await
+        .expect("to have count should succeed");
 }
 
 #[test_log::test(tokio::test)]
@@ -1365,11 +1522,11 @@ async fn picking_one_match_satisfies_a_strict_locator() {
     script_locator(&mock, 3, true);
     let strict = page.locator("li").strict();
 
-    strict.first().click().await.unwrap();
-    strict.last().click().await.unwrap();
-    strict.nth(1).click().await.unwrap();
-    for each in strict.all().await.unwrap() {
-        each.click().await.unwrap();
+    strict.first().click().await.expect("click element");
+    strict.last().click().await.expect("click element");
+    strict.nth(1).click().await.expect("click element");
+    for each in strict.all().await.expect("all should succeed") {
+        each.click().await.expect("click element");
     }
 
     assert_eq!(
@@ -1403,7 +1560,7 @@ async fn a_plain_locator_still_takes_the_first_of_several_matches() {
     let (page, mock) = quick_page().await;
     script_locator(&mock, 3, true);
 
-    page.locator("li").click().await.unwrap();
+    page.locator("li").click().await.expect("click element");
 
     assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 3);
     assert_eq!(

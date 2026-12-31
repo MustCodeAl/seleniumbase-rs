@@ -404,12 +404,16 @@ mod tests {
 
     #[tokio::test]
     async fn evidence_is_named_after_the_test_and_the_second_it_was_taken() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = write_evidence(dir.path(), "login works", "png", b"x")
             .await
-            .unwrap();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let shape = regex::Regex::new(r"^login_works_\d{8}_\d{6}\.png$").unwrap();
+            .expect("write evidence should succeed");
+        let name = path
+            .file_name()
+            .expect("path should have file name")
+            .to_string_lossy()
+            .into_owned();
+        let shape = regex::Regex::new(r"^login_works_\d{8}_\d{6}\.png$").expect("compile regex");
         assert!(shape.is_match(&name), "{name}");
     }
 
@@ -419,11 +423,11 @@ mod tests {
 
     impl Recorder {
         fn note(&self, line: String) {
-            self.0.lock().unwrap().push(line);
+            self.0.lock().expect("acquire mutex lock").push(line);
         }
 
         fn lines(&self) -> Vec<String> {
-            self.0.lock().unwrap().clone()
+            self.0.lock().expect("acquire mutex lock").clone()
         }
     }
 
@@ -543,26 +547,28 @@ mod tests {
 
     #[tokio::test]
     async fn evidence_files_never_replace_each_other() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let first = write_evidence(dir.path(), "t", "png", b"one")
             .await
-            .unwrap();
+            .expect("write evidence should succeed");
         let second = write_evidence(dir.path(), "t", "png", b"two")
             .await
-            .unwrap();
+            .expect("write evidence should succeed");
 
         assert_ne!(first, second);
-        assert_eq!(std::fs::read(first).unwrap(), b"one");
-        assert_eq!(std::fs::read(second).unwrap(), b"two");
+        assert_eq!(std::fs::read(first).expect("read file bytes"), b"one");
+        assert_eq!(std::fs::read(second).expect("read file bytes"), b"two");
     }
 
     #[tokio::test]
     async fn the_directory_is_created_when_it_is_missing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let nested = dir.path().join("a").join("b");
 
-        let path = write_evidence(&nested, "t", "html", b"x").await.unwrap();
+        let path = write_evidence(&nested, "t", "html", b"x")
+            .await
+            .expect("write evidence should succeed");
 
         assert!(path.starts_with(&nested));
     }

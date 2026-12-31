@@ -226,7 +226,7 @@ mod tests {
                 ..args("t")
             }
             .check()
-            .unwrap_err();
+            .expect_err("check should fail");
             assert_eq!(
                 error.to_string(),
                 "class fixtures are not ported; use --pf (the rstest sb fixture)"
@@ -386,7 +386,7 @@ mod tests {
         };
         let names: Vec<String> = args
             .suite()
-            .unwrap()
+            .expect("suite should succeed")
             .files()
             .iter()
             .map(|file| file.name().to_string())

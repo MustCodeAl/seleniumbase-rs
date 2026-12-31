@@ -205,7 +205,9 @@ fn format_standard_rust_args(
         | C::ActivateDemoMode
         | C::DeactivateDemoMode
         | C::ClearSessionStorage => String::new(),
-        C::WaitForAndAcceptAlert | C::WaitForAndDismissAlert => "10".to_owned(),
+        C::WaitForAndAcceptAlert | C::WaitForAndDismissAlert => {
+            "std::time::Duration::from_secs(10)".to_owned()
+        }
         C::FindElement { .. } | C::FindElements { .. } => {
             *discard = "let _ = ";
             one_part(command)
@@ -214,7 +216,9 @@ fn format_standard_rust_args(
         | C::WaitForElementAbsent { .. }
         | C::WaitForElementNotVisible { .. }
         | C::WaitForElementPresent { .. }
-        | C::WaitForElementClickable { .. } => format!("{}, 10", one_part(command)),
+        | C::WaitForElementClickable { .. } => {
+            format!("{}, std::time::Duration::from_secs(10)", one_part(command))
+        }
         C::Click { .. }
         | C::Clear { .. }
         | C::Submit { .. }
@@ -385,6 +389,22 @@ fn format_special_rust_args<'a>(
     })
 }
 
+/// Formats a non-negative seconds value as a `std::time::Duration` constructor expression.
+fn format_duration_literal(seconds: f64) -> String {
+    let Ok(duration) = std::time::Duration::try_from_secs_f64(seconds) else {
+        return "std::time::Duration::ZERO".to_owned();
+    };
+    if duration.is_zero() {
+        "std::time::Duration::ZERO".to_owned()
+    } else if duration.subsec_nanos() == 0 {
+        format!("std::time::Duration::from_secs({})", duration.as_secs())
+    } else if duration.subsec_nanos().is_multiple_of(1_000_000) {
+        format!("std::time::Duration::from_millis({})", duration.as_millis())
+    } else {
+        format!("std::time::Duration::from_secs_f64({seconds:?})")
+    }
+}
+
 pub(crate) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
     use RecordedCommand as C;
     let mut method = command.name();
@@ -392,7 +412,8 @@ pub(crate) fn rust_call(command: &RecordedCommand) -> Result<String, String> {
         return Err(reason);
     }
     if let C::Sleep { seconds } = command {
-        return Ok(format!("sb.{method}({seconds:?}).await;"));
+        let duration = format_duration_literal(*seconds);
+        return Ok(format!("sb.{method}({duration}).await;"));
     }
 
     let mut keywords = "";
@@ -435,14 +456,16 @@ mod tests {
             Err("captcha: solve it by hand or use sb.solve_captcha()".to_owned())
         );
         let hostile = command("captcha", Some("x\n}; evil()"), None);
-        let note = rust_call(&hostile).unwrap_err();
+        let note = rust_call(&hostile).expect_err("rust call should fail");
         assert!(!note.contains('\n') && !note.contains(';'), "{note}");
         assert!(!CALLABLE_NAMES.contains(&"captcha"));
     }
 
     #[test]
     fn a_bot_check_page_and_changing_query_parameters_get_a_note_after_the_call() {
-        let goto = |url: &str| rust_call(&command("goto", Some(url), None)).unwrap();
+        let goto = |url: &str| {
+            rust_call(&command("goto", Some(url), None)).expect("rust call should succeed")
+        };
         assert_eq!(
             goto("https://a.test/search?q=rust"),
             "sb.goto(\"https://a.test/search?q=rust\").await?;"
@@ -458,10 +481,11 @@ mod tests {
             search.ends_with("(sca_esv, ei, sxsrf, ved); remove them if the page refuses a replay"),
             "{search}"
         );
-        let click = rust_call(&command("click", Some("a[href*=ei]"), None)).unwrap();
+        let click = rust_call(&command("click", Some("a[href*=ei]"), None))
+            .expect("rust call should succeed");
         assert!(!click.contains("note"), "{click}");
         assert_eq!(url_note("https://a.test/x?sorry=/sorry/&other=1"), None);
-        let both = url_note("https://a.test/sorry/x?ved=1").unwrap();
+        let both = url_note("https://a.test/sorry/x?ved=1").expect("url note should succeed");
         assert!(both.contains("/sorry/") && both.contains("ved"), "{both}");
     }
 

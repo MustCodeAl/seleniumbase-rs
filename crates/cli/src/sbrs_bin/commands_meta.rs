@@ -73,8 +73,13 @@ pub(crate) async fn solve_captcha_and_expect(
 
     let options = seleniumbase_rs::sb_cdp::SolveOptions::default();
     match sb.solve_captcha_with(&options).await? {
-        Some(solved) => println!("Solved a {} CAPTCHA: {solved}", solved.captcha),
-        None => println!("No supported CAPTCHA was found on the page."),
+        Some(solved) => {
+            crate::output::print_status_ok(&format!(
+                "Solved a {} CAPTCHA: {solved}",
+                solved.captcha
+            ));
+        }
+        None => crate::output::print_status_note("No supported CAPTCHA was found on the page."),
     }
     if let Some(text) = expect_text {
         let needle = serde_json::to_string(&text.to_lowercase())?;
@@ -93,7 +98,7 @@ pub(crate) async fn solve_captcha_and_expect(
             }
             tokio::time::sleep(TEXT_POLL_INTERVAL).await;
         }
-        println!("The page shows '{text}'.");
+        crate::output::print_status_ok(&format!("The page shows '{text}'."));
     }
     if let Some(name) = expect_cookie {
         let cookies = sb.cookies().await?;
@@ -102,7 +107,7 @@ pub(crate) async fn solve_captcha_and_expect(
                 format!("the browser holds no cookie named '{name}'"),
             ));
         }
-        println!("The browser holds the cookie '{name}'.");
+        crate::output::print_status_ok(&format!("The browser holds the cookie '{name}'."));
     }
     Ok(())
 }
@@ -418,11 +423,11 @@ impl PageEnd {
         if self.now_at {
             let url = sb.current_url().await?;
             let title = sb.title().await?;
-            println!("Now at: {url} ({title})");
+            crate::output::print_now_at(&url, &title);
         }
         if self.screenshot {
             let path = sb.save_screenshot_to_logs().await?;
-            println!("Saved screenshot: {}", path.display());
+            crate::output::print_saved_artifact("Saved screenshot", &path);
         }
         sb.quit().await?;
         Ok(())

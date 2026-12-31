@@ -365,7 +365,8 @@ mod tests {
     use crate::base::binaries::{Platform, locate_with};
 
     fn linux() -> SnapshotPlatform {
-        SnapshotPlatform::for_system("linux", "x86_64").unwrap()
+        SnapshotPlatform::for_system("linux", "x86_64")
+            .expect("SnapshotPlatform::for_system should succeed")
     }
 
     #[test]
@@ -407,7 +408,8 @@ mod tests {
                 "chromedriver_win32.zip",
             ),
         ] {
-            let platform = SnapshotPlatform::for_system(os, arch).unwrap();
+            let platform = SnapshotPlatform::for_system(os, arch)
+                .expect("SnapshotPlatform::for_system should succeed");
             assert_eq!(platform.folder(), folder, "{os}-{arch}");
             assert_eq!(
                 platform.browser_url(SNAPSHOT_HOST, 1_725_796),
@@ -422,16 +424,26 @@ mod tests {
                 format!("{SNAPSHOT_HOST}/{folder}/LAST_CHANGE")
             );
         }
-        let error = SnapshotPlatform::for_system("linux", "aarch64").unwrap_err();
+        let error = SnapshotPlatform::for_system("linux", "aarch64")
+            .expect_err("SnapshotPlatform::for_system should fail");
         assert!(error.to_string().contains("linux-aarch64"), "{error}");
         assert!(SnapshotPlatform::for_system("freebsd", "x86_64").is_err());
     }
 
     #[test]
     fn a_revision_is_digits_between_one_and_the_bound() {
-        assert_eq!(parse_revision(" 1725796\n").unwrap(), 1_725_796);
-        assert_eq!(parse_revision("1").unwrap(), 1);
-        assert_eq!(parse_revision("99999999").unwrap(), MAX_REVISION);
+        assert_eq!(
+            parse_revision(" 1725796\n").expect("parse revision should succeed"),
+            1_725_796
+        );
+        assert_eq!(
+            parse_revision("1").expect("parse revision should succeed"),
+            1
+        );
+        assert_eq!(
+            parse_revision("99999999").expect("parse revision should succeed"),
+            MAX_REVISION
+        );
         for bad in [
             "",
             "0",
@@ -446,7 +458,10 @@ mod tests {
         }
         assert!(check_revision(0).is_err());
         assert!(check_revision(MAX_REVISION + 1).is_err());
-        assert_eq!(check_revision(1_725_796).unwrap(), 1_725_796);
+        assert_eq!(
+            check_revision(1_725_796).expect("check revision should succeed"),
+            1_725_796
+        );
     }
 
     fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -456,13 +471,14 @@ mod tests {
             let options = SimpleFileOptions::default().unix_permissions(0o755);
             for (name, body) in entries {
                 if name.ends_with('/') {
-                    zip.add_directory(*name, options).unwrap();
+                    zip.add_directory(*name, options)
+                        .expect("add directory should succeed");
                 } else {
-                    zip.start_file(*name, options).unwrap();
-                    zip.write_all(body).unwrap();
+                    zip.start_file(*name, options).expect("start archive entry");
+                    zip.write_all(body).expect("write bytes to stream");
                 }
             }
-            zip.finish().unwrap();
+            zip.finish().expect("finish writer");
         }
         cursor.into_inner()
     }
@@ -470,8 +486,13 @@ mod tests {
     /// A bucket on a local port: `files` maps a request path to its body, and
     /// the paths asked for are recorded.
     async fn bucket(files: HashMap<String, Vec<u8>>) -> (String, Arc<Mutex<Vec<String>>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let host = format!("http://{}", listener.local_addr().unwrap());
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let host = format!(
+            "http://{}",
+            listener.local_addr().expect("read local socket address")
+        );
         let asked = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&asked);
         tokio::spawn(async move {
@@ -495,7 +516,7 @@ mod tests {
                         .nth(1)
                         .unwrap_or_default()
                         .to_owned();
-                    log.lock().unwrap().push(path.clone());
+                    log.lock().expect("acquire mutex lock").push(path.clone());
                     let (status, body) = match files.get(&path) {
                         Some(body) => ("200 OK", body.clone()),
                         None => ("404 Not Found", b"missing".to_vec()),
@@ -544,7 +565,7 @@ mod tests {
     fn count(asked: &Mutex<Vec<String>>, needle: &str) -> usize {
         asked
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .iter()
             .filter(|path| path.contains(needle))
             .count()
@@ -553,27 +574,32 @@ mod tests {
     #[tokio::test]
     async fn the_newest_revision_is_read_from_last_change() {
         let (host, asked) = bucket(fake_bucket_files(1_725_798)).await;
-        let client = http_client(None).unwrap();
+        let client = http_client(None).expect("http client should succeed");
         assert_eq!(
-            latest_revision_at(&client, &host, linux()).await.unwrap(),
+            latest_revision_at(&client, &host, linux())
+                .await
+                .expect("latest revision at should succeed"),
             1_725_798
         );
         assert_eq!(count(&asked, "LAST_CHANGE"), 1);
         // A bucket with no such platform says which address failed.
-        let other = SnapshotPlatform::for_system("macos", "aarch64").unwrap();
-        let error = latest_revision_at(&client, &host, other).await.unwrap_err();
+        let other = SnapshotPlatform::for_system("macos", "aarch64")
+            .expect("SnapshotPlatform::for_system should succeed");
+        let error = latest_revision_at(&client, &host, other)
+            .await
+            .expect_err("latest revision at should fail");
         assert!(error.to_string().contains("Mac_Arm"), "{error}");
     }
 
     #[tokio::test]
     async fn the_snapshot_and_its_driver_are_unpacked_and_found_again() {
         let (host, asked) = bucket(fake_bucket_files(1_725_798)).await;
-        let client = http_client(None).unwrap();
-        let root = tempfile::tempdir().unwrap();
+        let client = http_client(None).expect("http client should succeed");
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let first = install_snapshot_in(&client, &host, linux(), root.path(), None)
             .await
-            .unwrap();
+            .expect("install snapshot in should succeed");
         assert_eq!(first.revision, 1_725_798);
         assert_eq!(
             first.browser,
@@ -604,7 +630,7 @@ mod tests {
         let archives = count(&asked, ".zip");
         let again = install_snapshot_in(&client, &host, linux(), root.path(), Some(1_725_798))
             .await
-            .unwrap();
+            .expect("install snapshot in should succeed");
         assert_eq!(again.browser, first.browser);
         assert_eq!(count(&asked, ".zip"), archives);
     }
@@ -612,11 +638,11 @@ mod tests {
     #[tokio::test]
     async fn a_pinned_revision_does_not_ask_for_the_newest() {
         let (host, asked) = bucket(fake_bucket_files(1_700_000)).await;
-        let client = http_client(None).unwrap();
-        let root = tempfile::tempdir().unwrap();
+        let client = http_client(None).expect("http client should succeed");
+        let root = tempfile::tempdir().expect("create temp directory");
         let installed = install_snapshot_in(&client, &host, linux(), root.path(), Some(1_700_000))
             .await
-            .unwrap();
+            .expect("install snapshot in should succeed");
         assert_eq!(installed.revision, 1_700_000);
         assert_eq!(count(&asked, "LAST_CHANGE"), 0);
     }
@@ -624,11 +650,11 @@ mod tests {
     #[tokio::test]
     async fn a_revision_the_bucket_lacks_is_an_error_and_leaves_nothing_behind() {
         let (host, _) = bucket(fake_bucket_files(1_700_000)).await;
-        let client = http_client(None).unwrap();
-        let root = tempfile::tempdir().unwrap();
+        let client = http_client(None).expect("http client should succeed");
+        let root = tempfile::tempdir().expect("create temp directory");
         let error = install_snapshot_in(&client, &host, linux(), root.path(), Some(1_600_000))
             .await
-            .unwrap_err();
+            .expect_err("install snapshot in should fail");
         assert!(error.to_string().contains("1600000"), "{error}");
         assert_eq!(installed_revision(root.path()), None);
         assert!(!root.path().join("chromium").exists());
@@ -645,18 +671,18 @@ mod tests {
         let mut files = fake_bucket_files(1_700_000);
         files.remove("/Linux_x64/1700000/chromedriver_linux64.zip");
         let (host, _) = bucket(files).await;
-        let client = http_client(None).unwrap();
-        let root = tempfile::tempdir().unwrap();
+        let client = http_client(None).expect("http client should succeed");
+        let root = tempfile::tempdir().expect("create temp directory");
         let installed = install_snapshot_in(&client, &host, linux(), root.path(), Some(1_700_000))
             .await
-            .unwrap();
+            .expect("install snapshot in should succeed");
         assert!(installed.browser.is_file());
         assert_eq!(installed.driver, None);
     }
 
     #[test]
     fn a_downloaded_chromium_is_found_before_the_system_one() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let find = |installed: &dyn Fn(&Path) -> bool| {
             locate_with(
                 Browser::Chromium,
@@ -675,8 +701,8 @@ mod tests {
         assert_eq!(find(&|_| false), Some("/opt/chromium".into()));
         // A download comes first.
         let folder = root.path().join("chromium/chrome-linux");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("chrome"), b"x").unwrap();
+        std::fs::create_dir_all(&folder).expect("create directory");
+        std::fs::write(folder.join("chrome"), b"x").expect("write test file");
         assert_eq!(
             find(&|path| path == Path::new("/usr/bin/chromium")),
             Some(folder.join("chrome"))

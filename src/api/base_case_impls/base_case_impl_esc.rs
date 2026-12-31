@@ -144,13 +144,15 @@ mod tests_esc_end {
         let mut sb = case(&driver, false).await;
         assert!(!sb.esc_end());
 
-        sb.open("https://example.test/").await.unwrap();
-        sb.wait_for_ready_state_complete().await.unwrap();
-        sb.click("#a").await.unwrap();
-        sb.type_text("#a", "x").await.unwrap();
-        sb.highlight("#a").await.unwrap();
-        sb.wait_for_element_visible("#a", 1).await.unwrap();
-        sb.click_link_text("Home").await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
+        sb.click("#a").await.expect("click element");
+        sb.type_text("#a", "x").await.expect("type text should succeed");
+        sb.highlight("#a").await.expect("highlight should succeed");
+        sb.wait_for_element_visible("#a", Duration::from_secs(1))
+            .await
+            .expect("wait for element visible should succeed");
+        sb.click_link_text("Home").await.expect("click link text should succeed");
 
         let all = scripts(&driver);
         assert!(!all.is_empty(), "the other calls ran scripts");
@@ -166,7 +168,7 @@ mod tests_esc_end {
         let sb = case(&driver, true).await;
         assert!(sb.esc_end());
 
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
 
         let last = scripts(&driver).pop().expect("a script was sent");
         assert!(arms_the_listener(&last), "{last}");
@@ -184,7 +186,7 @@ mod tests_esc_end {
         let driver = page(&pressed(false));
         let mut sb = case(&driver, true).await;
 
-        sb.open("https://example.test/").await.unwrap();
+        sb.open("https://example.test/").await.expect("open file or resource");
 
         assert!(scripts(&driver).iter().any(|script| arms_the_listener(script)));
     }
@@ -194,7 +196,7 @@ mod tests_esc_end {
         let escape = pressed(false);
         let driver = page(&escape);
         let sb = case(&driver, true).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
 
         escape.store(true, Ordering::SeqCst);
         let result = sb.wait_for_ready_state_complete().await;
@@ -236,7 +238,7 @@ mod tests_esc_end {
 
         let highlighted = sb.highlight("#a").await;
         assert!(is_skip(&sb, highlighted));
-        let waited = sb.wait_for_element_visible("#a", 1).await;
+        let waited = sb.wait_for_element_visible("#a", Duration::from_secs(1)).await;
         assert!(is_skip(&sb, waited));
         let link = sb.click_link_text("Home").await;
         assert!(is_skip(&sb, link));
@@ -248,7 +250,7 @@ mod tests_esc_end {
         let driver = page(&pressed(false));
         let mut sb = case(&driver, true).await;
 
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
 
         let requests = driver.all_requests();
         let click = requests

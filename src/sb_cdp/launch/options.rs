@@ -1084,10 +1084,10 @@ impl LaunchOptionsBuilder {
         self.switch(LaunchSwitch::NoSandbox, no_sandbox)
     }
 
-    /// Skips `--test-type` when launching Chromium (`--no-tt`, `no_tt`).
+    /// Skips `--test-type` when launching Chromium (`--no-tt`).
     #[must_use]
-    pub fn no_tt(self, no_tt: bool) -> Self {
-        self.switch(LaunchSwitch::NoTestType, no_tt)
+    pub fn omit_test_type(self, omit: bool) -> Self {
+        self.switch(LaunchSwitch::NoTestType, omit)
     }
 
     /// Keeps Chromium popup blocking enabled by omitting `--disable-popup-blocking`
@@ -1590,8 +1590,8 @@ impl LaunchOptionsBuilder {
     /// Rules are tried in order and the first match wins. Per-tab
     /// `Page::intercept` rules and runtime `Browser::intercept` rules layer on top.
     #[must_use]
-    pub fn intercept(mut self, rules: Vec<Rule>) -> Self {
-        self.given.set.intercept_rules = rules;
+    pub fn intercept(mut self, rules: impl IntoIterator<Item = Rule>) -> Self {
+        self.given.set.intercept_rules = rules.into_iter().collect();
         self
     }
 

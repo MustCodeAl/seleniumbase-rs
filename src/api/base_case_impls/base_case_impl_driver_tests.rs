@@ -137,7 +137,7 @@ mod tests_page_scripts {
 
     #[test]
     fn the_reader_sees_through_quotes_and_escapes() {
-        let read = ReadScript::read(r#"f('it\'s', "a\"b\n\u003c", 'x');"#).unwrap();
+        let read = ReadScript::read(r#"f('it\'s', "a\"b\n\u003c", 'x');"#).expect("read from stream");
         assert_eq!(read.skeleton, "f(S, S, S);");
         assert_eq!(read.literals, ["it's", "a\"b\n<", "x"]);
     }
@@ -164,10 +164,10 @@ mod tests_page_scripts {
         for css in HOSTILE {
             if css.is_empty() {
                             // An empty selector is refused before a script is sent.
-                            sb.js_click(css).await.unwrap_err();
+                            sb.js_click(css).await.expect_err("js click should fail");
                             continue;
                         }
-                        sb.js_click(css).await.unwrap();
+                        sb.js_click(css).await.expect("js click should succeed");
             assert_inert(&last_script(&driver), "arguments[0].click();", &[]);
         }
     }
@@ -178,7 +178,7 @@ mod tests_page_scripts {
         let mut sb = driver.base_case().await;
         for text in HOSTILE {
             let css = format!("input[name='{text}']");
-            sb.js_type(&css, text).await.unwrap();
+            sb.js_type(&css, text).await.expect("js type should succeed");
             assert_inert(
                 &last_script(&driver),
                 "document.querySelector(S).value = S;",
@@ -194,7 +194,7 @@ mod tests_page_scripts {
         for value in HOSTILE {
             let css = format!("a[title='{value}']");
             let attribute = format!("data-{value}");
-            sb.set_attribute(&css, &attribute, value).await.unwrap();
+            sb.set_attribute(&css, &attribute, value).await.expect("set attribute should succeed");
             assert_inert(
                 &last_script(&driver),
                 "document.querySelector(S).setAttribute(S, S);",
@@ -209,7 +209,7 @@ mod tests_page_scripts {
         let mut sb = driver.base_case().await;
         for name in HOSTILE {
             let css = format!("a[title='{name}']");
-            sb.remove_attribute(&css, name).await.unwrap();
+            sb.remove_attribute(&css, name).await.expect("remove attribute should succeed");
             assert_inert(
                 &last_script(&driver),
                 "document.querySelector(S).removeAttribute(S);",
@@ -223,7 +223,7 @@ mod tests_page_scripts {
         let driver = quiet_driver();
         let sb = driver.base_case().await;
         for css in HOSTILE {
-            sb.scroll_to(css).await.unwrap();
+            sb.scroll_to(css).await.expect("scroll to should succeed");
             assert_inert(
                 &last_script(&driver),
                 "document.querySelector(S).scrollIntoView();",
@@ -238,19 +238,19 @@ mod tests_page_scripts {
         let sb = driver.base_case().await;
         for text in HOSTILE {
             let key = format!("key '{text}'");
-            sb.set_local_storage_item(&key, text).await.unwrap();
+            sb.set_local_storage_item(&key, text).await.expect("set local storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "window.localStorage.setItem(S, S);",
                 &[&key, text],
             );
-            sb.local_storage_item(&key).await.unwrap();
+            sb.local_storage_item(&key).await.expect("local storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "return window.localStorage.getItem(S);",
                 &[&key],
             );
-            sb.remove_local_storage_item(&key).await.unwrap();
+            sb.remove_local_storage_item(&key).await.expect("remove local storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "window.localStorage.removeItem(S);",
@@ -322,7 +322,7 @@ mod tests_page_scripts {
                     // The value travels as an argument of a fixed script.
                     sb.set_value(&format!("input[value='{value}']"), value)
                         .await
-                        .unwrap();
+                        .expect("set value should succeed");
                     assert_inert(
                         &last_script(&driver),
                         "arguments[0].value = arguments[1]; return arguments[0].getAttribute(S);",
@@ -332,7 +332,7 @@ mod tests_page_scripts {
                     assert_eq!(sent.body["args"][1], *value);
                 }
         for css in [HOSTILE[0], HOSTILE[4]] {
-            sb.smooth_scroll_to(css).await.unwrap();
+            sb.smooth_scroll_to(css).await.expect("smooth scroll to should succeed");
             assert_inert(
                 &last_script(&driver),
                 "document.querySelector(S).scrollIntoView({behavior: S, block: S});",
@@ -347,19 +347,19 @@ mod tests_page_scripts {
         let sb = driver.base_case().await;
         for text in HOSTILE {
             let key = format!("key '{text}'");
-            sb.set_session_storage_item(&key, text).await.unwrap();
+            sb.set_session_storage_item(&key, text).await.expect("set session storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "window.sessionStorage.setItem(S, S);",
                 &[&key, text],
             );
-            sb.session_storage_item(&key).await.unwrap();
+            sb.session_storage_item(&key).await.expect("session storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "return window.sessionStorage.getItem(S);",
                 &[&key],
             );
-            sb.remove_session_storage_item(&key).await.unwrap();
+            sb.remove_session_storage_item(&key).await.expect("remove session storage item should succeed");
             assert_inert(
                 &last_script(&driver),
                 "window.sessionStorage.removeItem(S);",
@@ -382,7 +382,7 @@ mod tests_page_scripts {
                 .duration(Duration::from_millis(1))
                 .pause(false)
                 .await
-                .unwrap();
+                .expect("pause should succeed");
             assert_carries(&last_script(&driver), &[message]);
         }
     }
@@ -617,8 +617,8 @@ mod tests_wait_errors {
     #[tokio::test]
     async fn a_title_that_never_matches_times_out_naming_the_title_it_saw() {
         let driver = mock_page("Welcome page", MockElement::Missing, Value::Null);
-        let mut sb = driver.base_case().await;
-        let message = timed_out(sb.wait_for_title("Dashboard", 0).await);
+        let sb = driver.base_case().await;
+        let message = timed_out(sb.wait_for_title("Dashboard", Duration::ZERO).await);
         assert!(message.contains("Dashboard"), "{message}");
         assert!(message.contains("Welcome page"), "{message}");
     }
@@ -626,14 +626,16 @@ mod tests_wait_errors {
     #[tokio::test]
     async fn a_title_that_matches_ends_the_wait() {
         let driver = mock_page("My Dashboard", MockElement::Missing, Value::Null);
-        let mut sb = driver.base_case().await;
-        sb.wait_for_title("Dashboard", 0).await.unwrap();
+        let sb = driver.base_case().await;
+        sb.wait_for_title("Dashboard", Duration::ZERO)
+            .await
+            .expect("wait for title should succeed");
     }
 
     #[tokio::test]
     async fn an_attribute_that_never_appears_times_out() {
         let driver = mock_page("", MockElement::Missing, json!(false));
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
         let message = timed_out(sb.wait_for_attribute("#app", "data-ready").timeout(Duration::ZERO).await);
         assert!(
             message.contains("#app") && message.contains("data-ready"),
@@ -641,16 +643,16 @@ mod tests_wait_errors {
         );
 
         let driver = driver_with_answer(true);
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
         sb.wait_for_attribute("#app", "data-ready").timeout(Duration::ZERO)
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
     }
 
     #[tokio::test]
     async fn an_attribute_that_never_goes_away_times_out() {
         let driver = mock_page("", MockElement::Missing, json!(true));
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
         let message = timed_out(
             sb.wait_for_attribute_not_present("#app", "data-busy").timeout(Duration::ZERO)
                 .await,
@@ -661,10 +663,10 @@ mod tests_wait_errors {
         );
 
         let driver = driver_with_answer(false);
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
         sb.wait_for_attribute_not_present("#app", "data-busy").timeout(Duration::ZERO)
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
     }
 
     /// A driver that answers every script with `answer`.
@@ -676,7 +678,10 @@ mod tests_wait_errors {
     async fn text_that_never_appears_times_out() {
         let driver = mock_page("", MockElement::Missing, json!(false));
         let sb = driver.base_case().await;
-        let message = timed_out(sb.wait_for_exact_text("All done", "#status", 0).await);
+        let message = timed_out(
+            sb.wait_for_exact_text("All done", "#status", Duration::ZERO)
+                .await,
+        );
         assert!(
             message.contains("All done") && message.contains("#status"),
             "{message}"
@@ -687,22 +692,31 @@ mod tests_wait_errors {
     async fn a_link_that_never_appears_times_out() {
         let driver = mock_page("", MockElement::Missing, Value::Null);
         let sb = driver.base_case().await;
-        let message = timed_out(sb.wait_for_link_text("Sign in", 0).await);
+        let message = timed_out(sb.wait_for_link_text("Sign in", Duration::ZERO).await);
         assert!(message.contains("Sign in"), "{message}");
-        let message = timed_out(sb.wait_for_partial_link_text("Sign", 0).await);
+        let message = timed_out(
+            sb.wait_for_partial_link_text("Sign", Duration::ZERO).await,
+        );
         assert!(message.contains("Sign"), "{message}");
 
         let driver = mock_page("", MockElement::Present, Value::Null);
         let sb = driver.base_case().await;
-        sb.wait_for_link_text("Sign in", 0).await.unwrap();
-        sb.wait_for_partial_link_text("Sign", 0).await.unwrap();
+        sb.wait_for_link_text("Sign in", Duration::ZERO)
+            .await
+            .expect("wait for link text should succeed");
+        sb.wait_for_partial_link_text("Sign", Duration::ZERO)
+            .await
+            .expect("wait for partial link text should succeed");
     }
 
     #[tokio::test]
     async fn none_of_the_elements_appearing_times_out_naming_them() {
         let driver = mock_page("", MockElement::Missing, Value::Null);
         let sb = driver.base_case().await;
-        let message = timed_out(sb.wait_for_any_of_elements_present(&["#a", "#b"], 0).await);
+        let message = timed_out(
+            sb.wait_for_any_of_elements_present(&["#a", "#b"], Duration::ZERO)
+                .await,
+        );
         assert!(
             message.contains("#a") && message.contains("#b"),
             "{message}"
@@ -710,9 +724,9 @@ mod tests_wait_errors {
 
         let driver = mock_page("", MockElement::Present, Value::Null);
         let sb = driver.base_case().await;
-        sb.wait_for_any_of_elements_present(&["#a", "#b"], 0)
+        sb.wait_for_any_of_elements_present(&["#a", "#b"], Duration::ZERO)
             .await
-            .unwrap();
+            .expect("wait for any of elements present should succeed");
     }
 
     #[tokio::test]
@@ -721,7 +735,7 @@ mod tests_wait_errors {
         let sb = driver.base_case().await;
         let waited = tokio::time::timeout(
             Duration::from_secs(5),
-            sb.wait_for_any_of_elements_present(&["#a", ""], 30),
+            sb.wait_for_any_of_elements_present(&["#a", ""], Duration::from_secs(30)),
         )
         .await
         .expect("an empty selector is not worth waiting 30 seconds for");
@@ -747,10 +761,14 @@ mod tests_wait_errors {
         let mut sb = driver.base_case().await;
         for text in ["", " ", "\t"] {
             let errors = [
-                ends_at_once("wait_for_link_text", sb.wait_for_link_text(text, 30)).await,
+                ends_at_once(
+                    "wait_for_link_text",
+                    sb.wait_for_link_text(text, Duration::from_secs(30)),
+                )
+                .await,
                 ends_at_once(
                     "wait_for_partial_link_text",
-                    sb.wait_for_partial_link_text(text, 30),
+                    sb.wait_for_partial_link_text(text, Duration::from_secs(30)),
                 )
                 .await,
                 ends_at_once("click_link_text", sb.click_link_text(text)).await,
@@ -782,7 +800,7 @@ mod tests_wait_errors {
         let name = format!("sbrs-never-downloaded-{}.bin", std::process::id());
 
         let message = timed_out(
-            sb.download_file_in_browser("https://example.test/file.bin", &name, 0)
+            sb.download_file_in_browser("https://example.test/file.bin", &name, Duration::ZERO)
                 .await,
         );
 
@@ -838,7 +856,7 @@ mod tests_driver_errors {
 
         let waited = tokio::time::timeout(
             Duration::from_secs(5),
-            sb.wait_for_any_of_elements_present(&["#a"], 30),
+            sb.wait_for_any_of_elements_present(&["#a"], Duration::from_secs(30)),
         )
         .await
         .expect("a session that is gone is not worth waiting 30 seconds for");
@@ -854,7 +872,7 @@ mod tests_driver_errors {
 
         let waited = tokio::time::timeout(
             Duration::from_secs(5),
-            sb.wait_for_any_of_elements_present(&["p["], 30),
+            sb.wait_for_any_of_elements_present(&["p["], Duration::from_secs(30)),
         )
         .await
         .expect("a selector the browser refuses is not worth waiting 30 seconds for");
@@ -887,10 +905,10 @@ mod tests_element_names {
         let driver = driver();
         let mut sb = driver.base_case().await;
 
-        let parent = sb.parent("#a").await.unwrap().expect("a parent");
+        let parent = sb.parent("#a").await.expect("path should have parent directory").expect("a parent");
         let at_point = sb.element_at_x_y(10, 20)
             .await
-            .unwrap()
+            .expect("element at x y should succeed")
             .expect("an element");
 
         // Not the attribute selector the element was looked up by, which is gone.
@@ -914,7 +932,7 @@ mod tests_element_names {
         let driver = driver();
         let mut sb = driver.base_case().await;
 
-        sb.parent("#a").await.unwrap().expect("a parent");
+        sb.parent("#a").await.expect("path should have parent directory").expect("a parent");
 
         let scripts: Vec<String> = driver
             .requests("/execute/sync")
@@ -963,14 +981,16 @@ mod tests_ready_state {
     async fn a_complete_page_is_ready_at_once() {
         let driver = page_in("complete");
         let sb = driver.base_case().await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
     }
 
     #[tokio::test]
     async fn the_wait_lasts_as_long_as_the_timeout_the_test_set() {
         let driver = page_in("loading");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1))
+            .await
+            .expect("operation should complete before timeout");
 
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
 
@@ -983,8 +1003,11 @@ mod tests_ready_state {
     async fn the_time_limit_still_cuts_the_wait_short() {
         let driver = page_in("loading");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(30).await.unwrap();
-        sb.set_time_limit(1).unwrap();
+        sb.set_timeout(Duration::from_secs(30))
+            .await
+            .expect("operation should complete before timeout");
+        sb.set_time_limit(Duration::from_secs(1))
+            .expect("set time limit should succeed");
 
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
 
@@ -999,34 +1022,43 @@ mod tests_ready_state {
         let mut sb = driver.base_case().await;
         sb.set_run_settings(RunSettings::builder().skip_js_waits(true).build());
         let (waited, lasted) = wait_on_a_loading_page(&sb).await;
-        waited.unwrap();
+        waited.expect("waited should succeed");
         assert!(lasted < Duration::from_secs(1), "waited {lasted:?}");
     }
 
     #[tokio::test]
     async fn a_test_that_sets_nothing_waits_ten_seconds() {
         let sb = BaseCase::without_session(BrowserConfig::default());
-        assert_eq!(sb.timeout_secs(), 10);
-        assert_eq!(sb.default_wait_secs(), 10);
+        assert_eq!(sb.timeout(), Duration::from_secs(10));
+        assert_eq!(sb.default_wait(), Duration::from_secs(10));
     }
 
     #[tokio::test]
     async fn the_default_wait_follows_the_default_timeout_and_is_cut_to_the_time_left() {
         let mut sb = BaseCase::without_session(BrowserConfig::default());
-        sb.set_timeout(25).await.unwrap();
-        assert_eq!(sb.default_wait_secs(), 25);
-        sb.set_default_timeout(3);
-        assert_eq!(sb.default_wait_secs(), 3);
+        sb.set_timeout(Duration::from_secs(25))
+            .await
+            .expect("operation should complete before timeout");
+        assert_eq!(sb.default_wait(), Duration::from_secs(25));
+        sb.set_default_timeout(Duration::from_secs(3));
+        assert_eq!(sb.default_wait(), Duration::from_secs(3));
         sb.reset_default_timeout();
-        assert_eq!(sb.default_wait_secs(), 25);
+        assert_eq!(sb.default_wait(), Duration::from_secs(25));
         // A test with five seconds left does not wait longer for anything.
-        sb.set_time_limit(5).unwrap();
-        assert_eq!(sb.default_wait_secs(), 5);
+        sb.set_time_limit(Duration::from_secs(5))
+            .expect("set time limit should succeed");
+        let capped = sb.default_wait();
+        assert!(
+            capped <= Duration::from_secs(5) && capped >= Duration::from_secs(4),
+            "expected time limit to cap 25s wait to ~5s, got {capped:?}"
+        );
         // A limit above the default does not stretch it.
-        sb.set_time_limit(600).unwrap();
-        assert_eq!(sb.default_wait_secs(), 25);
-        sb.set_time_limit(0).unwrap();
-        assert_eq!(sb.default_wait_secs(), 25);
+        sb.set_time_limit(Duration::from_secs(600))
+            .expect("set time limit should succeed");
+        assert_eq!(sb.default_wait(), Duration::from_secs(25));
+        sb.set_time_limit(Duration::ZERO)
+            .expect("set time limit should succeed");
+        assert_eq!(sb.default_wait(), Duration::from_secs(25));
     }
 }
 
@@ -1096,7 +1128,7 @@ mod tests_page_load_hooks {
     async fn a_ready_page_runs_no_hook_unless_asked() {
         let driver = page(json!([]));
         let sb = case(&driver, RunSettings::default()).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert_eq!(log_reads(&driver), 0);
         assert!(!ran(&driver, ANGULAR) && !ran(&driver, BEFOREUNLOAD));
     }
@@ -1105,7 +1137,7 @@ mod tests_page_load_hooks {
     async fn check_js_reads_the_browser_log_when_the_page_is_ready() {
         let driver = page(json!([]));
         let sb = case(&driver, RunSettings::builder().check_js(true).build()).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert_eq!(log_reads(&driver), 1);
         assert!(!ran(&driver, ANGULAR) && !ran(&driver, BEFOREUNLOAD));
     }
@@ -1116,7 +1148,7 @@ mod tests_page_load_hooks {
             { "level": "SEVERE", "message": "http://localhost/app.js 1:1 Uncaught TypeError: x", "timestamp": 3 },
         ]));
         let sb = case(&driver, RunSettings::builder().check_js(true).build()).await;
-        let error = sb.wait_for_ready_state_complete().await.unwrap_err();
+        let error = sb.wait_for_ready_state_complete().await.expect_err("wait for ready state complete should fail");
         let ErrorKind::AssertionFailed(message) = error.kind() else { panic!("expected an assertion failure, got {error:?}"); };
         assert!(message.contains("Uncaught TypeError"), "{message}");
     }
@@ -1125,7 +1157,7 @@ mod tests_page_load_hooks {
     async fn wait_for_angularjs_asks_the_page_about_its_angular_requests() {
         let driver = page(json!([]));
         let sb = case(&driver, RunSettings::builder().wait_for_angularjs(true).build()).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert!(ran(&driver, ANGULAR));
         assert_eq!(log_reads(&driver), 0);
         assert!(!ran(&driver, BEFOREUNLOAD));
@@ -1135,7 +1167,7 @@ mod tests_page_load_hooks {
     async fn disable_beforeunload_runs_its_script_when_the_page_is_ready() {
         let driver = page(json!([]));
         let sb = case(&driver, RunSettings::builder().disable_beforeunload(true).build()).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert!(ran(&driver, BEFOREUNLOAD));
         assert_eq!(log_reads(&driver), 0);
         assert!(!ran(&driver, ANGULAR));
@@ -1145,7 +1177,7 @@ mod tests_page_load_hooks {
     async fn skipping_the_js_waits_skips_all_three_hooks() {
         let driver = page(json!([]));
         let sb = case(&driver, all_three().into_builder().skip_js_waits(true).build()).await;
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert!(driver.requests("/execute/sync").is_empty());
         assert_eq!(log_reads(&driver), 0);
     }
@@ -1156,9 +1188,9 @@ mod tests_page_load_hooks {
         let mut config = BrowserConfig::builder().webdriver_url(driver.url().to_owned()).build().expect("a valid config");
         config.session.auto_start_driver = false;
         config.browser.kind = Browser::Firefox;
-        let mut sb = BaseCase::new(config).await.unwrap();
+        let mut sb = BaseCase::new(config).await.expect("construct instance");
         sb.set_run_settings(all_three());
-        sb.wait_for_ready_state_complete().await.unwrap();
+        sb.wait_for_ready_state_complete().await.expect("wait for ready state complete should succeed");
         assert_eq!(log_reads(&driver), 0);
         assert!(!ran(&driver, BEFOREUNLOAD));
         assert!(ran(&driver, ANGULAR), "AngularJS is not a Chromium matter");
@@ -1168,7 +1200,7 @@ mod tests_page_load_hooks {
     async fn opening_a_page_runs_the_hooks_after_the_navigation() {
         let driver = page(json!([]));
         let mut sb = case(&driver, all_three()).await;
-        sb.open(LOCAL).await.unwrap();
+        sb.open(LOCAL).await.expect("open file or resource");
         let requests = driver.all_requests();
         let position = |method: &str, path: &str| {
             requests
@@ -1185,7 +1217,7 @@ mod tests_page_load_hooks {
     async fn opening_a_page_runs_no_hook_unless_asked() {
         let driver = page(json!([]));
         let mut sb = case(&driver, RunSettings::default()).await;
-        sb.open(LOCAL).await.unwrap();
+        sb.open(LOCAL).await.expect("open file or resource");
         assert!(driver.requests("/execute/sync").is_empty());
         assert_eq!(log_reads(&driver), 0);
     }
@@ -1194,7 +1226,7 @@ mod tests_page_load_hooks {
     async fn skipping_the_js_waits_skips_the_hooks_of_an_open_too() {
         let driver = page(json!([]));
         let mut sb = case(&driver, all_three().into_builder().skip_js_waits(true).build()).await;
-        sb.open(LOCAL).await.unwrap();
+        sb.open(LOCAL).await.expect("open file or resource");
         assert!(driver.requests("/execute/sync").is_empty());
         assert_eq!(log_reads(&driver), 0);
     }
@@ -1203,11 +1235,11 @@ mod tests_page_load_hooks {
     async fn back_forward_and_refresh_run_the_hooks_too() {
         let driver = page(json!([]));
         let sb = case(&driver, RunSettings::builder().check_js(true).build()).await;
-        sb.go_back().await.unwrap();
+        sb.go_back().await.expect("go back should succeed");
         assert_eq!(log_reads(&driver), 1);
-        sb.go_forward().await.unwrap();
+        sb.go_forward().await.expect("go forward should succeed");
         assert_eq!(log_reads(&driver), 2);
-        sb.refresh().await.unwrap();
+        sb.refresh().await.expect("refresh should succeed");
         assert_eq!(log_reads(&driver), 3);
     }
 
@@ -1215,11 +1247,11 @@ mod tests_page_load_hooks {
     async fn a_click_waits_for_angularjs_only_when_asked() {
         let driver = page(json!([]));
         let mut quiet = case(&driver, RunSettings::default()).await;
-        quiet.click("#a").await.unwrap();
+        quiet.click("#a").await.expect("click element");
         assert!(!ran(&driver, ANGULAR));
 
         let mut waiting = case(&driver, RunSettings::builder().wait_for_angularjs(true).build()).await;
-        waiting.click("#a").await.unwrap();
+        waiting.click("#a").await.expect("click element");
         assert!(ran(&driver, ANGULAR));
     }
 
@@ -1227,33 +1259,54 @@ mod tests_page_load_hooks {
     async fn the_multiplier_scales_the_default_wait_but_not_the_time_a_call_names() {
         let mut sb = BaseCase::without_session(BrowserConfig::default());
         sb.set_run_settings(RunSettings::builder().timeout_multiplier(1.5).build());
-        assert_eq!(sb.default_wait_secs(), 15);
-        sb.set_timeout(3).await.unwrap();
-        assert_eq!(sb.default_wait_secs(), 5);
-        assert_eq!(sb.timeout_secs(), 3, "the default itself is not changed");
-        assert_eq!(sb.effective_timeout(7), 7, "a time a call names is kept");
+        assert_eq!(sb.default_wait(), Duration::from_secs(15));
+        sb.set_timeout(Duration::from_secs(3))
+            .await
+            .expect("operation should complete before timeout");
+        assert_eq!(sb.default_wait(), Duration::from_millis(4_500));
+        assert_eq!(
+            sb.timeout(),
+            Duration::from_secs(3),
+            "the default itself is not changed"
+        );
+        assert_eq!(
+            sb.effective_timeout(Duration::from_secs(7)),
+            Duration::from_secs(7),
+            "a time a call names is kept"
+        );
     }
 
     #[tokio::test]
     async fn a_multiplier_below_half_waits_half_as_long() {
         let mut sb = BaseCase::without_session(BrowserConfig::default());
         sb.set_run_settings(RunSettings::builder().timeout_multiplier(0.3).build());
-        assert_eq!(sb.default_wait_secs(), 5);
+        assert_eq!(sb.default_wait(), Duration::from_secs(5));
     }
 
     #[tokio::test]
     async fn the_time_limit_still_cuts_a_scaled_wait() {
         let mut sb = BaseCase::without_session(BrowserConfig::default());
         sb.set_run_settings(RunSettings::builder().timeout_multiplier(3.0).build());
-        assert_eq!(sb.default_wait_secs(), 30);
-        sb.set_time_limit(5).unwrap();
-        assert_eq!(sb.default_wait_secs(), 5);
+        assert_eq!(sb.default_wait(), Duration::from_secs(30));
+        sb.set_time_limit(Duration::from_secs(5))
+            .expect("set time limit should succeed");
+        let capped = sb.default_wait();
+        assert!(
+            capped <= Duration::from_secs(5) && capped >= Duration::from_secs(4),
+            "expected time limit to cap 30s scaled wait to ~5s, got {capped:?}"
+        );
     }
 
     #[tokio::test]
     async fn the_multiplier_of_the_browser_config_reaches_the_case() {
-        let config = BrowserConfig::builder().run_settings(RunSettings::builder().timeout_multiplier(2.0).build()).build().expect("a valid config");
-        assert_eq!(BaseCase::without_session(config).default_wait_secs(), 20);
+        let config = BrowserConfig::builder()
+            .run_settings(RunSettings::builder().timeout_multiplier(2.0).build())
+            .build()
+            .expect("a valid config");
+        assert_eq!(
+            BaseCase::without_session(config).default_wait(),
+            Duration::from_secs(20)
+        );
     }
 
     #[tokio::test]
@@ -1265,7 +1318,9 @@ mod tests_page_load_hooks {
             }
         });
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1))
+            .await
+            .expect("operation should complete before timeout");
         sb.set_run_settings(RunSettings::builder().timeout_multiplier(2.0).build());
         let started = Instant::now();
         let waited = tokio::time::timeout(Duration::from_secs(10), sb.wait_for_ready_state_complete())

@@ -8,7 +8,7 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
-use crate::common::color::palette;
+use crate::common::color::{Color, Style, palette};
 
 /// How often the browser is looked at while the prompt waits.
 pub(crate) const WATCH_TICK: Duration = Duration::from_millis(500);
@@ -45,11 +45,52 @@ fn answer(line: &str) -> Answer {
 
 /// Formats the colored or plain CLI prompt instructing the operator to type `c` and press Enter.
 pub(crate) fn prompt_text(message: &str, color: bool) -> String {
-    let label = palette::BANNER_LABEL.paint("[RECORDER BREAKPOINT]", color);
+    if !color {
+        return format!(
+            "\n[RECORDER BREAKPOINT]: {message}\nPerform your manual actions in the browser now.\n\
+             Type 'c' and press [ENTER] to continue execution: "
+        );
+    }
+    let border = palette::DIM.paint_ansi("│");
+    let top_corner = palette::DIM.paint_ansi("╭─");
+    let bot_corner = palette::DIM.paint_ansi("╰─");
+    let dot = palette::ERROR.paint_ansi("●");
+    let label = palette::BANNER_LABEL.paint_ansi("[RECORDER BREAKPOINT]");
+    let rule = palette::DIM.paint_ansi("──────────────────────────────");
+    let prompt_tag = Style::PLAIN
+        .fg(Color::Magenta)
+        .bold()
+        .paint_ansi("sbrs-rec");
+    let sep = palette::DIM.paint_ansi("·");
+    let key_c = palette::SUCCESS.paint_ansi("'c'");
+    let key_enter = palette::KEYWORD.paint_ansi("[ENTER]");
+    let key_q = palette::WARNING.paint_ansi("'q'");
+    let caret = palette::BANNER_LABEL.paint_ansi("›");
+    let styled_message = highlight_breakpoint_message(message);
+    let hint = palette::DIM.paint_ansi("Perform your manual actions in the browser now.");
     format!(
-        "\n{label}: {message}\nPerform your manual actions in the browser now.\n\
-         Type 'c' and press [ENTER] to continue execution: "
+        "\n{top_corner} {dot} {label} {rule}\n\
+         {border} {styled_message}\n\
+         {border} {hint}\n\
+         {bot_corner} {prompt_tag} {sep} Type {key_c} + {key_enter} to continue ({key_q} to quit) {caret} "
     )
+}
+
+fn highlight_breakpoint_message(message: &str) -> String {
+    let mut rendered = message.to_owned();
+    for (needle, style) in [
+        ("\"c\"", palette::SUCCESS),
+        ("'c'", palette::SUCCESS),
+        ("[Enter]", palette::KEYWORD),
+        ("[ENTER]", palette::KEYWORD),
+        ("\"q\"", palette::WARNING),
+        ("'q'", palette::WARNING),
+    ] {
+        if rendered.contains(needle) {
+            rendered = rendered.replace(needle, &style.paint_ansi(needle));
+        }
+    }
+    rendered
 }
 
 /// Asks, and waits for the answer, looking at the browser every `interval`.
@@ -96,7 +137,8 @@ where
                     }
                 },
                 Ok(None) | Err(_) => {
-                    writeln!(out, "input closed: continuing")?;
+                    let notice = palette::DIM.paint("input closed: continuing", color);
+                    writeln!(out, "{notice}")?;
                     return Ok(BreakpointExit::InputClosed);
                 }
             },
@@ -131,7 +173,7 @@ mod tests {
                 .collect::<VecDeque<_>>(),
         ));
         move || {
-            let next = queue.lock().unwrap().pop_front();
+            let next = queue.lock().expect("acquire mutex lock").pop_front();
             let tick_gate = Arc::clone(&tick_gate);
             Box::pin(async move {
                 for _ in 0..ticks_per_line {
@@ -165,8 +207,8 @@ mod tests {
             false,
         )
         .await
-        .unwrap();
-        (exit, String::from_utf8(out).unwrap(), ticks)
+        .expect("run prompt should succeed");
+        (exit, String::from_utf8(out).expect("decode UTF-8"), ticks)
     }
 
     #[tokio::test]
@@ -177,13 +219,19 @@ mod tests {
             "{plain:?}"
         );
         assert!(!plain.contains('\x1b'), "{plain:?}");
-        // The label in bold cyan; the rest is plain.
         let coloured = prompt_text("look", true);
+        assert!(coloured.contains('\x1b'), "{coloured:?}");
         assert!(
-            coloured.starts_with("\n\x1b[36;1m[RECORDER BREAKPOINT]\x1b[0m: look\nPerform"),
+            coloured.contains("\x1b[36;1m[RECORDER BREAKPOINT]\x1b[0m"),
             "{coloured:?}"
         );
-        assert!(coloured.ends_with("continue execution: "), "{coloured:?}");
+        let stripped = crate::common::color::strip_ansi(&coloured);
+        assert!(stripped.contains("● [RECORDER BREAKPOINT]"), "{stripped:?}");
+        assert!(stripped.contains("look"), "{stripped:?}");
+        assert!(
+            stripped.contains("sbrs-rec · Type 'c' + [ENTER] to continue ('q' to quit) › "),
+            "{stripped:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]

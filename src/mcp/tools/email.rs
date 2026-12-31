@@ -316,7 +316,8 @@ mod tests {
         );
         assert_eq!(request.timeout_secs, None);
 
-        let defaults = self::request(&args(&json!({ "subject_contains": "code" }))).unwrap();
+        let defaults =
+            self::request(&args(&json!({ "subject_contains": "code" }))).expect("send request");
         assert_eq!(defaults.query.since_secs, DEFAULT_SINCE_SECS);
         assert_eq!(format!("{:?}", defaults.query.extract), "Both");
     }
@@ -346,13 +347,13 @@ mod tests {
     fn the_wait_is_capped_at_the_most_the_plugin_accepts() {
         let asked = |secs: i64| {
             request(&args(&json!({ "from": "a", "timeout_secs": secs })))
-                .unwrap()
+                .expect("send request")
                 .timeout_secs
         };
         assert_eq!(asked(1), Some(1));
         assert_eq!(asked(45), Some(45));
         assert_eq!(
-            asked(i64::try_from(MAX_TIMEOUT_SECS).unwrap()),
+            asked(i64::try_from(MAX_TIMEOUT_SECS).expect("convert value")),
             Some(MAX_TIMEOUT_SECS)
         );
         assert_eq!(asked(1_000_000), Some(MAX_TIMEOUT_SECS));
@@ -366,7 +367,7 @@ mod tests {
             || {
                 let timeout = |requested| {
                     build(&selection(), requested)
-                        .unwrap()
+                        .expect("build instance")
                         .config()
                         .timeout_secs
                 };
@@ -384,7 +385,7 @@ mod tests {
             module_path!(),
             "a_call_keeps_every_other_option_of_the_operator",
             || {
-                let imap = build(&selection(), Some(7)).unwrap();
+                let imap = build(&selection(), Some(7)).expect("build instance");
                 let config = imap.config();
                 assert_eq!(config.host, "imap.example.test");
                 assert_eq!(config.user, "me@example.test");
@@ -433,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_message_is_answered_with_what_was_found_and_found_true() {
-        let answer = answer(Ok(found())).unwrap();
+        let answer = answer(Ok(found())).expect("answer should succeed");
 
         assert_eq!(
             answer,
@@ -459,7 +460,7 @@ mod tests {
             ..found()
         };
 
-        let answer = answer(Ok(bare)).unwrap();
+        let answer = answer(Ok(bare)).expect("answer should succeed");
 
         for key in ["from", "date", "code", "link"] {
             assert_eq!(answer[key], Value::Null, "{key}");
@@ -474,9 +475,11 @@ mod tests {
             ..found()
         };
 
-        let answer = answer(Ok(long)).unwrap();
+        let answer = answer(Ok(long)).expect("answer should succeed");
 
-        let preview = answer["text_preview"].as_str().unwrap();
+        let preview = answer["text_preview"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert_eq!(preview.chars().count(), 2000);
         assert!(preview.len() > 2000, "two bytes each: cut on characters");
     }
@@ -551,13 +554,18 @@ mod tests {
             ),
         ];
 
-        let answer = answer(waited(inbox, &query).await).unwrap();
+        let answer = answer(waited(inbox, &query).await).expect("answer should succeed");
 
         assert_eq!(answer["found"], json!(true));
         assert_eq!(answer["from"], json!("no-reply@shop.example"));
         assert_eq!(answer["subject"], json!("Verify"));
         assert_eq!(answer["code"], json!("482913"));
-        assert!(answer["text_preview"].as_str().unwrap().contains("Thanks"));
+        assert!(
+            answer["text_preview"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .contains("Thanks")
+        );
     }
 
     #[tokio::test]
@@ -568,10 +576,12 @@ mod tests {
         };
         let inbox = vec![mail(1, "news@other.example", "Weekly", "code 111111")];
 
-        let answer = answer(waited(inbox, &query).await).unwrap();
+        let answer = answer(waited(inbox, &query).await).expect("answer should succeed");
 
         assert_eq!(answer["found"], json!(false));
-        let message = answer["message"].as_str().unwrap();
+        let message = answer["message"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(message.starts_with("imap: no email ("), "{message}");
         assert!(message.contains("`verify`"), "{message}");
         assert!(message.contains("within 30s"), "{message}");
@@ -588,15 +598,18 @@ mod tests {
         );
 
         let login = PluginError::other("imap: login failed (check `user`): NO");
-        assert!(message_of(&answer(Err(login)).err().unwrap()).contains("login failed"));
+        assert!(
+            message_of(&answer(Err(login)).expect_err("expected Err result"))
+                .contains("login failed")
+        );
 
         let config = PluginError::Config("imap: `port` must not be 0".to_owned());
-        let text = message_of(&answer(Err(config)).unwrap_err());
+        let text = message_of(&answer(Err(config)).expect_err("answer should fail"));
         assert!(text.contains("imap: `port` must not be 0"), "{text}");
 
         // Connecting and logging in took the whole wait: that is not "no mail came".
         let slow = PluginError::Timeout(Duration::from_secs(30));
-        let text = message_of(&answer(Err(slow)).unwrap_err());
+        let text = message_of(&answer(Err(slow)).expect_err("answer should fail"));
         assert!(
             text.contains("connection and the login within 30s"),
             "{text}"

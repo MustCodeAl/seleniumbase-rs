@@ -84,7 +84,7 @@ fn a_name_that_climbs_out_of_the_folder_is_refused() {
         assert!(confined_path(dir, bad).is_err(), "accepted {bad:?}");
     }
     assert_eq!(
-        confined_path(dir, "cookies.json").unwrap(),
+        confined_path(dir, "cookies.json").expect("confined path should succeed"),
         dir.join("cookies.json")
     );
 }

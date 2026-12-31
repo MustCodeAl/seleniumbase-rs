@@ -100,19 +100,48 @@ pub fn shadow_chain(selector: &str) -> Result<Vec<String>, SeleniumBaseError> {
     if selector.trim_end().ends_with(COMBINATOR) {
         return Err(SeleniumBaseError::invalid_selector(ENDS_ON_ROOT.to_owned()));
     }
-    let mut pieces = Vec::new();
+    let mut pieces = Vec::with_capacity(3);
     let mut start = 0;
     for at in combinators(selector) {
-        pieces.push(selector[start..at].trim());
+        let piece = selector[start..at].trim();
+        if piece.is_empty() {
+            return Err(SeleniumBaseError::invalid_selector(format!(
+                "a Shadow DOM selector needs an element before and after each ::shadow: {selector}"
+            )));
+        }
+        pieces.push(piece.to_owned());
         start = at + COMBINATOR.len();
     }
-    pieces.push(selector[start..].trim());
-    if pieces.iter().any(|piece| piece.is_empty()) {
+    let tail = selector[start..].trim();
+    if tail.is_empty() {
         return Err(SeleniumBaseError::invalid_selector(format!(
             "a Shadow DOM selector needs an element before and after each ::shadow: {selector}"
         )));
     }
-    Ok(pieces.into_iter().map(str::to_owned).collect())
+    pieces.push(tail.to_owned());
+    Ok(pieces)
+}
+
+/// Validates a shadow-crossing selector without allocating piece strings.
+pub(crate) fn validate_shadow_chain(selector: &str) -> Result<(), SeleniumBaseError> {
+    if selector.trim_end().ends_with(COMBINATOR) {
+        return Err(SeleniumBaseError::invalid_selector(ENDS_ON_ROOT.to_owned()));
+    }
+    let mut start = 0;
+    for at in combinators(selector) {
+        if selector[start..at].trim().is_empty() {
+            return Err(SeleniumBaseError::invalid_selector(format!(
+                "a Shadow DOM selector needs an element before and after each ::shadow: {selector}"
+            )));
+        }
+        start = at + COMBINATOR.len();
+    }
+    if selector[start..].trim().is_empty() {
+        return Err(SeleniumBaseError::invalid_selector(format!(
+            "a Shadow DOM selector needs an element before and after each ::shadow: {selector}"
+        )));
+    }
+    Ok(())
 }
 
 /// Splits a selector on the `::shadow` piercing combinator.
@@ -241,15 +270,22 @@ mod tests {
 
     #[test]
     fn a_chain_has_a_piece_for_each_root() {
-        assert_eq!(shadow_chain("input").unwrap(), ["input"]);
-        assert_eq!(shadow_chain("app::shadow input").unwrap(), ["app", "input"]);
         assert_eq!(
-            shadow_chain("app ::shadow  .form\n::shadow input[name='a b']").unwrap(),
+            shadow_chain("input").expect("shadow chain should succeed"),
+            ["input"]
+        );
+        assert_eq!(
+            shadow_chain("app::shadow input").expect("shadow chain should succeed"),
+            ["app", "input"]
+        );
+        assert_eq!(
+            shadow_chain("app ::shadow  .form\n::shadow input[name='a b']")
+                .expect("shadow chain should succeed"),
             ["app", ".form", "input[name='a b']"]
         );
         // The XPath step is not a combinator, so it stays in its piece.
         assert_eq!(
-            shadow_chain("//a/parent::shadow-host::shadow b").unwrap(),
+            shadow_chain("//a/parent::shadow-host::shadow b").expect("shadow chain should succeed"),
             ["//a/parent::shadow-host", "b"]
         );
     }
@@ -257,14 +293,18 @@ mod tests {
     #[test]
     fn a_chain_refuses_what_python_refuses() {
         for selector in ["app ::shadow", "app ::shadow  ", "a ::shadow b ::shadow"] {
-            let error = shadow_chain(selector).unwrap_err().to_string();
+            let error = shadow_chain(selector)
+                .expect_err("shadow chain should fail")
+                .to_string();
             assert!(
                 error.contains("cannot end on a shadow root"),
                 "{selector:?}: {error}"
             );
         }
         for selector in ["::shadow input", "a ::shadow ::shadow b", " ::shadow b"] {
-            let error = shadow_chain(selector).unwrap_err().to_string();
+            let error = shadow_chain(selector)
+                .expect_err("shadow chain should fail")
+                .to_string();
             assert!(error.contains("before and after"), "{selector:?}: {error}");
         }
     }
@@ -344,9 +384,11 @@ mod tests {
         assert!(script.contains("if (!el) return null;"));
         assert!(script.ends_with("return el;\n})();"), "{script}");
         // The host is looked up first, then each shadow root in order.
-        let host = script.find("my-app").unwrap();
-        let form = script.find(".form").unwrap();
-        let input = script.find("\"input\"").unwrap();
+        let host = script.find("my-app").expect("matching item should exist");
+        let form = script.find(".form").expect("matching item should exist");
+        let input = script
+            .find("\"input\"")
+            .expect("matching item should exist");
         assert!(host < form && form < input);
     }
 

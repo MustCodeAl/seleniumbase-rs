@@ -6,7 +6,9 @@ use super::{normalize_text, with_png};
 sb_steps! {
     /// Sleeps.
     fn sleep(sb, seconds: f64) {
-        sb.sleep(seconds).await;
+        let duration = std::time::Duration::try_from_secs_f64(seconds)
+            .unwrap_or(std::time::Duration::ZERO);
+        sb.sleep(duration).await;
         Ok(())
     }
         "Sleep for {seconds:f64} seconds", "Wait for {seconds:f64} seconds",

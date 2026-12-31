@@ -138,7 +138,7 @@ pack() {
     cp "$dist/bin/$target/sbrs" "$dist/bin/$target/sbrs-mcp" "$stage/"
     cp "$dist/completions/"* "$stage/completions/"
     cp "$src"/.warp/workflows/*.yaml "$stage/warp/workflows/"
-    cp "$src/README.md" "$src/LICENSE" "$stage/"
+    cp "$src/README.md" "$src/LICENSE-MIT" "$src/LICENSE-APACHE" "$stage/"
     # COPYFILE_DISABLE keeps macOS tar from adding ._ files for extended attributes.
     COPYFILE_DISABLE=1 tar -C "$stage" -czf "$dist/$name.tgz" .
     say "packed $name.tgz"

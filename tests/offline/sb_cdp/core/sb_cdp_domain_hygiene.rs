@@ -56,7 +56,11 @@ fn value(v: Value) -> Value {
 /// A page on a mocked browser, with a short default wait.
 async fn quick_page() -> (Browser, Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap().with_timeout(QUICK);
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed")
+        .with_timeout(QUICK);
     (browser, page, mock)
 }
 
@@ -150,10 +154,19 @@ fn the_librarys_list_is_the_five_domains() {
 async fn launching_and_attaching_a_tab_enables_none_of_them() {
     let (browser, mock) = Browser::new_mocked();
 
-    let page = browser.default_page().await.unwrap();
-    let second = browser.new_page_at("example.com").await.unwrap();
-    let window = browser.new_window().await.unwrap();
-    let all = browser.pages().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    let second = browser
+        .new_page_at("example.com")
+        .await
+        .expect("new page at should succeed");
+    let window = browser
+        .new_window()
+        .await
+        .expect("new window should succeed");
+    let all = browser.pages().await.expect("pages should succeed");
 
     assert!(!all.is_empty());
     assert_ne!(page.id(), second.id());
@@ -205,20 +218,28 @@ async fn navigating_and_reading_a_page_enables_none_of_them() {
         ]}),
     );
 
-    page.goto("https://example.com/").await.unwrap();
-    page.reload().await.unwrap();
-    page.hard_reload().await.unwrap();
-    page.back().await.unwrap();
-    page.forward().await.unwrap();
-    page.evaluate("1 + 1").await.unwrap();
+    page.goto("https://example.com/")
+        .await
+        .expect("goto should succeed");
+    page.reload().await.expect("reload should succeed");
+    page.hard_reload()
+        .await
+        .expect("hard reload should succeed");
+    page.back().await.expect("back should succeed");
+    page.forward().await.expect("forward connection");
+    page.evaluate("1 + 1")
+        .await
+        .expect("evaluate script on page");
     let _ = page.title().await;
     let _ = page.url().await;
     let _ = page.content().await;
     let _ = page.user_agent().await;
     let _ = page.js_errors().await;
-    page.screenshot().await.unwrap();
-    page.pdf().await.unwrap();
-    page.bring_to_front().await.unwrap();
+    page.screenshot().await.expect("capture screenshot");
+    page.pdf().await.expect("pdf should succeed");
+    page.bring_to_front()
+        .await
+        .expect("bring to front should succeed");
 
     assert_eq!(mock.calls_to("Page.navigate").len(), 1);
     assert_nothing_detectable(&mock, "navigation");
@@ -231,11 +252,14 @@ async fn finding_and_driving_elements_enables_none_of_them() {
     let button = page.locator("#go");
     let field = page.locator("#name");
 
-    button.click().await.unwrap();
-    button.hover().await.unwrap();
-    field.fill("text").await.unwrap();
-    field.type_text("ab").await.unwrap();
-    field.press(Key::Enter).await.unwrap();
+    button.click().await.expect("click element");
+    button.hover().await.expect("hover should succeed");
+    field.fill("text").await.expect("fill should succeed");
+    field
+        .type_text("ab")
+        .await
+        .expect("type text should succeed");
+    field.press(Key::Enter).await.expect("press should succeed");
     let _ = page
         .locator("select")
         .select_option(SelectBy::Text("Mars"))
@@ -260,13 +284,25 @@ async fn the_small_driver_finding_and_driving_elements_enables_none_of_them() {
         })
     });
     let mut driver = CdpDriver::new();
-    driver.attach(browser).await.unwrap();
+    driver.attach(browser).await.expect("attach session");
 
-    driver.get("https://example.com/").await.unwrap();
-    let found = driver.find("#go").await.unwrap();
-    driver.click("#go").await.unwrap();
-    driver.type_text("#name", "ada").await.unwrap();
-    driver.evaluate("1 + 1").await.unwrap();
+    driver
+        .get("https://example.com/")
+        .await
+        .expect("entry should be present");
+    let found = driver
+        .find("#go")
+        .await
+        .expect("matching item should exist");
+    driver.click("#go").await.expect("click element");
+    driver
+        .type_text("#name", "ada")
+        .await
+        .expect("type text should succeed");
+    driver
+        .evaluate("1 + 1")
+        .await
+        .expect("evaluate script on page");
 
     assert_eq!(found.object_id.as_deref(), Some("node-1"));
     assert!(
@@ -291,27 +327,48 @@ async fn state_and_environment_calls_enable_none_of_them() {
     cookies
         .set(&[Cookie::new("session", "value")])
         .await
-        .unwrap();
+        .expect("set should succeed");
     let _ = cookies.all().await;
     let _ = cookies.header().await;
-    cookies.clear().await.unwrap();
+    cookies.clear().await.expect("clear state");
     for storage in [page.local_storage(), page.session_storage()] {
-        storage.set("key", "value").await.unwrap();
+        storage
+            .set("key", "value")
+            .await
+            .expect("set should succeed");
         let _ = storage.get("key").await;
         let _ = storage.entries().await;
-        storage.remove("key").await.unwrap();
-        storage.clear().await.unwrap();
+        storage
+            .remove("key")
+            .await
+            .expect("entry should exist to remove");
+        storage.clear().await.expect("clear state");
     }
     let emulation = page.emulation();
-    emulation.timezone("Europe/Berlin").await.unwrap();
-    emulation.locale("de-DE").await.unwrap();
-    emulation.geolocation(52.5, 13.4, 10.0).await.unwrap();
+    emulation
+        .timezone("Europe/Berlin")
+        .await
+        .expect("timezone should succeed");
+    emulation
+        .locale("de-DE")
+        .await
+        .expect("locale should succeed");
+    emulation
+        .geolocation(52.5, 13.4, 10.0)
+        .await
+        .expect("geolocation should succeed");
     emulation
         .user_agent("agent/1.0", Some("MacIntel"))
         .await
-        .unwrap();
-    emulation.offline(true).await.unwrap();
-    emulation.offline(false).await.unwrap();
+        .expect("user agent should succeed");
+    emulation
+        .go_offline()
+        .await
+        .expect("go offline should succeed");
+    emulation
+        .go_online()
+        .await
+        .expect("go online should succeed");
     let _ = page.window().bounds().await;
 
     assert!(!mock.calls_to("Network.setCookies").is_empty());
@@ -327,26 +384,29 @@ async fn contexts_interception_and_human_input_enable_none_of_them() {
         json!({ "browserContextId": "CTX2" }),
     );
 
-    let context = browser.new_context().await.unwrap();
-    let in_context = context.new_page_at("example.com").await.unwrap();
+    let context = browser.new_context().await.expect("create browser context");
+    let in_context = context
+        .new_page_at("example.com")
+        .await
+        .expect("new page at should succeed");
     let interception = page
         .intercept(vec![
             Rule::block().resource_type(ResourceType::Image),
             Rule::block().url("*/ads/*"),
         ])
         .await
-        .unwrap();
-    let person = page.human(Behavior::builder().seed(9).build().unwrap());
+        .expect("intercept should succeed");
+    let person = page.human(Behavior::builder().seed(9).build().expect("build instance"));
     person
         .move_to(Point::new(300.0, 200.0), 80.0)
         .await
-        .unwrap();
+        .expect("move to should succeed");
     let _ = page.solve_captcha().await;
-    in_context.close().await.unwrap();
+    in_context.close().await.expect("close handle");
     if let Err(err) = interception.stop().await {
         eprintln!("interception stop after context close: {err}");
     }
-    context.dispose().await.unwrap();
+    context.dispose().await.expect("dispose should succeed");
 
     assert!(!mock.calls_to("Fetch.enable").is_empty());
     assert_nothing_detectable(&mock, "context");
@@ -380,14 +440,14 @@ async fn entering_a_frame_enables_none_of_them_and_sends_one_dom_command() {
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
     mock.fail("Page.createIsolatedWorld", "No frame for given id found");
     mock.reply("Target.attachToTarget", json!({ "sessionId": "S2" }));
     page.locator("iframe#f")
         .locator("#b")
         .type_text("typed")
         .await
-        .unwrap();
+        .expect("type text should succeed");
 
     assert!(!mock.calls_to("Page.createIsolatedWorld").is_empty());
     assert!(!mock.calls_to("Target.attachToTarget").is_empty());
@@ -452,8 +512,8 @@ fn is_test_source_file(path: &Path) -> bool {
 }
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
+    for entry in fs::read_dir(dir).expect("read directory") {
+        let path = entry.expect("entry should succeed").path();
         if path.is_dir() {
             rust_files(&path, found);
         } else if path.extension().is_some_and(|ext| ext == "rs") && !is_test_source_file(&path) {
@@ -537,10 +597,10 @@ fn no_source_file_sends_a_dom_command_except_the_known_ones() {
     for file in files {
         let relative = file
             .strip_prefix(root)
-            .unwrap()
+            .expect("expected prefix should match")
             .to_string_lossy()
             .replace('\\', "/");
-        let found = dom_commands(&fs::read_to_string(&file).unwrap());
+        let found = dom_commands(&fs::read_to_string(&file).expect("read file to string"));
         for method in &found {
             let count = found.iter().filter(|other| *other == method).count();
             let allowed = KNOWN_DOM_SENDERS
@@ -567,10 +627,10 @@ fn no_source_file_names_one_of_the_commands_except_the_known_ones() {
     for file in files {
         let relative = file
             .strip_prefix(root)
-            .unwrap()
+            .expect("expected prefix should match")
             .to_string_lossy()
             .replace('\\', "/");
-        let text = fs::read_to_string(&file).unwrap();
+        let text = fs::read_to_string(&file).expect("read file to string");
         for domain in FORBIDDEN {
             let method = format!("{domain}.enable");
             let quoted = format!("\"{method}\"");

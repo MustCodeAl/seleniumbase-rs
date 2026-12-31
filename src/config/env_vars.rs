@@ -886,7 +886,9 @@ mod tests {
         for text in ["true", "TRUE", "1", "yes", "On"] {
             let source = gives("SB_NO_SANDBOX", text);
             assert_eq!(
-                source.switch("SB_NO_SANDBOX").unwrap(),
+                source
+                    .switch("SB_NO_SANDBOX")
+                    .expect("switch should succeed"),
                 Some(true),
                 "{text}"
             );
@@ -894,7 +896,9 @@ mod tests {
         for text in ["false", "0", "no", "OFF"] {
             let source = gives("SB_NO_SANDBOX", text);
             assert_eq!(
-                source.switch("SB_NO_SANDBOX").unwrap(),
+                source
+                    .switch("SB_NO_SANDBOX")
+                    .expect("switch should succeed"),
                 Some(false),
                 "{text}"
             );
@@ -905,12 +909,18 @@ mod tests {
     fn a_blank_value_is_unset_and_a_value_that_is_no_switch_is_refused() {
         for text in ["", "   "] {
             let source = gives("SB_NO_SANDBOX", text);
-            assert_eq!(source.switch("SB_NO_SANDBOX").unwrap(), None, "{text:?}");
+            assert_eq!(
+                source
+                    .switch("SB_NO_SANDBOX")
+                    .expect("switch should succeed"),
+                None,
+                "{text:?}"
+            );
             assert_eq!(source.text("SB_NO_SANDBOX"), None, "{text:?}");
         }
         let error = gives("SB_NO_SANDBOX", "maybe")
             .switch("SB_NO_SANDBOX")
-            .unwrap_err()
+            .expect_err("switch should fail")
             .to_string();
         assert!(error.contains("SB_NO_SANDBOX"), "{error}");
     }
@@ -936,7 +946,7 @@ mod tests {
         let error = figment::Figment::new()
             .merge(source)
             .extract::<Settings>()
-            .unwrap_err();
+            .expect_err("extract should fail");
         assert!(error.to_string().contains("SB_HEADLESS"), "{error}");
     }
 
@@ -1013,7 +1023,10 @@ mod tests {
         // Only names no other test sets, so the tests may run side by side.
         assert_eq!(text("SB_ENV_VARS_TEST_UNSET"), None);
         assert!(list("SB_ENV_VARS_TEST_UNSET").is_empty());
-        assert_eq!(parse::<u16>("SB_ENV_VARS_TEST_UNSET").unwrap(), None);
+        assert_eq!(
+            parse::<u16>("SB_ENV_VARS_TEST_UNSET").expect("parse value"),
+            None
+        );
     }
 
     #[test]

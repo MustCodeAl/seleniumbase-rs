@@ -14,7 +14,7 @@ const PAGE: &str = "data:text/html,<title>Reports</title><h1>Hello</h1>";
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_failing_cdp_test_is_on_the_dashboard_with_the_evidence_of_a_real_page() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = TestRun::open(
         root.path(),
         ReportSettings {
@@ -25,7 +25,7 @@ async fn a_failing_cdp_test_is_on_the_dashboard_with_the_evidence_of_a_real_page
         },
         RunKey::new("sb-reports-chrome"),
     )
-    .unwrap();
+    .expect("open file or resource");
     let fixture = SbCdp::new(Settings {
         browser: seleniumbase_rs::browser::options::BrowserSettings {
             headless: true,
@@ -50,7 +50,7 @@ async fn a_failing_cdp_test_is_on_the_dashboard_with_the_evidence_of_a_real_page
         .await;
     assert!(result.is_err());
 
-    let results = run.snapshot().unwrap().results;
+    let results = run.snapshot().expect("snapshot should succeed").results;
     assert_eq!(results.len(), 1, "{results:?}");
     assert_eq!(results[0].status, TestStatus::Failed);
     let failure = results[0].failure.as_ref().expect("the failure's details");
@@ -62,30 +62,32 @@ async fn a_failing_cdp_test_is_on_the_dashboard_with_the_evidence_of_a_real_page
         "{failure:?}"
     );
     let folder = root.path().join("latest_logs").join(&id);
-    let png = std::fs::read(folder.join("screenshot.png")).unwrap();
+    let png = std::fs::read(folder.join("screenshot.png")).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG"), "a real screenshot");
     assert!(
         std::fs::read_to_string(folder.join("page_source.html"))
-            .unwrap()
+            .expect("read file to string")
             .contains("<h1>Hello</h1>")
     );
-    let info = std::fs::read_to_string(folder.join("basic_test_info.txt")).unwrap();
+    let info =
+        std::fs::read_to_string(folder.join("basic_test_info.txt")).expect("read file to string");
     assert!(info.contains("Last Page: data:text/html"), "{info}");
     assert!(
         info.contains("\r\n") && info.contains("Traceback:"),
         "{info}"
     );
 
-    let ended = run.finalize().unwrap();
+    let ended = run.finalize().expect("finalize should succeed");
     assert_eq!(ended.summary.failed, 1);
     for file in ["dashboard.html", "report.html", "junit.xml"] {
-        let text = std::fs::read_to_string(root.path().join(file)).unwrap();
+        let text = std::fs::read_to_string(root.path().join(file)).expect("read file to string");
         assert!(
             text.contains("a_failing_cdp_test_is_on_the_dashboard"),
             "{file}"
         );
     }
-    let dashboard = std::fs::read_to_string(root.path().join("dashboard.html")).unwrap();
+    let dashboard =
+        std::fs::read_to_string(root.path().join("dashboard.html")).expect("read file to string");
     assert!(dashboard.contains("Test Run Complete"), "{dashboard}");
     assert!(
         !dashboard.contains("http-equiv=\"refresh\""),

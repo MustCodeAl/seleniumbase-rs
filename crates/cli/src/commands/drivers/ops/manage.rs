@@ -181,7 +181,8 @@ pub(crate) fn run_clean(
     }
 
     let keep = if options.all { 0 } else { options.keep };
-    let report = sb_install::clean_downloaded_drivers(&paths.download_dir, keep, options.dry_run)?;
+    let mode = sb_install::CleanMode::from_dry_run(options.dry_run);
+    let report = sb_install::clean_downloaded_drivers(&paths.download_dir, keep, mode)?;
     if report.removed.is_empty() {
         writeln!(
             out,

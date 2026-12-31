@@ -252,7 +252,8 @@ mod tests {
     }
 
     fn run(root: &Path) -> TestRun {
-        TestRun::open(root, ReportSettings::default(), RunKey::new("finalizer")).unwrap()
+        TestRun::open(root, ReportSettings::default(), RunKey::new("finalizer"))
+            .expect("open file or resource")
     }
 
     fn end(outcome: Outcome<'_>) -> AttemptEnd<'_> {
@@ -267,7 +268,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_finalizer_records_how_an_attempt_ended() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let run = run(root.path());
         let error = SeleniumBaseError::assertion_failed("title".to_owned());
         let cases = [
@@ -280,7 +281,7 @@ mod tests {
             finalizer.finish(&end(outcome), &Fake).await;
         }
 
-        let results = run.snapshot().unwrap().results;
+        let results = run.snapshot().expect("snapshot should succeed").results;
         let seen: Vec<(&str, TestStatus)> = results
             .iter()
             .map(|result| (result.name.as_str(), result.status))
@@ -298,7 +299,7 @@ mod tests {
             "{}",
             results[0].duration_secs
         );
-        let failure = results[1].failure.as_ref().unwrap();
+        let failure = results[1].failure.as_ref().expect("expected Some value");
         assert_eq!(failure.url.as_deref(), Some("https://a.test/"));
         assert_eq!(failure.title.as_deref(), Some("A"));
         assert_eq!(results[2].message, "no browser");
@@ -306,11 +307,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_started_test_is_untested_until_its_last_attempt_ends() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let run = run(root.path());
         let finalizer = RunFinalizer::new(run.clone(), TestId::named("f::flaky"));
         finalizer.begin("f.flaky").await;
-        let status = || run.snapshot().unwrap().results[0].status;
+        let status = || run.snapshot().expect("snapshot should succeed").results[0].status;
         assert_eq!(status(), TestStatus::Untested);
 
         let error = SeleniumBaseError::assertion_failed("flaky".to_owned());
@@ -332,12 +333,18 @@ mod tests {
         };
         finalizer.finish(&second, &Fake).await;
         assert_eq!(status(), TestStatus::Passed);
-        assert_eq!(run.snapshot().unwrap().results.len(), 1);
+        assert_eq!(
+            run.snapshot()
+                .expect("snapshot should succeed")
+                .results
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn a_browser_that_did_not_start_ends_the_test_as_failed() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let run = run(root.path());
         let finalizer = RunFinalizer::new(run.clone(), TestId::named("f::no_browser"));
         finalizer.begin("f.no_browser").await;
@@ -347,7 +354,7 @@ mod tests {
         });
         finalizer.launch_failed(&end(Outcome::Failed(&error))).await;
 
-        let results = run.snapshot().unwrap().results;
+        let results = run.snapshot().expect("snapshot should succeed").results;
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].status, TestStatus::Failed);
         assert!(results[0].message.contains("no display"), "{results:?}");
@@ -355,36 +362,45 @@ mod tests {
 
     #[test]
     fn a_test_that_starts_after_the_run_was_finalized_reopens_it() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let run = run(root.path());
-        run.finalize().unwrap();
-        assert!(run.snapshot().unwrap().finished);
-        let recorder = run.start(TestId::named("f::late")).unwrap();
-        assert!(!run.snapshot().unwrap().finished);
-        recorder.finish(&Ok(())).unwrap();
+        run.finalize().expect("finalize should succeed");
+        assert!(run.snapshot().expect("snapshot should succeed").finished);
+        let recorder = run
+            .start(TestId::named("f::late"))
+            .expect("start session or service");
+        assert!(!run.snapshot().expect("snapshot should succeed").finished);
+        recorder.finish(&Ok(())).expect("finish writer");
     }
 
     #[tokio::test]
     async fn the_evidence_the_lifecycle_took_is_linked_not_taken_again() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let run = run(root.path());
         let folder = root.path().join("latest_logs/f.fails");
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("screenshot.png"), b"taken by the lifecycle").unwrap();
+        fs::create_dir_all(&folder).expect("create directory");
+        fs::write(folder.join("screenshot.png"), b"taken by the lifecycle")
+            .expect("write test file");
         let error = SeleniumBaseError::assertion_failed("title".to_owned());
 
         RunFinalizer::new(run.clone(), TestId::named("f::fails"))
             .finish(&end(Outcome::Failed(&error)), &Fake)
             .await;
 
-        let failure = run.snapshot().unwrap().results.remove(0).failure.unwrap();
+        let failure = run
+            .snapshot()
+            .expect("snapshot should succeed")
+            .results
+            .remove(0)
+            .failure
+            .expect("failure should succeed");
         assert_eq!(
             failure.screenshot.as_deref(),
             Some("latest_logs/f.fails/screenshot.png")
         );
         assert_eq!(failure.page_source, None, "there was none");
         assert_eq!(
-            fs::read(folder.join("screenshot.png")).unwrap(),
+            fs::read(folder.join("screenshot.png")).expect("read file bytes"),
             b"taken by the lifecycle"
         );
     }
@@ -397,7 +413,7 @@ mod tests {
 
         use crate::storage::ResultStore;
 
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let report = ReportSettings {
             with_db_reporting: true,
             dash_title: Some("Fixture_DB".to_owned()),
@@ -407,7 +423,7 @@ mod tests {
         };
         let finalizer = ResultStoreFinalizer::open(&report, root.path(), TestId::named("f::flaky"))
             .await
-            .unwrap()
+            .expect("open file or resource")
             .expect("with_db_reporting is on");
 
         let error = SeleniumBaseError::assertion_failed("transient".to_owned());
@@ -426,13 +442,16 @@ mod tests {
 
         let store = ResultStore::open(root.path().join("db/fixture.db"))
             .await
-            .unwrap();
-        let runs = store.runs(5).await.unwrap();
+            .expect("open file or resource");
+        let runs = store.runs(5).await.expect("runs should succeed");
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].label, "Fixture DB");
         assert_eq!(runs[0].environment, "staging");
         assert_eq!((runs[0].passed, runs[0].failed), (1, 0));
-        let results = store.results(runs[0].id).await.unwrap();
+        let results = store
+            .results(runs[0].id)
+            .await
+            .expect("results should succeed");
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].name, "f::flaky");
     }

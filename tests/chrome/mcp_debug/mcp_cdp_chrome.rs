@@ -100,7 +100,7 @@ async fn started(output_dir: &Path) -> (Host<Cdp>, String) {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn the_devtools_endpoint_leads_to_the_browser_the_server_drives() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _base) = started(dir.path()).await;
 
     let endpoint = json_of(&host, "get_devtools_endpoint", json!({})).await;
@@ -126,13 +126,23 @@ async fn the_devtools_endpoint_leads_to_the_browser_the_server_drives() {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_model_can_fill_a_form_read_the_page_and_check_the_result() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, base) = started(dir.path()).await;
 
     let info = json_of(&host, "get_page_info", json!({})).await;
     assert_eq!(info["title"], "MCP Fixture");
-    assert!(info["url"].as_str().unwrap().starts_with(&base));
-    assert!(info["user_agent"].as_str().unwrap().contains("Chrome"));
+    assert!(
+        info["url"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .starts_with(&base)
+    );
+    assert!(
+        info["user_agent"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("Chrome")
+    );
 
     text_of(
         &host,
@@ -202,7 +212,7 @@ async fn a_model_can_fill_a_form_read_the_page_and_check_the_result() {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn tabs_cookies_and_saved_pages_work_end_to_end() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, base) = started(dir.path()).await;
 
     // A second tab, then back to the first by number.
@@ -213,7 +223,12 @@ async fn tabs_cookies_and_saved_pages_work_end_to_end() {
     )
     .await;
     let tabs = json_of(&host, "manage_tabs", json!({})).await;
-    assert_eq!(tabs.as_array().unwrap().len(), 2);
+    assert_eq!(
+        tabs.as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        2
+    );
     text_of(
         &host,
         "manage_tabs",
@@ -232,7 +247,7 @@ async fn tabs_cookies_and_saved_pages_work_end_to_end() {
         json_of(&host, "manage_tabs", json!({}))
             .await
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .len(),
         1
     );
@@ -268,11 +283,12 @@ async fn tabs_cookies_and_saved_pages_work_end_to_end() {
     )
     .await;
     text_of(&host, "save_page", json!({ "format": "pdf" })).await;
-    let png = std::fs::read(dir.path().join("screenshot.png")).unwrap();
+    let png = std::fs::read(dir.path().join("screenshot.png")).expect("read file bytes");
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
-    let html = std::fs::read_to_string(dir.path().join("pages").join("page_source.html")).unwrap();
+    let html = std::fs::read_to_string(dir.path().join("pages").join("page_source.html"))
+        .expect("read file to string");
     assert!(html.contains("<h1 id=\"title\">Welcome</h1>"));
-    let pdf = std::fs::read(dir.path().join("page.pdf")).unwrap();
+    let pdf = std::fs::read(dir.path().join("page.pdf")).expect("read file bytes");
     assert!(pdf.starts_with(b"%PDF"));
 
     text_of(&host, "close_browser", json!({})).await;
@@ -282,7 +298,7 @@ async fn tabs_cookies_and_saved_pages_work_end_to_end() {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn solving_a_captcha_clicks_where_the_checkbox_is_with_a_trusted_event() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _base) = started(dir.path()).await;
 
     let answer = text_of(&host, "solve_captcha", json!({})).await;
@@ -297,8 +313,8 @@ async fn solving_a_captcha_clicks_where_the_checkbox_is_with_a_trusted_event() {
         json!({ "expression": "window.hit" }),
     )
     .await;
-    let x = hit[0].as_i64().unwrap();
-    let y = hit[1].as_i64().unwrap();
+    let x = hit[0].as_i64().expect("JSON value should be i64");
+    let y = hit[1].as_i64().expect("JSON value should be i64");
     // A person does not hit the same pixel twice: within a few pixels of the checkbox.
     assert!((x - 28).abs() <= 6, "pressed {x}px from the left edge");
     assert!((y - 33).abs() <= 6, "pressed {y}px from the top edge");

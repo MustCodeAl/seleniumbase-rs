@@ -323,7 +323,7 @@ mod tests {
                 serde_json::from_value(json!({ "plugins": ["tor"] })).expect("object args"),
             )
             .await
-            .unwrap_err();
+            .expect_err("invalid JSON value should fail");
         assert!(
             matches!(&unenabled, ToolError::InvalidArgument { name, .. } if name == "plugins"),
             "{unenabled:?}"
@@ -336,7 +336,7 @@ mod tests {
                 serde_json::from_value(json!({ "plugins": "shield" })).expect("object args"),
             )
             .await
-            .unwrap_err();
+            .expect_err("invalid JSON value should fail");
         assert!(
             matches!(&wrong_type, ToolError::InvalidArgument { name, .. } if name == "plugins"),
             "{wrong_type:?}"
@@ -363,7 +363,7 @@ mod tests {
                 serde_json::from_value(json!({ "browser": "firefox" })).expect("object args"),
             )
             .await
-            .unwrap_err();
+            .expect_err("invalid JSON value should fail");
         assert!(
             matches!(&firefox, ToolError::InvalidArgument { name, .. } if name == "browser"),
             "{firefox:?}"
@@ -376,7 +376,7 @@ mod tests {
                     .expect("object args"),
             )
             .await
-            .unwrap_err();
+            .expect_err("invalid JSON value should fail");
         assert!(
             matches!(&conflict, ToolError::InvalidArgument { name, .. } if name == "use_chromium"),
             "{conflict:?}"

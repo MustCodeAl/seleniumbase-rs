@@ -158,7 +158,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&seen);
         let sink = ProgressSink::new(move |update| {
-            log.lock().unwrap().push(update);
+            log.lock().expect("acquire mutex lock").push(update);
             std::future::ready(Ok::<(), String>(()))
         });
         (Progress::new(sink), seen)
@@ -171,7 +171,7 @@ mod tests {
         progress.report(0, Some(2), "launching").await;
         progress.report(1, Some(2), "ready").await;
 
-        let seen = seen.lock().unwrap();
+        let seen = seen.lock().expect("acquire mutex lock");
         assert_eq!(seen.len(), 2);
         assert_eq!(
             seen[0],
@@ -195,7 +195,7 @@ mod tests {
 
         let messages: Vec<_> = seen
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .iter()
             .map(|update| update.message.clone())
             .collect();
@@ -210,7 +210,7 @@ mod tests {
         progress.report(1, None, "x").await;
         other.report(1, None, "y").await;
 
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().expect("acquire mutex lock").len(), 1);
     }
 
     #[tokio::test]

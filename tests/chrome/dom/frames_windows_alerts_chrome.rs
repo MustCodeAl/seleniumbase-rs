@@ -124,7 +124,9 @@ async fn on_the_top_page() -> BaseCase {
         .await
         .expect("connect to browser");
     sb.open(&format!("{base}/")).await.expect("open the page");
-    sb.set_timeout(3).await.expect("a short wait");
+    sb.set_timeout(std::time::Duration::from_secs(3))
+        .await
+        .expect("a short wait");
     sb
 }
 
@@ -145,42 +147,67 @@ async fn a_frame_is_entered_by_id_name_selector_or_position() {
         .await
         .expect("a frame is entered by its id");
     assert_eq!(who(&sb).await, "by-id");
-    sb.switch_to_default_content().await.unwrap();
-    assert!(sb.is_element_present("#top").await.unwrap());
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     // A frame with a name and no id.
     sb.switch_to_frame("by-name")
         .await
         .expect("a frame is entered by its name");
     assert_eq!(who(&sb).await, "by-name");
-    sb.switch_to_default_content().await.unwrap();
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     // A selector, and a frame inside it, by its id.
     sb.switch_to_frame("iframe.card")
         .await
         .expect("a frame is entered by a selector");
-    assert_eq!(sb.text("#outer").await.unwrap(), "Outer");
+    assert_eq!(
+        sb.text("#outer").await.expect("read HTTP response text"),
+        "Outer"
+    );
     sb.switch_to_frame("nested")
         .await
         .expect("a frame inside a frame");
     assert_eq!(who(&sb).await, "nested");
-    sb.switch_to_parent_frame().await.unwrap();
-    assert_eq!(sb.text("#outer").await.unwrap(), "Outer");
-    sb.switch_to_default_content().await.unwrap();
+    sb.switch_to_parent_frame()
+        .await
+        .expect("switch to parent frame should succeed");
+    assert_eq!(
+        sb.text("#outer").await.expect("read HTTP response text"),
+        "Outer"
+    );
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     // An XPath selector.
     sb.switch_to_frame("//iframe[@title='Card']")
         .await
         .expect("a frame is entered by an XPath selector");
-    assert_eq!(sb.text("#outer").await.unwrap(), "Outer");
-    sb.switch_to_default_content().await.unwrap();
+    assert_eq!(
+        sb.text("#outer").await.expect("read HTTP response text"),
+        "Outer"
+    );
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     // A position: the first frame of the document.
     sb.switch_to_frame(0)
         .await
         .expect("a frame is entered by its position");
     assert_eq!(who(&sb).await, "by-id");
-    sb.switch_to_default_content().await.unwrap();
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     sb.quit().await.expect("the browser closes");
 }
@@ -198,20 +225,28 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
          f.id = 'late'; f.src = '/inner?who=late'; document.body.appendChild(f); }, 700);",
     )
     .await
-    .unwrap();
+    .expect("execute script");
     sb.switch_to_frame("late")
         .await
         .expect("the call waits for the frame");
     assert_eq!(who(&sb).await, "late");
-    sb.switch_to_default_content().await.unwrap();
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     // A hidden frame: found by its id, but a selector waits for it to be shown
     // unless `invisible` says it may stay hidden.
     sb.switch_to_frame("hidden-one")
         .await
         .expect("an id needs no display");
-    assert!(sb.is_element_present("#who").await.unwrap());
-    sb.switch_to_default_content().await.unwrap();
+    assert!(
+        sb.is_element_present("#who")
+            .await
+            .expect("is element present should succeed")
+    );
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
     let error = sb
         .switch_to_frame("iframe#hidden-one")
         .timeout(Duration::from_secs(1))
@@ -225,7 +260,9 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
         .invisible(true)
         .await
         .expect("a hidden frame may be entered when told so");
-    sb.switch_to_default_content().await.unwrap();
+    sb.switch_to_default_content()
+        .await
+        .expect("switch to default content should succeed");
 
     // A frame that is not there, and a position that is not there.
     for missing in ["nothing-here", "iframe#nothing-here"] {
@@ -248,7 +285,11 @@ async fn a_frame_is_waited_for_and_a_hidden_or_missing_one_is_reported() {
         matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
     );
-    assert!(sb.is_element_present("#top").await.unwrap());
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     sb.quit().await.expect("the browser closes");
 }
@@ -268,7 +309,9 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
         .expect("the frame is entered");
     assert_eq!(inside, "by-id");
     assert!(
-        sb.is_element_present("#top").await.unwrap(),
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed"),
         "the block ended in the top document"
     );
 
@@ -286,7 +329,11 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
         })
         .await
         .expect("both frames are entered");
-    assert!(sb.is_element_present("#top").await.unwrap());
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     // A block that fails leaves the frame too, and its error comes back.
     let error = sb
@@ -300,7 +347,9 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
         .expect_err("the block fails");
     assert!(error.to_string().contains("the step failed"), "{error}");
     assert!(
-        sb.is_element_present("#top").await.unwrap(),
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed"),
         "a failed block also ended in the top document"
     );
 
@@ -327,42 +376,73 @@ async fn frame_switch_runs_in_the_frame_and_leaves_it_after() {
 async fn a_window_is_entered_by_position_or_handle_and_waited_for() {
     let _guard = BROWSER_LOCK.lock().await;
     let mut sb = on_the_top_page().await;
-    let first = sb.current_window_handle().await.unwrap();
+    let first = sb
+        .current_window_handle()
+        .await
+        .expect("current window handle should succeed");
 
-    sb.click("#open-second").await.unwrap();
+    sb.click("#open-second").await.expect("click element");
     // The newest window, as `switch_to_window(-1)` in Python.
     sb.switch_to_window(-1)
         .await
         .expect("the newest window is entered");
-    assert_eq!(sb.text("#second").await.unwrap(), "Opened");
-    let second = sb.current_window_handle().await.unwrap();
+    assert_eq!(
+        sb.text("#second").await.expect("read HTTP response text"),
+        "Opened"
+    );
+    let second = sb
+        .current_window_handle()
+        .await
+        .expect("current window handle should succeed");
     assert_ne!(second, first);
 
     // The first window, as `switch_to_window(0)`.
     sb.switch_to_window(0)
         .await
         .expect("the first window is entered");
-    assert_eq!(sb.current_window_handle().await.unwrap(), first);
-    assert!(sb.is_element_present("#top").await.unwrap());
+    assert_eq!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first
+    );
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     // A handle, and the one before the newest.
     sb.switch_to_window(second.as_str())
         .await
         .expect("a window is entered by its handle");
-    assert_eq!(sb.current_window_handle().await.unwrap(), second);
+    assert_eq!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        second
+    );
     sb.switch_to_window(-2)
         .await
         .expect("-2 is the window before the newest");
-    assert_eq!(sb.current_window_handle().await.unwrap(), first);
+    assert_eq!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first
+    );
 
     // A window that opens a moment later is waited for.
     sb.execute_script("setTimeout(function () { window.open('/second?label=Late'); }, 600);")
         .await
-        .unwrap();
+        .expect("execute script");
     sb.switch_to_window(2)
         .await
         .expect("the call waits for the third window");
-    assert_eq!(sb.text("#second").await.unwrap(), "Late");
+    assert_eq!(
+        sb.text("#second").await.expect("read HTTP response text"),
+        "Late"
+    );
 
     // A window that is not there.
     let error = sb
@@ -390,32 +470,46 @@ async fn switch_to_alert_waits_for_the_alert_and_gives_it_back() {
         "setTimeout(function () { window.answer = window.prompt('My Prompt', 'default'); }, 400);",
     )
     .await
-    .unwrap();
+    .expect("execute script");
     let alert = sb
         .switch_to_alert()
         .await
         .expect("the call waits for the alert");
-    assert_eq!(alert.text().await.unwrap(), "My Prompt");
-    alert.send_keys("typed").await.unwrap();
-    alert.accept().await.unwrap();
-    assert!(!sb.is_alert_present().await.unwrap());
     assert_eq!(
-        sb.execute_script("return window.answer;").await.unwrap(),
+        alert.text().await.expect("read HTTP response text"),
+        "My Prompt"
+    );
+    alert.send_keys("typed").await.expect("send keys");
+    alert.accept().await.expect("accept incoming connection");
+    assert!(
+        !sb.is_alert_present()
+            .await
+            .expect("is alert present should succeed")
+    );
+    assert_eq!(
+        sb.execute_script("return window.answer;")
+            .await
+            .expect("execute script"),
         serde_json::json!("typed")
     );
 
     // A confirm box that is dismissed: Cancel answers false.
     sb.execute_script("setTimeout(function () { window.sure = window.confirm('Sure?'); }, 300);")
         .await
-        .unwrap();
+        .expect("execute script");
     let alert = sb
         .switch_to_alert()
         .await
         .expect("the confirm box is there");
-    assert_eq!(alert.text().await.unwrap(), "Sure?");
-    alert.dismiss().await.unwrap();
     assert_eq!(
-        sb.execute_script("return window.sure;").await.unwrap(),
+        alert.text().await.expect("read HTTP response text"),
+        "Sure?"
+    );
+    alert.dismiss().await.expect("dismiss should succeed");
+    assert_eq!(
+        sb.execute_script("return window.sure;")
+            .await
+            .expect("execute script"),
         serde_json::json!(false)
     );
 
@@ -423,11 +517,22 @@ async fn switch_to_alert_waits_for_the_alert_and_gives_it_back() {
     // gives the alert too.
     sb.execute_script("setTimeout(function () { window.alert('Hello'); }, 300);")
         .await
-        .unwrap();
-    let alert = sb.wait_for_and_switch_to_alert(5).await.unwrap();
-    assert_eq!(sb.alert_text().await.unwrap(), "Hello");
-    assert_eq!(alert.text().await.unwrap(), "Hello");
-    sb.accept_alert().await.unwrap();
+        .expect("execute script");
+    let alert = sb
+        .wait_for_and_switch_to_alert(Duration::from_secs(5))
+        .await
+        .expect("wait for and switch to alert should succeed");
+    assert_eq!(
+        sb.alert_text().await.expect("alert text should succeed"),
+        "Hello"
+    );
+    assert_eq!(
+        alert.text().await.expect("read HTTP response text"),
+        "Hello"
+    );
+    sb.accept_alert()
+        .await
+        .expect("accept alert should succeed");
 
     // No alert: the call waits for its timeout and says so.
     let error = sb

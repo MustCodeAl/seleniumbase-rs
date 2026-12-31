@@ -221,7 +221,7 @@ fn schema_of<S: Send + 'static>(host: &Host<S>, tool: &str) -> Value {
 
 #[test_log::test(tokio::test)]
 async fn a_snapshot_is_a_compact_tree_with_refs_and_structured_content() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
 
@@ -238,12 +238,13 @@ async fn a_snapshot_is_a_compact_tree_with_refs_and_structured_content() {
     assert_eq!(nodes[3]["checked"], true);
     assert_eq!(nodes[4]["enabled"], false);
     assert!(nodes[1]["frame"].is_null());
-    conforms(&schema_of(&host, "page_snapshot"), &data, "page_snapshot").unwrap();
+    conforms(&schema_of(&host, "page_snapshot"), &data, "page_snapshot")
+        .expect("conforms should succeed");
 }
 
 #[test_log::test(tokio::test)]
 async fn the_bounds_and_the_scope_reach_the_page_script() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
 
@@ -269,7 +270,7 @@ async fn the_bounds_and_the_scope_reach_the_page_script() {
 
 #[test_log::test(tokio::test)]
 async fn out_of_range_bounds_and_a_scope_that_matches_nothing_are_argument_errors() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(
         &mock,
@@ -284,7 +285,9 @@ async fn out_of_range_bounds_and_a_scope_that_matches_nothing_are_argument_error
         ("extract_links", json!({ "limit": 2001 }), "limit"),
         ("page_snapshot", json!({ "scope": "#none" }), "scope"),
     ] {
-        let error = call(&host, tool, arguments).await.unwrap_err();
+        let error = call(&host, tool, arguments)
+            .await
+            .expect_err("call task should fail");
         assert!(
             matches!(&error, ToolError::InvalidArgument { name: found, .. } if found == name),
             "{tool} {name}: {error}"
@@ -294,7 +297,7 @@ async fn out_of_range_bounds_and_a_scope_that_matches_nothing_are_argument_error
 
 #[test_log::test(tokio::test)]
 async fn a_snapshot_marks_what_cuts_it_short() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |_| {
         json!({
@@ -319,7 +322,7 @@ async fn a_snapshot_marks_what_cuts_it_short() {
 
 #[test_log::test(tokio::test)]
 async fn a_ref_in_a_selector_argument_reaches_the_tool_as_the_selector() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
     both(&host, "page_snapshot", json!({})).await;
@@ -359,7 +362,7 @@ async fn a_ref_in_a_selector_argument_reaches_the_tool_as_the_selector() {
 
 #[test_log::test(tokio::test)]
 async fn a_ref_whose_element_changed_is_refused_with_what_it_is_now() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
     both(&host, "page_snapshot", json!({})).await;
@@ -372,7 +375,7 @@ async fn a_ref_whose_element_changed_is_refused_with_what_it_is_now() {
 
     let error = call(&host, "click_element", json!({ "selector": "ref=e2" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "selector"),
@@ -389,7 +392,7 @@ async fn a_ref_whose_element_changed_is_refused_with_what_it_is_now() {
 
 #[test_log::test(tokio::test)]
 async fn a_ref_whose_element_is_gone_and_a_moved_page_are_told_apart() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
     both(&host, "page_snapshot", json!({})).await;
@@ -404,7 +407,7 @@ async fn a_ref_whose_element_is_gone_and_a_moved_page_are_told_apart() {
         json!({ "selector": "ref=e3", "text": "x" }),
     )
     .await
-    .unwrap_err()
+    .expect_err("call task should fail")
     .to_string();
 
     assert!(
@@ -423,18 +426,18 @@ async fn a_ref_whose_element_is_gone_and_a_moved_page_are_told_apart() {
 
 #[test_log::test(tokio::test)]
 async fn an_unknown_ref_names_the_refs_there_are() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     login_script(&mock);
 
     let none = call(&host, "click_element", json!({ "selector": "ref=e1" }))
         .await
-        .unwrap_err()
+        .expect_err("call task should fail")
         .to_string();
     both(&host, "page_snapshot", json!({})).await;
     let unknown = call(&host, "click_element", json!({ "selector": "ref=e9" }))
         .await
-        .unwrap_err()
+        .expect_err("call task should fail")
         .to_string();
 
     assert!(
@@ -449,7 +452,7 @@ async fn an_unknown_ref_names_the_refs_there_are() {
 
 #[test_log::test(tokio::test)]
 async fn every_selector_argument_may_be_a_ref_and_a_new_snapshot_replaces_the_refs() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |op| match op {
         "snapshot" => login_page(),
@@ -470,7 +473,7 @@ async fn every_selector_argument_may_be_a_ref_and_a_new_snapshot_replaces_the_re
     // The second snapshot is number 2; its refs are the ones that count now.
     let error = call(&host, "click_element", json!({ "selector": "ref=e9" }))
         .await
-        .unwrap_err()
+        .expect_err("call task should fail")
         .to_string();
     assert!(
         error.contains("the last snapshot (2) has e1..e5"),
@@ -480,7 +483,7 @@ async fn every_selector_argument_may_be_a_ref_and_a_new_snapshot_replaces_the_re
 
 #[test_log::test(tokio::test)]
 async fn a_ref_inside_nested_shadow_roots_is_verified_and_resolved_on_pure_cdp() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |op| match op {
         "snapshot" => json!({
@@ -551,7 +554,7 @@ async fn a_ref_inside_nested_shadow_roots_is_verified_and_resolved_on_pure_cdp()
 
 #[test_log::test(tokio::test)]
 async fn page_text_is_the_text_and_the_facts_about_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |op| match op {
         "text" => json!({
@@ -572,7 +575,8 @@ async fn page_text_is_the_text_and_the_facts_about_it() {
     assert_eq!(data["source"], "main");
     assert_eq!(data["total_chars"], 160);
     assert!(data.get("text").is_none(), "the text is not sent twice");
-    conforms(&schema_of(&host, "read_page_text"), &data, "read_page_text").unwrap();
+    conforms(&schema_of(&host, "read_page_text"), &data, "read_page_text")
+        .expect("conforms should succeed");
     let expressions = ops(&mock);
     assert!(
         expressions[0].contains("\"max_chars\":1000"),
@@ -583,7 +587,7 @@ async fn page_text_is_the_text_and_the_facts_about_it() {
 
 #[test_log::test(tokio::test)]
 async fn links_are_listed_with_refs_and_without_their_selectors() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |op| match op {
         "links" => json!({
@@ -608,11 +612,12 @@ async fn links_are_listed_with_refs_and_without_their_selectors() {
     assert_eq!(data["links"][0]["ref"], "e1");
     assert!(data["links"][0].get("selector").is_none());
     assert!(data["links"][1].get("ref").is_none());
-    conforms(&schema_of(&host, "extract_links"), &data, "extract_links").unwrap();
+    conforms(&schema_of(&host, "extract_links"), &data, "extract_links")
+        .expect("conforms should succeed");
     let error = call(&host, "click_element", json!({ "selector": "ref=e1" }))
         .await
         .map(|_| ())
-        .unwrap_err();
+        .expect_err("map should fail");
     assert!(
         !error.to_string().contains("unknown ref"),
         "the link's ref is in the table: {error}"
@@ -621,7 +626,7 @@ async fn links_are_listed_with_refs_and_without_their_selectors() {
 
 #[test_log::test(tokio::test)]
 async fn tables_and_forms_are_data_with_refs_that_continue_the_numbering() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_page(&mock, |op| match op {
         "tables" => json!({
@@ -676,8 +681,9 @@ async fn tables_and_forms_are_data_with_refs_that_continue_the_numbering() {
         &tables,
         "extract_tables",
     )
-    .unwrap();
-    conforms(&schema_of(&host, "extract_forms"), &forms, "extract_forms").unwrap();
+    .expect("conforms should succeed");
+    conforms(&schema_of(&host, "extract_forms"), &forms, "extract_forms")
+        .expect("conforms should succeed");
 }
 
 // ----------------------------------------------------------------------
@@ -686,7 +692,7 @@ async fn tables_and_forms_are_data_with_refs_that_continue_the_numbering() {
 
 #[test]
 fn every_declared_output_schema_is_an_object_whose_required_fields_exist() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let settings = || Settings::new(dir.path());
     let mut declared = 0;
     for tools in [
@@ -723,7 +729,7 @@ fn every_declared_output_schema_is_an_object_whose_required_fields_exist() {
 
 #[test]
 fn the_page_tools_are_on_every_browser_server_and_marked_untrusted() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let settings = || Settings::new(dir.path());
     let page_tools = [
         "page_snapshot",

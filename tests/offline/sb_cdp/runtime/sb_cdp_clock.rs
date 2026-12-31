@@ -10,7 +10,13 @@ use serde_json::json;
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 #[test_log::test(tokio::test)]
@@ -18,9 +24,12 @@ async fn install_pause_and_resume_send_expected_virtual_time_policies() {
     let (page, mock) = page().await;
     let clock = page.clock();
 
-    clock.install(Some(1_700_000_000_000)).await.unwrap();
-    clock.pause().await.unwrap();
-    clock.resume().await.unwrap();
+    clock
+        .install(Some(1_700_000_000_000))
+        .await
+        .expect("install item");
+    clock.pause().await.expect("pause should succeed");
+    clock.resume().await.expect("resume from checkpoint");
 
     let calls = mock.calls_to("Emulation.setVirtualTimePolicy");
     assert_eq!(calls.len(), 3);
@@ -42,7 +51,10 @@ async fn fast_forward_and_step_by_wait_for_budget_expired() {
         Ok(json!({}))
     });
 
-    clock.step_by(Duration::from_millis(250), 2).await.unwrap();
+    clock
+        .step_by(Duration::from_millis(250), 2)
+        .await
+        .expect("step by should succeed");
 
     let calls = mock.calls_to("Emulation.setVirtualTimePolicy");
     assert_eq!(calls.len(), 2);
@@ -72,7 +84,10 @@ async fn set_policy_returns_virtual_time_ticks_base_and_now_ms_reads_date() {
             None,
         )
         .await
-        .unwrap();
+        .expect("set policy should succeed");
     assert_eq!(base, Some(1_700_000_000_500.0));
-    assert_eq!(clock.now_ms().await.unwrap(), 1_700_000_001_234);
+    assert_eq!(
+        clock.now_ms().await.expect("now ms should succeed"),
+        1_700_000_001_234
+    );
 }

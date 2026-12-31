@@ -182,12 +182,12 @@ fn generated_rust_test_is_syntactically_valid() {
 
 #[test]
 fn save_recording_as_test_creates_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = sample_recorder()
         .save_recording_as_test(dir.path(), "sample_test")
-        .unwrap();
+        .expect("save recording as test should succeed");
     assert!(path.exists());
-    let content = std::fs::read_to_string(&path).unwrap();
+    let content = std::fs::read_to_string(&path).expect("read file to string");
     assert!(content.contains("async fn sample_test()"));
 }
 
@@ -256,8 +256,9 @@ fn recorder_session_tracks_actions() {
 #[test]
 fn recorder_session_json_round_trips() {
     let session = sample_session();
-    let json = session.to_json().unwrap();
-    let parsed = RecorderSession::parse_json(&json).unwrap();
+    let json = session.to_json().expect("convert to JSON");
+    let parsed =
+        RecorderSession::parse_json(&json).expect("RecorderSession::parse_json should succeed");
     assert_eq!(parsed.len(), 4);
     assert_eq!(
         parsed[2].command.value().as_deref(),
@@ -268,7 +269,8 @@ fn recorder_session_json_round_trips() {
 #[test]
 fn recorder_session_parses_wrapped_json() {
     let raw = r#"{"actions":[{"name":"goto","target":"https://example.com"}]}"#;
-    let parsed = RecorderSession::parse_json(raw).unwrap();
+    let parsed =
+        RecorderSession::parse_json(raw).expect("RecorderSession::parse_json should succeed");
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].command.name(), "goto");
     assert_eq!(parsed[0].timestamp_ms, 0);
@@ -287,7 +289,8 @@ fn a_recording_saved_before_commands_were_typed_loads_and_saves_the_same_json() 
         {"name":"click","target":null,"value":null,"timestamp_ms":1004},
         {"name":"sleep","target":null,"value":"soon","timestamp_ms":1005}
     ]"##;
-    let actions = RecorderSession::parse_json(saved).unwrap();
+    let actions =
+        RecorderSession::parse_json(saved).expect("RecorderSession::parse_json should succeed");
     assert_eq!(actions.len(), 6);
     assert!(matches!(actions[0].command, RecordedCommand::Goto { .. }));
     assert!(matches!(
@@ -312,14 +315,14 @@ fn a_recording_saved_before_commands_were_typed_loads_and_saves_the_same_json() 
 
     let again = RecorderSession::from_actions(actions.clone())
         .to_json()
-        .unwrap();
-    let wanted: serde_json::Value = serde_json::from_str(saved).unwrap();
-    let written: serde_json::Value = serde_json::from_str(&again).unwrap();
+        .expect("convert to JSON");
+    let wanted: serde_json::Value = serde_json::from_str(saved).expect("parse JSON string");
+    let written: serde_json::Value = serde_json::from_str(&again).expect("parse JSON string");
     assert_eq!(written, wanted, "saving gives back what was loaded");
     // The same list read from YAML is the same list.
     let from_yaml =
         RecorderSession::parse_yaml(&RecorderSession::from_actions(actions.clone()).to_yaml())
-            .unwrap();
+            .expect("RecorderSession::parse_yaml should succeed");
     assert_eq!(
         from_yaml
             .iter()
@@ -349,17 +352,24 @@ fn recorder_session_emits_yaml() {
 
 #[test]
 fn recorder_session_saves_json_and_yaml() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let session = sample_session();
 
     let json_path = session
         .save(&dir.path().join("nested").join("actions.json"))
-        .unwrap();
+        .expect("save state or data");
     assert!(json_path.exists());
-    assert_eq!(RecorderSession::load_json(&json_path).unwrap().len(), 4);
+    assert_eq!(
+        RecorderSession::load_json(&json_path)
+            .expect("RecorderSession::load_json should succeed")
+            .len(),
+        4
+    );
 
-    let yaml_path = session.save(&dir.path().join("actions.yaml")).unwrap();
-    let yaml = std::fs::read_to_string(&yaml_path).unwrap();
+    let yaml_path = session
+        .save(&dir.path().join("actions.yaml"))
+        .expect("save state or data");
+    let yaml = std::fs::read_to_string(&yaml_path).expect("read file to string");
     assert!(yaml.starts_with("- name: \"goto\""));
 }
 
@@ -420,8 +430,8 @@ fn replay_report_counts_results() {
 /// (`self` left out), read from the source of every `impl BaseCase`.
 fn basecase_methods() -> std::collections::HashMap<String, Vec<String>> {
     fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
+        for entry in std::fs::read_dir(dir).expect("read directory") {
+            let path = entry.expect("entry should succeed").path();
             if path.is_dir() {
                 rust_files(&path, found);
             } else if path.extension().is_some_and(|ext| ext == "rs") {
@@ -479,7 +489,7 @@ fn basecase_methods() -> std::collections::HashMap<String, Vec<String>> {
     );
     let mut methods = std::collections::HashMap::new();
     for file in files {
-        let source = std::fs::read_to_string(&file).unwrap();
+        let source = std::fs::read_to_string(&file).expect("read file to string");
         // A file that is only part of an item (none today) is skipped.
         let Ok(syntax) = syn::parse_file(&source) else {
             continue;
@@ -568,8 +578,36 @@ fn literal_kind(expr: &syn::Expr) -> &'static str {
         },
         // A negative number is a unary minus on a literal.
         syn::Expr::Unary(unary) => literal_kind(&unary.expr),
+        syn::Expr::Call(call) if is_duration_expr(&call.func) => "Duration",
+        syn::Expr::Path(path) if is_duration_zero_path(&path.path) => "Duration",
         _ => "other",
     }
+}
+
+fn is_duration_expr(expr: &syn::Expr) -> bool {
+    let syn::Expr::Path(path) = expr else {
+        return false;
+    };
+    let segments: Vec<_> = path
+        .path
+        .segments
+        .iter()
+        .map(|s| s.ident.to_string())
+        .collect();
+    matches!(
+        segments.as_slice(),
+        [.., owner, ctor]
+            if owner == "Duration"
+                && matches!(
+                    ctor.as_str(),
+                    "from_secs" | "from_millis" | "from_micros" | "from_nanos" | "from_secs_f64"
+                )
+    )
+}
+
+fn is_duration_zero_path(path: &syn::Path) -> bool {
+    let segments: Vec<_> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+    matches!(segments.as_slice(), [.., owner, item] if owner == "Duration" && item == "ZERO")
 }
 
 fn calls_in(script: &str) -> Vec<&str> {
@@ -638,6 +676,7 @@ fn every_generated_call_is_a_basecase_method_taking_those_arguments() {
 
                 "&Cookie" => matches!(argument, syn::Expr::Reference(_)),
 
+                "Duration" => kind == "Duration",
                 "bool" => kind == "bool",
                 _ => false,
             };
@@ -693,19 +732,19 @@ fn what_a_recorder_session_records_is_what_the_generator_turns_into_code() {
     // `goto` is a call of its own, as Python's recorder writes it;
     // `navigate` is another name for `open`.
     assert_eq!(
-        call("goto", Some("https://example.com"), None).unwrap(),
+        call("goto", Some("https://example.com"), None).expect("invoke call"),
         "sb.goto(\"https://example.com\").await?;"
     );
     assert_eq!(
-        call("navigate", Some("https://example.com"), None).unwrap(),
+        call("navigate", Some("https://example.com"), None).expect("invoke call"),
         "sb.open(\"https://example.com\").await?;"
     );
     assert_eq!(
-        call("type", Some("#q"), Some("rust")).unwrap(),
+        call("type", Some("#q"), Some("rust")).expect("invoke call"),
         "sb.type_text(\"#q\", \"rust\").await?;"
     );
     assert_eq!(
-        call("select_option_by_value", Some("#c"), Some("us")).unwrap(),
+        call("select_option_by_value", Some("#c"), Some("us")).expect("invoke call"),
         "sb.select_option_by_value(\"#c\", \"us\").await?;"
     );
 }
@@ -713,15 +752,15 @@ fn what_a_recorder_session_records_is_what_the_generator_turns_into_code() {
 #[test]
 fn the_actions_basecase_records_are_generated_with_the_arguments_it_recorded() {
     assert_eq!(
-        call("open_new_tab", Some("https://example.com/x"), None).unwrap(),
+        call("open_new_tab", Some("https://example.com/x"), None).expect("invoke call"),
         "sb.open_new_tab_url(\"https://example.com/x\").await?;"
     );
     assert_eq!(
-        call("open_new_tab", None, None).unwrap(),
+        call("open_new_tab", None, None).expect("invoke call"),
         "sb.open_new_tab().await?;"
     );
     assert_eq!(
-        call("click_with_offset", Some("#a"), Some("10, -4")).unwrap(),
+        call("click_with_offset", Some("#a"), Some("10, -4")).expect("invoke call"),
         "sb.click_with_offset(\"#a\", 10, -4).await?;"
     );
     assert_eq!(
@@ -730,15 +769,15 @@ fn the_actions_basecase_records_are_generated_with_the_arguments_it_recorded() {
             Some("#a"),
             Some("10, -4, center")
         )
-        .unwrap(),
+        .expect("invoke call"),
         "sb.double_click_with_offset(\"#a\", 10, -4).center(true).await?;"
     );
     assert_eq!(
-        call("select_option_by_index", Some("#s"), Some("2")).unwrap(),
+        call("select_option_by_index", Some("#s"), Some("2")).expect("invoke call"),
         "sb.select_option_by_index(\"#s\", 2).await?;"
     );
     assert_eq!(
-        call("click_partial_link", Some("Terms"), None).unwrap(),
+        call("click_partial_link", Some("Terms"), None).expect("invoke call"),
         "sb.click_partial_link(\"Terms\").await?;"
     );
 }
@@ -747,15 +786,15 @@ fn the_actions_basecase_records_are_generated_with_the_arguments_it_recorded() {
 fn text_assertions_pass_their_arguments_in_the_order_the_methods_take_them() {
     // The text comes first and the selector second, as in Python.
     assert_eq!(
-        call("assert_text", Some("#m"), Some("Hi")).unwrap(),
+        call("assert_text", Some("#m"), Some("Hi")).expect("invoke call"),
         "sb.assert_text(\"Hi\", \"#m\").await?;"
     );
     assert_eq!(
-        call("assert_exact_text", Some("#m"), Some("Hi")).unwrap(),
+        call("assert_exact_text", Some("#m"), Some("Hi")).expect("invoke call"),
         "sb.assert_exact_text(\"Hi\", \"#m\").await?;"
     );
     assert_eq!(
-        call("assert_text_visible", Some("#m"), Some("Hi")).unwrap(),
+        call("assert_text_visible", Some("#m"), Some("Hi")).expect("invoke call"),
         "sb.assert_text_visible(\"Hi\", \"#m\").await?;"
     );
 }
@@ -806,7 +845,7 @@ fn a_mistyped_action_names_the_closest_known_one() {
     let mut recorder = ActionRecorder::default();
     let reason = recorder
         .try_record(RecordedCommand::from_parts("clik", Some("#a"), None))
-        .unwrap_err();
+        .expect_err("try record should fail");
     assert_eq!(
         reason.reason(),
         "unknown action \"clik\"; did you mean \"click\"?"
@@ -815,7 +854,7 @@ fn a_mistyped_action_names_the_closest_known_one() {
 
     let reason = recorder
         .try_record(RecordedCommand::from_parts("levitate", Some("#a"), None))
-        .unwrap_err();
+        .expect_err("try record should fail");
     assert_eq!(
         reason.reason(),
         "unknown action \"levitate\"",
@@ -828,11 +867,11 @@ fn try_record_keeps_only_what_the_generator_can_use() {
     let mut recorder = ActionRecorder::default();
     recorder
         .try_record(RecordedCommand::from_parts("click", Some("#ok"), None))
-        .unwrap();
+        .expect("try record should succeed");
     assert_eq!(
         recorder
             .try_record(RecordedCommand::from_parts("click", None, None))
-            .unwrap_err(),
+            .expect_err("try record should fail"),
         UnsupportedAction {
             reason: "click has no target".to_owned()
         }
@@ -887,7 +926,7 @@ fn nothing_recorded_can_add_code_to_the_generated_program() {
         "{script}"
     );
     // `let sb`, the one click, `quit` and `Ok(())`; nothing else.
-    let file = syn::parse_file(&script).unwrap();
+    let file = syn::parse_file(&script).expect("syn::parse_file should succeed");
     let syn::Item::Fn(main) = &file.items[1] else {
         panic!("expected main in {script}");
     };
@@ -906,7 +945,7 @@ fn awkward_text_arrives_in_the_generated_program_exactly_as_recorded() {
         "",
     ];
     for text in awkward {
-        let line = call("type_text", Some("#f"), Some(text)).unwrap();
+        let line = call("type_text", Some("#f"), Some(text)).expect("invoke call");
         let (method, arguments) = parse_call(&line);
         assert_eq!(method, "type_text");
         let syn::Expr::Lit(syn::ExprLit {
@@ -922,12 +961,12 @@ fn awkward_text_arrives_in_the_generated_program_exactly_as_recorded() {
 
 #[test]
 fn a_recording_cannot_be_saved_outside_the_folder_it_was_given() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let inside = dir.path().join("tests");
     for name in ["../escape", "a/b", "..", ".", "", "a\\b", "x\0y"] {
         let error = ActionRecorder::default()
             .save_recording_as_test(&inside, name)
-            .unwrap_err();
+            .expect_err("save recording as test should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{name:?}: {error:?}"
@@ -935,18 +974,22 @@ fn a_recording_cannot_be_saved_outside_the_folder_it_was_given() {
     }
     assert!(!dir.path().join("escape.rs").exists());
     assert!(
-        !inside.exists() || std::fs::read_dir(&inside).unwrap().next().is_none(),
+        !inside.exists()
+            || std::fs::read_dir(&inside)
+                .expect("read directory")
+                .next()
+                .is_none(),
         "nothing was written"
     );
 
     // A name with dots and dashes is fine; the function gets a clean name.
     let saved = ActionRecorder::default()
         .save_recording_as_test(&inside, "my-login.flow")
-        .unwrap();
+        .expect("save recording as test should succeed");
     assert_eq!(saved, inside.join("my-login.flow.rs"));
     assert!(
         std::fs::read_to_string(saved)
-            .unwrap()
+            .expect("read file to string")
             .contains("async fn my_login_flow()")
     );
 }
@@ -968,7 +1011,8 @@ fn a_yaml_recording_reads_back_exactly() {
     ));
     session.push(RecordedCommand::from_parts("click", None, None));
 
-    let back = RecorderSession::parse_yaml(&session.to_yaml()).unwrap();
+    let back = RecorderSession::parse_yaml(&session.to_yaml())
+        .expect("RecorderSession::parse_yaml should succeed");
     assert_eq!(back.len(), 3);
     for (written, read) in session.actions().iter().zip(&back) {
         assert_eq!(written.command, read.command);
@@ -976,19 +1020,29 @@ fn a_yaml_recording_reads_back_exactly() {
         assert_eq!(written.command.name(), read.command.name());
         assert_eq!(written.timestamp_ms, read.timestamp_ms);
     }
-    assert!(RecorderSession::parse_yaml("[]\n").unwrap().is_empty());
-    assert!(RecorderSession::parse_yaml("").unwrap().is_empty());
+    assert!(
+        RecorderSession::parse_yaml("[]\n")
+            .expect("RecorderSession::parse_yaml should succeed")
+            .is_empty()
+    );
+    assert!(
+        RecorderSession::parse_yaml("")
+            .expect("RecorderSession::parse_yaml should succeed")
+            .is_empty()
+    );
 }
 
 #[test]
 fn load_reads_a_saved_file_whatever_its_format() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let session = sample_session();
     for file in ["actions.json", "actions.yaml", "actions.YML", "actions"] {
-        let path = session.save(&dir.path().join(file)).unwrap();
+        let path = session
+            .save(&dir.path().join(file))
+            .expect("save state or data");
         for loaded in [
-            RecorderSession::load(&path).unwrap(),
-            RecorderSession::load_json(&path).unwrap(),
+            RecorderSession::load(&path).expect("load state or data"),
+            RecorderSession::load_json(&path).expect("RecorderSession::load_json should succeed"),
         ] {
             assert_eq!(loaded.len(), 4, "{file}");
             assert_eq!(
@@ -1008,10 +1062,13 @@ fn a_yaml_recording_with_a_mistake_names_the_line() {
         ("- name: \"a\"\n  timestamp_ms: soon\n", 2),
         ("garbage\n", 1),
     ] {
-        let error = RecorderSession::parse_yaml(raw).unwrap_err().to_string();
+        let error = RecorderSession::parse_yaml(raw)
+            .expect_err("RecorderSession::parse_yaml should fail")
+            .to_string();
         assert!(error.contains(&format!("line {line}")), "{raw:?}: {error}");
     }
-    let nameless = RecorderSession::parse_yaml("- target: \"x\"\n").unwrap_err();
+    let nameless = RecorderSession::parse_yaml("- target: \"x\"\n")
+        .expect_err("RecorderSession::parse_yaml should fail");
     assert!(nameless.to_string().contains("no name"), "{nameless}");
 }
 
@@ -1091,10 +1148,12 @@ fn a_password_placeholder_is_generated_as_the_environment_variable() {
 
 #[test]
 fn a_recorded_password_is_read_from_the_environment_when_replayed() {
-    assert_eq!(revealed("ada").unwrap(), "ada");
+    assert_eq!(revealed("ada").expect("revealed should succeed"), "ada");
     // Not set here: the replay says what to set.
     if std::env::var(SECRET_VARIABLE).is_err() {
-        let error = revealed("{{SB_RECORDED_SECRET}}").unwrap_err().to_string();
+        let error = revealed("{{SB_RECORDED_SECRET}}")
+            .expect_err("revealed should fail")
+            .to_string();
         assert!(error.contains("SB_RECORDED_SECRET"), "{error}");
     }
 }
@@ -1120,7 +1179,7 @@ fn a_recording_saved_with_the_rs_extension_is_a_rust_test() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = dir.path().join("tests").join("search_flow.rs");
     let saved = sample_session().save(&path).expect("saved");
-    let test = std::fs::read_to_string(saved).unwrap();
+    let test = std::fs::read_to_string(saved).expect("read file to string");
     assert!(
         test.contains("#[tokio::test]\nasync fn search_flow()"),
         "{test}"
@@ -1290,7 +1349,7 @@ fn a_feature_is_saved_beside_the_name_and_a_path_is_refused() {
     assert_eq!(path, dir.path().join("signup.feature"));
     assert!(
         std::fs::read_to_string(&path)
-            .unwrap()
+            .expect("read file to string")
             .starts_with("Feature: signup")
     );
     assert!(
@@ -1301,13 +1360,35 @@ fn a_feature_is_saved_beside_the_name_and_a_path_is_refused() {
 }
 
 #[test]
+fn gherkin_quotes_selectors_containing_both_single_and_double_quotes() {
+    let mut recorder = ActionRecorder::default();
+    recorder.record(RecordedCommand::from_parts(
+        "click",
+        Some(r#"button[title="it's ok"]"#),
+        None,
+    ));
+    let feature =
+        recorder.to_gherkin_scenario("quotes", "both quote kinds", crate::DriverMode::WebDriver);
+    assert!(
+        feature.contains(r#"Click "button[title=\"it's ok\"]""#),
+        "expected JSON-escaped double-quoted selector (SeleniumBase 4.60.5): {feature}"
+    );
+}
+
+#[test]
 fn a_recorded_sleep_is_generated_without_a_question_mark() {
     let mut recorder = ActionRecorder::default();
     recorder.record(RecordedCommand::from_parts("sleep", None, Some("2")));
     recorder.record(RecordedCommand::from_parts("sleep", None, Some("0.5")));
     let script = recorder.to_rust_script();
-    assert!(script.contains("    sb.sleep(2.0).await;\n"), "{script}");
-    assert!(script.contains("    sb.sleep(0.5).await;\n"), "{script}");
+    assert!(
+        script.contains("    sb.sleep(std::time::Duration::from_secs(2)).await;\n"),
+        "{script}"
+    );
+    assert!(
+        script.contains("    sb.sleep(std::time::Duration::from_millis(500)).await;\n"),
+        "{script}"
+    );
     assert!(
         recorder
             .try_record(RecordedCommand::from_parts("sleep", None, Some("soon")))
@@ -1447,22 +1528,26 @@ mod cdp_tests {
     #[test]
     fn each_supported_action_becomes_the_pure_cdp_lines_that_do_the_same() {
         for (name, target, value, want) in expected() {
-            assert_eq!(lines(name, target, value).unwrap(), want, "{name}");
+            assert_eq!(
+                lines(name, target, value).expect("lines should succeed"),
+                want,
+                "{name}"
+            );
         }
     }
 
     #[test]
     fn the_names_python_and_older_recordings_use_are_understood() {
         assert_eq!(
-            lines("goto", Some("https://example.com"), None).unwrap(),
+            lines("goto", Some("https://example.com"), None).expect("lines should succeed"),
             [r#"page.goto("https://example.com").await?;"#]
         );
         assert_eq!(
-            lines("navigate", Some("https://example.com"), None).unwrap(),
+            lines("navigate", Some("https://example.com"), None).expect("lines should succeed"),
             [r#"page.goto("https://example.com").await?;"#]
         );
         assert_eq!(
-            lines("type", Some("#q"), Some("rust")).unwrap(),
+            lines("type", Some("#q"), Some("rust")).expect("lines should succeed"),
             [r##"page.locator("#q").type_text("rust").await?;"##]
         );
     }
@@ -1473,7 +1558,7 @@ mod cdp_tests {
         // so an appending action written with it would erase the text it should
         // add to. `send_keys` is the call that appends.
         for name in ["add_text", "send_keys"] {
-            let written = lines(name, Some("#note"), Some(" more")).unwrap();
+            let written = lines(name, Some("#note"), Some(" more")).expect("lines should succeed");
             assert_eq!(
                 written,
                 [r##"page.locator("#note").send_keys(" more").await?;"##],
@@ -1489,7 +1574,7 @@ mod cdp_tests {
         // The actions that replace the text write the call that empties the
         // field itself, once.
         for name in ["type_text", "update_text", "type"] {
-            let written = lines(name, Some("#note"), Some("new")).unwrap();
+            let written = lines(name, Some("#note"), Some("new")).expect("lines should succeed");
             assert_eq!(written.len(), 1, "{name}: {written:?}");
             assert!(
                 written[0].contains(".type_text(\"new\")"),
@@ -1501,15 +1586,17 @@ mod cdp_tests {
     #[test]
     fn a_click_with_offset_counts_from_the_top_left_corner_unless_it_says_centre() {
         assert_eq!(
-            lines("click_with_offset", Some("#c"), Some("5, -7")).unwrap(),
+            lines("click_with_offset", Some("#c"), Some("5, -7")).expect("lines should succeed"),
             [r##"page.locator("#c").click_with_offset(5.0, -7.0, OffsetFrom::TopLeft).await?;"##]
         );
         assert_eq!(
-            lines("click_with_offset", Some("#c"), Some("5, -7, center")).unwrap(),
+            lines("click_with_offset", Some("#c"), Some("5, -7, center"))
+                .expect("lines should succeed"),
             [r##"page.locator("#c").click_with_offset(5.0, -7.0, OffsetFrom::Center).await?;"##]
         );
         assert_eq!(
-            lines("click_with_offset", Some("#c"), Some("5, -7, middle")).unwrap_err(),
+            lines("click_with_offset", Some("#c"), Some("5, -7, middle"))
+                .expect_err("lines should fail"),
             r#"click_with_offset: value "5, -7, middle" is not x, y"#
         );
     }
@@ -1579,7 +1666,9 @@ mod cdp_tests {
         );
         for (name, target, value, _) in expected() {
             let needed = imports(name, target, value);
-            let text = lines(name, target, value).unwrap().join("\n");
+            let text = lines(name, target, value)
+                .expect("lines should succeed")
+                .join("\n");
             for word in ["SelectBy", "State", "Scroll", "OffsetFrom"] {
                 assert_eq!(
                     text.contains(&format!("{word}::")),
@@ -1614,7 +1703,7 @@ mod cdp_tests {
                     .unwrap_or_else(|e| panic!("{name}: {statement:?} does not parse: {e}"));
             }
         }
-        let call = lines("click", Some("a\"b\nc\\d"), None).unwrap();
+        let call = lines("click", Some("a\"b\nc\\d"), None).expect("lines should succeed");
         assert_eq!(call, [r#"page.locator("a\"b\nc\\d").click().await?;"#]);
     }
 
@@ -1627,7 +1716,7 @@ mod cdp_tests {
             "find_element",
             "wait_for_element_clickable",
         ] {
-            let reason = lines(name, Some("#f"), None).unwrap_err();
+            let reason = lines(name, Some("#f"), None).expect_err("lines should fail");
             assert!(
                 reason.starts_with(&format!("{name}: no pure CDP call")),
                 "{reason}"
@@ -1637,38 +1726,40 @@ mod cdp_tests {
                 "the WebDriver form is quoted: {reason}"
             );
         }
-        let reason = lines("accept_alert", None, None).unwrap_err();
+        let reason = lines("accept_alert", None, None).expect_err("lines should fail");
         assert!(reason.contains("sb.accept_alert().await?;"), "{reason}");
     }
 
     #[test]
     fn an_unknown_action_or_a_missing_argument_is_reported_the_way_the_webdriver_generator_does() {
         assert_eq!(
-            lines("clik", Some("#a"), None).unwrap_err(),
+            lines("clik", Some("#a"), None).expect_err("lines should fail"),
             r#"unknown action "clik"; did you mean "click"?"#
         );
         assert_eq!(
-            lines("click", None, None).unwrap_err(),
+            lines("click", None, None).expect_err("lines should fail"),
             "click has no target"
         );
         assert_eq!(
-            lines("type_text", Some("#a"), None).unwrap_err(),
+            lines("type_text", Some("#a"), None).expect_err("lines should fail"),
             "type_text has no value"
         );
         assert_eq!(
-            lines("select_option_by_index", Some("#a"), Some("two")).unwrap_err(),
+            lines("select_option_by_index", Some("#a"), Some("two"))
+                .expect_err("lines should fail"),
             r#"select_option_by_index: index "two" is not a whole number in range"#
         );
         assert_eq!(
-            lines("assert_attribute", Some("#a"), Some("no-equals")).unwrap_err(),
+            lines("assert_attribute", Some("#a"), Some("no-equals"))
+                .expect_err("lines should fail"),
             r#"assert_attribute: value "no-equals" is not name=content"#
         );
         assert_eq!(
-            lines("click_with_offset", Some("#a"), Some("5")).unwrap_err(),
+            lines("click_with_offset", Some("#a"), Some("5")).expect_err("lines should fail"),
             r#"click_with_offset: value "5" is not x, y"#
         );
         for bad in ["soon", "-1", "NaN", "inf", "1e300"] {
-            let reason = lines("sleep", None, Some(bad)).unwrap_err();
+            let reason = lines("sleep", None, Some(bad)).expect_err("lines should fail");
             assert!(
                 reason.contains("is not a number of seconds"),
                 "{bad}: {reason}"
@@ -1676,7 +1767,7 @@ mod cdp_tests {
         }
         assert!(
             lines("drag_and_drop_with_offset", Some("#a"), Some("#b"))
-                .unwrap_err()
+                .expect_err("lines should fail")
                 .contains("not the offset")
         );
     }
@@ -1861,8 +1952,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .join("tests/golden_rust/cdp_script.rs");
         let generated = everything().to_cdp_script();
         if std::env::var_os("SB_UPDATE_GOLDEN").is_some() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &generated).unwrap();
+            std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+                .expect("create directory");
+            std::fs::write(&path, &generated).expect("write test file");
         }
         let golden = std::fs::read_to_string(&path).unwrap_or_default();
         assert_eq!(
@@ -1873,12 +1965,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[test]
     fn the_test_file_goes_into_the_folder_under_the_name_given() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = sample()
             .save_recording_as_cdp_test(dir.path(), "login")
-            .unwrap();
+            .expect("save recording as cdp test should succeed");
         assert_eq!(path, dir.path().join("login.rs"));
-        let saved = std::fs::read_to_string(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).expect("read file to string");
         assert_eq!(saved, sample().to_cdp_test("login"));
         for bad in ["", ".", "..", "a/b", "a\\b"] {
             assert!(

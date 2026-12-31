@@ -20,7 +20,7 @@ fn plan(tour: &Tour) -> TourPlan {
 
 #[test]
 fn python_theme_names_are_read_in_any_case() {
-    let read = |text: &str| text.parse::<TourTheme>().unwrap();
+    let read = |text: &str| text.parse::<TourTheme>().expect("parse value");
     assert_eq!(read("Bootstrap"), TourTheme::Bootstrap);
     assert_eq!(read("hopscotch"), TourTheme::Hopscotch);
     assert_eq!(read("INTRO"), TourTheme::IntroJs);
@@ -39,7 +39,7 @@ fn python_theme_names_are_read_in_any_case() {
     assert!("neon".parse::<TourTheme>().is_err());
     assert!("middle".parse::<TourAlignment>().is_err());
     assert_eq!(
-        "Left".parse::<TourAlignment>().unwrap(),
+        "Left".parse::<TourAlignment>().expect("parse value"),
         TourAlignment::Left
     );
     assert_eq!(TourTheme::default(), TourTheme::IntroJs);
@@ -54,10 +54,22 @@ fn a_name_or_none_is_the_default_name() {
 
 #[test]
 fn selectors_are_made_css() {
-    assert_eq!(normalize_selector("name=q").unwrap(), "[name=\"q\"]");
-    assert_eq!(normalize_selector("&q").unwrap(), "[name=\"q\"]");
-    assert_eq!(normalize_selector("//div[@id='x']").unwrap(), "div[id='x']");
-    assert_eq!(normalize_selector("#go > a").unwrap(), "#go > a");
+    assert_eq!(
+        normalize_selector("name=q").expect("normalize selector should succeed"),
+        "[name=\"q\"]"
+    );
+    assert_eq!(
+        normalize_selector("&q").expect("normalize selector should succeed"),
+        "[name=\"q\"]"
+    );
+    assert_eq!(
+        normalize_selector("//div[@id='x']").expect("normalize selector should succeed"),
+        "div[id='x']"
+    );
+    assert_eq!(
+        normalize_selector("#go > a").expect("normalize selector should succeed"),
+        "#go > a"
+    );
     assert!(normalize_selector("//div[text()='x']").is_err());
 }
 
@@ -109,7 +121,7 @@ fn a_bootstrap_tour_takes_its_durations_from_the_step_or_the_interval() {
     let colors = IntroJsColors::default();
     let timed = tour
         .plan("default", Some(Duration::from_millis(200)), &colors)
-        .unwrap();
+        .expect("build window plan");
     assert!(timed.script.contains("duration: 1000,"));
     assert!(timed.script.contains("duration: 3000,"));
     assert_eq!(timed.autoplay, None);
@@ -205,7 +217,11 @@ fn a_tour_without_steps_cannot_be_played() {
 fn an_interval_is_at_least_half_a_second_and_zero_is_none() {
     let colors = IntroJsColors::default();
     let tour = tour(TourTheme::IntroJs);
-    let at = |interval| tour.plan("default", interval, &colors).unwrap().autoplay;
+    let at = |interval| {
+        tour.plan("default", interval, &colors)
+            .expect("build window plan")
+            .autoplay
+    };
     assert_eq!(at(None), None);
     assert_eq!(at(Some(Duration::ZERO)), None);
     assert_eq!(at(Some(Duration::from_millis(100))), Some(MIN_INTERVAL));
@@ -242,7 +258,7 @@ fn every_library_has_a_probe_and_an_advance_script_and_its_resources() {
 
 #[test]
 fn introjs_colours_must_be_hex_and_none_resets_them() {
-    let colors = IntroJsColors::try_new(Some("#f26721"), Some("#abc")).unwrap();
+    let colors = IntroJsColors::try_new(Some("#f26721"), Some("#abc")).expect("construct instance");
     assert_eq!(
         (colors.theme_color(), colors.hover_color()),
         ("#f26721", "#abc")
@@ -255,11 +271,12 @@ fn introjs_colours_must_be_hex_and_none_resets_them() {
     );
     assert!(style.contains(".introjs-button.introjs-skipbutton {\n    color: #f26721;"));
     assert_eq!(
-        IntroJsColors::try_new(None, None).unwrap(),
+        IntroJsColors::try_new(None, None).expect("construct instance"),
         IntroJsColors::default()
     );
     for bad in ["red", "#12", "#12345", "#1234567", "f26721", "#ggg", "#12 "] {
-        let error = IntroJsColors::try_new(Some(bad), None).unwrap_err();
+        let error = IntroJsColors::try_new(Some(bad), None)
+            .expect_err("IntroJsColors::try_new should fail");
         assert_eq!(
             error.to_string(),
             "invalid configuration: Expecting a hex value color that starts with \"#\"!",
@@ -295,7 +312,7 @@ fn an_exported_tour_loads_its_page_its_library_and_plays() {
 
     let mut intro = Tour::new(TourTheme::IntroJs);
     intro.add_step(TourStep::new("Hi"));
-    let colors = IntroJsColors::try_new(Some("#111111"), None).unwrap();
+    let colors = IntroJsColors::try_new(Some("#111111"), None).expect("construct instance");
     let script = intro.export_script("default", "data:,", &colors);
     assert!(
         script.contains("injectJS(\"https://cdn.jsdelivr.net/npm/intro.js@5.1.0/intro.min.js\");")

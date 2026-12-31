@@ -109,7 +109,7 @@ fn launch_options() -> LaunchOptions {
         .headless(true)
         .no_sandbox(std::env::var_os("CI").is_some())
         .build()
-        .unwrap()
+        .expect("build instance")
 }
 
 #[tokio::test]
@@ -122,20 +122,32 @@ async fn cdp_page_checks_clean_violations_scoping_shadow_and_csp() {
         .expect("Chrome starts");
     let page = browser.default_page().await.expect("default page");
 
-    page.goto(&format!("{base}/clean")).await.unwrap();
+    page.goto(&format!("{base}/clean"))
+        .await
+        .expect("goto should succeed");
     page.assert_accessibility()
         .await
         .expect("clean page passes");
 
-    page.goto(&format!("{base}/csp")).await.unwrap();
+    page.goto(&format!("{base}/csp"))
+        .await
+        .expect("goto should succeed");
     page.assert_accessibility()
         .await
         .expect("bundled axe works under strict script-src 'self' CSP");
 
-    page.goto(&format!("{base}/violations")).await.unwrap();
-    let err = page.assert_accessibility().await.unwrap_err();
+    page.goto(&format!("{base}/violations"))
+        .await
+        .expect("goto should succeed");
+    let err = page
+        .assert_accessibility()
+        .await
+        .expect_err("assert accessibility should fail");
     assert!(matches!(err.kind(), ErrorKind::AssertionFailed(_)));
-    let report = page.accessibility_report().await.unwrap();
+    let report = page
+        .accessibility_report()
+        .await
+        .expect("accessibility report should succeed");
     assert!(report.violations.iter().any(|v| v.id == "image-alt"));
     assert!(report.violations.iter().any(|v| v.id == "label"));
 
@@ -143,7 +155,7 @@ async fn cdp_page_checks_clean_violations_scoping_shadow_and_csp() {
         .wcag_level(WcagLevel::Wcag22Aa)
         .include("#good")
         .build()
-        .unwrap();
+        .expect("build instance");
     page.assert_accessibility_with(&scoped_good)
         .await
         .expect("#good section passes when scoped");
@@ -151,13 +163,18 @@ async fn cdp_page_checks_clean_violations_scoping_shadow_and_csp() {
     let exclude_bad = AccessibilityOptions::builder()
         .exclude("#bad")
         .build()
-        .unwrap();
+        .expect("build instance");
     page.assert_accessibility_with(&exclude_bad)
         .await
         .expect("excluding #bad passes");
 
-    page.goto(&format!("{base}/shadow")).await.unwrap();
-    let shadow_report = page.accessibility_report().await.unwrap();
+    page.goto(&format!("{base}/shadow"))
+        .await
+        .expect("goto should succeed");
+    let shadow_report = page
+        .accessibility_report()
+        .await
+        .expect("accessibility report should succeed");
     let btn_violation = shadow_report
         .violations
         .iter()
@@ -174,7 +191,7 @@ async fn cdp_page_checks_clean_violations_scoping_shadow_and_csp() {
     assert!(btn_violation.nodes[0].html.contains("icon-only"));
     assert!(shadow_report.has_violations_at_least(AccessibilityImpact::Critical));
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[cfg(feature = "webdriver")]
@@ -185,18 +202,30 @@ async fn basecase_assert_accessibility_matches_cdp_engine() {
     use seleniumbase_rs::{BaseCase, BrowserConfig};
 
     let base = serve();
-    let mut sb = BaseCase::new(BrowserConfig::builder().headless(true).build().unwrap())
-        .await
-        .expect("BaseCase starts");
+    let mut sb = BaseCase::new(
+        BrowserConfig::builder()
+            .headless(true)
+            .build()
+            .expect("build instance"),
+    )
+    .await
+    .expect("BaseCase starts");
 
-    sb.open(&format!("{base}/clean")).await.unwrap();
+    sb.open(&format!("{base}/clean"))
+        .await
+        .expect("open file or resource");
     sb.assert_accessibility()
         .await
         .expect("BaseCase clean page passes");
 
-    sb.open(&format!("{base}/violations")).await.unwrap();
-    let err = sb.assert_accessibility().await.unwrap_err();
+    sb.open(&format!("{base}/violations"))
+        .await
+        .expect("open file or resource");
+    let err = sb
+        .assert_accessibility()
+        .await
+        .expect_err("assert accessibility should fail");
     assert!(matches!(err.kind(), ErrorKind::AssertionFailed(_)));
 
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }

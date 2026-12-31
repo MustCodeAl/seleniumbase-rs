@@ -47,7 +47,7 @@ impl BaseCase {
     /// if skipped via Escape, or the underlying driver error.
     pub async fn assert_link_text(&self, link_text: &str) -> Result<(), SeleniumBaseError> {
         let selector = Selector::link_text(link_text);
-        self.wait_for_element_visible(&selector, self.default_wait_secs())
+        self.wait_for_element_visible(&selector, self.default_wait())
             .await?;
         let message = demo::braced_message("ASSERT LINK TEXT", link_text);
         self.demo_assert_success(&message, Some(&selector)).await;
@@ -298,43 +298,43 @@ impl BaseCase {
     /// Checks now that `css` is visible, and records a failure, with the
     /// page's URL, for [`process_deferred_asserts`](Self::process_deferred_asserts)
     /// to report. Waits a couple of seconds for the element, as Python does.
+    /// Returns `Ok(true)` if the check held or `Ok(false)` if a failure was recorded.
     /// Corresponds to Python's `deferred_assert_element`.
     ///
     /// # Errors
     ///
-    /// Never fails; records any element failure for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts) and returns
+    /// Currently records assertion failures and returns `Ok(false)`; returns
     /// `Result` for async API consistency.
     pub async fn deferred_assert_element(
         &mut self,
         selector: impl Into<Selector>,
-    ) -> Result<(), SeleniumBaseError> {
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
-        deferred.check_element(self, css).await;
+        let passed = deferred.check_element(self, css).await;
         self.deferred = deferred;
-        Ok(())
+        Ok(passed)
     }
 
     /// Checks now that `css` contains `text`, and records a failure, with the
     /// page's URL, for [`process_deferred_asserts`](Self::process_deferred_asserts)
-    /// to report. Corresponds to Python's `deferred_assert_text`.
+    /// to report. Returns `Ok(true)` if the check held or `Ok(false)` if a
+    /// failure was recorded. Corresponds to Python's `deferred_assert_text`.
     ///
     /// # Errors
     ///
-    /// Never fails; records any text failure for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts) and returns
+    /// Currently records assertion failures and returns `Ok(false)`; returns
     /// `Result` for async API consistency.
     pub async fn deferred_assert_text(
         &mut self,
         text: &str,
         selector: impl Into<Selector>,
-    ) -> Result<(), SeleniumBaseError> {
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
-        deferred.check_text(self, text, css).await;
+        let passed = deferred.check_text(self, text, css).await;
         self.deferred = deferred;
-        Ok(())
+        Ok(passed)
     }
 
     /// Fails with every deferred assertion that failed since the last call, then starts a
@@ -460,8 +460,8 @@ impl BaseCase {
                 "the scroll amount must be a number, got {amount}"
             )));
         }
-        let (_, height) = self.window_size().await?;
-        let pixels = scroll_distance(f64::from(height), amount, up);
+        let size = self.window_size().await?;
+        let pixels = scroll_distance(f64::from(size.height), amount, up);
         self.execute_script(&format!("window.scrollBy(0, {pixels});"))
             .await?;
         Ok(())
@@ -634,7 +634,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] when the URL is still not `expected` after
     /// the default timeout.
     pub async fn assert_url(&self, expected: &str) -> Result<(), SeleniumBaseError> {
-        let timeout = std::time::Duration::from_secs(self.default_wait_secs());
+        let timeout = self.default_wait();
         let started = tokio::time::Instant::now();
         let mut last_url = String::new();
         loop {
@@ -689,7 +689,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] when a link answers a `HEAD` request with
     /// 404, [`ErrorKind::Unsupported`] when the HTTP client cannot be built, and the
     /// errors of [`unique_links`](Self::unique_links).
-    pub async fn assert_no_404_errors(&mut self) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_no_404_errors(&self) -> Result<(), SeleniumBaseError> {
         use futures_util::stream::{self, StreamExt};
 
         let links = self.unique_links().await?;
@@ -728,7 +728,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`assert_no_404_errors`](Self::assert_no_404_errors).
-    pub async fn assert_no_broken_links(&mut self) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_no_broken_links(&self) -> Result<(), SeleniumBaseError> {
         self.assert_no_404_errors().await
     }
 
@@ -745,8 +745,8 @@ impl BaseCase {
             )));
         }
         let selector = shadow_find::checked(css)?;
-        let seconds = self.wait_secs(timeout);
-        let element = self.session.wait_for_element(selector, seconds).await?;
+        let wait = self.wait_duration(timeout);
+        let element = self.session.wait_for_element(selector, wait).await?;
         let tag = element.tag().await?;
         if !tag.eq_ignore_ascii_case("select") {
             return Err(SeleniumBaseError::invalid_config(format!(

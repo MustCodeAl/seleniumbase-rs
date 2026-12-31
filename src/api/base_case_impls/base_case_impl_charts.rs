@@ -541,11 +541,11 @@ mod tests_charts {
     #[tokio::test]
     async fn two_named_charts_exist_side_by_side_and_fill_separately() {
         let mut sb = case();
-        sb.create_pie_chart().title("Default").await.unwrap();
-        sb.create_bar_chart().chart_name("bars").title("Bars").await.unwrap();
-        sb.add_data_point("a", 1.0).await.unwrap();
-        sb.add_data_point("b", 2.0).chart_name("bars").await.unwrap();
-        sb.add_data_point("c", 3.0).chart_name("bars").await.unwrap();
+        sb.create_pie_chart().title("Default").await.expect("read page title");
+        sb.create_bar_chart().chart_name("bars").title("Bars").await.expect("read page title");
+        sb.add_data_point("a", 1.0).await.expect("add data point should succeed");
+        sb.add_data_point("b", 2.0).chart_name("bars").await.expect("chart name should succeed");
+        sb.add_data_point("c", 3.0).chart_name("bars").await.expect("chart name should succeed");
 
         assert_eq!(sb.charts["default"].series()[0].data.len(), 1);
         assert_eq!(sb.charts["default"].chart_type(), ChartType::Pie);
@@ -558,11 +558,11 @@ mod tests_charts {
     #[tokio::test]
     async fn every_chart_type_has_its_create_method() {
         let mut sb = case();
-        sb.create_pie_chart().chart_name("pie").await.unwrap();
-        sb.create_bar_chart().chart_name("bar").await.unwrap();
-        sb.create_column_chart().chart_name("column").await.unwrap();
-        sb.create_line_chart().chart_name("line").zero(true).await.unwrap();
-        sb.create_area_chart().chart_name("area").await.unwrap();
+        sb.create_pie_chart().chart_name("pie").await.expect("chart name should succeed");
+        sb.create_bar_chart().chart_name("bar").await.expect("chart name should succeed");
+        sb.create_column_chart().chart_name("column").await.expect("chart name should succeed");
+        sb.create_line_chart().chart_name("line").zero(true).await.expect("zero should succeed");
+        sb.create_area_chart().chart_name("area").await.expect("chart name should succeed");
         for (name, expected) in [
             ("pie", ChartType::Pie),
             ("bar", ChartType::Bar),
@@ -572,7 +572,7 @@ mod tests_charts {
         ] {
             assert_eq!(sb.charts[name].chart_type(), expected, "{name}");
         }
-        let html = sb.extract_chart().chart_name("line").await.unwrap();
+        let html = sb.extract_chart().chart_name("line").await.expect("chart name should succeed");
         assert!(html.contains("\"beginAtZero\":true"), "{html}");
     }
 
@@ -587,9 +587,9 @@ mod tests_charts {
             .legend(false)
             .labels(false)
             .await
-            .unwrap();
-        sb.add_data_point("Q1", 10.0).await.unwrap();
-        let html = sb.extract_chart().await.unwrap();
+            .expect("labels should succeed");
+        sb.add_data_point("Q1", 10.0).await.expect("add data point should succeed");
+        let html = sb.extract_chart().await.expect("extract chart should succeed");
         for part in [
             "\"text\":\"Sales\"",
             "\"text\":\"2026\"",
@@ -605,12 +605,12 @@ mod tests_charts {
     #[tokio::test]
     async fn extract_chart_returns_the_html_and_libs_decides_about_the_library() {
         let mut sb = case();
-        sb.create_pie_chart().await.unwrap();
-        sb.create_pie_chart().chart_name("bare").libs(false).await.unwrap();
-        let with = sb.extract_chart().await.unwrap();
+        sb.create_pie_chart().await.expect("create pie chart should succeed");
+        sb.create_pie_chart().chart_name("bare").libs(false).await.expect("libs should succeed");
+        let with = sb.extract_chart().await.expect("extract chart should succeed");
         assert!(with.starts_with("<script src="), "{with}");
         assert!(with.contains("<canvas id=\"sb-chart-default\">"));
-        let without = sb.extract_chart().chart_name("bare").await.unwrap();
+        let without = sb.extract_chart().chart_name("bare").await.expect("chart name should succeed");
         assert!(!without.contains("<script src"), "{without}");
         assert!(without.contains("<canvas id=\"sb-chart-bare\">"));
     }
@@ -618,11 +618,11 @@ mod tests_charts {
     #[tokio::test]
     async fn a_series_started_later_takes_the_points_that_follow() {
         let mut sb = case();
-        sb.create_line_chart().await.unwrap();
-        sb.add_data_point("Q1", 1.0).await.unwrap();
-        sb.add_series_to_chart().data_name("Second").await.unwrap();
-        sb.add_data_point("Q1", 5.0).await.unwrap();
-        sb.add_series_to_chart().await.unwrap();
+        sb.create_line_chart().await.expect("create line chart should succeed");
+        sb.add_data_point("Q1", 1.0).await.expect("add data point should succeed");
+        sb.add_series_to_chart().data_name("Second").await.expect("data name should succeed");
+        sb.add_data_point("Q1", 5.0).await.expect("add data point should succeed");
+        sb.add_series_to_chart().await.expect("add series to chart should succeed");
 
         let names: Vec<&str> = sb.charts["default"]
             .series()
@@ -636,15 +636,15 @@ mod tests_charts {
     #[tokio::test]
     async fn a_data_point_can_have_a_colour_and_must_be_a_number() {
         let mut sb = case();
-        sb.create_pie_chart().await.unwrap();
-        sb.add_data_point("a", 1.0).color("red").await.unwrap();
-        sb.add_data_point("b", 2.0).color("").await.unwrap();
+        sb.create_pie_chart().await.expect("create pie chart should succeed");
+        sb.add_data_point("a", 1.0).color("red").await.expect("color should succeed");
+        sb.add_data_point("b", 2.0).color("").await.expect("color should succeed");
         let data = &sb.charts["default"].series()[0].data;
         assert_eq!(data[0].color.as_deref(), Some("red"));
         assert_eq!(data[1].color, None, "an empty colour is no colour");
 
         for bad in [f64::NAN, f64::INFINITY] {
-            let error = sb.add_data_point("x", bad).await.unwrap_err();
+            let error = sb.add_data_point("x", bad).await.expect_err("add data point should fail");
             assert!(
                 error.to_string().contains("Expecting a numeric value for \"value\"!"),
                 "{error}"
@@ -658,57 +658,57 @@ mod tests_charts {
         let mut sb = case();
         let expected = "Chart {nope} does not exist!";
         let errors = [
-            sb.add_series_to_chart().chart_name("nope").await.unwrap_err(),
-            sb.add_data_point("a", 1.0).chart_name("nope").await.unwrap_err(),
+            sb.add_series_to_chart().chart_name("nope").await.expect_err("chart name should fail"),
+            sb.add_data_point("a", 1.0).chart_name("nope").await.expect_err("chart name should fail"),
         ];
         for error in errors {
             assert!(error.to_string().contains(expected), "{error}");
         }
         for error in [
-            sb.save_chart().chart_name("nope").await.unwrap_err(),
-            sb.extract_chart().chart_name("nope").await.unwrap_err(),
-            sb.display_chart().chart_name("nope").await.unwrap_err(),
+            sb.save_chart().chart_name("nope").await.expect_err("chart name should fail"),
+            sb.extract_chart().chart_name("nope").await.expect_err("chart name should fail"),
+            sb.display_chart().chart_name("nope").await.expect_err("chart name should fail"),
         ] {
             assert!(error.to_string().contains(expected), "{error}");
         }
         // The default name is checked too.
-        let error = sb.add_data_point("a", 1.0).await.unwrap_err();
+        let error = sb.add_data_point("a", 1.0).await.expect_err("add data point should fail");
         assert!(error.to_string().contains("Chart {default} does not exist!"));
     }
 
     #[tokio::test]
     async fn save_chart_writes_the_page_to_the_folder_and_name_given() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let folder = dir.path().join("out");
         let mut sb = case();
-        sb.create_pie_chart().title("Votes").await.unwrap();
-        sb.add_data_point("A", 1.0).await.unwrap();
+        sb.create_pie_chart().title("Votes").await.expect("read page title");
+        sb.add_data_point("A", 1.0).await.expect("add data point should succeed");
 
         let path = sb
             .save_chart()
             .folder(&folder)
             .filename("votes.html")
             .await
-            .unwrap();
+            .expect("filename should succeed");
         assert_eq!(path, folder.join("votes.html"));
-        let html = std::fs::read_to_string(&path).unwrap();
+        let html = std::fs::read_to_string(&path).expect("read file to string");
         assert!(html.contains("<title>Votes</title>") && html.contains("chart.js"));
 
-        let default = sb.save_chart().folder(dir.path()).await.unwrap();
+        let default = sb.save_chart().folder(dir.path()).await.expect("folder should succeed");
         assert_eq!(default, dir.path().join("my_chart.html"));
     }
 
     #[tokio::test]
     async fn a_chart_file_must_end_in_html() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let mut sb = case();
-        sb.create_pie_chart().await.unwrap();
+        sb.create_pie_chart().await.expect("create pie chart should succeed");
         let error = sb
             .save_chart()
             .folder(dir.path())
             .filename("chart.png")
             .await
-            .unwrap_err();
+            .expect_err("filename should fail");
         assert!(error.to_string().contains("Chart file must end in \".html\"!"));
     }
 

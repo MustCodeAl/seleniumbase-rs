@@ -16,7 +16,7 @@ const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
 /// home and cache folders are in `dir`, so no real cache is read or written.
 fn prompt(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
     let empty = dir.join("empty-path");
-    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::create_dir_all(&empty).expect("create directory");
     let mut command = Command::new(SBASE);
     command
         .arg("prompt")
@@ -53,9 +53,9 @@ fn stderr(output: &Output) -> String {
 
 #[test]
 fn no_browser_prints_nothing_and_exits_0() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let missing = dir.path().join("no-such-chrome");
-    let missing_arg = missing.to_str().unwrap();
+    let missing_arg = missing.to_str().expect("convert to UTF-8 string");
 
     let quiet = prompt(dir.path(), &[], &["--browser-path", missing_arg]);
     assert_eq!(quiet.status.code(), Some(0), "{}", stderr(&quiet));
@@ -84,7 +84,7 @@ fn no_browser_prints_nothing_and_exits_0() {
 
 #[test]
 fn a_wrong_format_is_a_usage_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let output = prompt(dir.path(), &[], &["--format", "{browser} {version}"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("{version}"), "{}", stderr(&output));
@@ -94,7 +94,7 @@ fn a_wrong_format_is_a_usage_error() {
 /// the bundle's Info.plist. The program records it if it is ever started.
 fn bundled_chrome(dir: &Path, version: &str) -> PathBuf {
     let contents = dir.join("Google Chrome.app").join("Contents");
-    std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+    std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
     std::fs::write(
         contents.join("Info.plist"),
         format!(
@@ -103,9 +103,9 @@ fn bundled_chrome(dir: &Path, version: &str) -> PathBuf {
              </dict>\n</plist>\n"
         ),
     )
-    .unwrap();
+    .expect("write test file");
     let binary = contents.join("MacOS").join("Google Chrome");
-    std::fs::write(&binary, "#!/bin/sh\ntouch \"$0.ran\"\n").unwrap();
+    std::fs::write(&binary, "#!/bin/sh\ntouch \"$0.ran\"\n").expect("write test file");
     binary
 }
 
@@ -116,13 +116,15 @@ fn bundled_chrome(dir: &Path, version: &str) -> PathBuf {
 fn stand_in(path: &Path, version_line: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+        .expect("create directory");
     std::fs::write(
         path,
         format!("#!/bin/sh\necho run >> \"$0.runs\"\necho '{version_line}'\n"),
     )
-    .unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    .expect("write test file");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        .expect("set file permissions");
     let _ = Command::new(path).arg("--version").output();
     path.to_path_buf()
 }
@@ -139,9 +141,9 @@ fn runs(program: &Path) -> usize {
 #[cfg(unix)]
 #[test]
 fn the_line_says_whether_the_driver_matches_the_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_chrome(dir.path(), "155.0.8059.40");
-    let chrome_arg = chrome.to_str().unwrap();
+    let chrome_arg = chrome.to_str().expect("convert to UTF-8 string");
     let matching = stand_in(
         &dir.path().join("drivers/155/chromedriver"),
         "ChromeDriver 155.0.8059.40 (abc)",
@@ -202,7 +204,7 @@ fn the_line_says_whether_the_driver_matches_the_browser() {
 #[cfg(unix)]
 #[test]
 fn the_browser_variable_is_read_trimmed_like_every_variable_of_the_option_table() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_chrome(dir.path(), "155.0.8059.40");
     // `sbrs doctor` and `Settings` trim this variable; `sbrs prompt` took it as it was and
     // looked for a browser at a path with blanks around it.
@@ -224,7 +226,7 @@ fn the_browser_variable_is_read_trimmed_like_every_variable_of_the_option_table(
 #[cfg(unix)]
 #[test]
 fn a_driver_downloaded_into_the_folder_counts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_chrome(dir.path(), "155.0.8059.40");
     stand_in(
         &dir.path().join("downloaded_drivers/chromedriver"),
@@ -233,7 +235,11 @@ fn a_driver_downloaded_into_the_folder_counts() {
     let output = prompt(
         dir.path(),
         &[],
-        &["--browser-path", chrome.to_str().unwrap(), "--no-cache"],
+        &[
+            "--browser-path",
+            chrome.to_str().expect("convert to UTF-8 string"),
+            "--no-cache",
+        ],
     );
     assert_eq!(
         stdout(&output),
@@ -246,9 +252,9 @@ fn a_driver_downloaded_into_the_folder_counts() {
 #[cfg(unix)]
 #[test]
 fn the_driver_runs_once_and_its_version_is_cached_for_the_next_prompt() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let chrome = bundled_chrome(dir.path(), "155.0.8059.40");
-    let chrome_arg = chrome.to_str().unwrap();
+    let chrome_arg = chrome.to_str().expect("convert to UTF-8 string");
     let driver = stand_in(
         &dir.path().join("drivers/chromedriver"),
         "ChromeDriver 155.0.8059.40 (abc)",
@@ -285,7 +291,7 @@ fn the_driver_runs_once_and_its_version_is_cached_for_the_next_prompt() {
         &driver,
         "#!/bin/sh\necho run >> \"$0.runs\"\necho 'ChromeDriver 156.0.8100.0 (newer build)'\n",
     )
-    .unwrap();
+    .expect("write test file");
     let _ = Command::new(&driver).arg("--version").output();
     let output = prompt(
         dir.path(),
@@ -304,16 +310,16 @@ fn the_driver_runs_once_and_its_version_is_cached_for_the_next_prompt() {
 #[cfg(unix)]
 #[test]
 fn browser_flag_and_sb_browser_select_firefox_and_edge_drivers() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let ff_contents = dir.path().join("Firefox.app").join("Contents");
-    std::fs::create_dir_all(ff_contents.join("MacOS")).unwrap();
+    std::fs::create_dir_all(ff_contents.join("MacOS")).expect("create directory");
     std::fs::write(
         ff_contents.join("Info.plist"),
         "<dict><key>CFBundleShortVersionString</key><string>148.0</string></dict>",
     )
-    .unwrap();
+    .expect("write test file");
     let firefox = ff_contents.join("MacOS").join("firefox");
-    std::fs::write(&firefox, "#!/bin/sh\n").unwrap();
+    std::fs::write(&firefox, "#!/bin/sh\n").expect("write test file");
     let gecko = stand_in(
         &dir.path().join("drivers/geckodriver"),
         "geckodriver 0.37.1 (abc)",
@@ -326,7 +332,7 @@ fn browser_flag_and_sb_browser_select_firefox_and_edge_drivers() {
             "--browser",
             "firefox",
             "--browser-path",
-            firefox.to_str().unwrap(),
+            firefox.to_str().expect("convert to UTF-8 string"),
             "--no-cache",
         ],
     );
@@ -345,20 +351,24 @@ fn browser_flag_and_sb_browser_select_firefox_and_edge_drivers() {
             ("SB_BROWSER", Path::new("firefox")),
             ("GECKODRIVER_PATH", &gecko),
         ],
-        &["--browser-path", firefox.to_str().unwrap(), "--no-cache"],
+        &[
+            "--browser-path",
+            firefox.to_str().expect("convert to UTF-8 string"),
+            "--no-cache",
+        ],
     );
     assert_eq!(via_env.status.code(), Some(0), "{}", stderr(&via_env));
     assert_eq!(stdout(&via_env), "firefox 148 ✓driver\n");
 
     let edge_contents = dir.path().join("Microsoft Edge.app").join("Contents");
-    std::fs::create_dir_all(edge_contents.join("MacOS")).unwrap();
+    std::fs::create_dir_all(edge_contents.join("MacOS")).expect("create directory");
     std::fs::write(
         edge_contents.join("Info.plist"),
         "<dict><key>CFBundleShortVersionString</key><string>159.0.3500.12</string></dict>",
     )
-    .unwrap();
+    .expect("write test file");
     let edge = edge_contents.join("MacOS").join("Microsoft Edge");
-    std::fs::write(&edge, "#!/bin/sh\n").unwrap();
+    std::fs::write(&edge, "#!/bin/sh\n").expect("write test file");
     let old_edge_driver = stand_in(
         &dir.path().join("drivers/msedgedriver"),
         "MSEdgeDriver 158.0.3400.10",
@@ -370,7 +380,7 @@ fn browser_flag_and_sb_browser_select_firefox_and_edge_drivers() {
             "--browser",
             "edge",
             "--browser-path",
-            edge.to_str().unwrap(),
+            edge.to_str().expect("convert to UTF-8 string"),
             "--no-cache",
             "--verbose",
         ],

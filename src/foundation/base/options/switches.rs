@@ -542,10 +542,10 @@ mod tests {
     #[test]
     fn switches_are_written_in_kebab_case() {
         let set = BTreeSet::from([LaunchSwitch::DisableJavaScript, LaunchSwitch::BlockImages]);
-        let text = serde_json::to_string(&set).unwrap();
+        let text = serde_json::to_string(&set).expect("serialize JSON to string");
         assert_eq!(text, r#"["block-images","disable-java-script"]"#);
         assert_eq!(
-            serde_json::from_str::<BTreeSet<LaunchSwitch>>(&text).unwrap(),
+            serde_json::from_str::<BTreeSet<LaunchSwitch>>(&text).expect("parse JSON string"),
             set
         );
     }

@@ -83,12 +83,15 @@ async fn driverless_firefox_bidi_preload_emulation_and_auth_mock() {
             .build(),
     )
     .await
-    .unwrap();
+    .expect("launch instance");
     let preload = browser
         .add_preload_script("() => { window.__verified = true; }")
         .await
-        .unwrap();
-    let intercept = browser.add_intercept(&["authRequired"], &[]).await.unwrap();
+        .expect("add preload script should succeed");
+    let intercept = browser
+        .add_intercept(&["authRequired"], &[])
+        .await
+        .expect("add intercept should succeed");
     browser
         .continue_with_auth(
             "req-1",
@@ -98,10 +101,16 @@ async fn driverless_firefox_bidi_preload_emulation_and_auth_mock() {
             },
         )
         .await
-        .unwrap();
-    browser.remove_intercept(&intercept).await.unwrap();
-    browser.remove_preload_script(&preload).await.unwrap();
-    browser.close().await.unwrap();
+        .expect("continue with auth should succeed");
+    browser
+        .remove_intercept(&intercept)
+        .await
+        .expect("remove intercept should succeed");
+    browser
+        .remove_preload_script(&preload)
+        .await
+        .expect("remove preload script should succeed");
+    browser.close().await.expect("close handle");
 
     let methods: Vec<String> = server.commands().into_iter().map(|c| c.method).collect();
     assert!(methods.contains(&"script.addPreloadScript".to_owned()));
@@ -127,7 +136,7 @@ async fn worker_scope_and_accessibility_options_integrate_offline() {
         )
         .worker_init_script("self.__workerOk = true;")
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(launch.worker_init_scripts().len(), 1);
     assert_eq!(
         launch
@@ -145,7 +154,7 @@ async fn worker_scope_and_accessibility_options_integrate_offline() {
     browser
         .add_worker_init_script("self.__lateWorker = true;")
         .await
-        .unwrap();
+        .expect("add worker init script should succeed");
     mock.emit(
         "Target.attachedToTarget",
         json!({
@@ -165,6 +174,6 @@ async fn worker_scope_and_accessibility_options_integrate_offline() {
     let axe_opts = AccessibilityOptions::builder()
         .wcag_level(WcagLevel::Wcag22Aa)
         .build()
-        .unwrap();
+        .expect("build instance");
     let _ = axe_opts;
 }

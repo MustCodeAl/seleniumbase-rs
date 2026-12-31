@@ -453,23 +453,7 @@ fn char_literal_end(bytes: &[u8], at: usize) -> Option<usize> {
 
 /// The index after the number that starts at `at`.
 fn number_end(bytes: &[u8], at: usize) -> usize {
-    let mut end = at;
-    while bytes
-        .get(end)
-        .is_some_and(|&byte| byte.is_ascii_alphanumeric() || byte == b'_')
-    {
-        end += 1;
-    }
-    if bytes.get(end) == Some(&b'.') && bytes.get(end + 1).is_some_and(u8::is_ascii_digit) {
-        end += 1;
-        while bytes
-            .get(end)
-            .is_some_and(|&byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        {
-            end += 1;
-        }
-    }
-    end
+    crate::error::color::scan_number(bytes, at)
 }
 
 /// The token the word at `at` is, and where it ends: a raw string, a macro

@@ -681,12 +681,12 @@ mod tests_dom {
             ("/gone.js", 404, String::new(), "not here".to_owned()),
         ]);
         assert_eq!(
-            fetch_text(&format!("{base}/lib.js")).await.unwrap(),
+            fetch_text(&format!("{base}/lib.js")).await.expect("fetch text should succeed"),
             "window.libLoaded = true;"
         );
-        let error = fetch_text(&format!("{base}/gone.js")).await.unwrap_err();
+        let error = fetch_text(&format!("{base}/gone.js")).await.expect_err("fetch text should fail");
         assert!(matches!(error.kind(), ErrorKind::Network{ .. }), "{error:?}");
-        let unreachable = fetch_text("http://127.0.0.1:1/x.js").await.unwrap_err();
+        let unreachable = fetch_text("http://127.0.0.1:1/x.js").await.expect_err("fetch text should fail");
         assert!(matches!(unreachable.kind(), ErrorKind::Network{ .. }), "{unreachable:?}");
     }
 
@@ -702,16 +702,16 @@ mod tests_dom {
             ("http://[::1]:3000/", "http://[::1]:3000"),
         ];
         for (url, expected) in cases {
-            assert_eq!(origin_of_url(url).unwrap(), expected, "{url}");
+            assert_eq!(origin_of_url(url).expect("origin of url should succeed"), expected, "{url}");
         }
     }
 
     #[test]
     fn a_page_with_no_origin_has_the_origin_null_not_an_empty_host() {
         for url in ["about:blank", "data:text/html,hi", "javascript:void(0)"] {
-            assert_eq!(origin_of_url(url).unwrap(), "null", "{url}");
+            assert_eq!(origin_of_url(url).expect("origin of url should succeed"), "null", "{url}");
         }
-        assert_eq!(origin_of_url("file:///tmp/page.html").unwrap(), "file://");
+        assert_eq!(origin_of_url("file:///tmp/page.html").expect("origin of url should succeed"), "file://");
     }
 
     #[test]
@@ -743,15 +743,15 @@ mod tests_dom {
             let expected: String = page
                 .evaluate_as(format!("new URL({}).origin", quote(url)))
                 .await
-                .unwrap();
-            assert_eq!(origin_of_url(url).unwrap(), expected, "{url}");
+                .expect("evaluate as should succeed");
+            assert_eq!(origin_of_url(url).expect("origin of url should succeed"), expected, "{url}");
         }
         // And for the page the browser is actually showing.
-        let shown: String = page.evaluate_as("location.href").await.unwrap();
-        let real: String = page.evaluate_as("window.location.origin").await.unwrap();
-        assert_eq!(origin_of_url(&shown).unwrap(), real);
+        let shown: String = page.evaluate_as("location.href").await.expect("evaluate as should succeed");
+        let real: String = page.evaluate_as("window.location.origin").await.expect("evaluate as should succeed");
+        assert_eq!(origin_of_url(&shown).expect("origin of url should succeed"), real);
         assert!(real.contains(':'), "the fixture runs on a port: {real}");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -763,19 +763,19 @@ mod tests_dom {
              <iframe id=one srcdoc=\"<p id='inner'>x</p><iframe id='two' srcdoc='<p id=deep>y</p>'></iframe>\"></iframe>",
         )
         .await;
-        page.wait_for_load().await.unwrap();
+        page.wait_for_load().await.expect("wait for load should succeed");
         // The nested frame loads asynchronously.
         page.wait_for_function("document.getElementById('one').contentDocument.getElementById('two')?.contentDocument?.getElementById('deep')")
             .await
-            .unwrap();
+            .expect("wait for function should succeed");
         let ask = |css: &'static str| {
             let page = page.clone();
-            async move { page.evaluate(format!("(function () {{ {} }})()", element_in_iframe_script(css))).await.unwrap() }
+            async move { page.evaluate(format!("(function () {{ {} }})()", element_in_iframe_script(css))).await.expect("evaluate script on page") }
         };
         assert_eq!(ask("#here").await, false, "an element of this document is not in a frame");
         assert_eq!(ask("#inner").await, true);
         assert_eq!(ask("#deep").await, true, "frames are searched at any depth");
         assert_eq!(ask("#nowhere").await, false);
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 }

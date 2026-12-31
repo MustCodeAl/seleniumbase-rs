@@ -203,8 +203,11 @@ mod tests {
     fn find_elements_and_text() {
         let html = r#"<html><body><h1>Title</h1><ul><li class="item">A</li><li class="item">B</li></ul></body></html>"#;
         let soup = BeautifulSoup::parse(html);
-        assert_eq!(soup.text("h1").unwrap(), Some("Title".to_owned()));
-        let items = soup.find_all(".item").unwrap();
+        assert_eq!(
+            soup.text("h1").expect("read HTTP response text"),
+            Some("Title".to_owned())
+        );
+        let items = soup.find_all(".item").expect("find all should succeed");
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].text, "A");
         assert_eq!(items[1].text, "B");
@@ -215,10 +218,15 @@ mod tests {
         let html = r#"<a href="https://example.com" id="link">Go</a>"#;
         let soup = BeautifulSoup::parse(html);
         assert_eq!(
-            soup.attribute("a", "href").unwrap(),
+            soup.attribute("a", "href")
+                .expect("attribute should succeed"),
             Some("https://example.com".to_owned())
         );
-        assert_eq!(soup.attribute("a", "missing").unwrap(), None);
+        assert_eq!(
+            soup.attribute("a", "missing")
+                .expect("attribute should succeed"),
+            None
+        );
     }
 
     #[test]
@@ -230,7 +238,7 @@ mod tests {
             soup.text("p[").map(|_| ()),
             soup.attribute("p[", "id").map(|_| ()),
         ] {
-            let error = result.unwrap_err();
+            let error = result.expect_err("result should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(message) if message.contains("'p['")),
                 "{error:?}"
@@ -240,7 +248,9 @@ mod tests {
 
     #[test]
     fn the_error_reads_as_a_sentence_not_as_a_debug_dump() {
-        let error = BeautifulSoup::parse("<p>x</p>").find("p[").unwrap_err();
+        let error = BeautifulSoup::parse("<p>x</p>")
+            .find("p[")
+            .expect_err("find should fail");
         let message = error.to_string();
         assert!(message.starts_with("invalid selector: 'p['"), "{message}");
         assert!(!message.contains("Kind"), "{message}");
@@ -249,15 +259,26 @@ mod tests {
     #[test]
     fn a_selector_that_matches_nothing_is_not_an_error() {
         let soup = BeautifulSoup::parse("<p>x</p>");
-        assert!(soup.find("h6").unwrap().is_none());
-        assert!(soup.find_all("h6").unwrap().is_empty());
-        assert_eq!(soup.text("h6").unwrap(), None);
+        assert!(
+            soup.find("h6")
+                .expect("matching item should exist")
+                .is_none()
+        );
+        assert!(
+            soup.find_all("h6")
+                .expect("find all should succeed")
+                .is_empty()
+        );
+        assert_eq!(soup.text("h6").expect("read HTTP response text"), None);
     }
 
     #[test]
     fn a_node_carries_its_tag_markup_and_classes() {
         let soup = BeautifulSoup::parse(r#"<div id="d"><b class="x  y">bold</b> tail</div>"#);
-        let div = soup.find("#d").unwrap().unwrap();
+        let div = soup
+            .find("#d")
+            .expect("matching item should exist")
+            .expect("inner value should be present");
         assert_eq!(div.tag_name, "div");
         assert_eq!(div.text, "bold tail");
         assert_eq!(div.inner_html, r#"<b class="x  y">bold</b> tail"#);
@@ -266,7 +287,10 @@ mod tests {
         assert_eq!(div.classes().count(), 0);
         assert!(!div.has_class("x"));
 
-        let bold = soup.find("b").unwrap().unwrap();
+        let bold = soup
+            .find("b")
+            .expect("matching item should exist")
+            .expect("inner value should be present");
         assert_eq!(bold.classes().collect::<Vec<_>>(), ["x", "y"]);
         assert!(bold.has_class("y"));
         assert!(!bold.has_class("z"));
@@ -279,8 +303,8 @@ mod tests {
         assert_eq!(
             BeautifulSoup::parse_fragment(snippet)
                 .find("li")
-                .unwrap()
-                .unwrap()
+                .expect("matching item should exist")
+                .expect("inner value should be present")
                 .text,
             "one"
         );
@@ -288,13 +312,13 @@ mod tests {
         assert!(
             BeautifulSoup::parse(snippet)
                 .find("body")
-                .unwrap()
+                .expect("matching item should exist")
                 .is_some()
         );
         assert!(
             BeautifulSoup::parse_fragment(snippet)
                 .find("body")
-                .unwrap()
+                .expect("matching item should exist")
                 .is_none()
         );
     }

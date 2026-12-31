@@ -1276,31 +1276,40 @@ mod file_tests {
 
     #[test]
     fn the_recorder_switches_and_the_threads_are_read_flat_or_in_the_test_table() {
-        let flat = toml_file("recorder = true\nrec_print = true\nthreads = 4\n").unwrap();
-        let table = toml_file("[test]\nrecorder = true\nrec-print = true\nthreads = 4\n").unwrap();
+        let flat = toml_file("recorder = true\nrec_print = true\nthreads = 4\n")
+            .expect("toml file should succeed");
+        let table = toml_file("[test]\nrecorder = true\nrec-print = true\nthreads = 4\n")
+            .expect("toml file should succeed");
         assert!(flat.browser.has(LaunchSwitch::RecorderMode));
         assert!(flat.browser.has(LaunchSwitch::RecPrint));
         assert!(!flat.browser.has(LaunchSwitch::RecGherkin));
         assert_eq!(flat.test.threads, Some(4));
         assert_eq!(flat, table);
         // Written twice, in the table and flat, it is one setting twice.
-        let error = message(toml_file("threads = 4\n[test]\nthreads = 2\n").unwrap_err());
+        let error = message(
+            toml_file("threads = 4\n[test]\nthreads = 2\n").expect_err("toml file should fail"),
+        );
         assert!(error.contains("are the same setting"), "{error}");
-        let error = message(toml_file("recorder = true\n[test]\nrec = true\n").unwrap_err());
+        let error = message(
+            toml_file("recorder = true\n[test]\nrec = true\n").expect_err("toml file should fail"),
+        );
         assert!(error.contains("are the same setting (recorder)"), "{error}");
     }
 
     #[test]
     fn a_value_the_file_gives_is_read_like_the_variable_and_not_repeated_when_refused() {
-        let error = message(toml_file("window_size = \"hunter2\"\n").unwrap_err());
+        let error =
+            message(toml_file("window_size = \"hunter2\"\n").expect_err("toml file should fail"));
         assert!(error.contains("window_size"), "{error}");
         assert!(!error.contains("hunter2"), "{error}");
         // A number, a boolean and a null are texts too; a table is not.
-        let settings = toml_file("port = 4445\nmobile = true\nuser_data_dir = \"\"\n").unwrap();
+        let settings = toml_file("port = 4445\nmobile = true\nuser_data_dir = \"\"\n")
+            .expect("toml file should succeed");
         assert_eq!(settings.session.grid.port, Some(4445));
         assert!(settings.browser.mobile);
         assert!(toml_file("port = [1]\n").is_err());
-        let json = parse_settings(Path::new("settings.json"), r#"{"locale": null}"#).unwrap();
+        let json = parse_settings(Path::new("settings.json"), r#"{"locale": null}"#)
+            .expect("parse settings should succeed");
         assert_eq!(json.browser.lang, None);
     }
 
@@ -1317,7 +1326,8 @@ mod file_tests {
 
     #[test]
     fn a_file_may_spell_its_keys_with_dashes_and_aliases() {
-        let settings = toml_file("block-images = true\ndark = true\ntimeout = 30\n").unwrap();
+        let settings = toml_file("block-images = true\ndark = true\ntimeout = 30\n")
+            .expect("toml file should succeed");
         assert!(settings.browser.has(LaunchSwitch::BlockImages));
         assert!(settings.browser.has(LaunchSwitch::DarkMode));
         assert_eq!(
@@ -1332,7 +1342,7 @@ mod file_tests {
             Path::new("settings.json"),
             r#"{"block-images": true, "pls": "eager"}"#,
         )
-        .unwrap();
+        .expect("parse settings should succeed");
         assert!(settings.browser.has(LaunchSwitch::BlockImages));
         assert_eq!(
             settings.session.page_load_strategy,
@@ -1342,14 +1352,15 @@ mod file_tests {
 
     #[test]
     fn an_unknown_key_is_refused_and_names_the_listing() {
-        let error = message(toml_file("blok_images = true\n").unwrap_err());
+        let error = message(toml_file("blok_images = true\n").expect_err("toml file should fail"));
         assert_eq!(
             error,
             "unknown setting \"blok_images\" in sbase_config.toml; \
              `sbrs options` lists the browser options"
         );
         let error = message(
-            parse_settings(Path::new("/tmp/x/settings.json"), r#"{"nope": 1}"#).unwrap_err(),
+            parse_settings(Path::new("/tmp/x/settings.json"), r#"{"nope": 1}"#)
+                .expect_err("parse settings should fail"),
         );
         assert!(
             error.contains("unknown setting \"nope\" in settings.json"),
@@ -1359,7 +1370,9 @@ mod file_tests {
 
     #[test]
     fn a_setting_written_twice_under_two_names_is_refused() {
-        let error = message(toml_file("dark = true\ndark_mode = false\n").unwrap_err());
+        let error = message(
+            toml_file("dark = true\ndark_mode = false\n").expect_err("toml file should fail"),
+        );
         assert!(
             error.contains("are the same setting (dark_mode)"),
             "{error}"
@@ -1368,24 +1381,29 @@ mod file_tests {
 
     #[test]
     fn a_json_file_that_is_not_an_object_is_refused() {
-        let error = message(parse_settings(Path::new("settings.json"), "[1]").unwrap_err());
+        let error = message(
+            parse_settings(Path::new("settings.json"), "[1]")
+                .expect_err("parse settings should fail"),
+        );
         assert!(error.contains("one object"), "{error}");
     }
 
     #[test]
     fn the_tables_of_the_file_are_kept() {
-        let settings = toml_file("[test]\ndebug_on_fail = true\n").unwrap();
+        let settings =
+            toml_file("[test]\ndebug_on_fail = true\n").expect("toml file should succeed");
         assert!(settings.test.debug_on_fail);
     }
 
     #[test]
     fn chromium_arg_is_a_string_split_at_commas_or_an_array_that_is_not() {
-        let text = toml_file("chromium_arg = \"--a=1, --b,--c\"\n").unwrap();
+        let text =
+            toml_file("chromium_arg = \"--a=1, --b,--c\"\n").expect("toml file should succeed");
         assert_eq!(text.browser.chromium.args, ["--a=1", "--b", "--c"]);
         let array = toml_file(
             "chromium_arg = [\"--host-resolver-rules=MAP a b,EXCLUDE c\", \"--mute-audio\"]\n",
         )
-        .unwrap();
+        .expect("toml file should succeed");
         assert_eq!(
             array.browser.chromium.args,
             ["--host-resolver-rules=MAP a b,EXCLUDE c", "--mute-audio"]
@@ -1401,7 +1419,7 @@ mod user_config_tests {
 
     #[test]
     fn user_config_dir_and_file_respect_xdg_config_home_exclusively() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let xdg = dir.path().join("xdg");
         let home = dir.path().join("home");
         let xdg_cfg = xdg.join(USER_CONFIG_DIR_NAME).join("sbase_config.toml");
@@ -1409,8 +1427,13 @@ mod user_config_tests {
             .join(".config")
             .join(USER_CONFIG_DIR_NAME)
             .join("sbase_config.toml");
-        fs::create_dir_all(home_cfg.parent().unwrap()).unwrap();
-        fs::write(&home_cfg, "headless = false\n").unwrap();
+        fs::create_dir_all(
+            home_cfg
+                .parent()
+                .expect("path should have parent directory"),
+        )
+        .expect("create directory");
+        fs::write(&home_cfg, "headless = false\n").expect("write test file");
 
         let xdg_str = xdg.display().to_string();
         let home_str = home.display().to_string();
@@ -1427,21 +1450,23 @@ mod user_config_tests {
         // When XDG_CONFIG_HOME is set, lookup stays inside XDG and does not fall back to HOME.
         assert_eq!(Settings::user_config_file_with(var), None);
 
-        fs::create_dir_all(xdg_cfg.parent().unwrap()).unwrap();
-        fs::write(&xdg_cfg, "headless = true\n").unwrap();
+        fs::create_dir_all(xdg_cfg.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(&xdg_cfg, "headless = true\n").expect("write test file");
         assert_eq!(Settings::user_config_file_with(var), Some(xdg_cfg));
     }
 
     #[test]
     fn user_config_file_finds_dot_config_under_injected_home() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let home = dir.path().join("fake-home");
         let cfg = home
             .join(".config")
             .join(USER_CONFIG_DIR_NAME)
             .join("sbase_config.toml");
-        fs::create_dir_all(cfg.parent().unwrap()).unwrap();
-        fs::write(&cfg, "headless = true\n").unwrap();
+        fs::create_dir_all(cfg.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(&cfg, "headless = true\n").expect("write test file");
 
         let home_str = home.display().to_string();
         let var = |name: &str| match name {
@@ -1454,17 +1479,19 @@ mod user_config_tests {
 
     #[test]
     fn user_config_overrides_project_config_and_env_overrides_user() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let project = dir.path().join("project.toml");
         let user = dir.path().join("user.toml");
         fs::write(
             &project,
             "headless = false\nlocale = \"fr-FR\"\nproxy = \"proj.proxy:8080\"\n",
         )
-        .unwrap();
-        fs::write(&user, "headless = true\nproxy = \"user.proxy:9090\"\n").unwrap();
+        .expect("write test file");
+        fs::write(&user, "headless = true\nproxy = \"user.proxy:9090\"\n")
+            .expect("write test file");
 
-        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None).unwrap();
+        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None)
+            .expect("Settings::load_with_layers should succeed");
         assert!(merged.browser.headless, "user wins over project");
         assert_eq!(
             merged.browser.proxy.server.as_deref(),
@@ -1482,7 +1509,7 @@ mod user_config_tests {
             "SB_PROXY" => Some("env.proxy:7070".to_owned()),
             _ => None,
         })
-        .unwrap();
+        .expect("Settings::load_with_layers should succeed");
         assert!(!with_env.browser.headless, "env wins over user");
         assert_eq!(
             with_env.browser.proxy.server.as_deref(),
@@ -1496,14 +1523,14 @@ mod user_config_tests {
             options: vec![("SB_HEADLESS", "true".to_owned())],
         }
         .try_apply(&mut with_cli)
-        .unwrap();
+        .expect("try apply should succeed");
         assert!(with_cli.browser.headless, "CLI wins over env");
     }
 
     #[cfg(feature = "plugins")]
     #[test]
     fn user_and_project_plugins_merge_and_sb_plugins_replaces_both() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let project = dir.path().join("project.toml");
         let user = dir.path().join("user.toml");
         fs::write(
@@ -1511,15 +1538,16 @@ mod user_config_tests {
             "[plugins]\nenable = [\"shield\", \"block-resources\"]\n\
              [plugins.shield]\nlevel = \"basic\"\nextra_block_hosts = [\"a.example\"]\n",
         )
-        .unwrap();
+        .expect("write test file");
         fs::write(
             &user,
             "[plugins]\nenable = [\"shield\", \"crx\"]\n\
              [plugins.shield]\nlevel = \"strict\"\n",
         )
-        .unwrap();
+        .expect("write test file");
 
-        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None).unwrap();
+        let merged = Settings::load_with_layers(Some(&project), Some(&user), |_| None)
+            .expect("Settings::load_with_layers should succeed");
         assert_eq!(
             merged.plugins.enabled(),
             ["shield", "block-resources", "crx"]
@@ -1535,36 +1563,44 @@ mod user_config_tests {
         let env_replaced = Settings::load_with_layers(Some(&project), Some(&user), |name| {
             (name == PLUGINS_ENV).then(|| "shield".to_owned())
         })
-        .unwrap();
+        .expect("Settings::load_with_layers should succeed");
         assert_eq!(env_replaced.plugins.enabled(), ["shield"]);
         assert_eq!(
-            env_replaced.plugins.options_of("shield").unwrap()["level"],
+            env_replaced
+                .plugins
+                .options_of("shield")
+                .expect("options of should succeed")["level"],
             "strict"
         );
 
         let env_off = Settings::load_with_layers(Some(&project), Some(&user), |name| {
             (name == PLUGINS_ENV).then(String::new)
         })
-        .unwrap();
+        .expect("Settings::load_with_layers should succeed");
         assert!(env_off.plugins.is_empty());
     }
 
     #[test]
     fn explicit_config_overrides_user_config_discovered_via_xdg() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let xdg = dir.path().join("xdg");
         let user_cfg = xdg.join(USER_CONFIG_DIR_NAME).join("sbase_config.toml");
-        fs::create_dir_all(user_cfg.parent().unwrap()).unwrap();
-        fs::write(&user_cfg, "headless = true\nlocale = \"de-DE\"\n").unwrap();
+        fs::create_dir_all(
+            user_cfg
+                .parent()
+                .expect("path should have parent directory"),
+        )
+        .expect("create directory");
+        fs::write(&user_cfg, "headless = true\nlocale = \"de-DE\"\n").expect("write test file");
 
         let explicit = dir.path().join("explicit.toml");
-        fs::write(&explicit, "headless = false\n").unwrap();
+        fs::write(&explicit, "headless = false\n").expect("write test file");
 
         let xdg_str = xdg.display().to_string();
         let loaded = Settings::load_with(Some(&explicit), |name| {
             (name == "XDG_CONFIG_HOME").then(|| xdg_str.clone())
         })
-        .unwrap();
+        .expect("Settings::load_with should succeed");
         assert!(!loaded.browser.headless, "explicit --config wins over user");
         assert_eq!(
             loaded.browser.lang.as_deref(),
@@ -1575,7 +1611,7 @@ mod user_config_tests {
             Settings::load_user_plugin_table_with(|name| {
                 (name == "XDG_CONFIG_HOME").then(|| xdg_str.clone())
             })
-            .unwrap()
+            .expect("Settings::load_user_plugin_table_with should succeed")
             .map(|(path, _)| path),
             Some(user_cfg)
         );

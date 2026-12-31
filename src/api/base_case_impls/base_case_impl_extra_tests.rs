@@ -18,16 +18,20 @@ mod tests_extra {
         let writer = path.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(400));
-            fs::write(writer, "a,b").unwrap();
+            fs::write(writer, "a,b").expect("write test file");
         });
-        wait_for_file(&path, 5).await.expect("the file appears within the timeout");
+        wait_for_file(&path, Duration::from_secs(5))
+            .await
+            .expect("the file appears within the timeout");
     }
 
     #[tokio::test(start_paused = true)]
     async fn waiting_for_a_file_that_never_appears_times_out() {
         let dir = tempfile::tempdir().expect("temp dir");
         let missing = dir.path().join("nope.csv");
-        let error = wait_for_file(&missing, 2).await.unwrap_err();
+        let error = wait_for_file(&missing, Duration::from_secs(2))
+            .await
+            .expect_err("wait for file should fail");
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
     }
 
@@ -61,21 +65,21 @@ mod tests_extra {
     #[test]
     fn base32_decode_hello() {
         // "Hello!" encoded with standard base32 padding.
-        let decoded = base32_decode("JBSWY3DPEE======").unwrap();
+        let decoded = base32_decode("JBSWY3DPEE======").expect("base32 decode should succeed");
         assert_eq!(decoded, b"Hello!");
     }
 
     #[test]
     fn totp_generates_six_digit_code() {
-        let code = generate_totp("JBSWY3DPEHPK3PXP", 0).unwrap();
+        let code = generate_totp("JBSWY3DPEHPK3PXP", 0).expect("generate totp should succeed");
         assert_eq!(code.len(), 6);
         assert!(code.chars().all(|c| c.is_ascii_digit()));
     }
 
     #[test]
     fn totp_is_deterministic() {
-        let code1 = generate_totp("JBSWY3DPEHPK3PXP", 1234567).unwrap();
-        let code2 = generate_totp("JBSWY3DPEHPK3PXP", 1234567).unwrap();
+        let code1 = generate_totp("JBSWY3DPEHPK3PXP", 1234567).expect("generate totp should succeed");
+        let code2 = generate_totp("JBSWY3DPEHPK3PXP", 1234567).expect("generate totp should succeed");
         assert_eq!(code1, code2);
     }
 
@@ -93,15 +97,15 @@ mod tests_extra {
             (2_000_000_000, "279037"),
             (20_000_000_000, "353130"),
         ] {
-            assert_eq!(generate_totp(secret, time).unwrap(), code, "at {time}");
+            assert_eq!(generate_totp(secret, time).expect("generate totp should succeed"), code, "at {time}");
         }
     }
 
     #[test]
     fn totp_ignores_spaces_dashes_and_case_in_the_secret() {
-        let plain = generate_totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59).unwrap();
+        let plain = generate_totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59).expect("generate totp should succeed");
         assert_eq!(
-            generate_totp("gezd gnbv-gy3t qojq gezd gnbv-gy3t qojq", 59).unwrap(),
+            generate_totp("gezd gnbv-gy3t qojq gezd gnbv-gy3t qojq", 59).expect("generate totp should succeed"),
             plain
         );
     }
@@ -117,12 +121,12 @@ mod tests_extra {
     #[test]
     fn a_value_is_an_instance_of_its_own_type() {
         let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
-        sb.assert_is_instance(&5_i32, "i32").unwrap();
-        sb.assert_is_instance(&String::from("x"), "String").unwrap();
-        sb.assert_is_instance(&vec![1_u8], "Vec").unwrap();
+        sb.assert_is_instance(&5_i32, "i32").expect("assert is instance should succeed");
+        sb.assert_is_instance(&String::from("x"), "String").expect("assert is instance should succeed");
+        sb.assert_is_instance(&vec![1_u8], "Vec").expect("assert is instance should succeed");
         assert!(sb.assert_is_instance(&5_i32, "String").is_err());
 
-        sb.assert_not_is_instance(&5_i32, "String").unwrap();
+        sb.assert_not_is_instance(&5_i32, "String").expect("assert not is instance should succeed");
         assert!(sb.assert_not_is_instance(&5_i32, "i32").is_err());
     }
 }

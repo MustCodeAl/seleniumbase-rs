@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 /// A sink that keeps what a task records.
@@ -33,13 +33,16 @@ struct Lines(Mutex<Vec<Value>>);
 
 impl Lines {
     fn all(&self) -> Vec<Value> {
-        self.0.lock().unwrap().clone()
+        self.0.lock().expect("acquire mutex lock").clone()
     }
 }
 
 impl Sink for Lines {
     fn record(&self, line: &Value) -> PluginResult<()> {
-        self.0.lock().unwrap().push(line.clone());
+        self.0
+            .lock()
+            .expect("acquire mutex lock")
+            .push(line.clone());
         Ok(())
     }
 }
@@ -92,12 +95,18 @@ impl Plugin for Worker {
     }
 
     async fn before_close(&self, _browser: &dyn BrowserHandle) -> PluginResult<()> {
-        self.log.lock().unwrap().push("before_close".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("before_close".to_owned());
         Ok(())
     }
 
     async fn on_close(&self) -> PluginResult<()> {
-        self.log.lock().unwrap().push("on_close".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("on_close".to_owned());
         Ok(())
     }
 }
@@ -118,9 +127,13 @@ impl Task for Worker {
 fn options_with(plugin: Worker) -> LaunchOptions {
     LaunchOptions::builder()
         .headless(true)
-        .plugins(PluginSet::new().with(plugin).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(plugin)
+                .expect("register plugin in PluginSet"),
+        )
         .build()
-        .unwrap()
+        .expect("build instance")
 }
 
 async fn launch(plugin: Worker) -> Browser {
@@ -155,7 +168,7 @@ async fn a_task_gets_its_input_and_sink_and_the_browser_closes_after_it() {
 
     let outcome = run(Ends::Summary, &mut shutdown, &sink, &log)
         .await
-        .unwrap();
+        .expect("run operation");
 
     assert_eq!(
         outcome,
@@ -176,7 +189,7 @@ async fn a_task_that_fails_names_its_plugin_keeps_its_results_and_closes_the_bro
 
     let error = run(Ends::Error, &mut shutdown, &sink, &log)
         .await
-        .unwrap_err();
+        .expect_err("run should fail");
 
     let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
         panic!("expected a plugin error, got {error:?}");
@@ -195,7 +208,7 @@ async fn a_task_that_panics_is_an_error_and_the_browser_still_closes() {
 
     let error = run(Ends::Panic, &mut shutdown, &sink, &log)
         .await
-        .unwrap_err();
+        .expect_err("run should fail");
 
     let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
         panic!("expected a plugin error, got {error:?}");
@@ -215,7 +228,9 @@ async fn an_interrupt_drops_the_task_and_closes_the_browser() {
     let (mut shutdown, trigger) = Shutdown::manual();
     trigger.fire(Signal::Interrupt);
 
-    let outcome = run(Ends::Never, &mut shutdown, &sink, &log).await.unwrap();
+    let outcome = run(Ends::Never, &mut shutdown, &sink, &log)
+        .await
+        .expect("run operation");
 
     assert_eq!(outcome, Outcome::Interrupted(Signal::Interrupt));
     assert_eq!(entries(&log), ["before_close", "on_close"]);
@@ -237,7 +252,7 @@ async fn a_name_without_a_task_is_refused_before_any_browser_starts() {
         &NoPrompt,
     )
     .await
-    .unwrap_err();
+    .expect_err("run task until should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(_)),
@@ -276,7 +291,7 @@ async fn a_plugin_whose_task_lacks_the_capability_is_refused_before_any_browser_
         &NoPrompt,
     )
     .await
-    .unwrap_err();
+    .expect_err("run task until should fail");
 
     let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
         panic!("expected a plugin error, got {error:?}");

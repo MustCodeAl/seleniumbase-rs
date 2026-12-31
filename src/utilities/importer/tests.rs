@@ -727,7 +727,7 @@ fn an_unconverted_statement_is_a_todo_with_its_line() {
     assert!(import.diagnostics[0].message.contains("page.route"));
     // The statements around it are still converted.
     has(&import, "page.reload().await?;");
-    syn::parse_file(&import.rust).unwrap();
+    syn::parse_file(&import.rust).expect("syn::parse_file should succeed");
 }
 
 #[test]
@@ -809,7 +809,8 @@ fn describe_titles_hooks_and_skips() {
              await page.reload();\n\
            });\n\
          });\n";
-    let import = import_playwright(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_playwright(source, &ScriptImportOptions::default())
+        .expect("import playwright should succeed");
     complete(&import);
     assert_eq!(
         import.tests,
@@ -853,7 +854,7 @@ fn javascript_codegen_output() {
         test_name: "codegen".to_owned(),
         ..ScriptImportOptions::default()
     };
-    let import = import_playwright(source, &options).unwrap();
+    let import = import_playwright(source, &options).expect("import playwright should succeed");
     complete(&import);
     assert_eq!(import.tests, ["codegen"]);
     assert_eq!(import.language, ScriptLanguage::JavaScript);
@@ -885,7 +886,8 @@ fn python_codegen_sync_and_async() {
          async def main() -> None:\n    async with async_playwright() as playwright:\n        \
          await run(playwright)\n\n\nasyncio.run(main())\n";
     for source in [sync, asynchronous] {
-        let import = import_playwright(source, &ScriptImportOptions::default()).unwrap();
+        let import = import_playwright(source, &ScriptImportOptions::default())
+            .expect("import playwright should succeed");
         complete(&import);
         assert_eq!(import.language, ScriptLanguage::Python);
         assert_eq!(import.tests, ["imported_test"]);
@@ -903,7 +905,8 @@ fn python_script_with_its_body_inside_the_with_block() {
          with sync_playwright() as p:\n    browser = p.chromium.launch()\n    \
          page = browser.new_page()\n    page.goto(\"https://x.test/\")\n    \
          print(page.title())\n    browser.close()\n";
-    let import = import_playwright(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_playwright(source, &ScriptImportOptions::default())
+        .expect("import playwright should succeed");
     complete(&import);
     has(&import, "page.goto(\"https://x.test/\").await?;");
     has(&import, "println!(\"{}\", page.title().await?);");
@@ -914,7 +917,8 @@ fn pytest_skip_marks_and_fixtures() {
     let source = "import pytest\nfrom playwright.sync_api import Page\n\n\
          @pytest.fixture\ndef user():\n    return \"alice\"\n\n\
          @pytest.mark.skip(reason=\"flaky\")\ndef test_a(page: Page):\n    page.reload()\n";
-    let import = import_playwright(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_playwright(source, &ScriptImportOptions::default())
+        .expect("import playwright should succeed");
     assert!(
         import.rust.contains("#[ignore = \"flaky\"]"),
         "{}",
@@ -972,7 +976,8 @@ fn a_puppeteer_script() {
          const items = await page.$$eval('li', els => els.length);\n  \
          console.log(heading, items);\n  \
          await browser.close();\n})();\n";
-    let import = import_puppeteer(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_puppeteer(source, &ScriptImportOptions::default())
+        .expect("import puppeteer should succeed");
     complete(&import);
     for line in [
         "page.window().set_bounds(0, 0, 1280, 720).await?;",
@@ -1085,8 +1090,11 @@ fn promise_all_waits_after_the_action_that_navigates() {
     let click = import
         .rust
         .find("page.locator(\"a\").click().await?;")
-        .unwrap();
-    let wait = import.rust.find("page.wait_for_load().await?;").unwrap();
+        .expect("matching item should exist");
+    let wait = import
+        .rust
+        .find("page.wait_for_load().await?;")
+        .expect("matching item should exist");
     assert!(click < wait, "{}", import.rust);
 }
 
@@ -1214,7 +1222,8 @@ fn mocha_hooks_assign_the_page() {
          after(async () => {\n    await browser.close();\n  });\n\n  \
          it('has a title', async () => {\n    await page.goto('https://x.test/');\n    \
          const title = await page.title();\n    expect(title).to.equal('Shop');\n  });\n});\n";
-    let import = import_puppeteer(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_puppeteer(source, &ScriptImportOptions::default())
+        .expect("import puppeteer should succeed");
     complete(&import);
     assert_eq!(import.tests, ["shop_has_a_title"]);
     has(&import, "page.goto(\"https://x.test/\").await?;");
@@ -1228,7 +1237,8 @@ fn puppeteer_extra_stealth_is_a_todo() {
          puppeteer.use(StealthPlugin());\n\
          (async () => {\n  const browser = await puppeteer.launch();\n  const page = await browser.newPage();\n  \
          await page.goto('https://x.test/');\n  await browser.close();\n})();\n";
-    let import = import_puppeteer(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_puppeteer(source, &ScriptImportOptions::default())
+        .expect("import puppeteer should succeed");
     assert!(!import.is_complete());
     assert!(
         import.diagnostics[0]
@@ -1255,7 +1265,8 @@ fn a_recorder_json_export() {
     { "type": "customStep", "name": "x", "parameters": {} }
   ]
 }"##;
-    let import = import_puppeteer(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_puppeteer(source, &ScriptImportOptions::default())
+        .expect("import puppeteer should succeed");
     assert_eq!(import.language, ScriptLanguage::RecorderJson);
     assert_eq!(import.tests, ["checkout_flow"]);
     for line in [
@@ -1272,19 +1283,21 @@ fn a_recorder_json_export() {
     assert_eq!(import.diagnostics.len(), 1, "{:?}", import.diagnostics);
     assert_eq!(import.diagnostics[0].line, 11);
     assert!(import.diagnostics[0].message.contains("customStep"));
-    syn::parse_file(&import.rust).unwrap();
+    syn::parse_file(&import.rust).expect("syn::parse_file should succeed");
 }
 
 #[test]
 fn the_wrong_importer_says_which_one_to_use() {
     let json = "{\"title\": \"r\", \"steps\": []}";
-    let error = import_playwright(json, &ScriptImportOptions::default()).unwrap_err();
+    let error = import_playwright(json, &ScriptImportOptions::default())
+        .expect_err("import playwright should fail");
     assert!(error.to_string().contains("import-puppeteer"), "{error}");
     let python = ScriptImportOptions {
         language: Some(ScriptLanguage::Python),
         ..ScriptImportOptions::default()
     };
-    let error = import_puppeteer("page.goto('x')", &python).unwrap_err();
+    let error =
+        import_puppeteer("page.goto('x')", &python).expect_err("import puppeteer should fail");
     assert!(error.to_string().contains("import-playwright"), "{error}");
 }
 
@@ -1353,7 +1366,8 @@ fn hostile_text_stays_inside_string_literals_and_comments() {
     // Python string forms, and a test title.
     let source = "from playwright.sync_api import Page\n\n\
          def test_evil(page: Page):\n    page.goto(r'\\\"); evil(); (\"')\n    page.goto('''a\n\"\"\" evil();''')\n";
-    let import = import_playwright(source, &ScriptImportOptions::default()).unwrap();
+    let import = import_playwright(source, &ScriptImportOptions::default())
+        .expect("import playwright should succeed");
     syn::parse_file(&import.rust).unwrap_or_else(|e| panic!("{e}\n{}", import.rust));
     assert!(
         !code_outside_literals(&import.rust).contains("evil();"),
@@ -1364,10 +1378,10 @@ fn hostile_text_stays_inside_string_literals_and_comments() {
         "test('x\"); evil(); //\\n\\u202e', async ({ page }) => { await page.reload(); });",
         &ScriptImportOptions::default(),
     )
-    .unwrap();
+    .expect("expected value to be present");
     // The title's escapes are decoded first; what is left is letters only.
     assert_eq!(titled.tests, ["x_evil"]);
-    syn::parse_file(&titled.rust).unwrap();
+    syn::parse_file(&titled.rust).expect("syn::parse_file should succeed");
 }
 
 #[test]
@@ -1399,7 +1413,7 @@ fn very_long_lines_and_deep_nesting() {
         .rust
         .lines()
         .find(|l| l.contains("TODO(playwright)"))
-        .unwrap();
+        .expect("matching item should exist");
     assert!(
         todo.len() < 400,
         "a TODO quotes at most 240 characters: {}",
@@ -1433,7 +1447,8 @@ fn very_long_lines_and_deep_nesting() {
 #[test]
 fn a_file_over_2_mb_is_refused() {
     let big = format!("// {}\n", "x".repeat(MAX_SOURCE_BYTES));
-    let error = import_playwright(&big, &ScriptImportOptions::default()).unwrap_err();
+    let error = import_playwright(&big, &ScriptImportOptions::default())
+        .expect_err("import playwright should fail");
     assert!(
         matches!(error.kind(), ErrorKind::Unsupported(_)),
         "{error:?}"
@@ -1447,7 +1462,7 @@ fn an_unclosed_string_names_its_line() {
         "test('x', async () => {\n  await page.goto('open\n});",
         &ScriptImportOptions::default(),
     )
-    .unwrap_err();
+    .expect_err("test should fail");
     assert!(matches!(error.kind(), ErrorKind::Parse { .. }), "{error:?}");
     assert!(error.to_string().contains("line 2"), "{error}");
 }

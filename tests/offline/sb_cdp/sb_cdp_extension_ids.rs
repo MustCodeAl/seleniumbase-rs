@@ -24,9 +24,11 @@ async fn the_ids_chrome_gives_the_loaded_extensions_are_kept_in_load_order() {
         .extension("/opt/ext/a")
         .extension("/opt/ext/b")
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
 
     assert_eq!(browser.extension_ids(), ["id-of-a", "id-of-b"]);
     assert_eq!(mock.calls_to("Extensions.loadUnpacked").len(), 2);
@@ -40,9 +42,11 @@ async fn a_clone_of_the_browser_sees_the_same_ids() {
         .headless(true)
         .extension("/opt/ext/a")
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
 
     assert_eq!(browser.clone().extension_ids(), ["only-one"]);
 }
@@ -55,7 +59,7 @@ async fn a_launch_without_extensions_has_no_ids() {
     let mock = MockCtrl::new();
     let browser = Browser::launch_mocked(LaunchOptions::default(), &mock)
         .await
-        .unwrap();
+        .expect("Browser::launch_mocked should succeed");
     assert!(browser.extension_ids().is_empty());
 }
 
@@ -67,9 +71,11 @@ async fn an_answer_without_an_id_is_not_an_id_and_does_not_fail_the_launch() {
         .headless(true)
         .extension("/opt/ext/a")
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
 
     assert!(browser.extension_ids().is_empty());
 }

@@ -33,9 +33,14 @@ const PAGE: &str = "data:text/html,<title>Demo</title><p id=hi>hello from the pa
 #[ignore = "needs a terminal and a Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_breakpoint_lists_the_code_around_it() {
-    let browser = Browser::launch(LaunchOptions::builder().headless(true).build().unwrap())
-        .await
-        .expect("Chrome starts");
+    let browser = Browser::launch(
+        LaunchOptions::builder()
+            .headless(true)
+            .build()
+            .expect("build instance"),
+    )
+    .await
+    .expect("Chrome starts");
     let page = browser.default_page().await.expect("a tab");
     page.goto(PAGE).await.expect("the page loads");
 

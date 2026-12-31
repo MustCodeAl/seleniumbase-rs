@@ -260,7 +260,7 @@ mod tests {
             action("download_file", Some("http://x.test/f"), None),
             action("click", None, None),
         ];
-        let report = replay(&mut sb, &actions).await.unwrap();
+        let report = replay(&mut sb, &actions).await.expect("replay entry");
         assert_eq!(report.skipped, 3);
         assert_eq!(
             report.skipped_names,
@@ -433,14 +433,16 @@ mod tests {
         session.push(command("goto", Some("http://x.test/a"), None));
         session.push(command("type", Some("#q"), Some("rust \"lang\"\n")));
         session.push(command("click", Some("#go"), None));
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
 
         for file in ["rec.json", "rec.yaml"] {
-            let path = session.save(&folder.path().join(file)).unwrap();
-            let actions = RecorderSession::load(&path).unwrap();
+            let path = session
+                .save(&folder.path().join(file))
+                .expect("save state or data");
+            let actions = RecorderSession::load(&path).expect("load state or data");
             let before = driver.all_requests().len();
 
-            let report = replay(&mut sb, &actions).await.unwrap();
+            let report = replay(&mut sb, &actions).await.expect("replay entry");
 
             assert!(report.is_success(), "{file}: {report:?}");
             assert_eq!((report.steps.len(), report.skipped), (3, 0), "{file}");
@@ -473,7 +475,10 @@ mod tests {
             action("type", Some("#pw"), Some("{{SB_RECORDED_SECRET}}\n")),
         ];
 
-        let error = replay(&mut sb, &actions).await.unwrap_err().to_string();
+        let error = replay(&mut sb, &actions)
+            .await
+            .expect_err("replay should fail")
+            .to_string();
 
         assert!(error.contains("SB_RECORDED_SECRET"), "{error}");
         assert!(sent_since(&driver, before).is_empty(), "nothing ran");
@@ -485,11 +490,19 @@ mod tests {
         let mut sb = first.base_case().await;
         let setup = first.all_requests().len();
         sb.start_recording();
-        sb.open("http://x.test/a").await.unwrap();
-        sb.type_text("#q", "rust").await.unwrap();
-        sb.click("#go").await.unwrap();
-        sb.assert_text("Hello", "#msg").await.unwrap();
-        let session = sb.recorder_session().unwrap();
+        sb.open("http://x.test/a")
+            .await
+            .expect("open file or resource");
+        sb.type_text("#q", "rust")
+            .await
+            .expect("type text should succeed");
+        sb.click("#go").await.expect("click element");
+        sb.assert_text("Hello", "#msg")
+            .await
+            .expect("assert text should succeed");
+        let session = sb
+            .recorder_session()
+            .expect("recorder session should succeed");
         let names: Vec<_> = session.actions().iter().map(|a| a.command.name()).collect();
         assert_eq!(names, ["open", "type_text", "click", "assert_text"]);
 
@@ -498,7 +511,7 @@ mod tests {
         let setup_again = second.all_requests().len();
         let report = RecorderSession::replay(&mut again, session.actions())
             .await
-            .unwrap();
+            .expect("replay entry");
 
         assert!(report.is_success(), "{report:?}");
         assert_eq!((report.steps.len(), report.skipped), (4, 0));

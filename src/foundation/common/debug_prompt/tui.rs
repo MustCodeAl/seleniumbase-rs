@@ -842,8 +842,8 @@ mod tests {
             "Example",
         );
         let backend = TestBackend::new(90, 26);
-        let mut terminal = Terminal::new(backend).unwrap();
-        terminal.draw(|f| tui.view(f)).unwrap();
+        let mut terminal = Terminal::new(backend).expect("construct instance");
+        terminal.draw(|f| tui.view(f)).expect("draw should succeed");
     }
 
     #[test]
@@ -870,12 +870,18 @@ mod tests {
         tui.resize(80, 28);
         let text = render(&tui, 80, 28);
 
-        let source_row = text.lines().position(|l| l.contains("Source")).unwrap();
+        let source_row = text
+            .lines()
+            .position(|l| l.contains("Source"))
+            .expect("matching element position should exist");
         let console_row = text
             .lines()
             .position(|l| l.contains("Console Output"))
-            .unwrap();
-        let inspector_row = text.lines().position(|l| l.contains("Inspector")).unwrap();
+            .expect("matching element position should exist");
+        let inspector_row = text
+            .lines()
+            .position(|l| l.contains("Inspector"))
+            .expect("matching element position should exist");
         assert!(
             source_row < console_row && console_row < inspector_row,
             "expected stacked Source < Console < Inspector:\n{text}"
@@ -974,8 +980,8 @@ mod tests {
         use ratatui::backend::TestBackend;
 
         let tui = sample_tui();
-        let mut terminal = Terminal::new(TestBackend::new(120, 28)).unwrap();
-        terminal.draw(|f| tui.view(f)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 28)).expect("construct instance");
+        terminal.draw(|f| tui.view(f)).expect("draw should succeed");
         let buf = terminal.backend().buffer();
 
         let mut saw_keyword_blue = false;

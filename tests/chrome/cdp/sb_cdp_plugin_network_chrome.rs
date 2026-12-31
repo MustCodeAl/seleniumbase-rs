@@ -50,7 +50,10 @@ fn serve() -> (String, Log) {
                     .map(str::to_ascii_lowercase)
                     .find_map(|line| line.strip_prefix("x-sbrs:").map(|v| v.trim().to_owned()))
                     .unwrap_or_default();
-                record.lock().unwrap().push(path.clone());
+                record
+                    .lock()
+                    .expect("acquire mutex lock")
+                    .push(path.clone());
                 let (kind, body) = match path.as_str() {
                     "/echo" => ("application/json", format!("{{\"x_sbrs\":\"{header}\"}}")),
                     "/data.json" => ("application/json", "{\"hello\":\"world\"}".to_owned()),
@@ -101,14 +104,14 @@ impl Plugin for Probe {
     async fn on_request(&self, request: &RequestView) -> PluginResult<RequestDecision> {
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("request {}", request.url));
         Ok(RequestDecision::Block("the hook said no".into()))
     }
 
     async fn on_response(&self, response: &ResponseView<'_>) -> PluginResult<()> {
         let body = String::from_utf8_lossy(response.body.unwrap_or_default()).into_owned();
-        self.log.lock().unwrap().push(format!(
+        self.log.lock().expect("acquire mutex lock").push(format!(
             "response {} {} {body} truncated={} {:?}",
             response.status, response.mime, response.truncated, response.outcome
         ));
@@ -128,7 +131,12 @@ async fn fetched(
 }
 
 fn count(asked: &Log, path: &str) -> usize {
-    asked.lock().unwrap().iter().filter(|p| *p == path).count()
+    asked
+        .lock()
+        .expect("acquire mutex lock")
+        .iter()
+        .filter(|p| *p == path)
+        .count()
 }
 
 #[tokio::test]
@@ -199,7 +207,7 @@ async fn the_router_works_against_a_real_chrome() -> Result<(), SeleniumBaseErro
     );
     browser.close().await?;
 
-    let seen = log.lock().unwrap().clone();
+    let seen = log.lock().expect("acquire mutex lock").clone();
     assert!(
         seen.contains(&format!("request {site}/hook")),
         "the hook was asked: {seen:?}"

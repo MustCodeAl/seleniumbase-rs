@@ -93,15 +93,15 @@ mod tests {
     #[test]
     fn the_three_names_python_accepts_are_read_in_any_case() {
         assert_eq!(
-            "normal".parse::<PageLoadStrategy>().unwrap(),
+            "normal".parse::<PageLoadStrategy>().expect("parse value"),
             PageLoadStrategy::Normal
         );
         assert_eq!(
-            "EAGER".parse::<PageLoadStrategy>().unwrap(),
+            "EAGER".parse::<PageLoadStrategy>().expect("parse value"),
             PageLoadStrategy::Eager
         );
         assert_eq!(
-            " None ".parse::<PageLoadStrategy>().unwrap(),
+            " None ".parse::<PageLoadStrategy>().expect("parse value"),
             PageLoadStrategy::None
         );
         assert!("fast".parse::<PageLoadStrategy>().is_err());
@@ -119,7 +119,7 @@ mod tests {
             let driver: thirtyfour::common::capabilities::desiredcapabilities::PageLoadStrategy =
                 strategy.into();
             assert_eq!(
-                serde_json::to_value(driver).unwrap(),
+                serde_json::to_value(driver).expect("serialize to JSON value"),
                 serde_json::json!(strategy.as_str())
             );
             assert_eq!(strategy.to_string(), strategy.as_str());

@@ -36,13 +36,16 @@ struct Scripted {
 
 impl Scripted {
     fn ran(&self) -> Vec<String> {
-        self.ran.lock().unwrap().clone()
+        self.ran.lock().expect("acquire mutex lock").clone()
     }
 }
 
 impl Runner for Scripted {
     fn run(&self, cmd: &Cmd) -> Result<(), RunError> {
-        self.ran.lock().unwrap().push(cmd.display());
+        self.ran
+            .lock()
+            .expect("acquire mutex lock")
+            .push(cmd.display());
         if self.run_error {
             NoRunner.run(cmd)
         } else {
@@ -95,8 +98,8 @@ fn run(sb: &Sandbox, request: &UpgradeRequest) -> Outcome {
     let code = upgrade(&sb.env, request, &mut out, &mut err);
     Outcome {
         code,
-        out: String::from_utf8(out).unwrap(),
-        err: String::from_utf8(err).unwrap(),
+        out: String::from_utf8(out).expect("decode UTF-8"),
+        err: String::from_utf8(err).expect("decode UTF-8"),
     }
 }
 
@@ -161,11 +164,17 @@ fn a_stale_entry_is_rewritten_to_this_program_with_its_options_and_other_servers
     assert!(outcome.out.contains("replaced"), "{}", outcome.out);
     assert_eq!(
         entry_of(&sb, "seleniumbase"),
-        launch(exe.to_str().unwrap(), &browser_args)
+        launch(
+            exe.to_str().expect("convert to UTF-8 string"),
+            &browser_args
+        )
     );
     assert_eq!(
         entry_of(&sb, "seleniumbase-dev"),
-        launch(exe.to_str().unwrap(), &["--server", "dev"])
+        launch(
+            exe.to_str().expect("convert to UTF-8 string"),
+            &["--server", "dev"]
+        )
     );
     assert_eq!(
         entry_of(&sb, "other"),
@@ -184,7 +193,10 @@ fn an_entry_that_is_current_is_unchanged_and_its_file_is_not_written() {
         Client::Cursor,
         &[(
             "seleniumbase",
-            launch(exe.to_str().unwrap(), &["--server", "cdp"]),
+            launch(
+                exe.to_str().expect("convert to UTF-8 string"),
+                &["--server", "cdp"],
+            ),
         )],
     );
     sb.put(&file, &before);
@@ -223,7 +235,7 @@ fn an_entry_with_arguments_install_does_not_write_keeps_them_and_gets_the_new_pr
     assert_eq!(outcome.code, 0, "{}{}", outcome.out, outcome.err);
     assert_eq!(
         entry_of(&sb, "seleniumbase"),
-        launch(exe.to_str().unwrap(), &args)
+        launch(exe.to_str().expect("convert to UTF-8 string"), &args)
     );
 }
 
@@ -291,7 +303,10 @@ fn the_client_flag_limits_the_rewrite_to_the_clients_named() {
     let outcome = run(&sb, &request);
 
     assert_eq!(outcome.code, 0, "{}{}", outcome.out, outcome.err);
-    assert_eq!(entry_of(&sb, "seleniumbase").command, exe.to_str().unwrap());
+    assert_eq!(
+        entry_of(&sb, "seleniumbase").command,
+        exe.to_str().expect("convert to UTF-8 string")
+    );
     assert_eq!(read(&zed), zed_before);
 }
 
@@ -318,10 +333,13 @@ fn a_config_that_cannot_be_read_is_not_touched_and_the_others_are_rewritten() {
     assert_eq!(outcome.code, 2, "{}{}", outcome.out, outcome.err);
     assert_eq!(read(&cursor), "{ not json");
     assert!(!backup_path(&cursor).exists());
-    let entries = registered(&sb.env, Client::Zed, Scope::User).unwrap();
+    let entries = registered(&sb.env, Client::Zed, Scope::User).expect("registered should succeed");
     assert_eq!(
-        entries["seleniumbase"].as_ref().unwrap().command,
-        exe.to_str().unwrap()
+        entries["seleniumbase"]
+            .as_ref()
+            .expect("expected Some value")
+            .command,
+        exe.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -501,7 +519,9 @@ fn a_release_archive_gets_the_release_page_and_run_has_nothing_to_run() {
     assert_eq!(printed.code, 0, "{}{}", printed.out, printed.err);
     assert!(printed.out.contains(RELEASES), "{}", printed.out);
     assert!(
-        printed.out.contains(exe.to_str().unwrap()),
+        printed
+            .out
+            .contains(exe.to_str().expect("convert to UTF-8 string")),
         "it names the program to replace: {}",
         printed.out
     );
@@ -544,7 +564,10 @@ fn the_entries_are_rewritten_before_the_command_runs() {
         .find("cargo install")
         .expect("the command is reported");
     assert!(rewritten < command, "{}", outcome.out);
-    assert_eq!(entry_of(&sb, "seleniumbase").command, exe.to_str().unwrap());
+    assert_eq!(
+        entry_of(&sb, "seleniumbase").command,
+        exe.to_str().expect("convert to UTF-8 string")
+    );
 }
 
 #[test]
@@ -552,10 +575,11 @@ fn the_program_in_a_cellar_is_registered_through_the_link_that_survives_an_upgra
     let sb = Sandbox::mac();
     let cellar = cellar_program(&sb);
     let link = sb.root.join("brew").join("bin").join("sbrs-mcp");
-    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    fs::create_dir_all(link.parent().expect("path should have parent directory"))
+        .expect("create directory");
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(&cellar, &link).unwrap();
+        std::os::unix::fs::symlink(&cellar, &link).expect("fs::symlink should succeed");
         assert_eq!(stable_path(cellar.clone()), link);
     }
     // Without the link, or outside a Cellar, the path stays as it was.

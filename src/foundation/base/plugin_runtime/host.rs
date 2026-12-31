@@ -49,7 +49,7 @@ use crate::base::plugin_timer::timed;
 const BUILTIN_FEATURES: &str = "plugin-shield, plugin-block-resources, plugin-crx, \
                                 plugin-fetcher, plugin-extractor, plugin-batcher, plugin-crawler, \
                                 plugin-browser, plugin-json-capture, plugin-proxy-health, \
-                                plugin-response-cache, plugin-imap, plugin-tor \
+                                plugin-renderer, plugin-response-cache, plugin-imap, plugin-tor \
                                 (plugins-builtin turns them all on)";
 
 /// The built-in plugins this build contains, by name.
@@ -68,6 +68,7 @@ pub fn builtin_registry() -> Registry {
             feature = "plugin-browser",
             feature = "plugin-json-capture",
             feature = "plugin-proxy-health",
+            feature = "plugin-renderer",
             feature = "plugin-response-cache",
             feature = "plugin-crx"
         ))]
@@ -83,6 +84,7 @@ pub fn builtin_registry() -> Registry {
             feature = "plugin-browser",
             feature = "plugin-json-capture",
             feature = "plugin-proxy-health",
+            feature = "plugin-renderer",
             feature = "plugin-response-cache",
             feature = "plugin-crx"
         )))]
@@ -305,10 +307,10 @@ mod tests {
             .with(Descriptor::of::<Second>());
         let selection = PluginSelection::new().enable("second").enable("dummy");
 
-        let set = build_with(&registry, &selection).unwrap();
+        let set = build_with(&registry, &selection).expect("build with should succeed");
 
         assert_eq!(set.names(), ["second", "dummy"]);
-        let with_legacy = set.with(Legacy).unwrap();
+        let with_legacy = set.with(Legacy).expect("register plugin in PluginSet");
         let context = seleniumbase_rs_plugin::LaunchContext {
             engine: seleniumbase_rs_plugin::Engine::Cdp,
             family: seleniumbase_rs_plugin::BrowserFamily::Chromium,
@@ -349,11 +351,15 @@ mod tests {
 
     #[test]
     fn nothing_selected_gives_the_set_back_untouched() {
-        let set = build_with(&registry(), &PluginSelection::new()).unwrap();
+        let set =
+            build_with(&registry(), &PluginSelection::new()).expect("build with should succeed");
         assert!(set.is_empty());
 
-        let existing = PluginSet::new().with(Legacy).unwrap();
-        let same = add_selection(existing, &registry(), &PluginSelection::new()).unwrap();
+        let existing = PluginSet::new()
+            .with(Legacy)
+            .expect("register plugin in PluginSet");
+        let same = add_selection(existing, &registry(), &PluginSelection::new())
+            .expect("add selection should succeed");
         assert_eq!(same.names(), ["legacy"]);
     }
 
@@ -380,7 +386,7 @@ mod tests {
         ] {
             assert!(text.contains(feature), "{feature} in {text}");
         }
-        let error = build_with(&registry(), &selection).unwrap_err();
+        let error = build_with(&registry(), &selection).expect_err("build with should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sheild"),
             "{error:?}"
@@ -404,12 +410,17 @@ mod tests {
         let ok = PluginSelection::new()
             .enable("dummy")
             .options("dummy", json!({ "mode": "strict" }));
-        assert_eq!(build_with(&registry(), &ok).unwrap().names(), ["dummy"]);
+        assert_eq!(
+            build_with(&registry(), &ok)
+                .expect("build with should succeed")
+                .names(),
+            ["dummy"]
+        );
 
         let typo = PluginSelection::new()
             .enable("dummy")
             .options("dummy", json!({ "mdoe": "strict" }));
-        let error = build_with(&registry(), &typo).unwrap_err();
+        let error = build_with(&registry(), &typo).expect_err("build with should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
             "{error:?}"
@@ -423,7 +434,7 @@ mod tests {
             .enable("dummy")
             .options("enabled", json!(["dummy"]));
 
-        let error = build_with(&registry(), &selection).unwrap_err();
+        let error = build_with(&registry(), &selection).expect_err("build with should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "enabled"),
@@ -443,21 +454,30 @@ mod tests {
 
         let mut off = from_file();
         off.set_enabled_from_list("");
-        assert!(build_with(&registry(), &off).unwrap().is_empty());
+        assert!(
+            build_with(&registry(), &off)
+                .expect("build with should succeed")
+                .is_empty()
+        );
 
         let mut other = from_file();
         other.set_enabled_from_list("second");
         let registry = Registry::new()
             .with(Descriptor::of::<Dummy>())
             .with(Descriptor::of::<Second>());
-        assert_eq!(build_with(&registry, &other).unwrap().names(), ["second"]);
+        assert_eq!(
+            build_with(&registry, &other)
+                .expect("build with should succeed")
+                .names(),
+            ["second"]
+        );
     }
 
     #[test]
     fn a_name_enabled_twice_is_an_error() {
         let selection = PluginSelection::new().enable("dummy").enable("dummy");
 
-        let error = build_with(&registry(), &selection).unwrap_err();
+        let error = build_with(&registry(), &selection).expect_err("build with should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "dummy"),
@@ -468,21 +488,30 @@ mod tests {
 
     #[test]
     fn names_are_added_after_the_plugins_a_set_already_has() {
-        let existing = PluginSet::new().with(Legacy).unwrap();
+        let existing = PluginSet::new()
+            .with(Legacy)
+            .expect("register plugin in PluginSet");
         let selection = PluginSelection::new().enable("dummy");
 
-        let set = add_selection(existing, &registry(), &selection).unwrap();
+        let set =
+            add_selection(existing, &registry(), &selection).expect("add selection should succeed");
 
         assert_eq!(set.names(), ["legacy", "dummy"]);
-        let again = add_selection(set, &registry(), &selection).unwrap_err();
+        let again =
+            add_selection(set, &registry(), &selection).expect_err("add selection should fail");
         assert!(again.to_string().contains("already in the set"), "{again}");
     }
 
     #[test]
     fn the_dummy_keeps_the_mode_it_was_given() {
-        let plugin = Dummy::configure(&json!({ "mode": "strict" })).unwrap();
+        let plugin = Dummy::configure(&json!({ "mode": "strict" })).expect("configure plugin");
         assert_eq!(plugin.mode, "strict");
-        assert_eq!(Dummy::configure(&Value::Null).unwrap().mode, "default");
+        assert_eq!(
+            Dummy::configure(&Value::Null)
+                .expect("configure plugin")
+                .mode,
+            "default"
+        );
         let shared: Arc<dyn Plugin> = Arc::new(plugin);
         assert_eq!(shared.name(), "dummy");
     }
@@ -495,12 +524,15 @@ mod tests {
         let selection = PluginSelection::new()
             .enable("shield")
             .options("shield", json!({ "level": "strict" }));
-        assert_eq!(build(&selection).unwrap().names(), ["shield"]);
+        assert_eq!(
+            build(&selection).expect("build instance").names(),
+            ["shield"]
+        );
 
         let bad = PluginSelection::new()
             .enable("shield")
             .options("shield", json!({ "level": "nope" }));
-        let error = build(&bad).unwrap_err();
+        let error = build(&bad).expect_err("build should fail");
         assert!(error.to_string().contains("shield"), "{error}");
     }
 
@@ -517,7 +549,9 @@ mod tests {
         };
 
         assert_eq!(
-            built(json!({ "session": "login" })).unwrap().names(),
+            built(json!({ "session": "login" }))
+                .expect("built should succeed")
+                .names(),
             ["browser"]
         );
         // Saving a session needs Unix file permissions.
@@ -529,7 +563,7 @@ mod tests {
                     "interactive": true,
                     "pause_message": "Sign in, then press Enter.",
                 }))
-                .unwrap()
+                .expect("built should succeed")
                 .names(),
                 ["browser"]
             );
@@ -537,7 +571,9 @@ mod tests {
 
         // Extension options absorbed from `crx` in v0.17.0 are accepted on `browser`.
         assert_eq!(
-            built(json!({ "extension_dir": [] })).unwrap().names(),
+            built(json!({ "extension_dir": [] }))
+                .expect("built should succeed")
+                .names(),
             ["browser"]
         );
 
@@ -547,7 +583,7 @@ mod tests {
             json!({ "no_such_option": true }),
             json!({ "save_on_close": true }),
         ] {
-            let error = built(bad).unwrap_err();
+            let error = built(bad).expect_err("built should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "browser"),
                 "{error:?}"
@@ -569,11 +605,12 @@ mod tests {
                             .enable("imap")
                             .options("imap", options),
                     )
-                    .unwrap_err()
+                    .expect_err("build should fail")
                 };
 
                 // `host` has no default: the plugin's own message, under the plugin's name.
-                let error = build(&PluginSelection::new().enable("imap")).unwrap_err();
+                let error =
+                    build(&PluginSelection::new().enable("imap")).expect_err("build should fail");
                 assert!(
                     matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "imap"),
                     "{error:?}"
@@ -622,7 +659,7 @@ mod tests {
                         "password_env": crate::base::test_variable::NAME,
                     }),
                 );
-                assert_eq!(build(&good).unwrap().names(), ["imap"]);
+                assert_eq!(build(&good).expect("build instance").names(), ["imap"]);
             },
         );
     }
@@ -634,11 +671,12 @@ mod tests {
 
         // Every option has a default, so the plugin builds with none; nothing connects until a
         // browser launches.
-        let bare = build(&PluginSelection::new().enable("tor")).unwrap();
+        let bare = build(&PluginSelection::new().enable("tor")).expect("build instance");
         assert_eq!(bare.names(), ["tor"]);
 
         let wrong = |options: Value| {
-            build(&PluginSelection::new().enable("tor").options("tor", options)).unwrap_err()
+            build(&PluginSelection::new().enable("tor").options("tor", options))
+                .expect_err("build should fail")
         };
 
         let error = wrong(json!({ "socks": "10.0.0.5:9050" }));
@@ -665,7 +703,7 @@ mod tests {
     fn tor_is_for_a_chromium_browser_the_program_starts() {
         use seleniumbase_rs_plugin::{BrowserFamily, Engine, HostInfo, LaunchContext};
 
-        let set = build(&PluginSelection::new().enable("tor")).unwrap();
+        let set = build(&PluginSelection::new().enable("tor")).expect("build instance");
         let launch = |family, connecting| LaunchContext {
             engine: Engine::Cdp,
             family,
@@ -673,15 +711,18 @@ mod tests {
             connecting,
         };
 
-        set.check(&launch(BrowserFamily::Chromium, false)).unwrap();
+        set.check(&launch(BrowserFamily::Chromium, false))
+            .expect("plugin compatibility check should succeed");
         // Firefox cannot be routed this way, and a browser that is already running has its
         // proxy set: both are refused before anything starts.
         for (family, connecting) in [
             (BrowserFamily::Firefox, false),
             (BrowserFamily::Chromium, true),
         ] {
-            let error =
-                SeleniumBaseError::from(set.check(&launch(family, connecting)).unwrap_err());
+            let error = SeleniumBaseError::from(
+                set.check(&launch(family, connecting))
+                    .expect_err("check should fail"),
+            );
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "tor"),
                 "{family:?} connecting={connecting}: {error:?}"
@@ -692,8 +733,11 @@ mod tests {
         // contexts, which the circuits of each context rest on, and is refused for that.
         let webdriver = HostInfo::webdriver(BrowserFamily::Chromium);
         let context = launch(BrowserFamily::Chromium, false);
-        set.check_with(&context, &HostInfo::cdp()).unwrap();
-        let error = set.check_with(&context, &webdriver).unwrap_err();
+        set.check_with(&context, &HostInfo::cdp())
+            .expect("plugin compatibility check should succeed");
+        let error = set
+            .check_with(&context, &webdriver)
+            .expect_err("check with should fail");
         assert!(
             matches!(&error, PluginError::Unsupported { capability, .. } if capability == "contexts"),
             "{error:?}"
@@ -714,9 +758,10 @@ mod tests {
         let selection = PluginSelection::new()
             .enable("browser")
             .options("browser", json!({ "crx": { "files": [] } }));
-        let set = build(&selection).unwrap();
+        let set = build(&selection).expect("build instance");
         assert_eq!(set.names(), ["browser"]);
-        set.check(&context).unwrap();
+        set.check(&context)
+            .expect("plugin compatibility check should succeed");
     }
 
     #[cfg(all(

@@ -43,17 +43,22 @@
 
 mod bat;
 mod caps;
+mod code_highlight;
 mod highlight;
+mod prose;
 
 pub use bat::{
-    BatHighlighter, SB_NO_BAT_ENV, SyntaxLanguage, find_bat, find_bat_with, highlight_snippet_auto,
-    is_bat_disabled_env,
+    BatHighlighter, SB_NO_BAT_ENV, SyntaxLanguage, find_bat, find_bat_with, format_numbered_code,
+    highlight_snippet_auto, is_bat_disabled_env,
 };
 pub use caps::{Color, ColorLevel, TerminalCaps, ansi256_to_ansi16, rgb_to_ansi16, rgb_to_ansi256};
+pub(crate) use code_highlight::scan_number;
+pub use code_highlight::{highlight_gherkin, highlight_rust};
 pub use highlight::{
     format_json_styled, highlight_json, highlight_markup, highlight_xml, strip_ansi,
     write_json_styled, write_styled,
 };
+pub use prose::{highlight_cli_prose, write_cli_prose_highlighted};
 
 use owo_colors::OwoColorize as _;
 use std::ffi::OsStr;
@@ -279,21 +284,50 @@ where
     stream.flush()
 }
 
+fn has_disallowed_control(text: &str) -> bool {
+    // Unicode `Cc` control characters are U+0000..=U+001F, U+007F, and U+0080..=U+009F
+    // (UTF-8 prefix `0xC2` followed by `0x80..=0x9F`).
+    let bytes = text.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        let byte = bytes[idx];
+        if byte < 0x20 {
+            if byte != b'\n' && byte != b'\t' {
+                return true;
+            }
+        } else if byte == 0x7f {
+            return true;
+        } else if byte == 0xc2
+            && let Some(&next) = bytes.get(idx + 1)
+            && (0x80..=0x9f).contains(&next)
+        {
+            return true;
+        }
+        idx += 1;
+    }
+    false
+}
+
 /// Replaces every control character except newline and tab with U+FFFD.
 ///
 /// Terminals act on escape sequences, so text that came from outside the
 /// program (a page title, a server's error body) must not reach one as is.
 #[must_use]
 pub fn sanitize(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            if c.is_control() && c != '\n' && c != '\t' {
-                char::REPLACEMENT_CHARACTER
-            } else {
-                c
-            }
-        })
-        .collect()
+    if !has_disallowed_control(text) {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut clean_start = 0;
+    for (idx, ch) in text.char_indices() {
+        if ch.is_control() && ch != '\n' && ch != '\t' {
+            out.push_str(&text[clean_start..idx]);
+            out.push(char::REPLACEMENT_CHARACTER);
+            clean_start = idx + ch.len_utf8();
+        }
+    }
+    out.push_str(&text[clean_start..]);
+    out
 }
 
 /// Semantic role for terminal text styling, mapping intent to systematic
@@ -685,6 +719,16 @@ impl Style {
     pub fn paint(self, text: impl Display, on: bool) -> String {
         let mut out = String::new();
         if let Err(error) = self.write(&mut out, text, on) {
+            tracing::error!(%error, "unexpected failure formatting colored output into String");
+        }
+        out
+    }
+
+    /// Formats `text` with ANSI escape sequences unconditionally enabled.
+    #[must_use]
+    pub fn paint_ansi(self, text: impl Display) -> String {
+        let mut out = String::new();
+        if let Err(error) = self.write(&mut out, text, /* on = */ true) {
             tracing::error!(%error, "unexpected failure formatting colored output into String");
         }
         out
@@ -1288,7 +1332,7 @@ mod tests {
 
     /// A handle that is a file, never a terminal.
     fn not_a_terminal() -> std::fs::File {
-        tempfile::tempfile().unwrap()
+        tempfile::tempfile().expect("create temp file")
     }
 
     #[test]
@@ -1350,11 +1394,13 @@ mod tests {
         let styled = palette::ERROR.paint("boom", true);
         assert!(styled.contains('\x1b'), "{styled:?}");
         let mut piped = Vec::new();
-        write_colored(&mut piped, anstream::ColorChoice::Never, &styled).unwrap();
-        assert_eq!(String::from_utf8(piped).unwrap(), "boom");
+        write_colored(&mut piped, anstream::ColorChoice::Never, &styled)
+            .expect("write colored should succeed");
+        assert_eq!(String::from_utf8(piped).expect("decode UTF-8"), "boom");
         let mut forced = Vec::new();
-        write_colored(&mut forced, anstream::ColorChoice::Always, &styled).unwrap();
-        assert_eq!(String::from_utf8(forced).unwrap(), styled);
+        write_colored(&mut forced, anstream::ColorChoice::Always, &styled)
+            .expect("write colored should succeed");
+        assert_eq!(String::from_utf8(forced).expect("decode UTF-8"), styled);
     }
 
     #[test]
@@ -1578,15 +1624,17 @@ mod tests {
         assert!(combined.contains("\x1b[9m"), "{combined:?}");
 
         let mut stripped = Vec::new();
-        write_colored(&mut stripped, UseColor::Never.to_anstream(), &combined).unwrap();
+        write_colored(&mut stripped, UseColor::Never.to_anstream(), &combined)
+            .expect("write colored should succeed");
         assert_eq!(
-            String::from_utf8(stripped).unwrap(),
+            String::from_utf8(stripped).expect("decode UTF-8"),
             "cmd chromium SB_BROWSER bidi div[ true --old"
         );
 
         let mut kept = Vec::new();
-        write_colored(&mut kept, UseColor::Always.to_anstream(), &combined).unwrap();
-        assert_eq!(String::from_utf8(kept).unwrap(), combined);
+        write_colored(&mut kept, UseColor::Always.to_anstream(), &combined)
+            .expect("write colored should succeed");
+        assert_eq!(String::from_utf8(kept).expect("decode UTF-8"), combined);
     }
 
     #[test]
@@ -1719,8 +1767,9 @@ mod tests {
 
         // anstream strips 24-bit RGB and coloured undercurl sequences cleanly when Never.
         let mut stripped = Vec::new();
-        write_colored(&mut stripped, anstream::ColorChoice::Never, &tc).unwrap();
-        assert_eq!(String::from_utf8(stripped).unwrap(), "div[");
+        write_colored(&mut stripped, anstream::ColorChoice::Never, &tc)
+            .expect("write colored should succeed");
+        assert_eq!(String::from_utf8(stripped).expect("decode UTF-8"), "div[");
     }
 
     #[test]
@@ -1732,7 +1781,7 @@ mod tests {
             Style::PLAIN,
             TerminalCaps::PLAIN,
         )
-        .unwrap();
+        .expect("write env highlighted with should succeed");
         assert_eq!(plain, "invalid SB_BROWSER and RUST_LOG=debug");
 
         let mut colored = String::new();
@@ -1742,7 +1791,7 @@ mod tests {
             Style::PLAIN,
             TerminalCaps::ANSI16,
         )
-        .unwrap();
+        .expect("write env highlighted with should succeed");
         assert!(
             colored.contains("\x1b[35;1;3mSB_BROWSER\x1b[0m"),
             "{colored:?}"

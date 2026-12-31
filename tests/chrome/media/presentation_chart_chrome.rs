@@ -96,12 +96,14 @@ async fn a_displayed_chart_is_drawn_and_a_headless_browser_waits_one_second() {
         .title("Browsers")
         .unit("%")
         .await
-        .unwrap();
-    sb.add_data_point("Chrome", 60.0).await.unwrap();
+        .expect("unit should succeed");
+    sb.add_data_point("Chrome", 60.0)
+        .await
+        .expect("add data point should succeed");
     sb.add_data_point("Firefox", 25.5)
         .color("orange")
         .await
-        .unwrap();
+        .expect("color should succeed");
     let started = jiff::Timestamp::now();
     let path = tokio::time::timeout(Duration::from_secs(30), async { sb.display_chart().await })
         .await
@@ -123,7 +125,7 @@ async fn a_displayed_chart_is_drawn_and_a_headless_browser_waits_one_second() {
             "return typeof Chart !== 'undefined' && !!Chart.getChart('sb-chart-default');",
         )
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(drawn, serde_json::json!(true), "Chart.js drew the canvas");
     sb.quit().await.expect("quit");
 }
@@ -142,35 +144,46 @@ async fn two_named_charts_are_extracted_into_one_page_and_both_are_drawn() {
         .chart_name("sales")
         .title("Sales")
         .await
-        .unwrap();
+        .expect("read page title");
     sb.add_data_point("Q1", 100.0)
         .chart_name("sales")
         .await
-        .unwrap();
+        .expect("chart name should succeed");
     sb.create_line_chart()
         .chart_name("trend")
         .libs(false)
         .zero(true)
         .await
-        .unwrap();
+        .expect("zero should succeed");
     sb.add_data_point("Q1", 1.5)
         .chart_name("trend")
         .await
-        .unwrap();
-    let sales = sb.extract_chart().chart_name("sales").await.unwrap();
-    let trend = sb.extract_chart().chart_name("trend").await.unwrap();
+        .expect("chart name should succeed");
+    let sales = sb
+        .extract_chart()
+        .chart_name("sales")
+        .await
+        .expect("chart name should succeed");
+    let trend = sb
+        .extract_chart()
+        .chart_name("trend")
+        .await
+        .expect("chart name should succeed");
 
     // Chart.js once, from the first chart, then both charts.
     let page = dir.path().join("two.html");
-    std::fs::write(&page, format!("<html><body>{sales}{trend}</body></html>")).unwrap();
-    sb.open_html_file(page.to_str().unwrap()).await.unwrap();
+    std::fs::write(&page, format!("<html><body>{sales}{trend}</body></html>"))
+        .expect("write test file");
+    sb.open_html_file(page.to_str().expect("convert to UTF-8 string"))
+        .await
+        .expect("open html file should succeed");
     assert!(becomes_visible(&sb, "canvas#sb-chart-sales", Duration::from_secs(10)).await);
     let both = sb
         .execute_script(
             "return !!Chart.getChart('sb-chart-sales') && !!Chart.getChart('sb-chart-trend');",
         )
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(both, serde_json::json!(true));
     sb.quit().await.expect("quit");
 }
@@ -189,25 +202,29 @@ async fn a_presentation_with_an_interval_plays_by_itself_and_a_chart_on_a_slide_
         .chart_name("slide")
         .title("On a slide")
         .await
-        .unwrap();
+        .expect("read page title");
     sb.add_data_point("A", 1.0)
         .chart_name("slide")
         .await
-        .unwrap();
-    let chart = sb.extract_chart().chart_name("slide").await.unwrap();
+        .expect("chart name should succeed");
+    let chart = sb
+        .extract_chart()
+        .chart_name("slide")
+        .await
+        .expect("chart name should succeed");
     sb.create_presentation()
         .theme(PresentationTheme::Night)
         .transition(Transition::Fade)
         .await
-        .unwrap();
+        .expect("transition should succeed");
     sb.add_slide(&format!("<h1 id=\"one\">One</h1>{chart}"))
         .notes("first")
         .await
-        .unwrap();
+        .expect("notes should succeed");
     sb.add_slide("<h1 id=\"two\">Two</h1>")
         .code("let x = 1 < 2;")
         .await
-        .unwrap();
+        .expect("generate code");
     let path = sb
         .save_presentation()
         .interval(Duration::from_millis(700))
@@ -219,12 +236,14 @@ async fn a_presentation_with_an_interval_plays_by_itself_and_a_chart_on_a_slide_
         path.display()
     );
 
-    sb.open_html_file(path.to_str().unwrap()).await.unwrap();
+    sb.open_html_file(path.to_str().expect("convert to UTF-8 string"))
+        .await
+        .expect("open html file should succeed");
     assert!(becomes_visible(&sb, "section.present #one", Duration::from_secs(15)).await);
     let drawn = sb
         .execute_script("return !!Chart.getChart('sb-chart-slide');")
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(
         drawn,
         serde_json::json!(true),
@@ -248,7 +267,9 @@ async fn begin_presentation_shows_nothing_in_a_headless_browser() {
         .await
         .expect("connect to browser");
 
-    sb.add_slide("<h1>Hi</h1>").await.unwrap();
+    sb.add_slide("<h1>Hi</h1>")
+        .await
+        .expect("add slide should succeed");
     let shown = tokio::time::timeout(Duration::from_secs(5), async {
         sb.begin_presentation().await
     })

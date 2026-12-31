@@ -286,9 +286,9 @@ mod tests_switching {
         sb.switch_to_frame("inner").await.expect("the inner frame");
         assert_eq!(path(&fake), [0, 0]);
 
-        sb.switch_to_parent_frame().await.unwrap();
+        sb.switch_to_parent_frame().await.expect("switch to parent frame should succeed");
         assert_eq!(path(&fake), [0]);
-        sb.switch_to_default_content().await.unwrap();
+        sb.switch_to_default_content().await.expect("switch to default content should succeed");
         assert_eq!(path(&fake), Vec::<usize>::new());
     }
 
@@ -348,7 +348,7 @@ mod tests_switching {
         assert_eq!(path(&fake), [0]);
 
         // A frame found by its id or name needs no display, as in Python.
-        sb.switch_to_default_content().await.unwrap();
+        sb.switch_to_default_content().await.expect("switch to default content should succeed");
         sb.switch_to_frame("shy").await.expect("an id needs no display");
         assert_eq!(path(&fake), [0]);
     }
@@ -358,14 +358,14 @@ mod tests_switching {
         let (driver, _fake) = start(vec![FakeFrame::new("pay", "")]);
         let mut sb = driver.base_case().await;
 
-        sb.switch_to_frame(0).await.unwrap();
-        sb.switch_to_default_content().await.unwrap();
-        sb.switch_to_frame("pay").await.unwrap();
+        sb.switch_to_frame(0).await.expect("switch to frame");
+        sb.switch_to_default_content().await.expect("switch to default content should succeed");
+        sb.switch_to_frame("pay").await.expect("switch to frame");
 
         let recorded: Vec<(String, Option<String>)> = sb
             .recorder
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .actions
             .iter()
             .map(|action| (action.command.name().to_owned(), action.command.target()))
@@ -458,12 +458,12 @@ mod tests_switching {
         let (driver, _fake) = start(vec![FakeFrame::new("pay", "")]);
         let mut sb = driver.base_case().await;
 
-        sb.frame_switch("pay").run(async |_sb| Ok(())).await.unwrap();
+        sb.frame_switch("pay").run(async |_sb| Ok(())).await.expect("run operation");
 
         let names: Vec<String> = sb
             .recorder
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .actions
             .iter()
             .map(|action| action.command.name().to_owned())
@@ -526,7 +526,7 @@ mod tests_switching {
 
         sb.switch_to_window("w2").await.expect("a &str handle");
         assert_eq!(current_window(&fake), "w2");
-        let handles = sb.all_window_handles().await.unwrap();
+        let handles = sb.all_window_handles().await.expect("all window handles should succeed");
         sb.switch_to_window(&handles[2]).await.expect("a &String handle");
         assert_eq!(current_window(&fake), "w3");
         sb.switch_to_window(handles[0].clone()).await.expect("a String handle");
@@ -577,12 +577,12 @@ mod tests_switching {
         let (driver, _fake) = three_windows();
         let sb = driver.base_case().await;
 
-        sb.switch_to_window(-1).await.unwrap();
+        sb.switch_to_window(-1).await.expect("switch to window should succeed");
 
         let recorded: Vec<(String, Option<String>)> = sb
             .recorder
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .actions
             .iter()
             .map(|action| (action.command.name().to_owned(), action.command.target()))
@@ -601,9 +601,9 @@ mod tests_switching {
 
         let alert = sb.switch_to_alert().await.expect("an alert is open");
 
-        assert_eq!(alert.text().await.unwrap(), "My Prompt");
-        alert.send_keys("typed").await.unwrap();
-        alert.dismiss().await.unwrap();
+        assert_eq!(alert.text().await.expect("read HTTP response text"), "My Prompt");
+        alert.send_keys("typed").await.expect("send keys");
+        alert.dismiss().await.expect("dismiss should succeed");
         assert_eq!(
             fake.lock().expect("the fake browser").alert_log,
             ["keys: typed", "dismiss"]
@@ -632,7 +632,7 @@ mod tests_switching {
             browser.lock().expect("the fake browser").alert = Some("late".to_owned());
         });
         let alert = sb.switch_to_alert().await.expect("the call waits");
-        assert_eq!(alert.text().await.unwrap(), "late");
+        assert_eq!(alert.text().await.expect("read HTTP response text"), "late");
     }
 
     #[tokio::test]
@@ -641,12 +641,15 @@ mod tests_switching {
         fake.lock().expect("the fake browser").alert = Some("Sure?".to_owned());
         let sb = driver.base_case().await;
 
-        assert!(sb.is_alert_present().await.unwrap());
-        assert_eq!(sb.alert_text().await.unwrap(), "Sure?");
-        let alert = sb.wait_for_and_switch_to_alert(1).await.unwrap();
-        assert_eq!(alert.text().await.unwrap(), "Sure?");
-        sb.accept_alert().await.unwrap();
-        assert!(!sb.is_alert_present().await.unwrap());
+        assert!(sb.is_alert_present().await.expect("is alert present should succeed"));
+        assert_eq!(sb.alert_text().await.expect("alert text should succeed"), "Sure?");
+        let alert = sb
+            .wait_for_and_switch_to_alert(Duration::from_secs(1))
+            .await
+            .expect("wait for and switch to alert should succeed");
+        assert_eq!(alert.text().await.expect("read HTTP response text"), "Sure?");
+        sb.accept_alert().await.expect("accept alert should succeed");
+        assert!(!sb.is_alert_present().await.expect("is alert present should succeed"));
     }
 
     #[tokio::test]
@@ -655,14 +658,14 @@ mod tests_switching {
         fake.lock().expect("the fake browser").alert = Some("Name?".to_owned());
         let sb = driver.base_case().await;
 
-        let alert = sb.switch_to_alert().await.unwrap();
-        alert.send_keys("Ada").await.unwrap();
-        alert.accept().await.unwrap();
+        let alert = sb.switch_to_alert().await.expect("switch to alert should succeed");
+        alert.send_keys("Ada").await.expect("send keys");
+        alert.accept().await.expect("accept incoming connection");
 
         let recorded: Vec<(String, Option<String>)> = sb
             .recorder
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .actions
             .iter()
             .map(|action| (action.command.name().to_owned(), action.command.target()))

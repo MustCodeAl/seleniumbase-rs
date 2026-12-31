@@ -45,7 +45,10 @@ fn check(gate: &Gate, pairs: &[(&str, &str)]) -> Result<(), Refusal> {
 
 #[test]
 fn a_listener_needs_a_token_unless_the_operator_opts_out_on_loopback() {
-    let error = HttpOptions::default().validate().unwrap_err().to_string();
+    let error = HttpOptions::default()
+        .validate()
+        .expect_err("validate should fail")
+        .to_string();
     assert!(error.contains("without a bearer token"), "{error}");
     options()
         .no_token()
@@ -53,7 +56,7 @@ fn a_listener_needs_a_token_unless_the_operator_opts_out_on_loopback() {
         .expect("the opt-out serves loopback");
     options().token("t0ken").build().expect("a token serves");
     let exposed = options().listen(addr("0.0.0.0:8931")).no_token();
-    let error = exposed.build().unwrap_err().to_string();
+    let error = exposed.build().expect_err("build should fail").to_string();
     assert!(
         error.contains("refusing to listen on 0.0.0.0:8931 without a token"),
         "{error}"
@@ -502,7 +505,9 @@ fn the_registry_stops_at_the_cap_and_frees_a_slot_when_a_session_ends() {
 #[test]
 fn draining_takes_every_session_so_each_ends_up_closed_once() {
     let registry = Registry::new(4, Duration::from_secs(1));
-    let ids: Vec<_> = (0..3).map(|_| registry.admit(host()).unwrap()).collect();
+    let ids: Vec<_> = (0..3)
+        .map(|_| registry.admit(host()).expect("admit should succeed"))
+        .collect();
     assert_eq!(registry.drain().len(), 3);
     assert_eq!(registry.live(), 0);
     for id in ids {

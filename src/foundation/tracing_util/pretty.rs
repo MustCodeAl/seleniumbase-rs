@@ -129,7 +129,8 @@ where
         for (key, value) in &collected.fields {
             writer.write_char(' ')?;
             palette::DIM.write(&mut writer, format_args!("{key}="), color)?;
-            value_style(key).write(&mut writer, sanitize(value), color)?;
+            let clean_val = sanitize(value);
+            value_style(key, &clean_val).write(&mut writer, &clean_val, color)?;
         }
         writeln!(writer)
     }
@@ -204,8 +205,23 @@ const PATH_KEYS: [&str; 10] = [
 /// Field names whose values are tests or steps.
 const STEP_KEYS: [&str; 5] = ["step", "steps", "test", "scenario", "action"];
 
-/// The colour of the value of the field `key`: paths and steps stand out.
-fn value_style(key: &str) -> Style {
+/// Field names whose values are URLs or network endpoints.
+const URL_KEYS: [&str; 6] = ["url", "endpoint", "origin", "target_url", "href", "ws_url"];
+
+/// Field names whose values are canonical runtime singletons (browser, driver, mode).
+const SINGLETON_KEYS: [&str; 8] = [
+    "browser", "driver", "engine", "mode", "profile", "plugin", "server", "family",
+];
+
+/// Field names whose values represent failures or causes.
+const ERROR_KEYS: [&str; 4] = ["error", "err", "reason", "cause"];
+
+/// Field names whose values are repair or warning details.
+const NOTICE_KEYS: [&str; 3] = ["repairs", "warning", "hint"];
+
+/// The colour of the value of the field `key`: paths, URLs, singletons,
+/// steps, booleans, numbers, errors, and quoted strings stand out semantically.
+fn value_style(key: &str, value: &str) -> Style {
     if PATH_KEYS.contains(&key)
         || key.ends_with("_path")
         || key.ends_with("_file")
@@ -214,9 +230,42 @@ fn value_style(key: &str) -> Style {
         palette::PATH
     } else if STEP_KEYS.contains(&key) {
         palette::STEP
+    } else if URL_KEYS.contains(&key) || is_url_value(value) {
+        Style::PLAIN
+            .fg(crate::common::color::Color::Cyan)
+            .underline()
+    } else if ERROR_KEYS.contains(&key) {
+        palette::ERROR
+    } else if NOTICE_KEYS.contains(&key) {
+        palette::WARNING
+    } else if SINGLETON_KEYS.contains(&key) {
+        palette::SINGLETON
+    } else if value == "true" {
+        palette::SUCCESS
+    } else if value == "false" {
+        Style::PLAIN.fg(crate::common::color::Color::Yellow)
+    } else if is_numeric_value(value) {
+        palette::JSON_NUMBER
+    } else if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
+        palette::JSON_STRING
     } else {
         Style::PLAIN
     }
+}
+
+fn is_url_value(value: &str) -> bool {
+    let inner = value.trim_matches('"');
+    ["http://", "https://", "ws://", "wss://", "file://"]
+        .iter()
+        .any(|scheme| inner.starts_with(scheme))
+}
+
+fn is_numeric_value(value: &str) -> bool {
+    let digits = value
+        .strip_suffix("ms")
+        .or_else(|| value.strip_suffix('s'))
+        .unwrap_or(value);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
 }
 
 /// An event's message and the rest of its fields, as text, in order.
@@ -282,7 +331,10 @@ mod tests {
 
     impl io::Write for Capture {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
+            self.0
+                .lock()
+                .expect("acquire mutex lock")
+                .extend_from_slice(buf);
             Ok(buf.len())
         }
 
@@ -293,7 +345,8 @@ mod tests {
 
     impl Capture {
         fn text(&self) -> String {
-            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+            String::from_utf8(self.0.lock().expect("acquire mutex lock").clone())
+                .expect("decode UTF-8")
         }
     }
 
@@ -312,14 +365,16 @@ mod tests {
         let clock = Clock {
             millis: detail == Detail::Full,
         };
-        clock.format_time(&mut Writer::new(&mut text)).unwrap();
+        clock
+            .format_time(&mut Writer::new(&mut text))
+            .expect("format time should succeed");
         text
     }
 
     #[test]
     fn the_clock_prints_whole_seconds_when_compact_and_milliseconds_when_full() {
-        let compact = regex::Regex::new(r"^\d{2}:\d{2}:\d{2}$").unwrap();
-        let full = regex::Regex::new(r"^\d{2}:\d{2}:\d{2}\.\d{3}$").unwrap();
+        let compact = regex::Regex::new(r"^\d{2}:\d{2}:\d{2}$").expect("compile regex");
+        let full = regex::Regex::new(r"^\d{2}:\d{2}:\d{2}\.\d{3}$").expect("compile regex");
         let (short, long) = (clock_reading(Detail::Compact), clock_reading(Detail::Full));
         assert!(compact.is_match(&short), "{short}");
         assert!(full.is_match(&long), "{long}");
@@ -513,13 +568,32 @@ mod tests {
             "source",
             "file",
         ] {
-            assert_eq!(value_style(key), palette::PATH, "{key}");
+            assert_eq!(
+                value_style(key, "downloaded_drivers/chromedriver"),
+                palette::PATH,
+                "{key}"
+            );
         }
         for key in ["step", "test", "scenario", "action"] {
-            assert_eq!(value_style(key), palette::STEP, "{key}");
+            assert_eq!(value_style(key, "open"), palette::STEP, "{key}");
         }
-        for key in ["url", "version", "peer", "revision"] {
-            assert_eq!(value_style(key), Style::PLAIN, "{key}");
+        use crate::common::color::Color;
+        assert_eq!(
+            value_style("url", "https://nowsecure.nl"),
+            Style::PLAIN.fg(Color::Cyan).underline()
+        );
+        assert_eq!(value_style("browser", "Chrome"), Style::singleton());
+        assert_eq!(value_style("repairs", "signed"), palette::WARNING);
+        assert_eq!(
+            value_style("headless", "false"),
+            Style::PLAIN.fg(Color::Yellow)
+        );
+        assert_eq!(
+            value_style("headless", "true"),
+            Style::PLAIN.fg(Color::Green).bold()
+        );
+        for key in ["version", "peer", "revision"] {
+            assert_eq!(value_style(key, "stable"), Style::PLAIN, "{key}");
         }
     }
 
@@ -528,11 +602,11 @@ mod tests {
         let mut compact = String::new();
         Clock { millis: false }
             .format_time(&mut Writer::new(&mut compact))
-            .unwrap();
+            .expect("format time should succeed");
         let mut full = String::new();
         Clock { millis: true }
             .format_time(&mut Writer::new(&mut full))
-            .unwrap();
+            .expect("format time should succeed");
         assert_eq!(compact.len(), "12:34:56".len(), "{compact}");
         assert_eq!(full.len(), "12:34:56.789".len(), "{full}");
         assert_eq!(&full[8..9], ".", "{full}");

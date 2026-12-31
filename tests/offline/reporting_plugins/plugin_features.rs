@@ -105,7 +105,7 @@ fn manifest_with(dependencies: &str) -> Table {
 fn the_plugins_repo_dependencies_use_one_source_spec() {
     let manifest = read_table("Cargo.toml");
 
-    one_source(&manifest, &PLUGINS_REPO_DEPS).unwrap();
+    one_source(&manifest, &PLUGINS_REPO_DEPS).expect("one source should succeed");
 
     for name in PLUGINS_REPO_DEPS {
         let dependency = &manifest["dependencies"][name];
@@ -140,7 +140,7 @@ a = { git = "https://example.test/repo", rev = "abc" }
 b = { version = "0.1", git = "https://example.test/repo", rev = "abc" }
 "#,
     );
-    one_source(&same, &["a", "b"]).unwrap();
+    one_source(&same, &["a", "b"]).expect("one source should succeed");
 
     for different in [
         r#"b = { git = "https://example.test/repo", rev = "def" }"#,
@@ -152,12 +152,12 @@ b = { version = "0.1", git = "https://example.test/repo", rev = "abc" }
         let manifest = manifest_with(&format!(
             "a = {{ git = \"https://example.test/repo\", rev = \"abc\" }}\n{different}\n"
         ));
-        let error = one_source(&manifest, &["a", "b"]).unwrap_err();
+        let error = one_source(&manifest, &["a", "b"]).expect_err("one source should fail");
         assert!(error.contains('b'), "{different}: {error}");
     }
     assert!(
         one_source(&same, &["a", "missing"])
-            .unwrap_err()
+            .expect_err("one source should fail")
             .contains("missing")
     );
 }
@@ -213,6 +213,7 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
         "browser",
         "json-capture",
         "proxy-health",
+        "renderer",
         "response-cache",
     ] {
         assert_eq!(
@@ -258,6 +259,7 @@ fn each_builtin_plugin_has_a_feature_that_turns_on_exactly_its_own_crate() {
             "plugin-browser",
             "plugin-json-capture",
             "plugin-proxy-health",
+            "plugin-renderer",
             "plugin-response-cache",
             "plugin-imap",
             "plugin-tor"

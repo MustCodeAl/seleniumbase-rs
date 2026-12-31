@@ -289,7 +289,11 @@ mod tests {
             entry("sleep", None, Some("1.5"), 106),
         ];
         let rows = extra_raw_actions(&log, &page, 0, 0, true, "");
-        let by_kind = |kind: &str| rows.iter().find(|row| row.kind == kind).unwrap();
+        let by_kind = |kind: &str| {
+            rows.iter()
+                .find(|row| row.kind == kind)
+                .expect("matching item should exist")
+        };
         let origin = json!("https://a.test");
         assert_eq!(by_kind("hover").arg, json!("#h"));
         assert_eq!(by_kind("hover").detail, origin);

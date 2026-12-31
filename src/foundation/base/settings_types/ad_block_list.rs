@@ -424,7 +424,8 @@ mod tests {
 
     #[test]
     fn a_host_blocks_itself_and_its_subdomains() {
-        let list = AdBlockList::from_hosts(["doubleclick.net"]).unwrap();
+        let list = AdBlockList::from_hosts(["doubleclick.net"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert!(list.is_blocked("https://doubleclick.net/"));
         assert!(list.is_blocked("https://googleads.g.doubleclick.net/track"));
         assert!(!list.is_blocked("https://notdoubleclick.net/"));
@@ -433,7 +434,8 @@ mod tests {
 
     #[test]
     fn matching_ignores_case_port_credentials_and_a_trailing_dot() {
-        let list = AdBlockList::from_hosts(["ads.example.com"]).unwrap();
+        let list = AdBlockList::from_hosts(["ads.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert!(list.is_blocked("HTTPS://ADS.Example.COM:8443/x?y=1#z"));
         assert!(list.is_blocked("http://user:pw@ads.example.com/"));
         assert!(list.is_blocked("https://ads.example.com./"));
@@ -442,7 +444,8 @@ mod tests {
 
     #[test]
     fn a_hosts_name_inside_the_path_or_query_does_not_block() {
-        let list = AdBlockList::from_hosts(["ads.example.com"]).unwrap();
+        let list = AdBlockList::from_hosts(["ads.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert!(!list.is_blocked("https://example.com/redirect?to=ads.example.com"));
         assert!(!list.is_blocked("https://example.com/ads.example.com/x"));
         assert!(!list.is_blocked("https://user:ads.example.com@example.com/"));
@@ -450,7 +453,8 @@ mod tests {
 
     #[test]
     fn what_is_not_a_url_with_a_host_name_is_not_blocked() {
-        let list = AdBlockList::from_hosts(["example.com"]).unwrap();
+        let list = AdBlockList::from_hosts(["example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert!(!list.is_blocked("/relative/example.com"));
         assert!(!list.is_blocked("data:text/html,example.com"));
         assert!(!list.is_blocked("http://93.184.216.34/"));
@@ -459,7 +463,8 @@ mod tests {
 
     #[test]
     fn a_url_without_a_scheme_but_with_slashes_is_read_as_https() {
-        let list = AdBlockList::from_hosts(["ads.example.com"]).unwrap();
+        let list = AdBlockList::from_hosts(["ads.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert!(list.is_blocked("//ads.example.com/tag.js"));
     }
 
@@ -473,9 +478,20 @@ mod tests {
     #[test]
     fn hosts_are_normalised_and_deduplicated() {
         let mut list = AdBlockList::new();
-        assert!(list.add_host("Tracker.IO").unwrap());
-        assert!(!list.add_host("*.tracker.io").unwrap());
-        assert!(!list.add_host(".tracker.io.").unwrap());
+        assert!(
+            list.add_host("Tracker.IO")
+                .expect("add host should succeed")
+        );
+        assert!(
+            !list
+                .add_host("*.tracker.io")
+                .expect("add host should succeed")
+        );
+        assert!(
+            !list
+                .add_host(".tracker.io.")
+                .expect("add host should succeed")
+        );
         assert_eq!(list.len(), 1);
         assert!(list.contains("TRACKER.io"));
         assert!(list.is_blocked("http://tracker.io/pixel.gif"));
@@ -509,7 +525,8 @@ mod tests {
 
     #[test]
     fn url_patterns_cover_the_bare_domain_and_the_subdomains() {
-        let list = AdBlockList::from_hosts(["b.example.com", "a.example.com"]).unwrap();
+        let list = AdBlockList::from_hosts(["b.example.com", "a.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert_eq!(
             list.url_patterns(),
             [
@@ -568,11 +585,11 @@ mod tests {
 
     #[test]
     fn a_list_can_be_read_from_a_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("list.txt");
-        std::fs::write(&path, "||ads.example.com^\n").unwrap();
+        std::fs::write(&path, "||ads.example.com^\n").expect("write test file");
 
-        let parsed = AdBlockList::from_file(&path).unwrap();
+        let parsed = AdBlockList::from_file(&path).expect("load from file");
 
         assert!(parsed.list.is_blocked("https://ads.example.com/"));
         assert!(AdBlockList::from_file(dir.path().join("missing.txt")).is_err());
@@ -617,16 +634,24 @@ mod tests {
 
     #[test]
     fn bounded_patterns_are_the_url_patterns_when_no_host_is_covered() {
-        let list = AdBlockList::from_hosts(["b.example.com", "a.example.net"]).unwrap();
-        assert_eq!(list.bounded_url_patterns().unwrap(), list.url_patterns());
+        let list = AdBlockList::from_hosts(["b.example.com", "a.example.net"])
+            .expect("AdBlockList::from_hosts should succeed");
         assert_eq!(
-            AdBlockList::builtin().bounded_url_patterns().unwrap().len(),
+            list.bounded_url_patterns()
+                .expect("bounded url patterns should succeed"),
+            list.url_patterns()
+        );
+        assert_eq!(
+            AdBlockList::builtin()
+                .bounded_url_patterns()
+                .expect("bounded url patterns should succeed")
+                .len(),
             2 * BUILTIN_HOSTS.len()
         );
         assert!(
             AdBlockList::new()
                 .bounded_url_patterns()
-                .unwrap()
+                .expect("bounded url patterns should succeed")
                 .is_empty()
         );
     }
@@ -640,9 +665,10 @@ mod tests {
             "example.org",
             "badexample.com",
         ])
-        .unwrap();
+        .expect("AdBlockList::from_hosts should succeed");
         assert_eq!(
-            list.bounded_url_patterns().unwrap(),
+            list.bounded_url_patterns()
+                .expect("bounded url patterns should succeed"),
             [
                 "*://badexample.com/*",
                 "*://*.badexample.com/*",
@@ -659,11 +685,15 @@ mod tests {
     #[test]
     fn a_list_over_the_limit_is_refused_and_one_at_it_is_not() {
         let hosts = |count: usize| {
-            AdBlockList::from_hosts((0..count).map(|i| format!("host{i}.com"))).unwrap()
+            AdBlockList::from_hosts((0..count).map(|i| format!("host{i}.com")))
+                .expect("AdBlockList::from_hosts should succeed")
         };
         let at_limit = hosts(MAX_URL_PATTERNS / 2);
         assert_eq!(
-            at_limit.bounded_url_patterns().unwrap().len(),
+            at_limit
+                .bounded_url_patterns()
+                .expect("bounded url patterns should succeed")
+                .len(),
             MAX_URL_PATTERNS
         );
 
@@ -686,13 +716,17 @@ mod tests {
 
     #[test]
     fn a_list_is_written_and_read_as_an_array_of_hosts() {
-        let list = AdBlockList::from_hosts(["b.example.com", "a.example.com"]).unwrap();
-        let text = serde_json::to_string(&list).unwrap();
+        let list = AdBlockList::from_hosts(["b.example.com", "a.example.com"])
+            .expect("AdBlockList::from_hosts should succeed");
+        let text = serde_json::to_string(&list).expect("serialize JSON to string");
         assert_eq!(text, r#"["a.example.com","b.example.com"]"#);
-        assert_eq!(serde_json::from_str::<AdBlockList>(&text).unwrap(), list);
+        assert_eq!(
+            serde_json::from_str::<AdBlockList>(&text).expect("parse JSON string"),
+            list
+        );
         // Entries are read like `add_host` reads them.
         let loose: AdBlockList =
-            serde_json::from_str(r#"["*.Tracker.IO", ".tracker.io."]"#).unwrap();
+            serde_json::from_str(r#"["*.Tracker.IO", ".tracker.io."]"#).expect("parse JSON string");
         assert_eq!(loose.hosts().collect::<Vec<_>>(), ["tracker.io"]);
         assert!(serde_json::from_str::<AdBlockList>(r#"["not a host"]"#).is_err());
         assert!(serde_json::from_str::<AdBlockList>(r#"{"hosts":[]}"#).is_err());

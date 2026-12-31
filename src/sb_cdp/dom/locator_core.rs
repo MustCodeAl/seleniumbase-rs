@@ -419,12 +419,22 @@ impl LocatorCore {
         origin: FrameOrigin,
         encoding: ScriptEncoding,
     ) -> Result<(Value, Point), SeleniumBaseError> {
+        let main_script = build_selector_script(&self.chain, encoding, prefix, suffix_parts)?;
+        self.eval_prebuilt_script(&main_script, prefix, suffix_parts, empty, origin)
+            .await
+    }
+
+    async fn eval_prebuilt_script(
+        &self,
+        main_script: &str,
+        prefix: &str,
+        suffix_parts: &[&str],
+        empty: impl FnOnce() -> Result<Value, SeleniumBaseError>,
+        origin: FrameOrigin,
+    ) -> Result<(Value, Point), SeleniumBaseError> {
         match self
             .tab
-            .eval_lazy_with(
-                || self.to_string(),
-                || build_selector_script(&self.chain, encoding, prefix, suffix_parts),
-            )
+            .eval_labelled_lazy(|| self.to_string(), main_script)
             .await
         {
             Err(error) if is_frames_request(&error) => {}
@@ -666,25 +676,33 @@ impl LocatorCore {
     /// (with `el` bound to the first match) in a single `Runtime.evaluate`
     /// round trip on the common already-visible path.
     async fn with_actionable_element(&self, body: &str) -> Result<Value, SeleniumBaseError> {
+        let suffix_parts = [
+            Self::ACTIONABLE_VISIBILITY_GUARD,
+            "const el = els[0]; ",
+            body,
+            " })()",
+        ];
+        let main_script = build_selector_script(
+            &self.chain,
+            ScriptEncoding::SelectorOrChain,
+            Self::ACTIONABLE_PREFIX,
+            &suffix_parts,
+        )?;
         let outcome: std::sync::Mutex<Result<Value, ActionableMiss>> =
             std::sync::Mutex::new(Err(ActionableMiss::Absent));
         self.tab
             .poll(self.timeout, || {
                 let outcome = &outcome;
+                let main_script = main_script.as_str();
                 async move {
                     self.check_strict().await?;
                     let (value, _) = self
-                        .eval_script(
+                        .eval_prebuilt_script(
+                            main_script,
                             Self::ACTIONABLE_PREFIX,
-                            &[
-                                Self::ACTIONABLE_VISIBILITY_GUARD,
-                                "const el = els[0]; ",
-                                body,
-                                " })()",
-                            ],
+                            &suffix_parts,
                             || Ok(json!({ "state": "absent" })),
                             FrameOrigin::Skip,
-                            ScriptEncoding::SelectorOrChain,
                         )
                         .await?;
                     match value.get("state").and_then(Value::as_str) {
@@ -733,19 +751,27 @@ impl LocatorCore {
     async fn poll_actionable_center(
         &self,
     ) -> Result<Result<Point, ActionableMiss>, SeleniumBaseError> {
+        let suffix_parts = [Self::ACTIONABLE_CENTER_SUFFIX];
+        let main_script = build_selector_script(
+            &self.chain,
+            ScriptEncoding::SelectorOrChain,
+            Self::ACTIONABLE_PREFIX,
+            &suffix_parts,
+        )?;
         let outcome = std::sync::Mutex::new(Err(ActionableMiss::Absent));
         self.tab
             .poll(self.timeout, || {
                 let outcome = &outcome;
+                let main_script = main_script.as_str();
                 async move {
                     self.check_strict().await?;
                     let (value, origin) = self
-                        .eval_script(
+                        .eval_prebuilt_script(
+                            main_script,
                             Self::ACTIONABLE_PREFIX,
-                            &[Self::ACTIONABLE_CENTER_SUFFIX],
+                            &suffix_parts,
                             || Ok(json!({ "state": "absent" })),
                             FrameOrigin::Include,
-                            ScriptEncoding::SelectorOrChain,
                         )
                         .await?;
                     match Self::parse_actionable_probe(&value, origin) {
@@ -823,6 +849,31 @@ impl LocatorCore {
             .with_element_waiting("return __sbcdp.fieldText(el);")
             .await?;
         Ok(value.as_str().unwrap_or_default().to_owned())
+    }
+
+    pub(crate) async fn text_content(&self) -> Result<String, SeleniumBaseError> {
+        let value = self
+            .with_element_waiting("return el.textContent ?? '';")
+            .await?;
+        Ok(value.as_str().unwrap_or_default().to_owned())
+    }
+
+    pub(crate) async fn all_text_contents(&self) -> Result<Vec<String>, SeleniumBaseError> {
+        let (value, _) = self
+            .eval_script(
+                "__sbcdp.resolve(",
+                &[r").map(el => el.textContent ?? '')"],
+                || Ok(Value::Array(Vec::new())),
+                FrameOrigin::Skip,
+                ScriptEncoding::ChainArray,
+            )
+            .await?;
+        Ok(value.as_array().map_or_default(|items| {
+            items
+                .iter()
+                .map(|item| item.as_str().unwrap_or_default().to_owned())
+                .collect()
+        }))
     }
 
     pub(crate) async fn numeric_text(&self) -> Result<String, SeleniumBaseError> {
@@ -1916,7 +1967,11 @@ mod actionable_center_tests {
         assert_eq!(mock.calls_to("Runtime.evaluate").len(), 1);
         assert_eq!(mock.calls_to("Input.insertText"), Vec::new());
         assert_eq!(
-            page.core().take_open_dialog().unwrap().typed.as_deref(),
+            page.core()
+                .take_open_dialog()
+                .expect("take open dialog should succeed")
+                .typed
+                .as_deref(),
             Some("Ada")
         );
     }

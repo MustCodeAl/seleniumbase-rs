@@ -1116,7 +1116,8 @@ LAYOUT = D(
             "cdp",
             "the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies",
             F("Cargo.toml", "depends on seleniumbase-rs with default-features = false"),
-            F("LICENSE", "MIT license bundled for standalone packaging"),
+            F("LICENSE-APACHE", "Apache-2.0 license bundled for standalone packaging"),
+            F("LICENSE-MIT", "MIT license bundled for standalone packaging"),
             F("README.md", "crate overview for crates.io and docs.rs"),
             _folder(
                 "examples",
@@ -1145,9 +1146,10 @@ LAYOUT = D(
             "the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries",
             F(
                 "Cargo.toml",
-                "default features: pdf, mcp-server, mcp-client, plugins-builtin",
+                "default features: mcp-server, mcp-client (opt-in pdf, plugins-builtin)",
             ),
-            F("LICENSE", "MIT license bundled for standalone packaging"),
+            F("LICENSE-APACHE", "Apache-2.0 license bundled for standalone packaging"),
+            F("LICENSE-MIT", "MIT license bundled for standalone packaging"),
             F("README.md", "CLI crate overview for crates.io"),
             _folder(
                 "assets",
@@ -1453,7 +1455,7 @@ LAYOUT = D(
     F("SECURITY.md", "security policy, threat model, and vulnerability reporting"),
     F("CHANGELOG.md", "what changed in each release"),
     F("ROADMAP.md", "what is done and what is missing"),
-    F("CLAUDE.md", "the module map for coding assistants"),
+    F("GEMINI.md", "primary Antigravity instructions and module map"),
     open=True,
     check="dirs",
 )

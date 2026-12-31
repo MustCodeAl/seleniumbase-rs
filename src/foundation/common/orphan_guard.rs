@@ -198,7 +198,7 @@ mod tests {
             .args(["-c", "echo ready; exec sleep 30"])
             .stdout(Stdio::piped());
         guard.enroll(&mut command);
-        let mut child = command.spawn().unwrap();
+        let mut child = command.spawn().expect("spawn task or process");
         let pid = child.id();
 
         wait_ready(&mut child);
@@ -243,7 +243,7 @@ mod tests {
             .args(["-c", "trap '' TERM; echo ready; exec sleep 30"])
             .stdout(Stdio::piped());
         guard.enroll_tokio(&mut command);
-        let mut child = command.spawn().unwrap();
+        let mut child = command.spawn().expect("spawn task or process");
         let pid = child.id().expect("spawned child has pid");
         wait_ready_async(&mut child).await;
 
@@ -267,7 +267,7 @@ mod tests {
     /// starts a guarded `sleep`, prints its id and is then killed with SIGKILL.
     #[tokio::test]
     async fn a_killed_parent_takes_its_guarded_processes_with_it() {
-        let exe = std::env::current_exe().unwrap();
+        let exe = std::env::current_exe().expect("read current executable path");
         let mut parent = tokio::process::Command::new(exe)
             .args([
                 "--exact",
@@ -279,10 +279,10 @@ mod tests {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
+            .expect("spawn task or process");
 
-        let mut out = parent.stdout.take().unwrap();
-        let mut stderr = parent.stderr.take().unwrap();
+        let mut out = parent.stdout.take().expect("expected Some value to take");
+        let mut stderr = parent.stderr.take().expect("expected Some value to take");
         let pid = match tokio::time::timeout(Duration::from_secs(60), read_pid(&mut out)).await {
             Ok(Ok(pid)) => pid,
             outcome => {
@@ -299,7 +299,7 @@ mod tests {
         };
         assert!(running(pid), "the helper's guarded process runs");
 
-        parent.kill().await.unwrap();
+        parent.kill().await.expect("kill should succeed");
         // The guarded `sleep` inherits `parent`'s stderr while the watcher uses
         // `/dev/null`, so EOF on `stderr` signals that the guarded child exited.
         let gone = tokio::time::timeout(Duration::from_secs(5), async {
@@ -356,7 +356,7 @@ mod tests {
         let mut command = Command::new("sleep");
         command.arg("60").stdout(Stdio::null());
         guard.enroll(&mut command);
-        let mut child = command.spawn().unwrap();
+        let mut child = command.spawn().expect("spawn task or process");
         println!("guarded={}", child.id());
         let _ = child.wait();
         drop(guard);

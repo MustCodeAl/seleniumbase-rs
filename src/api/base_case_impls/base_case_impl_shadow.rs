@@ -204,17 +204,17 @@ mod tests_shadow {
     async fn the_regular_methods_look_in_the_shadow_root_of_the_host() {
         let driver = page(|_| "Welcome");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
         sb.click("app-root::shadow #go").await.expect("the button is clicked");
-        assert_eq!(sb.text("app-root ::shadow h1").await.unwrap(), "Welcome");
+        assert_eq!(sb.text("app-root ::shadow h1").await.expect("read HTTP response text"), "Welcome");
         sb.assert_exact_text("Welcome", "app-root::shadow h1")
             .await
             .expect("the heading says Welcome");
         sb.assert_element("app-root::shadow h1").await.expect("the heading shows");
-        assert!(sb.is_element_visible("app-root::shadow #go").await.unwrap());
-        assert!(!sb.is_element_present("app-root::shadow #nope").await.unwrap());
-        assert_eq!(sb.find_elements("app-root::shadow h1").await.unwrap().len(), 1);
+        assert!(sb.is_element_visible("app-root::shadow #go").await.expect("is element visible should succeed"));
+        assert!(!sb.is_element_present("app-root::shadow #nope").await.expect("is element present should succeed"));
+        assert_eq!(sb.find_elements("app-root::shadow h1").await.expect("find elements").len(), 1);
 
         // The host is looked for in the page, the rest in its root: the driver
         // is never handed a selector with the combinator in it.
@@ -237,24 +237,24 @@ mod tests_shadow {
     async fn an_attribute_check_reads_a_shadow_selector_like_the_others() {
         let driver = page(|_| "Welcome");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
         assert!(sb
             .is_attribute_present("app-root::shadow #go", "data-kind")
             .await
-            .unwrap());
+            .expect("is attribute present should succeed"));
         assert!(!sb
             .is_attribute_present("app-root::shadow #go", "data-nope")
             .await
-            .unwrap());
+            .expect("is attribute present should succeed"));
         assert!(!sb
             .is_attribute_present("app-root::shadow #nope", "data-kind")
             .await
-            .unwrap());
+            .expect("is attribute present should succeed"));
         assert!(!sb
             .is_attribute_present("p::shadow #go", "data-kind")
             .await
-            .unwrap());
+            .expect("is attribute present should succeed"));
         assert!(driver.requests("/execute/sync").iter().all(|request| {
             request.body["script"]
                 .as_str()
@@ -267,10 +267,10 @@ mod tests_shadow {
     async fn a_host_without_a_shadow_root_is_not_found_and_does_not_hang() {
         let driver = page(|_| "Welcome");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
-        assert!(!sb.is_element_present("p::shadow h1").await.unwrap());
-        assert!(!sb.is_element_visible("p::shadow h1").await.unwrap());
+        assert!(!sb.is_element_present("p::shadow h1").await.expect("is element present should succeed"));
+        assert!(!sb.is_element_visible("p::shadow h1").await.expect("is element visible should succeed"));
         sb.click("p::shadow h1").await.expect_err("p has no shadow root");
         sb.text("nope::shadow h1").await.expect_err("nope is not in the page");
     }
@@ -296,7 +296,7 @@ mod tests_shadow {
         // The heading says "Loading" the first two times it is read.
         let driver = page(|read| if read < 2 { "Loading" } else { "Ready" });
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
 
         sb.assert_shadow_text("Ready", "app-root ::shadow h1")
             .await
@@ -304,7 +304,7 @@ mod tests_shadow {
         assert_only_root_scripts(&driver);
 
         // It gives up with the case's timeout when the text never comes.
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
         let started = std::time::Instant::now();
         sb.assert_shadow_text("Never", "app-root ::shadow h1")
             .await
@@ -322,15 +322,15 @@ mod tests_shadow {
     async fn the_shadow_helpers_read_what_the_browser_shows() {
         let driver = page(|_| "Content Panel 1");
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
         // The browser's text, not a script's textContent: a container that
         // only slots its content has none of its own.
         assert_eq!(
-            sb.shadow_get_text("app-root ::shadow h1").await.unwrap(),
+            sb.shadow_get_text("app-root ::shadow h1").await.expect("shadow get text should succeed"),
             "Content Panel 1"
         );
-        sb.shadow_click("app-root ::shadow #go").await.unwrap();
+        sb.shadow_click("app-root ::shadow #go").await.expect("shadow click should succeed");
         assert_only_root_scripts(&driver);
         assert_eq!(driver.requests("/element/go/click").len(), 1);
     }

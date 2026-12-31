@@ -161,8 +161,10 @@ pub struct WebRtcReport {
 impl WebRtcReport {
     /// A report of these candidates.
     #[must_use]
-    pub fn new(candidates: Vec<IceCandidate>) -> Self {
-        Self { candidates }
+    pub fn new(candidates: impl IntoIterator<Item = IceCandidate>) -> Self {
+        Self {
+            candidates: candidates.into_iter().collect(),
+        }
     }
 
     /// Every candidate gathered.
@@ -220,10 +222,7 @@ impl Page {
     pub async fn webrtc_report(&self) -> Result<WebRtcReport, SeleniumBaseError> {
         let lines: Vec<String> = self.evaluate_as(PROBE).await?;
         Ok(WebRtcReport::new(
-            lines
-                .iter()
-                .filter_map(|line| IceCandidate::parse(line))
-                .collect(),
+            lines.iter().filter_map(|line| IceCandidate::parse(line)),
         ))
     }
 }
@@ -371,7 +370,7 @@ mod tests {
         let args = |builder: super::super::LaunchOptionsBuilder| {
             builder
                 .build()
-                .unwrap()
+                .expect("build instance")
                 .browser_args(std::path::Path::new("/tmp/profile"))
         };
         assert!(

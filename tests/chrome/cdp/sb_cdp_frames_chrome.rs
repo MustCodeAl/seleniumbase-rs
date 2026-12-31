@@ -155,21 +155,51 @@ async fn open() -> (Browser, Page, Arc<Site>) {
 async fn works_inside(page: &Page, frame: &str, who: &str) {
     let inside = |css: &str| page.locator(frame).locator(css);
 
-    assert_eq!(inside("#who").text().await.unwrap(), who, "{frame}");
-    assert!(inside("#btn").is_visible().await.unwrap(), "{frame}");
-    assert_eq!(inside("#btn").count().await.unwrap(), 1, "{frame}");
-    assert!(inside("#btn").exists().await.unwrap(), "{frame}");
     assert_eq!(
-        inside("#btn").info().await.unwrap().tag,
+        inside("#who")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        who,
+        "{frame}"
+    );
+    assert!(
+        inside("#btn")
+            .is_visible()
+            .await
+            .expect("is visible should succeed"),
+        "{frame}"
+    );
+    assert_eq!(
+        inside("#btn").count().await.expect("count should succeed"),
+        1,
+        "{frame}"
+    );
+    assert!(
+        inside("#btn")
+            .exists()
+            .await
+            .expect("exists should succeed"),
+        "{frame}"
+    );
+    assert_eq!(
+        inside("#btn")
+            .info()
+            .await
+            .expect("info should succeed")
+            .tag,
         "button",
         "{frame}"
     );
 
     // A real click, twice: the frame's own script logs each one.
-    inside("#btn").click().await.unwrap();
-    inside("#btn").click().await.unwrap();
+    inside("#btn").click().await.expect("click element");
+    inside("#btn").click().await.expect("click element");
     assert_eq!(
-        inside("#log").text().await.unwrap(),
+        inside("#log")
+            .text()
+            .await
+            .expect("read HTTP response text"),
         "clicked;clicked;",
         "{frame}"
     );
@@ -178,36 +208,70 @@ async fn works_inside(page: &Page, frame: &str, who: &str) {
     inside("#field")
         .type_text("typed in a frame")
         .await
-        .unwrap();
+        .expect("type text should succeed");
     assert_eq!(
-        inside("#field").text().await.unwrap(),
+        inside("#field")
+            .text()
+            .await
+            .expect("read HTTP response text"),
         "typed in a frame",
         "{frame}"
     );
-    inside("#field").fill("filled").await.unwrap();
-    assert_eq!(inside("#field").text().await.unwrap(), "filled", "{frame}");
-    inside("#field").send_keys("!").await.unwrap();
-    assert_eq!(inside("#field").text().await.unwrap(), "filled!", "{frame}");
+    inside("#field")
+        .fill("filled")
+        .await
+        .expect("fill should succeed");
+    assert_eq!(
+        inside("#field")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        "filled",
+        "{frame}"
+    );
+    inside("#field").send_keys("!").await.expect("send keys");
+    assert_eq!(
+        inside("#field")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        "filled!",
+        "{frame}"
+    );
 
     // What is not there is not found, and says so in time.
-    assert!(!inside("#nope").exists().await.unwrap(), "{frame}");
-    assert_eq!(inside("#nope").count().await.unwrap(), 0, "{frame}");
+    assert!(
+        !inside("#nope")
+            .exists()
+            .await
+            .expect("exists should succeed"),
+        "{frame}"
+    );
+    assert_eq!(
+        inside("#nope").count().await.expect("count should succeed"),
+        0,
+        "{frame}"
+    );
     let missing = inside("#nope")
         .with_timeout(Duration::from_millis(300))
         .click()
         .await
-        .unwrap_err();
+        .expect_err("operation should time out");
     assert!(
         matches!(missing.kind(), ErrorKind::ElementNotFound { .. }),
         "{frame}: {missing:?}"
     );
 
-    inside("#btn").expect().to_be_visible().await.unwrap();
+    inside("#btn")
+        .expect()
+        .to_be_visible()
+        .await
+        .expect("to be visible should succeed");
     inside("#log")
         .expect()
         .to_have_text("clicked;clicked;")
         .await
-        .unwrap();
+        .expect("to have text should succeed");
 }
 
 #[tokio::test]
@@ -216,7 +280,7 @@ async fn works_inside(page: &Page, frame: &str, who: &str) {
 async fn a_frame_of_the_pages_own_origin_is_entered() {
     let (browser, page, site) = open().await;
     works_inside(&page, "iframe#same", &format!("127.0.0.1:{}", site.first)).await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -225,7 +289,7 @@ async fn a_frame_of_the_pages_own_origin_is_entered() {
 async fn a_data_url_frame_is_entered() {
     let (browser, page, _) = open().await;
     works_inside(&page, "iframe#data", "data").await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -234,7 +298,7 @@ async fn a_data_url_frame_is_entered() {
 async fn an_srcdoc_frame_is_entered() {
     let (browser, page, _) = open().await;
     works_inside(&page, "iframe#srcdoc", "srcdoc").await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -243,7 +307,7 @@ async fn an_srcdoc_frame_is_entered() {
 async fn a_frame_of_another_origin_in_the_same_site_is_entered() {
     let (browser, page, site) = open().await;
     works_inside(&page, "iframe#cross", &format!("127.0.0.1:{}", site.second)).await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -257,7 +321,7 @@ async fn a_sandboxed_frame_is_entered() {
         &format!("127.0.0.1:{}", site.first),
     )
     .await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -266,7 +330,7 @@ async fn a_sandboxed_frame_is_entered() {
 async fn a_frame_of_another_site_in_a_process_of_its_own_is_entered() {
     let (browser, page, site) = open().await;
     works_inside(&page, "iframe#oopif", &format!("localhost:{}", site.second)).await;
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -281,14 +345,39 @@ async fn a_frame_inside_a_frame_of_another_site_is_entered() {
             .locator("#who")
             .text()
             .await
-            .unwrap(),
+            .expect("read HTTP response text"),
         format!("localhost:{}", site.second)
     );
-    assert_eq!(nested.locator("#who").text().await.unwrap(), who);
-    nested.locator("#btn").click().await.unwrap();
-    assert_eq!(nested.locator("#log").text().await.unwrap(), "clicked;");
-    nested.locator("#field").type_text("deep").await.unwrap();
-    assert_eq!(nested.locator("#field").text().await.unwrap(), "deep");
+    assert_eq!(
+        nested
+            .locator("#who")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        who
+    );
+    nested.locator("#btn").click().await.expect("click element");
+    assert_eq!(
+        nested
+            .locator("#log")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        "clicked;"
+    );
+    nested
+        .locator("#field")
+        .type_text("deep")
+        .await
+        .expect("type text should succeed");
+    assert_eq!(
+        nested
+            .locator("#field")
+            .text()
+            .await
+            .expect("read HTTP response text"),
+        "deep"
+    );
     // The frame between the page and the inner one is untouched.
     assert!(
         !page
@@ -296,9 +385,9 @@ async fn a_frame_inside_a_frame_of_another_site_is_entered() {
             .locator("#log")
             .exists()
             .await
-            .unwrap()
+            .expect("exists should succeed")
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -311,19 +400,31 @@ async fn frames_are_found_by_their_parent_only_when_the_parent_matches() {
         .locator("iframe#nowhere")
         .locator("#btn")
         .with_timeout(Duration::from_millis(300));
-    assert!(!nowhere.exists().await.unwrap());
+    assert!(!nowhere.exists().await.expect("exists should succeed"));
     assert!(matches!(
-        nowhere.click().await.unwrap_err().into_kind(),
+        nowhere
+            .click()
+            .await
+            .expect_err("click should fail")
+            .into_kind(),
         ErrorKind::ElementNotFound { .. }
     ));
     // The frames reached with one locator each, the way Python reads
     // `nested_click("iframe#myFrame3", ".fBox")`.
     for frame in ["iframe#data", "iframe#oopif"] {
-        page.locator(frame).locator("#btn").click().await.unwrap();
+        page.locator(frame)
+            .locator("#btn")
+            .click()
+            .await
+            .expect("click element");
         assert_eq!(
-            page.locator(frame).locator("#log").text().await.unwrap(),
+            page.locator(frame)
+                .locator("#log")
+                .text()
+                .await
+                .expect("read HTTP response text"),
             "clicked;"
         );
     }
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }

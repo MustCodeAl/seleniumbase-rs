@@ -640,7 +640,7 @@ mod tests {
     ];
 
     fn file(name: &str) -> TestFile {
-        TestFile::try_new(name).unwrap()
+        TestFile::try_new(name).expect("construct instance")
     }
 
     #[test]
@@ -675,7 +675,10 @@ mod tests {
             Syntax::CdpFixture,
             Syntax::CdpManager,
         ] {
-            let source = file("shape").syntax(syntax).unwrap().render();
+            let source = file("shape")
+                .syntax(syntax)
+                .expect("syntax should succeed")
+                .render();
             assert!(
                 !source.contains("\"h1\""),
                 "{syntax:?} selects an h1:\n{source}"
@@ -689,7 +692,10 @@ mod tests {
 
     #[test]
     fn a_custom_url_is_the_basic_test() {
-        let source = file("t").url("https://my.site/path?q=1").unwrap().render();
+        let source = file("t")
+            .url("https://my.site/path?q=1")
+            .expect("read page URL")
+            .render();
         assert!(
             source.contains("sb.open(\"https://my.site/path?q=1\")"),
             "{source}"
@@ -699,7 +705,7 @@ mod tests {
         // Setting `basic(false)` afterwards does not bring the example body back.
         let again = file("t")
             .url("https://my.site/")
-            .unwrap()
+            .expect("read page URL")
             .basic(false)
             .render();
         assert!(again.contains("// Add your steps here."), "{again}");
@@ -710,13 +716,13 @@ mod tests {
         // Quotes and spaces are percent-encoded by URL parsing, and `{:?}` escapes the rest.
         let source = file("t")
             .url("https://a.test/\"); std::process::exit(1); (\"")
-            .unwrap()
+            .expect("expected value to be present")
             .render();
         assert!(
             source.contains("sb.open(\"https://a.test/%22);%20std::process::exit(1);%20(%22\")"),
             "{source}"
         );
-        syn::parse_file(&source).unwrap();
+        syn::parse_file(&source).expect("syn::parse_file should succeed");
     }
 
     #[test]
@@ -743,7 +749,7 @@ mod tests {
             ("example.com/a?b=1", "https://example.com/a?b=1"),
             ("localhost:8000", "https://localhost:8000/"),
         ] {
-            let source = file("t").url(given).unwrap().render();
+            let source = file("t").url(given).expect("read page URL").render();
             assert!(source.contains(&format!("sb.open({opened:?})")), "{source}");
         }
     }
@@ -771,10 +777,10 @@ mod tests {
                         for recorder in [false, true] {
                             let mut test = file("a_test").basic(basic);
                             if let Some(url) = url {
-                                test = test.url(url).unwrap();
+                                test = test.url(url).expect("read page URL");
                             }
                             if let Some(language) = language {
-                                test = test.language(language).unwrap();
+                                test = test.language(language).expect("language should succeed");
                             }
                             let Ok(test) = test.recorder(recorder).and_then(|t| t.syntax(syntax))
                             else {
@@ -792,13 +798,18 @@ mod tests {
                 }
             }
         }
-        let uc = file("a_test").uc().unwrap().render();
-        syn::parse_file(&uc).unwrap();
+        let uc = file("a_test").uc().expect("uc should succeed").render();
+        syn::parse_file(&uc).expect("syn::parse_file should succeed");
     }
 
     #[test]
     fn each_syntax_has_its_own_shape() {
-        let shape = |syntax| file("shape").syntax(syntax).unwrap().render();
+        let shape = |syntax| {
+            file("shape")
+                .syntax(syntax)
+                .expect("syntax should succeed")
+                .render()
+        };
         let bc = shape(Syntax::BaseCase);
         assert!(bc.contains("BaseCase::new("), "{bc}");
         assert!(bc.contains("sb.quit().await?;"), "{bc}");
@@ -815,7 +826,10 @@ mod tests {
 
     #[test]
     fn a_language_localises_strings_and_the_first_comment_only() {
-        let source = file("login").language(Language::Chinese).unwrap().render();
+        let source = file("login")
+            .language(Language::Chinese)
+            .expect("language should succeed")
+            .render();
         assert!(
             source.starts_with("//! 由 `sbrs mkfile` 生成的浏览器测试。\n"),
             "{source}"
@@ -833,7 +847,10 @@ mod tests {
             "{source}"
         );
         assert!(source.contains("async fn login("), "{source}");
-        let english = file("login").language(Language::English).unwrap().render();
+        let english = file("login")
+            .language(Language::English)
+            .expect("language should succeed")
+            .render();
         assert!(
             english.contains("\"data:text/html,<p>Hello<br><input>\""),
             "{english}"
@@ -846,7 +863,10 @@ mod tests {
 
     #[test]
     fn the_recorder_breakpoint_follows_the_open() {
-        let source = file("rec").recorder(true).unwrap().render();
+        let source = file("rec")
+            .recorder(true)
+            .expect("recorder should succeed")
+            .render();
         let open = source.find("sb.open(").expect("opens the page");
         let breakpoint = source
             .find("recorder_breakpoint(sb, ")
@@ -862,23 +882,29 @@ mod tests {
 
     #[test]
     fn options_that_cannot_go_together_are_refused() {
-        let cdp = file("t").syntax(Syntax::CdpManager).unwrap();
+        let cdp = file("t")
+            .syntax(Syntax::CdpManager)
+            .expect("syntax should succeed");
         assert!(cdp.recorder(true).is_err());
-        let rec = file("t").recorder(true).unwrap();
+        let rec = file("t").recorder(true).expect("recorder should succeed");
         assert!(rec.syntax(Syntax::CdpFixture).is_err());
-        let uc = file("t").uc().unwrap();
+        let uc = file("t").uc().expect("uc should succeed");
         assert!(uc.clone().syntax(Syntax::BaseCase).is_err());
         assert!(uc.clone().language(Language::French).is_err());
         assert!(uc.recorder(true).is_err());
-        let french = file("t").language(Language::French).unwrap();
+        let french = file("t")
+            .language(Language::French)
+            .expect("language should succeed");
         assert!(french.uc().is_err());
-        let bc = file("t").syntax(Syntax::BaseCase).unwrap();
+        let bc = file("t")
+            .syntax(Syntax::BaseCase)
+            .expect("syntax should succeed");
         assert!(bc.uc().is_err());
     }
 
     #[test]
     fn uc_mode_is_the_closure_with_the_uc_driver_mode() {
-        let source = file("stealth").uc().unwrap().render();
+        let source = file("stealth").uc().expect("uc should succeed").render();
         assert!(source.contains("DriverMode::Uc"), "{source}");
         assert!(source.contains("run_browser_test(config"), "{source}");
         assert!(source.contains("// Add your steps here."), "{source}");
@@ -886,9 +912,11 @@ mod tests {
 
     #[test]
     fn create_refuses_to_overwrite() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let test = file("a");
-        let first = test.create(&Scaffold::new(dir.path())).unwrap();
+        let first = test
+            .create(&Scaffold::new(dir.path()))
+            .expect("create file or resource");
         assert_eq!(first, PathBuf::from("a.rs"));
         let second = test.create(&Scaffold::new(dir.path()));
         assert!(matches!(second, Err(ScaffoldError::AlreadyExists(_))));

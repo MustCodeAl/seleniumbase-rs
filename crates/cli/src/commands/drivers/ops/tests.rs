@@ -296,7 +296,7 @@ fn copy_dir_recursive_refuses_symlinks_and_relocate_copies_only_binary_from_defa
     symlink(&outside, src.join("escape")).expect("symlink");
 
     let dst = dir.path().join("dst_dir");
-    let err = copy_dir_recursive(&src, &dst).unwrap_err();
+    let err = copy_dir_recursive(&src, &dst).expect_err("copy dir recursive should fail");
     assert!(err.to_string().contains("symlink"), "{err}");
 
     // When installed.path sits directly in default_root, only the binary is relocated.

@@ -92,7 +92,8 @@ async fn watched_case() -> BaseCase {
         .expect("connect to browser")
         .somebody_watching();
     // A tour nobody finishes waits for ever; the time limit ends it.
-    sb.set_time_limit(120).expect("set the limit");
+    sb.set_time_limit(std::time::Duration::from_secs(120))
+        .expect("set the limit");
     sb.open(&serve_page()).await.expect("open the page");
     sb
 }
@@ -135,16 +136,16 @@ async fn a_two_step_shepherd_tour_with_an_interval_ends_by_itself() {
     sb.create_shepherd_tour()
         .theme(ShepherdTheme::Dark)
         .await
-        .unwrap();
+        .expect("theme should succeed");
     sb.add_tour_step("The <b>heading</b>")
         .selector("#one")
         .title("One")
         .await
-        .unwrap();
+        .expect("read page title");
     sb.add_tour_step("The paragraph")
         .selector("#two")
         .await
-        .unwrap();
+        .expect("selector should succeed");
 
     let started = jiff::Timestamp::now();
     tokio::time::timeout(Duration::from_secs(90), async {
@@ -165,7 +166,7 @@ async fn a_two_step_shepherd_tour_with_an_interval_ends_by_itself() {
     let over = sb
         .execute_script("return !Shepherd.activeTour;")
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(over, serde_json::json!(true), "no tour is active any more");
     let shown = sb
         .is_element_visible(".shepherd-step")
@@ -181,18 +182,19 @@ async fn a_two_step_shepherd_tour_with_an_interval_ends_by_itself() {
 async fn an_introjs_tour_shows_its_steps_to_a_person_and_play_tour_returns_at_the_end() {
     let _guard = BROWSER_LOCK.lock().await;
     let mut sb = watched_case().await;
-    sb.set_introjs_colors(Some("#aa3300"), None).unwrap();
+    sb.set_introjs_colors(Some("#aa3300"), None)
+        .expect("set introjs colors should succeed");
     // No theme: IntroJS, as in Python.
-    sb.create_tour().await.unwrap();
+    sb.create_tour().await.expect("create tour should succeed");
     sb.add_tour_step("The <b>heading</b>")
         .selector("#one")
         .title("One")
         .await
-        .unwrap();
+        .expect("read page title");
     sb.add_tour_step("The paragraph")
         .selector("#two")
         .await
-        .unwrap();
+        .expect("selector should succeed");
     sb.execute_script(PERSON)
         .await
         .expect("the person is ready");
@@ -202,8 +204,8 @@ async fn an_introjs_tour_shows_its_steps_to_a_person_and_play_tour_returns_at_th
     let seen = sb
         .execute_script("return window.__tourSeen;")
         .await
-        .unwrap();
-    let seen: Vec<String> = serde_json::from_value(seen).unwrap();
+        .expect("execute script");
+    let seen: Vec<String> = serde_json::from_value(seen).expect("deserialize JSON value");
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert!(
         seen[0].contains("One") && seen[0].contains("The heading"),
@@ -217,7 +219,7 @@ async fn an_introjs_tour_shows_its_steps_to_a_person_and_play_tour_returns_at_th
              .some(function (s) { return s.textContent.indexOf('#aa3300') >= 0; });",
         )
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(styled, serde_json::json!(true));
     sb.quit().await.expect("quit");
 }
@@ -229,11 +231,13 @@ async fn an_exported_tour_plays_when_it_is_run_in_the_console_of_a_page() {
     let _guard = BROWSER_LOCK.lock().await;
     let dir = work_in_a_temporary_folder();
     let mut sb = watched_case().await;
-    sb.create_introjs_tour().await.unwrap();
+    sb.create_introjs_tour()
+        .await
+        .expect("create introjs tour should succeed");
     sb.add_tour_step("The exported heading")
         .selector("#one")
         .await
-        .unwrap();
+        .expect("selector should succeed");
 
     let path = sb
         .export_tour()
@@ -246,12 +250,12 @@ async fn an_exported_tour_plays_when_it_is_run_in_the_console_of_a_page() {
         path.display()
     );
     assert!(dir.path().join("tours_exported/exported.js").is_file());
-    let script = std::fs::read_to_string(&path).unwrap();
+    let script = std::fs::read_to_string(&path).expect("read file to string");
 
     // The console runs a script in the global scope; so does an indirect eval.
     let console = format!(
         "(0, eval)({}); return true;",
-        serde_json::to_string(&script).unwrap()
+        serde_json::to_string(&script).expect("serialize JSON to string")
     );
     sb.execute_script(&console).await.expect("the script runs");
 
@@ -273,7 +277,7 @@ async fn an_exported_tour_plays_when_it_is_run_in_the_console_of_a_page() {
     let text = sb
         .execute_script("return document.querySelector('.introjs-tooltiptext').textContent;")
         .await
-        .unwrap();
+        .expect("execute script");
     assert!(
         text.as_str()
             .unwrap_or_default()
@@ -289,21 +293,30 @@ async fn an_exported_tour_plays_when_it_is_run_in_the_console_of_a_page() {
 async fn bootstrap_driverjs_and_hopscotch_tours_end_by_themselves_with_an_interval() {
     let _guard = BROWSER_LOCK.lock().await;
     let mut sb = watched_case().await;
-    sb.create_bootstrap_tour().name("bootstrap").await.unwrap();
-    sb.create_driverjs_tour().name("driverjs").await.unwrap();
-    sb.create_hopscotch_tour().name("hopscotch").await.unwrap();
+    sb.create_bootstrap_tour()
+        .name("bootstrap")
+        .await
+        .expect("name should succeed");
+    sb.create_driverjs_tour()
+        .name("driverjs")
+        .await
+        .expect("name should succeed");
+    sb.create_hopscotch_tour()
+        .name("hopscotch")
+        .await
+        .expect("name should succeed");
     for name in ["bootstrap", "driverjs", "hopscotch"] {
         sb.add_tour_step("The heading")
             .name(name)
             .selector("#one")
             .title("One")
             .await
-            .unwrap();
+            .expect("read page title");
         sb.add_tour_step("The paragraph")
             .name(name)
             .selector("#two")
             .await
-            .unwrap();
+            .expect("selector should succeed");
     }
     for name in ["bootstrap", "driverjs", "hopscotch"] {
         let started = jiff::Timestamp::now();

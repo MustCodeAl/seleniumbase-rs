@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use fake_webdriver::FakeWebDriver;
-use seleniumbase_rs::config::browser_options::listed_options;
+use seleniumbase_rs::config::browser_options::{OptionsScope, listed_options};
 use seleniumbase_rs::config::test_options::OptionKind;
 use serde_json::Value;
 
@@ -352,7 +352,7 @@ fn sample(kind: OptionKind) -> &'static str {
 fn every_browser_option_is_a_flag_of_the_root_under_each_spelling() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut checked = 0;
-    for row in listed_options(false).filter(|row| row.kind.is_flag()) {
+    for row in listed_options(OptionsScope::Common).filter(|row| row.kind.is_flag()) {
         for flag in row.flags() {
             let argument = match row.kind {
                 OptionKind::Value(_) | OptionKind::Custom(_) => {

@@ -6,13 +6,19 @@
 use seleniumbase_rs::ErrorKind;
 use seleniumbase_rs::sb_cdp::{
     AuthenticatorProtocol, AuthenticatorTransport, Browser, Ctap2Version, MockCtrl, Page,
-    VirtualAuthenticatorOptions,
+    PresenceSimulation, UserVerification, VirtualAuthenticatorOptions,
 };
 use serde_json::json;
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 #[test_log::test(tokio::test)]
@@ -49,7 +55,7 @@ async fn virtual_authenticator_lifecycle_and_credentials() {
                 .enable_ui(false),
         )
         .await
-        .unwrap();
+        .expect("add virtual authenticator should succeed");
 
     assert_eq!(auth.id(), "auth-1");
     assert_eq!(
@@ -63,37 +69,48 @@ async fn virtual_authenticator_lifecycle_and_credentials() {
     assert_eq!(add_opts["transport"], "internal");
     assert_eq!(add_opts["hasResidentKey"], true);
 
-    let creds = auth.credentials().await.unwrap();
+    let creds = auth
+        .credentials()
+        .await
+        .expect("credentials should succeed");
     assert_eq!(creds.len(), 1);
     assert_eq!(creds[0].credential_id, "Y3JlZC0x");
     assert_eq!(creds[0].rp_id.as_deref(), Some("app.test"));
     assert_eq!(creds[0].sign_count, 1);
 
-    auth.set_user_verified(false).await.unwrap();
+    auth.set_user_verified(UserVerification::Unverified)
+        .await
+        .expect("set user verified should succeed");
     assert_eq!(
         mock.calls_to("WebAuthn.setUserVerified")[0].params,
         json!({ "authenticatorId": "auth-1", "isUserVerified": false })
     );
 
-    auth.set_automatic_presence_simulation(false).await.unwrap();
+    auth.set_automatic_presence_simulation(PresenceSimulation::Manual)
+        .await
+        .expect("set automatic presence simulation should succeed");
     assert_eq!(
         mock.calls_to("WebAuthn.setAutomaticPresenceSimulation")[0].params,
         json!({ "authenticatorId": "auth-1", "enabled": false })
     );
 
-    auth.remove_credential("Y3JlZC0x").await.unwrap();
+    auth.remove_credential("Y3JlZC0x")
+        .await
+        .expect("remove credential should succeed");
     assert_eq!(
         mock.calls_to("WebAuthn.removeCredential")[0].params,
         json!({ "authenticatorId": "auth-1", "credentialId": "Y3JlZC0x" })
     );
 
-    auth.clear_credentials().await.unwrap();
+    auth.clear_credentials()
+        .await
+        .expect("clear credentials should succeed");
     assert_eq!(
         mock.calls_to("WebAuthn.clearCredentials")[0].params,
         json!({ "authenticatorId": "auth-1" })
     );
 
-    auth.remove().await.unwrap();
+    auth.remove().await.expect("entry should exist to remove");
     assert_eq!(
         mock.calls_to("WebAuthn.removeVirtualAuthenticator")[0].params,
         json!({ "authenticatorId": "auth-1" })
@@ -108,6 +125,6 @@ async fn missing_authenticator_id_returns_cdp_driver_error() {
     let err = page
         .add_virtual_authenticator(VirtualAuthenticatorOptions::default())
         .await
-        .unwrap_err();
+        .expect_err("add virtual authenticator should fail");
     assert!(matches!(err.kind(), ErrorKind::CdpDriver(_)));
 }

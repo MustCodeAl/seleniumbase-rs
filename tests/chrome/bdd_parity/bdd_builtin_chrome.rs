@@ -15,5 +15,5 @@ use seleniumbase_rs::testing::bdd::{SbCase, sb};
 #[ignore = "starts a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_small_form(#[future(awt)] sb: SbCase) {
-    assert_eq!(sb.case().title().await.unwrap(), "Form");
+    assert_eq!(sb.case().title().await.expect("read page title"), "Form");
 }

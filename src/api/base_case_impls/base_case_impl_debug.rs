@@ -169,10 +169,11 @@ mod debug_prompt_tests {
 
     #[tokio::test]
     async fn the_time_at_a_breakpoint_does_not_count_against_the_time_limit() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let driver = quiet_driver();
         let mut sb = driver.base_case().await;
-        sb.set_time_limit(1).unwrap();
+        sb.set_time_limit(Duration::from_secs(1))
+            .expect("set time limit should succeed");
         let mut at_prompt = prompt(vec!["c"], Duration::from_millis(1200), logs.path());
 
         sb.pause_at(
@@ -182,7 +183,7 @@ mod debug_prompt_tests {
             &crate::common::debug_prompt::Scene::default(),
         )
         .await
-        .unwrap();
+        .expect("pause at should succeed");
 
         // The test has now run for 1.2 s, past its 1 s limit, but the pause is
         // not part of that.
@@ -191,7 +192,7 @@ mod debug_prompt_tests {
 
     #[tokio::test]
     async fn a_pause_without_a_time_limit_leaves_it_off() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let driver = quiet_driver();
         let mut sb = driver.base_case().await;
         let mut at_prompt = prompt(vec!["c"], Duration::ZERO, logs.path());
@@ -203,17 +204,18 @@ mod debug_prompt_tests {
             &crate::common::debug_prompt::Scene::default(),
         )
         .await
-        .unwrap();
+        .expect("pause at should succeed");
 
         assert_eq!(sb.time_limit, None);
     }
 
     #[tokio::test]
     async fn quitting_the_prompt_fails_the_test_and_still_extends_the_limit() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let driver = quiet_driver();
         let mut sb = driver.base_case().await;
-        sb.set_time_limit(60).unwrap();
+        sb.set_time_limit(Duration::from_secs(60))
+            .expect("set time limit should succeed");
         let mut at_prompt = prompt(vec!["q"], Duration::from_millis(50), logs.path());
 
         let error = sb
@@ -224,20 +226,20 @@ mod debug_prompt_tests {
                 &crate::common::debug_prompt::Scene::default(),
             )
             .await
-            .unwrap_err();
+            .expect_err("pause at should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::TestLifecycle(text)
             if text == "stopped at the debug prompt"),
             "unexpected error: {error}"
         );
-        assert!(sb.time_limit.unwrap() >= Duration::from_secs(60) + Duration::from_millis(50));
+        assert!(sb.time_limit.expect("time limit should succeed") >= Duration::from_secs(60) + Duration::from_millis(50));
     }
 
     #[tokio::test]
     async fn the_prompt_reads_and_saves_what_the_webdriver_page_shows() {
         const PNG: &[u8] = b"\x89PNG-from-the-mock";
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let driver = MockWebDriver::start(json!({}), |request| {
             match (request.method.as_str(), request.path.as_str()) {
                 ("GET", "/url") => Reply::Value(json!("https://example.com/login")),
@@ -263,7 +265,7 @@ mod debug_prompt_tests {
             &crate::common::debug_prompt::Scene::default(),
         )
         .await
-        .unwrap();
+        .expect("pause at should succeed");
 
         let text = String::from_utf8_lossy(at_prompt.output()).into_owned();
         assert!(text.contains("test:  login.valid_login"), "{text}");
@@ -273,12 +275,12 @@ mod debug_prompt_tests {
         );
         assert!(text.contains("(sbdb) 2\n"), "the js value: {text}");
         let folder = logs.path().join("login.valid_login");
-        assert_eq!(std::fs::read(folder.join("breakpoint_1.png")).unwrap(), PNG);
+        assert_eq!(std::fs::read(folder.join("breakpoint_1.png")).expect("read file bytes"), PNG);
         assert_eq!(
-            std::fs::read_to_string(folder.join("page_source_1.html")).unwrap(),
+            std::fs::read_to_string(folder.join("page_source_1.html")).expect("read file to string"),
             "<html>login</html>"
         );
-        let script = driver.requests("/execute/sync").pop().unwrap().body["script"].clone();
+        let script = driver.requests("/execute/sync").pop().expect("collection should be non-empty").body["script"].clone();
         assert_eq!(
             script,
             json!("return (1 + 1);"),
@@ -288,7 +290,7 @@ mod debug_prompt_tests {
 
     #[tokio::test]
     async fn a_browser_that_is_gone_does_not_stop_the_pause() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let driver = MockWebDriver::start(json!({}), |request| {
             match (request.method.as_str(), request.path.as_str()) {
                 ("GET", "/url" | "/title" | "/source" | "/screenshot") => {
@@ -307,7 +309,7 @@ mod debug_prompt_tests {
             &crate::common::debug_prompt::Scene::default(),
         )
         .await
-        .unwrap();
+        .expect("pause at should succeed");
 
         let text = String::from_utf8_lossy(at_prompt.output()).into_owned();
         assert!(text.contains("page: (unavailable: "), "{text}");
@@ -330,7 +332,7 @@ mod debug_prompt_tests {
             let mut sb = BaseCase::without_session(BrowserConfig::default());
 
             let started = std::time::Instant::now();
-            sb.breakpoint("nobody is here").await.unwrap();
+            sb.breakpoint("nobody is here").await.expect("breakpoint should succeed");
 
             assert!(started.elapsed() < Duration::from_secs(5));
         }

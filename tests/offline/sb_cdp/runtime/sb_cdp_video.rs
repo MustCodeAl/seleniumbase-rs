@@ -15,7 +15,13 @@ use serde_json::json;
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 #[test_log::test(tokio::test)]
@@ -33,7 +39,7 @@ async fn screencast_collects_frames_acks_each_and_writes_to_disk() {
                 .fps(24),
         )
         .await
-        .unwrap();
+        .expect("start video with should succeed");
 
     let start = &mock.calls_to("Page.startScreencast")[0].params;
     assert_eq!(start["format"], "png");
@@ -72,7 +78,7 @@ async fn screencast_collects_frames_acks_each_and_writes_to_disk() {
     .expect("two screencast frames received");
     assert_eq!(recorder.frame_count(), 2);
 
-    let capture = recorder.stop().await.unwrap();
+    let capture = recorder.stop().await.expect("stop session or service");
     assert_eq!(mock.calls_to("Page.stopScreencast").len(), 1);
 
     let acks = mock.calls_to("Page.screencastFrameAck");
@@ -85,11 +91,16 @@ async fn screencast_collects_frames_acks_each_and_writes_to_disk() {
     assert_eq!(capture.frames()[0].data, b"PNGDATA1");
     assert_eq!(capture.frames()[1].timestamp, Some(100.6));
 
-    let dir = tempfile::tempdir().unwrap();
-    let written = capture.write_frames(dir.path()).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let written = capture
+        .write_frames(dir.path())
+        .expect("write frames should succeed");
     assert_eq!(written.len(), 2);
     assert!(written[0].ends_with("frame_000001.png"));
-    assert_eq!(std::fs::read(&written[1]).unwrap(), b"PNGDATA2");
+    assert_eq!(
+        std::fs::read(&written[1]).expect("read file bytes"),
+        b"PNGDATA2"
+    );
 
     // Missing ffmpeg binary returns a clear ErrorKind::Unsupported.
     let err = capture
@@ -98,24 +109,27 @@ async fn screencast_collects_frames_acks_each_and_writes_to_disk() {
             &dir.path().join("out.mp4"),
             VideoFormat::Mp4,
         )
-        .unwrap_err();
+        .expect_err("encode with binary should fail");
     assert!(matches!(err.kind(), ErrorKind::Unsupported(_)));
 }
 
 #[test_log::test(tokio::test)]
 async fn encoding_empty_capture_returns_invalid_config() {
     let (page, _mock) = page().await;
-    let recorder = page.start_video().await.unwrap();
-    let capture = recorder.stop().await.unwrap();
+    let recorder = page
+        .start_video()
+        .await
+        .expect("start video should succeed");
+    let capture = recorder.stop().await.expect("stop session or service");
     assert!(capture.is_empty());
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let err = capture
         .encode_with_binary(
             Path::new("/nonexistent/ffmpeg"),
             &dir.path().join("empty.webm"),
             VideoFormat::Webm,
         )
-        .unwrap_err();
+        .expect_err("encode with binary should fail");
     assert!(matches!(err.kind(), ErrorKind::InvalidConfig(_)));
 }

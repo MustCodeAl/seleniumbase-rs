@@ -286,30 +286,47 @@ mod tests {
 
     #[test]
     fn parses_hex_and_formats() {
-        let c = Color::from_string("#f00").unwrap();
+        let c = Color::from_string("#f00").expect("Color::from_string should succeed");
         assert_eq!(c.hex(), "#ff0000");
         assert_eq!(c.rgb(), "rgb(255, 0, 0)");
         assert_eq!(c.rgba(), "rgba(255, 0, 0, 1)");
 
-        let c = Color::from_string("#00ff00").unwrap();
+        let c = Color::from_string("#00ff00").expect("Color::from_string should succeed");
         assert_eq!(c.hex(), "#00ff00");
         assert_eq!(c.rgb(), "rgb(0, 255, 0)");
     }
 
     #[test]
     fn parses_rgb_rgba() {
-        let c = Color::from_string("rgb(255, 255, 255)").unwrap();
+        let c =
+            Color::from_string("rgb(255, 255, 255)").expect("Color::from_string should succeed");
         assert_eq!(c.hex(), "#ffffff");
 
-        let c = Color::from_string("rgba(0, 0, 255, 0.5)").unwrap();
+        let c =
+            Color::from_string("rgba(0, 0, 255, 0.5)").expect("Color::from_string should succeed");
         assert_eq!(c.hex(), "#0000ff");
         assert_eq!(c.rgba(), "rgba(0, 0, 255, 0.5)");
     }
 
     #[test]
     fn parses_named_colors() {
-        assert_eq!(Color::from_string("red").unwrap().hex(), "#ff0000");
-        assert_eq!(Color::from_string("blue").unwrap().hex(), "#0000ff");
-        assert_eq!(Color::from_string("transparent").unwrap().alpha(), 0.0);
+        assert_eq!(
+            Color::from_string("red")
+                .expect("Color::from_string should succeed")
+                .hex(),
+            "#ff0000"
+        );
+        assert_eq!(
+            Color::from_string("blue")
+                .expect("Color::from_string should succeed")
+                .hex(),
+            "#0000ff"
+        );
+        assert_eq!(
+            Color::from_string("transparent")
+                .expect("Color::from_string should succeed")
+                .alpha(),
+            0.0
+        );
     }
 }

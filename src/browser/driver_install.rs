@@ -553,17 +553,31 @@ mod tests {
             ("windows", "x86", "win32.zip"),
             ("windows", "aarch64", "win-aarch64.zip"),
         ] {
-            assert_eq!(geckodriver_asset(os, arch).unwrap(), asset, "{os}-{arch}");
+            assert_eq!(
+                geckodriver_asset(os, arch).expect("geckodriver asset should succeed"),
+                asset,
+                "{os}-{arch}"
+            );
         }
-        let error = geckodriver_asset("freebsd", "x86_64").unwrap_err();
+        let error =
+            geckodriver_asset("freebsd", "x86_64").expect_err("geckodriver asset should fail");
         assert!(error.to_string().contains("freebsd-x86_64"), "{error}");
     }
 
     #[test]
     fn a_geckodriver_version_becomes_its_release_tag() {
-        assert_eq!(geckodriver_tag("0.36.0").unwrap(), "v0.36.0");
-        assert_eq!(geckodriver_tag(" v0.37.1 ").unwrap(), "v0.37.1");
-        assert_eq!(geckodriver_tag("V0.34").unwrap(), "v0.34");
+        assert_eq!(
+            geckodriver_tag("0.36.0").expect("geckodriver tag should succeed"),
+            "v0.36.0"
+        );
+        assert_eq!(
+            geckodriver_tag(" v0.37.1 ").expect("geckodriver tag should succeed"),
+            "v0.37.1"
+        );
+        assert_eq!(
+            geckodriver_tag("V0.34").expect("geckodriver tag should succeed"),
+            "v0.34"
+        );
         for bad in [
             "",
             "latest",
@@ -610,7 +624,7 @@ mod tests {
             ("windows", "aarch64", "arm64"),
         ] {
             assert_eq!(
-                edgedriver_platform(os, arch).unwrap(),
+                edgedriver_platform(os, arch).expect("edgedriver platform should succeed"),
                 platform,
                 "{os}-{arch}"
             );
@@ -658,17 +672,26 @@ mod tests {
                     .flat_map(u16::to_le_bytes),
             )
             .collect();
-        assert_eq!(read_release_text(&utf16).unwrap(), "155.0.4283.45");
+        assert_eq!(
+            read_release_text(&utf16).expect("read release text should succeed"),
+            "155.0.4283.45"
+        );
         let big_endian: Vec<u8> = [0xFE, 0xFF]
             .into_iter()
             .chain("140.0.1.2".encode_utf16().flat_map(u16::to_be_bytes))
             .collect();
-        assert_eq!(read_release_text(&big_endian).unwrap(), "140.0.1.2");
         assert_eq!(
-            read_release_text(b"\xEF\xBB\xBF1.2.3.4\n").unwrap(),
+            read_release_text(&big_endian).expect("read release text should succeed"),
+            "140.0.1.2"
+        );
+        assert_eq!(
+            read_release_text(b"\xEF\xBB\xBF1.2.3.4\n").expect("read release text should succeed"),
             "1.2.3.4"
         );
-        assert_eq!(read_release_text(b"1.2.3.4").unwrap(), "1.2.3.4");
+        assert_eq!(
+            read_release_text(b"1.2.3.4").expect("read release text should succeed"),
+            "1.2.3.4"
+        );
         for bad in [
             &b""[..],
             b"<html>not found</html>",
@@ -689,9 +712,11 @@ mod tests {
 
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
-        writer.start_file(name, options).unwrap();
-        writer.write_all(data).unwrap();
-        writer.finish().unwrap().into_inner()
+        writer
+            .start_file(name, options)
+            .expect("start archive entry");
+        writer.write_all(data).expect("write bytes to stream");
+        writer.finish().expect("finish writer").into_inner()
     }
 
     /// What Microsoft's `LATEST_*` files hold: UTF-16 with a byte order mark, and a line end.
@@ -718,7 +743,8 @@ mod tests {
     #[test_log::test(tokio::test)]
     async fn the_newest_geckodriver_is_the_release_that_latest_redirects_to() {
         let server = MockServer::start_async().await;
-        let asset = geckodriver_asset(std::env::consts::OS, std::env::consts::ARCH).unwrap();
+        let asset = geckodriver_asset(std::env::consts::OS, std::env::consts::ARCH)
+            .expect("geckodriver asset should succeed");
         let latest = server
             .mock_async(|when, then| {
                 when.method("HEAD").path("/releases/latest");
@@ -741,11 +767,11 @@ mod tests {
             })
             .await;
         let (releases, edge) = (server.url("/releases"), server.url("/unused"));
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let found = install_geckodriver_from(&hosts_of(&releases, &edge), root.path(), None, None)
             .await
-            .unwrap();
+            .expect("install geckodriver from should succeed");
 
         latest.assert_async().await;
         page.assert_async().await;
@@ -757,7 +783,8 @@ mod tests {
     #[test_log::test(tokio::test)]
     async fn a_pinned_geckodriver_does_not_ask_which_release_is_the_newest() {
         let server = MockServer::start_async().await;
-        let asset = geckodriver_asset(std::env::consts::OS, std::env::consts::ARCH).unwrap();
+        let asset = geckodriver_asset(std::env::consts::OS, std::env::consts::ARCH)
+            .expect("geckodriver asset should succeed");
         let latest = server
             .mock_async(|when, then| {
                 when.method("HEAD").path("/releases/latest");
@@ -774,7 +801,7 @@ mod tests {
             })
             .await;
         let (releases, edge) = (server.url("/releases"), server.url("/unused"));
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let found = install_geckodriver_from(
             &hosts_of(&releases, &edge),
@@ -783,7 +810,7 @@ mod tests {
             None,
         )
         .await
-        .unwrap();
+        .expect("install geckodriver from should succeed");
 
         archive.assert_async().await;
         latest.assert_calls_async(0).await;
@@ -800,20 +827,25 @@ mod tests {
             })
             .await;
         let (releases, edge) = (server.url("/releases"), server.url("/unused"));
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let error = install_geckodriver_from(&hosts_of(&releases, &edge), root.path(), None, None)
             .await
-            .unwrap_err()
+            .expect_err("install geckodriver from should fail")
             .to_string();
 
         assert!(error.contains("the newest release is not named"), "{error}");
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(root.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[test_log::test(tokio::test)]
     async fn the_msedgedriver_that_follows_the_installed_edge_is_read_from_the_listing() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         match edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) {
             Err(_) => {
                 let err = install_msedgedriver_from(
@@ -824,7 +856,7 @@ mod tests {
                     None,
                 )
                 .await
-                .unwrap_err();
+                .expect_err("install msedgedriver from should fail");
                 assert!(err.to_string().contains("msedgedriver"), "{err}");
             }
             Ok(platform) => {
@@ -836,8 +868,11 @@ mod tests {
                     None,
                     std::env::consts::OS,
                 )
-                .unwrap();
-                let listing_path = listing_url.strip_prefix(&edge).unwrap().to_owned();
+                .expect("edgedriver listing url in should succeed");
+                let listing_path = listing_url
+                    .strip_prefix(&edge)
+                    .expect("expected prefix should match")
+                    .to_owned();
                 let listing = server
                     .mock_async(|when, then| {
                         when.method(GET).path(listing_path.clone());
@@ -862,7 +897,7 @@ mod tests {
                     None,
                 )
                 .await
-                .unwrap();
+                .expect("install msedgedriver from should succeed");
 
                 listing.assert_async().await;
                 archive.assert_async().await;
@@ -876,7 +911,7 @@ mod tests {
 
     #[test_log::test(tokio::test)]
     async fn an_exact_msedgedriver_build_goes_straight_to_its_archive() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let version = DriverVersion::Exact("154.0.1.2".into());
         match edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH) {
             Err(_) => {
@@ -888,7 +923,7 @@ mod tests {
                     None,
                 )
                 .await
-                .unwrap_err();
+                .expect_err("install msedgedriver from should fail");
                 assert!(err.to_string().contains("msedgedriver"), "{err}");
             }
             Ok(platform) => {
@@ -911,7 +946,7 @@ mod tests {
                     None,
                 )
                 .await
-                .unwrap();
+                .expect("install msedgedriver from should succeed");
                 let again = install_msedgedriver_from(
                     &hosts_of(&releases, &edge),
                     root.path(),
@@ -920,7 +955,7 @@ mod tests {
                     None,
                 )
                 .await
-                .unwrap();
+                .expect("install msedgedriver from should succeed");
 
                 assert_eq!(
                     found,
@@ -934,7 +969,7 @@ mod tests {
 
     #[test_log::test(tokio::test)]
     async fn a_listing_that_names_no_build_is_an_error_and_nothing_is_downloaded() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         if edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH).is_err() {
             let err = install_msedgedriver_from(
                 &hosts_of("http://127.0.0.1:1", "http://127.0.0.1:1"),
@@ -944,7 +979,7 @@ mod tests {
                 None,
             )
             .await
-            .unwrap_err();
+            .expect_err("install msedgedriver from should fail");
             assert!(err.to_string().contains("msedgedriver"), "{err}");
             return;
         }
@@ -956,8 +991,11 @@ mod tests {
             None,
             std::env::consts::OS,
         )
-        .unwrap();
-        let listing_path = listing_url.strip_prefix(&edge).unwrap().to_owned();
+        .expect("edgedriver listing url in should succeed");
+        let listing_path = listing_url
+            .strip_prefix(&edge)
+            .expect("expected prefix should match")
+            .to_owned();
         server
             .mock_async(|when, then| {
                 when.method(GET).path(listing_path.clone());
@@ -965,7 +1003,7 @@ mod tests {
             })
             .await;
         let releases = server.url("/unused");
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let error = install_msedgedriver_from(
             &hosts_of(&releases, &edge),
@@ -975,11 +1013,16 @@ mod tests {
             None,
         )
         .await
-        .unwrap_err()
+        .expect_err("install msedgedriver from should fail")
         .to_string();
 
         assert!(error.contains("names no build"), "{error}");
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(root.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     fn tar_gz_of(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
@@ -994,28 +1037,38 @@ mod tests {
             header.set_mode(*mode);
             header.set_entry_type(tar::EntryType::Regular);
             header.set_cksum();
-            builder.append(&header, *data).unwrap();
+            builder
+                .append(&header, *data)
+                .expect("append should succeed");
         }
-        builder.into_inner().unwrap().finish().unwrap()
+        builder
+            .into_inner()
+            .expect("extract inner value")
+            .finish()
+            .expect("finish writer")
     }
 
     #[test]
     fn a_tar_gz_unpacks_with_its_driver_and_nothing_outside_the_folder() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("geckodriver-v0.37.1");
         let archive = tar_gz_of(&[
             ("geckodriver", b"#!/bin/sh\n", 0o755),
             ("../escaped.txt", b"x", 0o644),
         ]);
-        replace_with_unpacked(&archive, &dest).unwrap();
+        replace_with_unpacked(&archive, &dest).expect("replace with unpacked should succeed");
 
-        let found = crate::base::binaries::find_executable(&dest, &GECKODRIVER_NAMES).unwrap();
+        let found = crate::base::binaries::find_executable(&dest, &GECKODRIVER_NAMES)
+            .expect("binaries::find_executable should succeed");
         assert_eq!(found, dest.join("geckodriver"));
         assert!(!dir.path().join("escaped.txt").exists());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&found).unwrap().permissions().mode();
+            let mode = fs::metadata(&found)
+                .expect("read file metadata")
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o111, 0o111, "{mode:o}");
         }
         assert!(replace_with_unpacked(&[0x1f, 0x8b, 0, 1, 2], &dest).is_err());
@@ -1024,20 +1077,20 @@ mod tests {
 
     #[test]
     fn a_driver_in_the_folder_wins_over_the_newest_versioned_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for version in ["v0.9.0", "v0.36.0", "v0.37.1"] {
             let folder = dir.path().join(format!("geckodriver-{version}"));
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("geckodriver"), b"x").unwrap();
+            fs::create_dir_all(&folder).expect("create directory");
+            fs::write(folder.join("geckodriver"), b"x").expect("write test file");
         }
         // A folder with no driver in it, or a name that is no version, is passed over.
-        fs::create_dir_all(dir.path().join("geckodriver-v9.9.9")).unwrap();
-        fs::create_dir_all(dir.path().join("geckodriver-old")).unwrap();
+        fs::create_dir_all(dir.path().join("geckodriver-v9.9.9")).expect("create directory");
+        fs::create_dir_all(dir.path().join("geckodriver-old")).expect("create directory");
         assert_eq!(
             downloaded_driver(dir.path(), "geckodriver", &GECKODRIVER_NAMES),
             Some(dir.path().join("geckodriver-v0.37.1/geckodriver"))
         );
-        fs::write(dir.path().join("geckodriver"), b"x").unwrap();
+        fs::write(dir.path().join("geckodriver"), b"x").expect("write test file");
         assert_eq!(
             downloaded_driver(dir.path(), "geckodriver", &GECKODRIVER_NAMES),
             Some(dir.path().join("geckodriver"))
@@ -1050,13 +1103,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_driver_that_is_already_downloaded_needs_no_network() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let edge = dir.path().join("msedgedriver-155.0.4283.45");
-        fs::create_dir_all(&edge).unwrap();
-        fs::write(edge.join("msedgedriver"), b"x").unwrap();
+        fs::create_dir_all(&edge).expect("create directory");
+        fs::write(edge.join("msedgedriver"), b"x").expect("write test file");
         let gecko = dir.path().join("geckodriver-v0.36.0");
-        fs::create_dir_all(&gecko).unwrap();
-        fs::write(gecko.join("geckodriver"), b"x").unwrap();
+        fs::create_dir_all(&gecko).expect("create directory");
+        fs::write(gecko.join("geckodriver"), b"x").expect("write test file");
 
         // None of these may reach the network: an unroutable proxy would fail.
         let dead_proxy = Some("127.0.0.1:1");
@@ -1068,7 +1121,7 @@ mod tests {
             ] {
                 let found = install_msedgedriver_in(dir.path(), &version, major, dead_proxy)
                     .await
-                    .unwrap();
+                    .expect("install msedgedriver in should succeed");
                 assert_eq!(found, edge.join("msedgedriver"), "{version}");
             }
         }
@@ -1076,7 +1129,7 @@ mod tests {
             for pinned in ["0.36.0", "v0.36.0"] {
                 let found = install_geckodriver_in(dir.path(), Some(pinned), dead_proxy)
                     .await
-                    .unwrap();
+                    .expect("install geckodriver in should succeed");
                 assert_eq!(found, gecko.join("geckodriver"), "{pinned}");
             }
         }
@@ -1084,7 +1137,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_build_that_is_not_a_number_never_reaches_a_path_or_the_network() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = install_msedgedriver_in(
             dir.path(),
             &DriverVersion::Exact("../../etc".into()),
@@ -1092,7 +1145,7 @@ mod tests {
             Some("127.0.0.1:1"),
         )
         .await
-        .unwrap_err();
+        .expect_err("install msedgedriver in should fail");
         if edgedriver_platform(std::env::consts::OS, std::env::consts::ARCH).is_ok() {
             assert!(error.to_string().contains("../../etc"), "{error}");
         } else {
@@ -1107,14 +1160,19 @@ mod tests {
         announce: Option<usize>,
     ) -> (String, tokio::task::JoinHandle<String>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let url = format!(
+            "http://{}/file",
+            listener.local_addr().expect("read local socket address")
+        );
         let task = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
+            let (mut stream, _) = listener.accept().await.expect("accept incoming connection");
             let mut seen = Vec::new();
             let mut chunk = [0_u8; 1024];
             while !seen.windows(4).any(|window| window == b"\r\n\r\n") {
-                let read = stream.read(&mut chunk).await.unwrap();
+                let read = stream.read(&mut chunk).await.expect("read from stream");
                 if read == 0 {
                     break;
                 }
@@ -1134,24 +1192,30 @@ mod tests {
 
     #[tokio::test]
     async fn a_download_over_the_limit_is_refused() {
-        let client = http_client(None).unwrap();
+        let client = http_client(None).expect("http client should succeed");
         // Announced too big.
         let (url, task) = serve_once(vec![b'x'; 10], Some(10)).await;
-        let error = fetch_bytes(&client, &url, Some(4)).await.unwrap_err();
+        let error = fetch_bytes(&client, &url, Some(4))
+            .await
+            .expect_err("fetch bytes should fail");
         assert!(error.to_string().contains("larger than 4 bytes"), "{error}");
         let _ = task.await;
         // Not announced, and too big once read.
         let (url, task) = serve_once(vec![b'x'; 10], None).await;
-        let error = fetch_bytes(&client, &url, Some(4)).await.unwrap_err();
+        let error = fetch_bytes(&client, &url, Some(4))
+            .await
+            .expect_err("fetch bytes should fail");
         assert!(error.to_string().contains("larger than 4 bytes"), "{error}");
         let _ = task.await;
         // Within the limit.
         let (url, task) = serve_once(b"1.2.3.4".to_vec(), Some(7)).await;
         assert_eq!(
-            fetch_bytes(&client, &url, Some(1024)).await.unwrap(),
+            fetch_bytes(&client, &url, Some(1024))
+                .await
+                .expect("fetch bytes should succeed"),
             b"1.2.3.4"
         );
-        let request = task.await.unwrap();
+        let request = task.await.expect("run plugin task");
         assert!(request.starts_with("GET /file HTTP/1.1"), "{request}");
     }
 }

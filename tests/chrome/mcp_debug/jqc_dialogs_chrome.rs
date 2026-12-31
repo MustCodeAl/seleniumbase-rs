@@ -62,7 +62,8 @@ async fn watched_case() -> BaseCase {
         .expect("connect to browser")
         .somebody_watching();
     // A dialog nobody answers waits for ever; the time limit ends it.
-    sb.set_time_limit(90).expect("set the limit");
+    sb.set_time_limit(std::time::Duration::from_secs(90))
+        .expect("set the limit");
     sb.open(PAGE).await.expect("open the page");
     sb
 }
@@ -223,7 +224,8 @@ async fn the_stored_theme_and_a_calls_own_options_style_the_box() {
 async fn nobody_answering_ends_with_the_time_limit() {
     let _guard = BROWSER_LOCK.lock().await;
     let mut sb = watched_case().await;
-    sb.set_time_limit(1).expect("set the limit");
+    sb.set_time_limit(std::time::Duration::from_secs(1))
+        .expect("set the limit");
 
     let error = sb
         .jqc_button_input("Anyone there?", ["OK"])
@@ -253,9 +255,16 @@ async fn in_a_headless_browser_the_dialogs_do_not_open() {
         .await
         .expect("answered at once");
     assert_eq!(button, "Last");
-    assert_eq!(sb.jqc_text_input("Name?").await.unwrap(), "");
     assert_eq!(
-        sb.jqc_form_inputs("Why?", ["A", "B"]).await.unwrap(),
+        sb.jqc_text_input("Name?")
+            .await
+            .expect("jqc text input should succeed"),
+        ""
+    );
+    assert_eq!(
+        sb.jqc_form_inputs("Why?", ["A", "B"])
+            .await
+            .expect("jqc form inputs should succeed"),
         (String::new(), "B".to_owned())
     );
     // Not even the library was loaded into the page.

@@ -220,7 +220,7 @@ mod tests {
         ];
         for (protocol, server, port, expected) in cases {
             assert_eq!(
-                grid_url(protocol, server, port).unwrap(),
+                grid_url(protocol, server, port).expect("grid url should succeed"),
                 expected,
                 "{server} {port}"
             );
@@ -230,7 +230,8 @@ mod tests {
     #[test]
     fn a_grid_without_a_name_is_refused() {
         for server in ["", "   "] {
-            let error = grid_url(GridProtocol::Http, server, 4444).unwrap_err();
+            let error =
+                grid_url(GridProtocol::Http, server, 4444).expect_err("grid url should fail");
             assert!(error.to_string().contains("server name"), "{error}");
         }
     }
@@ -239,12 +240,15 @@ mod tests {
     fn the_protocol_reads_back_what_it_writes() {
         for protocol in [GridProtocol::Http, GridProtocol::Https] {
             assert_eq!(
-                protocol.to_string().parse::<GridProtocol>().unwrap(),
+                protocol
+                    .to_string()
+                    .parse::<GridProtocol>()
+                    .expect("parse value"),
                 protocol
             );
         }
         assert_eq!(
-            " HTTPS ".parse::<GridProtocol>().unwrap(),
+            " HTTPS ".parse::<GridProtocol>().expect("parse value"),
             GridProtocol::Https
         );
         assert_eq!(GridProtocol::Https.default_port(), 443);

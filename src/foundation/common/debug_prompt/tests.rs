@@ -26,11 +26,14 @@ impl FakePage {
     }
 
     fn calls(&self) -> Vec<String> {
-        self.calls.lock().unwrap().clone()
+        self.calls.lock().expect("acquire mutex lock").clone()
     }
 
     fn note(&self, call: &str) {
-        self.calls.lock().unwrap().push(call.to_owned());
+        self.calls
+            .lock()
+            .expect("acquire mutex lock")
+            .push(call.to_owned());
     }
 }
 
@@ -94,13 +97,13 @@ async fn run(
             page,
         )
         .await
-        .unwrap();
+        .expect("pause should succeed");
     (outcome, written(&prompt))
 }
 
 #[tokio::test]
 async fn the_banner_names_the_kind_the_test_and_the_page() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     let (outcome, text) = run("c\n", PromptKind::Breakpoint, &FakePage::new(), logs.path()).await;
 
@@ -126,7 +129,7 @@ async fn the_banner_names_the_kind_the_test_and_the_page() {
 
 #[tokio::test]
 async fn every_kind_has_its_own_label_and_only_breakpoints_invite_manual_actions() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let cases = [
         (PromptKind::Breakpoint, "[BREAKPOINT]", true),
         (
@@ -154,13 +157,13 @@ async fn every_kind_has_its_own_label_and_only_breakpoints_invite_manual_actions
 
 #[tokio::test]
 async fn a_banner_without_a_message_has_no_colon() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let mut prompt = prompt("c\n", logs.path());
 
     prompt
         .pause(PromptKind::Trace, "t", "", &FakePage::new())
         .await
-        .unwrap();
+        .expect("pause should succeed");
 
     let text = written(&prompt);
     assert!(text.starts_with("\n[TRACE]\n"), "{text}");
@@ -168,7 +171,7 @@ async fn a_banner_without_a_message_has_no_colon() {
 
 #[tokio::test]
 async fn c_and_continue_in_any_case_continue() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     for script in ["c\n", "continue\n", "C\n", "  Continue  \r\n"] {
         let (outcome, _) = run(
@@ -185,7 +188,7 @@ async fn c_and_continue_in_any_case_continue() {
 
 #[tokio::test]
 async fn q_and_quit_stop_the_test() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     for script in ["q\n", "quit\n", "u\nq\nc\n"] {
         let (outcome, _) = run(
@@ -202,7 +205,7 @@ async fn q_and_quit_stop_the_test() {
 
 #[tokio::test]
 async fn the_end_of_the_input_continues_instead_of_hanging() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     let (outcome, text) = run("", PromptKind::PostMortem, &FakePage::new(), logs.path()).await;
 
@@ -212,7 +215,7 @@ async fn the_end_of_the_input_continues_instead_of_hanging() {
 
 #[tokio::test]
 async fn s_saves_numbered_screenshots_in_the_test_folder() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
 
     let (outcome, text) = run("s\ns\nc\n", PromptKind::Breakpoint, &page, logs.path()).await;
@@ -220,7 +223,7 @@ async fn s_saves_numbered_screenshots_in_the_test_folder() {
     assert_eq!(outcome, PromptOutcome::Continue);
     let folder = logs.path().join("login.valid_login");
     assert_eq!(
-        std::fs::read(folder.join("breakpoint_1.png")).unwrap(),
+        std::fs::read(folder.join("breakpoint_1.png")).expect("read file bytes"),
         b"\x89PNG-bytes"
     );
     assert!(folder.join("breakpoint_2.png").exists());
@@ -233,7 +236,7 @@ async fn s_saves_numbered_screenshots_in_the_test_folder() {
 
 #[tokio::test]
 async fn src_saves_the_page_source() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     let (_, text) = run(
         "src\nc\n",
@@ -248,7 +251,7 @@ async fn src_saves_the_page_source() {
         .join("login.valid_login")
         .join("page_source_1.html");
     assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
+        std::fs::read_to_string(&file).expect("read file to string"),
         "<html><body>hi</body></html>"
     );
     assert!(text.contains("page_source_1.html"), "{text}");
@@ -256,10 +259,10 @@ async fn src_saves_the_page_source() {
 
 #[tokio::test]
 async fn a_saved_file_is_never_replaced() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let folder = logs.path().join("login.valid_login");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("breakpoint_1.png"), b"earlier").unwrap();
+    std::fs::create_dir_all(&folder).expect("create directory");
+    std::fs::write(folder.join("breakpoint_1.png"), b"earlier").expect("write test file");
 
     run(
         "s\nc\n",
@@ -270,7 +273,7 @@ async fn a_saved_file_is_never_replaced() {
     .await;
 
     assert_eq!(
-        std::fs::read(folder.join("breakpoint_1.png")).unwrap(),
+        std::fs::read(folder.join("breakpoint_1.png")).expect("read file bytes"),
         b"earlier"
     );
     assert!(folder.join("breakpoint_2.png").exists());
@@ -278,7 +281,7 @@ async fn a_saved_file_is_never_replaced() {
 
 #[tokio::test]
 async fn u_shows_the_address_and_the_title() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     let (_, text) = run(
         "u\nc\n",
@@ -299,7 +302,7 @@ async fn u_shows_the_address_and_the_title() {
 
 #[tokio::test]
 async fn js_prints_the_value_as_json_and_survives_an_error() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
 
     let (outcome, text) = run(
@@ -329,7 +332,7 @@ async fn js_prints_the_value_as_json_and_survives_an_error() {
 
 #[tokio::test]
 async fn js_without_an_expression_says_how_to_use_it() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
 
     let (_, text) = run("js\nc\n", PromptKind::Breakpoint, &page, logs.path()).await;
@@ -340,7 +343,7 @@ async fn js_without_an_expression_says_how_to_use_it() {
 
 #[tokio::test]
 async fn h_lists_the_commands_and_an_unknown_one_is_refused() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
 
     let (outcome, text) = run(
         "h\nfrobnicate\n\nc\n",
@@ -360,7 +363,7 @@ async fn h_lists_the_commands_and_an_unknown_one_is_refused() {
 
 #[tokio::test]
 async fn a_page_that_cannot_be_asked_does_not_stop_the_pause() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let mut page = FakePage::new();
     page.url = Err("no such window".to_owned());
     page.screenshot = Err("no such window".to_owned());
@@ -378,7 +381,7 @@ async fn a_page_that_cannot_be_asked_does_not_stop_the_pause() {
 
 #[tokio::test]
 async fn continuing_from_a_recorder_breakpoint_saves_a_screenshot() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
 
     run("c\n", PromptKind::RecorderBreakpoint, &page, logs.path()).await;
@@ -394,7 +397,7 @@ async fn continuing_from_a_recorder_breakpoint_saves_a_screenshot() {
 
 #[tokio::test]
 async fn quitting_or_another_kind_saves_nothing() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
 
     run("q\n", PromptKind::RecorderBreakpoint, &page, logs.path()).await;
@@ -405,19 +408,27 @@ async fn quitting_or_another_kind_saves_nothing() {
 
 #[tokio::test]
 async fn a_test_id_cannot_name_a_folder_outside_the_logs() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let page = FakePage::new();
     let mut prompt = prompt("s\nc\n", logs.path());
 
     prompt
         .pause(PromptKind::Breakpoint, "../../etc/passwd", "m", &page)
         .await
-        .unwrap();
+        .expect("pause should succeed");
 
-    let entries: Vec<_> = std::fs::read_dir(logs.path()).unwrap().collect();
+    let entries: Vec<_> = std::fs::read_dir(logs.path())
+        .expect("read directory")
+        .collect();
     assert_eq!(entries.len(), 1, "one folder inside the logs");
-    let name = entries[0].as_ref().unwrap().file_name();
-    assert_eq!(name.to_str().unwrap(), "_.._etc_passwd");
+    let name = entries[0]
+        .as_ref()
+        .expect("expected Some value")
+        .file_name();
+    assert_eq!(
+        name.to_str().expect("convert to UTF-8 string"),
+        "_.._etc_passwd"
+    );
 }
 
 #[test]
@@ -556,8 +567,8 @@ const TEST_SOURCE: [&str; 9] = [
 /// line `line`, with the file's path.
 fn scene_in(dir: &Path, lines: &[String], line: u32) -> (Scene, String) {
     let file = dir.join("login.rs");
-    std::fs::write(&file, lines.join("\n")).unwrap();
-    let path = file.to_str().unwrap().to_owned();
+    std::fs::write(&file, lines.join("\n")).expect("write test file");
+    let path = file.to_str().expect("convert to UTF-8 string").to_owned();
     (Scene::at(SourceSpot::new(path.clone(), line, 1)), path)
 }
 
@@ -579,7 +590,7 @@ async fn run_in(
     scene: &Scene,
     color: bool,
 ) -> (PromptOutcome, String) {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let mut prompt = prompt(script, logs.path()).color(color);
     let outcome = prompt
         .pause_in(
@@ -590,13 +601,13 @@ async fn run_in(
             scene,
         )
         .await
-        .unwrap();
+        .expect("pause in should succeed");
     (outcome, written(&prompt))
 }
 
 #[tokio::test]
 async fn the_plain_banner_of_a_breakpoint_lists_the_code_around_the_call() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (scene, path) = scene_in(dir.path(), &numbered(10), 8);
 
     let (_, text) = run_in(
@@ -658,13 +669,13 @@ async fn the_coloured_banner_paints_the_label_the_test_the_page_and_the_commands
 
 #[tokio::test]
 async fn a_post_mortem_names_the_error_the_step_and_marks_the_failing_line() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (scene, path) = scene_in(dir.path(), &the_test(), 2);
     let err = SeleniumBaseError::from(ErrorKind::ElementNotFound {
         selector: "#go".to_owned(),
         strategy: "css".to_owned(),
     });
-    let hint = err.hint().unwrap();
+    let hint = err.hint().expect("hint should succeed");
     let scene = scene
         .into_builder()
         .failure(Failure::from_error(&err))
@@ -746,7 +757,7 @@ async fn the_coloured_post_mortem_highlights_the_error_the_selector_and_the_addr
 
 #[tokio::test]
 async fn l_lists_the_code_again_and_ll_lists_more_of_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (scene, path) = scene_in(dir.path(), &numbered(100), 50);
 
     let (_, text) = run_in(
@@ -798,7 +809,7 @@ async fn l_without_a_known_place_says_so_and_goes_on() {
 
 #[tokio::test]
 async fn w_shows_where_the_pause_is_and_on_which_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (scene, path) = scene_in(dir.path(), &numbered(10), 8);
 
     let (_, text) = run_in(
@@ -810,7 +821,10 @@ async fn w_shows_where_the_pause_is_and_on_which_page() {
     )
     .await;
 
-    let after_banner = text.split("continue execution: ").nth(1).unwrap();
+    let after_banner = text
+        .split("continue execution: ")
+        .nth(1)
+        .expect("expected nth iterator element");
     assert_eq!(
         after_banner,
         format!(
@@ -965,18 +979,18 @@ async fn coloured_output_holds_only_the_prompts_own_escapes() {
 
 #[tokio::test]
 async fn a_prompt_made_with_new_is_plain_until_colour_is_asked_for() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let scene = Scene::default();
     let mut plain = prompt("c\n", logs.path());
     plain
         .pause_in(PromptKind::Trace, "t", "m", &FakePage::new(), &scene)
         .await
-        .unwrap();
+        .expect("pause in should succeed");
     let mut painted = prompt("c\n", logs.path()).color(true);
     painted
         .pause_in(PromptKind::Trace, "t", "m", &FakePage::new(), &scene)
         .await
-        .unwrap();
+        .expect("pause in should succeed");
 
     assert!(!written(&plain).contains('\x1b'));
     assert!(written(&painted).contains('\x1b'));
@@ -986,7 +1000,7 @@ async fn a_prompt_made_with_new_is_plain_until_colour_is_asked_for() {
 /// the turn is released when a pause ends, so neither waits for ever.
 #[tokio::test]
 async fn prompts_take_turns() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let first_page = FakePage::new();
     let second_page = FakePage::new();
     let mut first = prompt("c\n", logs.path());
@@ -997,8 +1011,8 @@ async fn prompts_take_turns() {
         second.pause(PromptKind::Breakpoint, "two", "second", &second_page),
     );
 
-    assert_eq!(a.unwrap(), PromptOutcome::Continue);
-    assert_eq!(b.unwrap(), PromptOutcome::Continue);
+    assert_eq!(a.expect("a should succeed"), PromptOutcome::Continue);
+    assert_eq!(b.expect("b should succeed"), PromptOutcome::Continue);
 }
 
 /// A page whose `evaluate` handler is scripted per test.

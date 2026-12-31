@@ -334,7 +334,7 @@ fn emulation_and_viewport_translations_and_fallbacks() {
             "page.emulation().device_metrics(DeviceMetrics::new(800, 600, 2.0), false).await?;",
             "page.emulation().color_scheme(ColorScheme::Dark).await?;",
             "page.emulation().timezone(\"America/New_York\").await?;",
-            "page.emulation().offline(true).await?;",
+            "page.emulation().go_offline().await?;",
             "page.emulation().geolocation(37.7749, -122.4194, 10.0).await?;",
         ],
     );

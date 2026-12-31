@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn find_examples_without_a_package_names_the_reason() {
-        let error = find_examples(&[], &[]).unwrap_err();
+        let error = find_examples(&[], &[]).expect_err("find examples should fail");
         assert!(matches!(error, ExamplesError::NoPackage));
         assert_eq!(error.to_string(), "no package to look for examples in");
     }
@@ -292,7 +292,8 @@ mod tests {
     #[test]
     fn only_examples_of_the_selected_packages_with_their_features_on_are_found() {
         let dirs = [PathBuf::from("/w/a")];
-        let found = examples_from_metadata(METADATA, &dirs, &[]).unwrap();
+        let found = examples_from_metadata(METADATA, &dirs, &[])
+            .expect("examples from metadata should succeed");
         // `tui` is a default feature; `gui` is off.
         assert_eq!(names(&found), ["basic", "tui_demo"]);
         assert!(found.iter().all(|e| e.dir == Path::new("/w/a")));
@@ -301,17 +302,20 @@ mod tests {
     #[test]
     fn a_feature_asked_for_switches_on_the_examples_that_need_it() {
         let dirs = [PathBuf::from("/w/a")];
-        let found = examples_from_metadata(METADATA, &dirs, &["gui".to_owned()]).unwrap();
+        let found = examples_from_metadata(METADATA, &dirs, &["gui".to_owned()])
+            .expect("examples from metadata should succeed");
         assert_eq!(names(&found), ["basic", "gui_demo", "tui_demo"]);
         // A feature that switches others on counts for them.
-        let found = examples_from_metadata(METADATA, &dirs, &["all".to_owned()]).unwrap();
+        let found = examples_from_metadata(METADATA, &dirs, &["all".to_owned()])
+            .expect("examples from metadata should succeed");
         assert_eq!(names(&found), ["basic", "gui_demo", "tui_demo"]);
     }
 
     #[test]
     fn several_packages_are_listed_in_folder_order() {
         let dirs = [PathBuf::from("/w/b"), PathBuf::from("/w/a")];
-        let found = examples_from_metadata(METADATA, &dirs, &[]).unwrap();
+        let found = examples_from_metadata(METADATA, &dirs, &[])
+            .expect("examples from metadata should succeed");
         assert_eq!(names(&found), ["basic", "tui_demo", "other"]);
         assert_eq!(examples_from_metadata("nonsense", &dirs, &[]), None);
     }

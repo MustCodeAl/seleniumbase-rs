@@ -113,7 +113,7 @@ async fn a_first_test_leaves_its_browser_open_with_a_cookie() {
         "quitting left chromedriver running"
     );
 
-    *FIRST.0.lock().unwrap() = Some(First {
+    *FIRST.0.lock().expect("acquire mutex lock") = Some(First {
         session_id,
         page,
         driver_url,
@@ -130,10 +130,10 @@ async fn a_second_test_gets_the_same_browser_cleaned_and_the_reaper_closes_it() 
     // one with --test-threads=1. Wait until it has given the browser back.
     let first = tokio::task::spawn_blocking(|| {
         let (lock, ready) = &FIRST;
-        let guard = lock.lock().unwrap();
+        let guard = lock.lock().expect("acquire mutex lock");
         let (guard, _) = ready
             .wait_timeout_while(guard, Duration::from_secs(120), |slot| slot.is_none())
-            .unwrap();
+            .expect("wait timeout while should succeed");
         guard.clone()
     })
     .await
@@ -149,17 +149,23 @@ async fn a_second_test_gets_the_same_browser_cleaned_and_the_reaper_closes_it() 
         "the second test attached to the first test's browser"
     );
     assert_eq!(reused_sessions().len(), 1, "no second browser was started");
-    assert_eq!(sb.current_url().await.unwrap(), "about:blank");
+    assert_eq!(
+        sb.current_url().await.expect("current url should succeed"),
+        "about:blank"
+    );
 
     sb.open(&first.page)
         .await
         .expect("open the same page again");
-    let cookies = sb.execute_script("return document.cookie;").await.unwrap();
+    let cookies = sb
+        .execute_script("return document.cookie;")
+        .await
+        .expect("execute script");
     assert_eq!(cookies, Value::from(""), "the first test's cookie is gone");
     let stored = sb
         .execute_script("return localStorage.getItem('left');")
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(stored, Value::Null, "the first test's storage is gone");
     sb.quit().await.expect("give the browser back");
 

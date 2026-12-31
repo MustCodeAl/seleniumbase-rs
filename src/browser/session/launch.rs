@@ -643,10 +643,16 @@ mod remote_debug_tests {
     #[test]
     fn the_remote_debugger_port_is_settled_before_the_browser_starts() {
         let mut off = BrowserConfig::default();
-        assert_eq!(resolve_remote_debug(&mut off).unwrap(), None);
+        assert_eq!(
+            resolve_remote_debug(&mut off).expect("resolve remote debug should succeed"),
+            None
+        );
 
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let busy = listener.local_addr().unwrap().port();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let busy = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
 
         // A port that was named and is in use is an error.
         let named = BrowserConfig::builder()
@@ -654,7 +660,7 @@ mod remote_debug_tests {
             .build()
             .expect("a valid config");
         let error = resolve_remote_debug(&mut named.clone())
-            .unwrap_err()
+            .expect_err("resolve remote debug should fail")
             .to_string();
         assert!(
             error.contains(&format!("port {busy} is already in use")),
@@ -665,7 +671,9 @@ mod remote_debug_tests {
         let mut moving = BrowserConfig::default();
         moving.browser.debugging_port = Some(busy);
         moving.browser.debugging_any_port = true;
-        let chosen = resolve_remote_debug(&mut moving).unwrap().unwrap();
+        let chosen = resolve_remote_debug(&mut moving)
+            .expect("resolve remote debug should succeed")
+            .expect("inner value should be present");
         assert_ne!(chosen, busy);
         assert_eq!(moving.browser.debugging_port, Some(chosen));
 
@@ -677,13 +685,19 @@ mod remote_debug_tests {
             .webdriver_url("http://hub.test:4444/wd/hub")
             .build()
             .expect("a valid config");
-        assert_eq!(resolve_remote_debug(&mut elsewhere).unwrap(), Some(busy));
+        assert_eq!(
+            resolve_remote_debug(&mut elsewhere).expect("resolve remote debug should succeed"),
+            Some(busy)
+        );
         let mut firefox = named
             .into_builder()
             .browser(Browser::Firefox)
             .build()
             .expect("a valid config");
-        assert_eq!(resolve_remote_debug(&mut firefox).unwrap(), None);
+        assert_eq!(
+            resolve_remote_debug(&mut firefox).expect("resolve remote debug should succeed"),
+            None
+        );
         drop(listener);
     }
 

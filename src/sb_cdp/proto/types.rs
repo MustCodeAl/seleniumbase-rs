@@ -580,11 +580,11 @@ pub(crate) fn build_user_agent_metadata(
     };
     let is_mobile = user_agent.contains("Mobile");
     let mut brands = vec![
-        serde_json::json!({ "brand": "Not.A/Brand", "version": "24" }),
+        serde_json::json!({ "brand": "Not/A)Brand", "version": "8" }),
         serde_json::json!({ "brand": "Chromium", "version": chromium_major }),
     ];
     let mut full_list = vec![
-        serde_json::json!({ "brand": "Not.A/Brand", "version": "24.0.0.0" }),
+        serde_json::json!({ "brand": "Not/A)Brand", "version": "8.0.0.0" }),
         serde_json::json!({ "brand": "Chromium", "version": chromium_full_ver }),
     ];
     if brand_name != "Chromium" {

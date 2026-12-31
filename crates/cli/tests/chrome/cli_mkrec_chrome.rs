@@ -105,7 +105,8 @@ async fn a_self_driving_page_is_recorded_until_shift_esc() {
     assert!(test.contains("sb.click("), "the click was recorded: {test}");
     assert_eq!(
         test,
-        std::fs::read_to_string(dir.path().join("recordings/login_rec.rs")).unwrap()
+        std::fs::read_to_string(dir.path().join("recordings/login_rec.rs"))
+            .expect("read file to string")
     );
     assert!(dir.path().join("recordings/login_rec.json").is_file());
 }

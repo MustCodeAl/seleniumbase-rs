@@ -97,9 +97,15 @@ async fn a_frame_replaces_the_page_and_default_brings_the_page_back() {
         .await
         .expect("connect to browser");
     sb.open(&top).await.expect("open the page");
-    assert!(sb.is_element_present("#top").await.unwrap());
     assert!(
-        !sb.is_element_present("#inside").await.unwrap(),
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
+    assert!(
+        !sb.is_element_present("#inside")
+            .await
+            .expect("is element present should succeed"),
         "the frame's content is not on the page itself"
     );
 
@@ -108,16 +114,23 @@ async fn a_frame_replaces_the_page_and_default_brings_the_page_back() {
         .await
         .expect("the frame replaces the page");
     assert!(
-        sb.is_element_present("#inside").await.unwrap(),
+        sb.is_element_present("#inside")
+            .await
+            .expect("is element present should succeed"),
         "the page now holds what the frame held"
     );
     assert!(
-        !sb.is_element_present("#top").await.unwrap(),
+        !sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed"),
         "the page's own content is gone"
     );
-    assert_eq!(sb.text("#inside").await.unwrap(), "Inside the frame");
     assert_eq!(
-        sb.current_url().await.unwrap(),
+        sb.text("#inside").await.expect("read HTTP response text"),
+        "Inside the frame"
+    );
+    assert_eq!(
+        sb.current_url().await.expect("current url should succeed"),
         top,
         "the address does not change"
     );
@@ -125,34 +138,78 @@ async fn a_frame_replaces_the_page_and_default_brings_the_page_back() {
     sb.set_content_to_default()
         .await
         .expect("the page comes back");
-    assert!(sb.is_element_present("#top").await.unwrap());
-    assert!(!sb.is_element_present("#inside").await.unwrap());
-    assert_eq!(sb.text("#top").await.unwrap(), "Top");
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
+    assert!(
+        !sb.is_element_present("#inside")
+            .await
+            .expect("is element present should succeed")
+    );
+    assert_eq!(
+        sb.text("#top").await.expect("read HTTP response text"),
+        "Top"
+    );
 
     // An iframe whose `src` is a web address opens in a new tab.
-    let first_tab = sb.current_window_handle().await.unwrap();
+    let first_tab = sb
+        .current_window_handle()
+        .await
+        .expect("current window handle should succeed");
     sb.set_content_to_frame("#remote")
         .await
         .expect("the frame opens in a tab");
-    assert_eq!(sb.current_url().await.unwrap(), format!("{base}/inner"));
-    assert!(sb.is_element_present("#inner").await.unwrap());
-    assert_ne!(sb.current_window_handle().await.unwrap(), first_tab);
+    assert_eq!(
+        sb.current_url().await.expect("current url should succeed"),
+        format!("{base}/inner")
+    );
+    assert!(
+        sb.is_element_present("#inner")
+            .await
+            .expect("is element present should succeed")
+    );
+    assert_ne!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first_tab
+    );
 
     sb.set_content_to_default()
         .await
         .expect("the first tab comes back");
-    assert_eq!(sb.current_window_handle().await.unwrap(), first_tab);
-    assert_eq!(sb.current_url().await.unwrap(), top);
-    assert!(sb.is_element_present("#top").await.unwrap());
+    assert_eq!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first_tab
+    );
+    assert_eq!(
+        sb.current_url().await.expect("current url should succeed"),
+        top
+    );
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     // A frame that does not exist is reported, and the page is left alone.
-    sb.set_timeout(1).await.unwrap();
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("operation should complete before timeout");
     let error = sb
         .set_content_to_frame("#nope")
         .await
         .expect_err("there is no such frame");
     assert!(error.to_string().contains("#nope"), "{error}");
-    assert!(sb.is_element_present("#top").await.unwrap());
+    assert!(
+        sb.is_element_present("#top")
+            .await
+            .expect("is element present should succeed")
+    );
 
     sb.quit().await.expect("the browser closes");
 }

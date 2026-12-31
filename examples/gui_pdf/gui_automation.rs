@@ -100,7 +100,7 @@ async fn wait_for_value(sb: &mut BaseCase, expected: &str) -> Result<()> {
         if sb.value("#note").await? == expected {
             return Ok(());
         }
-        sb.sleep(0.1).await;
+        sb.sleep(std::time::Duration::from_millis(100)).await;
     }
     Err(SeleniumBaseError::assertion_failed(format!(
         "the text field never held '{expected}'; was the browser window in front?"

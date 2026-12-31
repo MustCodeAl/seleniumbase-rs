@@ -381,14 +381,17 @@ mod capability_tests {
         config.session.capabilities = CapabilityOverrides::from_text(
             r#"{"goog:chromeOptions": {"prefs": {"download.default_directory": "/elsewhere"}}}"#,
         )
-        .unwrap();
+        .expect("CapabilityOverrides::from_text should succeed");
         let prefs = &caps_json(&config)["goog:chromeOptions"]["prefs"];
         assert_eq!(prefs["download.default_directory"], "/elsewhere");
         assert_eq!(prefs["download.prompt_for_download"], false);
     }
 
     fn caps_json(config: &BrowserConfig) -> Value {
-        serde_json::to_value(session_capabilities(config).unwrap()).unwrap()
+        serde_json::to_value(
+            session_capabilities(config).expect("session capabilities should succeed"),
+        )
+        .expect("serialize to JSON value")
     }
 
     #[test]
@@ -409,13 +412,17 @@ mod capability_tests {
         ] {
             let expected = crate::base::options::chromium::StealthOptions::from(&config)
                 .args()
-                .unwrap();
+                .expect("args should succeed");
             let caps = caps_json(&config);
             let asked: Vec<String> = caps["goog:chromeOptions"]["args"]
                 .as_array()
-                .unwrap()
+                .expect("JSON value should be an array")
                 .iter()
-                .map(|arg| arg.as_str().unwrap().to_owned())
+                .map(|arg| {
+                    arg.as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned()
+                })
                 .collect();
             assert_eq!(asked, expected);
         }
@@ -424,10 +431,12 @@ mod capability_tests {
     #[test]
     fn firefox_gets_its_arguments_preferences_and_page_load_strategy() {
         let mut firefox = FirefoxOptions::default();
-        firefox.add_args("private-window").unwrap();
+        firefox
+            .add_args("private-window")
+            .expect("add args should succeed");
         firefox
             .add_preferences("javascript.enabled:true,intl.accept_languages:fr")
-            .unwrap();
+            .expect("add preferences should succeed");
         let config = BrowserConfig::builder()
             .browser(Browser::Firefox)
             .headless(true)
@@ -473,7 +482,9 @@ mod capability_tests {
     #[test]
     fn firefox_gets_its_program_profile_user_agent_and_language() {
         let mut firefox = FirefoxOptions::default();
-        firefox.add_preferences("intl.accept_languages:de").unwrap();
+        firefox
+            .add_preferences("intl.accept_languages:de")
+            .expect("add preferences should succeed");
         let config = BrowserConfig::builder()
             .browser(Browser::Firefox)
             .headless(true)
@@ -508,7 +519,9 @@ mod capability_tests {
         assert!(caps.get("goog:chromeOptions").is_none(), "{caps}");
         let options = &caps["ms:edgeOptions"];
         assert_eq!(options["binary"], "/opt/edge/msedge");
-        let args = options["args"].as_array().unwrap();
+        let args = options["args"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert!(
             args.iter().any(|arg| arg
                 .as_str()
@@ -522,7 +535,7 @@ mod capability_tests {
         let overrides = CapabilityOverrides::from_text(
             r#"{"se:name": "smoke", "goog:chromeOptions": {"args": ["--mute-audio"]}}"#,
         )
-        .unwrap();
+        .expect("CapabilityOverrides::from_text should succeed");
         for browser in [
             Browser::Chrome,
             Browser::Chromium,
@@ -544,7 +557,7 @@ mod capability_tests {
             .build()
             .expect("a valid config");
         let args = caps_json(&config)["goog:chromeOptions"]["args"].clone();
-        let args = args.as_array().unwrap();
+        let args = args.as_array().expect("JSON value should be an array");
         assert!(args.contains(&json!("--mute-audio")), "{args:?}");
         assert!(args.contains(&json!("--window-size=800,600")), "{args:?}");
     }
@@ -554,7 +567,8 @@ mod capability_tests {
         let config = BrowserConfig::builder()
             .page_load_strategy(PageLoadStrategy::Eager)
             .capabilities(
-                CapabilityOverrides::from_text(r#"{"pageLoadStrategy": "none"}"#).unwrap(),
+                CapabilityOverrides::from_text(r#"{"pageLoadStrategy": "none"}"#)
+                    .expect("CapabilityOverrides::from_text should succeed"),
             )
             .build()
             .expect("a valid config");
@@ -571,7 +585,7 @@ mod capability_tests {
             .clone()
             .into_builder()
             .proxy("socks5://proxy.test:1080")
-            .proxy_bypass_list("*.example.com;localhost".parse().unwrap())
+            .proxy_bypass_list("*.example.com;localhost".parse().expect("parse value"))
             .build()
             .expect("a valid config");
         let caps = caps_json(&socks);
@@ -677,7 +691,7 @@ mod capability_tests {
         let caps = CapabilityOverrides::from_text(
             r#"{"browserName":"chrome","bstack:options":{"os":"Windows"}}"#,
         )
-        .unwrap();
+        .expect("CapabilityOverrides::from_text should succeed");
         let config = BrowserConfig::builder()
             .browser(Browser::Remote)
             .headless(true)
@@ -701,7 +715,10 @@ mod capability_tests {
             .devtools(true)
             .build()
             .expect("a valid config");
-        let caps = serde_json::to_value(session_capabilities(&config).unwrap()).unwrap();
+        let caps = serde_json::to_value(
+            session_capabilities(&config).expect("session capabilities should succeed"),
+        )
+        .expect("serialize to JSON value");
         assert_eq!(
             caps["moz:firefoxOptions"]["args"],
             json!(["-private", "-devtools"])
@@ -712,7 +729,10 @@ mod capability_tests {
             .headless(true)
             .build()
             .expect("a valid config");
-        let caps = serde_json::to_value(session_capabilities(&headless).unwrap()).unwrap();
+        let caps = serde_json::to_value(
+            session_capabilities(&headless).expect("session capabilities should succeed"),
+        )
+        .expect("serialize to JSON value");
         assert_eq!(
             caps["moz:firefoxOptions"]["args"],
             json!(["-headless", "-private"])
@@ -757,16 +777,16 @@ mod capability_tests {
 
     #[test]
     fn mobile_capabilities_adapt_user_agent_to_detected_binary_major() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let contents = dir.path().join("Google Chrome.app/Contents");
-        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
         std::fs::write(
             contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>160.0.8200.4</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let bin = contents.join("MacOS/Google Chrome");
-        std::fs::write(&bin, b"").unwrap();
+        std::fs::write(&bin, b"").expect("write test file");
 
         let config = BrowserConfig::builder()
             .mobile(true)
@@ -779,7 +799,9 @@ mod capability_tests {
             caps["goog:chromeOptions"]["mobileEmulation"]["userAgent"],
             expected_ua
         );
-        let args = caps["goog:chromeOptions"]["args"].as_array().unwrap();
+        let args = caps["goog:chromeOptions"]["args"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert!(
             args.contains(&json!(format!("--user-agent={expected_ua}"))),
             "{args:?}"
@@ -813,7 +835,7 @@ mod capability_tests {
             };
             let args: Vec<&str> = caps[opt_key]["args"]
                 .as_array()
-                .unwrap()
+                .expect("JSON value should be an array")
                 .iter()
                 .filter_map(Value::as_str)
                 .collect();

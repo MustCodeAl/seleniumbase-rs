@@ -29,17 +29,22 @@ fn result(name: &str, passed: bool) -> TestResult {
 
 /// A database with two runs: `login` flips between them, `checkout` always fails.
 async fn database(path: &Path) {
-    let store = ResultStore::open(path).await.unwrap();
+    let store = ResultStore::open(path)
+        .await
+        .expect("open file or resource");
     for (label, login_passes) in [("nightly", true), ("hotfix", false)] {
         let run = store
             .start_run(&RunInfo::new(label).environment("staging"))
             .await
-            .unwrap();
+            .expect("start run should succeed");
         store
             .record(run, &result("login", login_passes))
             .await
-            .unwrap();
-        store.record(run, &result("checkout", false)).await.unwrap();
+            .expect("record entry");
+        store
+            .record(run, &result("checkout", false))
+            .await
+            .expect("record entry");
     }
 }
 
@@ -65,7 +70,7 @@ fn err(output: &Output) -> String {
 
 #[tokio::test]
 async fn it_lists_the_runs_newest_first() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -74,8 +79,8 @@ async fn it_lists_the_runs_newest_first() {
     assert!(output.status.success(), "{}", err(&output));
     let table = out(&output);
     let (hotfix, nightly) = (
-        table.find("hotfix").unwrap(),
-        table.find("nightly").unwrap(),
+        table.find("hotfix").expect("matching item should exist"),
+        table.find("nightly").expect("matching item should exist"),
     );
     assert!(hotfix < nightly, "newest first:\n{table}");
     assert!(table.contains("staging"), "{table}");
@@ -83,7 +88,7 @@ async fn it_lists_the_runs_newest_first() {
 
 #[tokio::test]
 async fn it_shows_one_run_and_can_show_only_its_failures() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -101,7 +106,7 @@ async fn it_shows_one_run_and_can_show_only_its_failures() {
 
 #[tokio::test]
 async fn it_finds_the_flaky_test_and_not_the_broken_one() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -117,15 +122,21 @@ async fn it_finds_the_flaky_test_and_not_the_broken_one() {
 
 #[tokio::test]
 async fn json_output_parses() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
-    let runs: Value = serde_json::from_str(&out(&sbrs(&["--json"], Some(&db)))).unwrap();
-    let run: Value =
-        serde_json::from_str(&out(&sbrs(&["--run", "2", "--json"], Some(&db)))).unwrap();
+    let runs: Value =
+        serde_json::from_str(&out(&sbrs(&["--json"], Some(&db)))).expect("parse JSON string");
+    let run: Value = serde_json::from_str(&out(&sbrs(&["--run", "2", "--json"], Some(&db))))
+        .expect("parse JSON string");
 
-    assert_eq!(runs.as_array().unwrap().len(), 2);
+    assert_eq!(
+        runs.as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        2
+    );
     assert_eq!(runs[0]["label"], "hotfix");
     assert_eq!(run["run"]["id"], 2);
     assert_eq!(run["results"][0]["name"], "login");
@@ -134,7 +145,7 @@ async fn json_output_parses() {
 
 #[tokio::test]
 async fn the_database_variable_is_read_trimmed_and_a_blank_one_is_unset() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -142,7 +153,7 @@ async fn the_database_variable_is_read_trimmed_and_a_blank_one_is_unset() {
         .args(["report", "history"])
         .env("SB_REPORT_DB", format!(" {} ", db.display()))
         .output()
-        .unwrap();
+        .expect("run child process");
     assert!(padded.status.success(), "{}", err(&padded));
     assert!(out(&padded).contains("nightly"));
 
@@ -152,7 +163,7 @@ async fn the_database_variable_is_read_trimmed_and_a_blank_one_is_unset() {
         .current_dir(dir.path())
         .env("SB_REPORT_DB", "  ")
         .output()
-        .unwrap();
+        .expect("run child process");
     assert!(!blank.status.success());
     assert!(
         err(&blank).contains("reports/results.db"),
@@ -163,7 +174,7 @@ async fn the_database_variable_is_read_trimmed_and_a_blank_one_is_unset() {
 
 #[tokio::test]
 async fn the_database_can_come_from_the_environment() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -171,7 +182,7 @@ async fn the_database_can_come_from_the_environment() {
         .args(["report", "history"])
         .env("SB_REPORT_DB", &db)
         .output()
-        .unwrap();
+        .expect("run child process");
 
     assert!(output.status.success(), "{}", err(&output));
     assert!(out(&output).contains("nightly"));
@@ -179,7 +190,7 @@ async fn the_database_can_come_from_the_environment() {
 
 #[test]
 fn a_missing_database_is_an_error_and_is_not_created() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("typo.db");
 
     let output = sbrs(&[], Some(&db));
@@ -195,7 +206,7 @@ fn a_missing_database_is_an_error_and_is_not_created() {
 
 #[tokio::test]
 async fn an_unknown_run_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 
@@ -207,7 +218,7 @@ async fn an_unknown_run_is_an_error() {
 
 #[tokio::test]
 async fn options_that_make_no_sense_together_are_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let db = dir.path().join("results.db");
     database(&db).await;
 

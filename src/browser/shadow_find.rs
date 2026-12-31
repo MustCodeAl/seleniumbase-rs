@@ -207,32 +207,43 @@ mod tests {
 
     #[test]
     fn only_a_css_locator_that_crosses_a_root_is_cut() {
-        let cut = pieces(&By::Css("app ::shadow .form::shadow input")).unwrap();
-        assert_eq!(cut.unwrap(), ["app", ".form", "input"]);
+        let cut =
+            pieces(&By::Css("app ::shadow .form::shadow input")).expect("pieces should succeed");
+        assert_eq!(cut.expect("cut should succeed"), ["app", ".form", "input"]);
 
-        assert!(pieces(&By::Css("div > a")).unwrap().is_none());
         assert!(
-            pieces(&By::XPath("//a/parent::shadow-host"))
-                .unwrap()
+            pieces(&By::Css("div > a"))
+                .expect("pieces should succeed")
                 .is_none()
         );
-        assert!(pieces(&By::LinkText("a ::shadow b")).unwrap().is_none());
+        assert!(
+            pieces(&By::XPath("//a/parent::shadow-host"))
+                .expect("pieces should succeed")
+                .is_none()
+        );
+        assert!(
+            pieces(&By::LinkText("a ::shadow b"))
+                .expect("pieces should succeed")
+                .is_none()
+        );
         assert!(
             pieces(&By::PartialLinkText("a ::shadow b"))
-                .unwrap()
+                .expect("pieces should succeed")
                 .is_none()
         );
     }
 
     #[test]
     fn a_locator_that_cannot_be_cut_is_an_error() {
-        let error = pieces(&By::Css("app ::shadow")).unwrap_err().to_string();
+        let error = pieces(&By::Css("app ::shadow"))
+            .expect_err("pieces should fail")
+            .to_string();
         assert!(error.contains("cannot end on a shadow root"), "{error}");
     }
 
     /// The `Debug` text of the locator `selector` becomes.
     fn locator(selector: Selector) -> String {
-        format!("{:?}", by_of(&selector).unwrap())
+        format!("{:?}", by_of(&selector).expect("by of should succeed"))
     }
 
     #[test]
@@ -280,6 +291,9 @@ mod tests {
             );
             assert!(checked(selector.clone()).is_err(), "{selector:?}");
         }
-        assert_eq!(checked("#a").unwrap(), Selector::css("#a"));
+        assert_eq!(
+            checked("#a").expect("checked should succeed"),
+            Selector::css("#a")
+        );
     }
 }

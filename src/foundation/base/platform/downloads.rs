@@ -180,13 +180,13 @@ mod tests {
     #[cfg(feature = "webdriver")]
     fn caps_with(key: &str, options: &Value) -> Capabilities {
         let mut caps = Capabilities::new();
-        caps.set(key, options).unwrap();
+        caps.set(key, options).expect("set should succeed");
         caps
     }
 
     #[cfg(feature = "webdriver")]
     fn prefs(caps: &Capabilities, key: &str) -> Value {
-        serde_json::to_value(caps).unwrap()[key]["prefs"].clone()
+        serde_json::to_value(caps).expect("serialize to JSON value")[key]["prefs"].clone()
     }
 
     #[test]
@@ -196,7 +196,11 @@ mod tests {
         assert!(folder.ends_with("downloaded_files"), "{folder:?}");
         assert_eq!(
             folder.parent(),
-            Some(std::env::current_dir().unwrap().as_path())
+            Some(
+                std::env::current_dir()
+                    .expect("read current directory")
+                    .as_path()
+            )
         );
     }
 
@@ -216,7 +220,7 @@ mod tests {
             prefs["profile.default_content_setting_values.automatic_downloads"],
             1
         );
-        let kept = serde_json::to_value(&caps).unwrap();
+        let kept = serde_json::to_value(&caps).expect("serialize to JSON value");
         assert_eq!(kept["goog:chromeOptions"]["args"], json!(["--x"]));
     }
 
@@ -273,7 +277,10 @@ mod tests {
         for browser in [Browser::Safari, Browser::InternetExplorer] {
             let mut caps = Capabilities::new();
             ask_for_downloads_in(&mut caps, browser, &dir());
-            assert_eq!(serde_json::to_value(&caps).unwrap(), json!({}));
+            assert_eq!(
+                serde_json::to_value(&caps).expect("serialize to JSON value"),
+                json!({})
+            );
         }
     }
 

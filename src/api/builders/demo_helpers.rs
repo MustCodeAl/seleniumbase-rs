@@ -255,11 +255,6 @@ pub(crate) fn resolve_loops(
     loops
 }
 
-/// A wait in whole seconds, rounded up, for the waits that count seconds.
-pub(crate) fn whole_seconds_up(wait: Duration) -> u64 {
-    wait.as_secs() + u64::from(wait.subsec_nanos() > 0)
-}
-
 /// How Python names the way `css` finds its element in the messages.
 pub(crate) fn strategy_word(selector: &Selector) -> &'static str {
     match selector {
@@ -464,16 +459,12 @@ mod tests {
     }
 
     #[test]
-    fn html_is_body_and_a_wait_is_rounded_up_to_whole_seconds() {
+    fn html_is_body() {
         assert_eq!(highlight_target(&"html".into()), Selector::css("body"));
         assert_eq!(
             highlight_target(&"html > body".into()),
             Selector::css("html > body")
         );
-        assert_eq!(whole_seconds_up(Duration::from_millis(1)), 1);
-        assert_eq!(whole_seconds_up(Duration::from_secs(7)), 7);
-        assert_eq!(whole_seconds_up(Duration::from_millis(2500)), 3);
-        assert_eq!(whole_seconds_up(Duration::ZERO), 0);
     }
 
     #[test]
