@@ -5,8 +5,10 @@
   "description": "SeleniumBase Commander Desktop GUI (Tauri) for running tests, Behave features, Case Plans, and Recorder workflows.",
   "type": "module",
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build-ui": "\"$npm_execpath\" build src/main.ts --outfile public/app.js --target browser --format esm",
     "tauri": "tauri",
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "dev": "\"$npm_execpath\" run build-ui && tauri dev",
+    "build": "\"$npm_execpath\" run build-ui && tauri build"
   }
 }

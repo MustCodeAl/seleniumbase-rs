@@ -9,6 +9,7 @@ use thiserror::Error;
 
 mod parsers;
 
+#[cfg(test)]
 pub use parsers::scenario_filter;
 use parsers::{parse_cargo_toml, parse_feature_file, parse_test_functions};
 
