@@ -5,6 +5,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde_json::{Map, Value, json};
+use zeroize::Zeroizing;
 
 pub use super::proxy_rules::{LOOPBACK_BYPASS_OVERRIDE, PacUrl, ProxyBypassList};
 use crate::base::net::Proxy;
@@ -44,7 +45,7 @@ pub struct ProxyAddress {
     scheme: ProxyScheme,
     host: String,
     port: u16,
-    credentials: Option<(String, String)>,
+    credentials: Option<(String, Zeroizing<String>)>,
 }
 
 impl ProxyAddress {
@@ -139,7 +140,7 @@ impl From<&ProxyAddress> for Proxy {
             address.chrome_server(),
             address
                 .credentials()
-                .map(|(user, pass)| (user.to_owned(), pass.to_owned())),
+                .map(|(user, pass)| (user.to_owned(), Zeroizing::new(pass.to_owned()))),
         )
     }
 }
@@ -173,7 +174,10 @@ impl FromStr for ProxyAddress {
         };
         let (login, rest) = split_login(text, /* has_path = */ false);
         let credentials = match login {
-            Some(login) => Some(parse_strict_credentials(login).ok_or_else(invalid)?),
+            Some(login) => {
+                let (user, pass) = parse_strict_credentials(login).ok_or_else(invalid)?;
+                Some((user, Zeroizing::new(pass)))
+            }
             None => None,
         };
         let (scheme, address) = match rest.split_once("://") {

@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::base::proxy_parse::{format_proxy_spec, parse_lenient_proxy};
 use crate::error::SeleniumBaseError;
@@ -39,7 +40,7 @@ pub enum NetworkState {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Proxy {
     server: String,
-    credentials: Option<(String, String)>,
+    credentials: Option<(String, Zeroizing<String>)>,
 }
 
 impl Proxy {
@@ -52,13 +53,16 @@ impl Proxy {
         let (server, credentials) = parse_lenient_proxy(spec)?;
         Ok(Self {
             server,
-            credentials,
+            credentials: credentials.map(|(user, pass)| (user, Zeroizing::new(pass))),
         })
     }
 
     /// Constructs a proxy directly from already-parsed server and credentials.
     #[must_use]
-    pub(crate) fn from_parts(server: String, credentials: Option<(String, String)>) -> Self {
+    pub(crate) fn from_parts(
+        server: String,
+        credentials: Option<(String, Zeroizing<String>)>,
+    ) -> Self {
         Self {
             server,
             credentials,
