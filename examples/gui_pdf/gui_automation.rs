@@ -86,7 +86,7 @@ async fn demo(sb: &mut BaseCase, url: String) -> Result<()> {
     println!("typed: {}", sb.value("#note").await?);
 
     // Select everything with the platform shortcut, then delete it.
-    sb.gui_press_keys(&[MODIFIER, "a"])?;
+    sb.gui_press_keys([MODIFIER, "a"])?;
     sb.gui_press_key("backspace")?;
     wait_for_value(sb, "").await?;
     println!("selected all and deleted it");

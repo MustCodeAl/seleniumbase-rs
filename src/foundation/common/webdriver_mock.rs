@@ -125,6 +125,7 @@ fn answer(
         .unwrap_or(&target)
         .to_owned();
     let request = Seen { method, path, body };
+    seen.lock().expect("request log").push(request.clone());
     let reply = match (request.method.as_str(), request.path.as_str()) {
         ("POST", "/session") => {
             Reply::Value(json!({ "sessionId": "mock", "capabilities": capabilities }))
@@ -136,7 +137,6 @@ fn answer(
         }
         _ => respond(&request),
     };
-    seen.lock().expect("request log").push(request);
     let (status, value) = match reply {
         Reply::Value(value) => (200, value),
         Reply::Error(status, code) => (
