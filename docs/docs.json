@@ -1692,6 +1692,7 @@
                     "group": "Stealth API: session",
                     "pages": [
                       "stealth/api/session/overview",
+                      "stealth/api/session/stealth-session",
                       "stealth/api/session/cdp-session",
                       "stealth/api/session/challenge",
                       "stealth/api/session/egress",

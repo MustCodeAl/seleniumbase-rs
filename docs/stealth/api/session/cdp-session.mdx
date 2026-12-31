@@ -6,7 +6,7 @@ description: "CdpSession, its builder, CdpFetch and the Launcher."
 
 <Visibility for="agents">
 
-Summary for AI exports (session::cdp_session): CdpSession, its builder, CdpFetch and the Launcher. Badges/requirements: Experimental, Layer: session, struct, struct / enum. Topics covered: Constants and type aliases; `session::cdp_session`; `session::cdp_session::builder`; `session::cdp_session::launcher`; Related. Key APIs/items on this page: `session::cdp_session`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session::cdp_session): CdpSession (including zero-config `CdpSession::start()`), CdpSessionBuilder (`headless`, `proxy`, `geo_proxy`, `geo_proxies` with `TryInto<CountryCode>`, `puzzle_solver`), CdpFetch, and Launcher. Badges/requirements: Experimental, Layer: session, struct, struct / enum. Topics covered: Constants and type aliases; `session::cdp_session`; `session::cdp_session::builder`; `session::cdp_session::launcher`; Related. Key APIs/items on this page: `session::cdp_session`, `CdpSession::start`, `CdpSessionBuilder::geo_proxy`, `Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -19,13 +19,15 @@ Import the main types from `seleniumbase_rs_stealth::session`. The fetch loop is
 <Accordion title="Example: A scraper behind a German proxy" icon="code">
 
 ```rust A scraper behind a German proxy
-use seleniumbase_rs_stealth::session::{CdpSession, CountryCode, SessionError};
+use seleniumbase_rs_stealth::prelude::*;
 use seleniumbase_rs_stealth::tokio;
 
 #[tokio::main]
 async fn main() -> Result<(), SessionError> {
+    // Zero-config direct launch: `let mut scraper = CdpSession::start().await?;`
     let mut scraper = CdpSession::builder()
-        .geo_proxies([("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)])?
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")?
+        .headless(true)
         .max_challenge_attempts(4)
         .build()
         .await?;
@@ -40,7 +42,7 @@ async fn main() -> Result<(), SessionError> {
 ## Constants and type aliases
 
 ```rust
-// session/cdp_session/builder.rs
+// session/cdp_session/mod.rs
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 ```
 
@@ -106,6 +108,7 @@ A scraper that drives one real browser. See the [module documentation](/stealth/
 
 ```rust
 pub fn builder() -> CdpSessionBuilder
+pub async fn start() -> Result<Self, SessionError>
 pub fn page(&self) -> &Page
 pub fn browser(&self) -> &Browser
 pub const fn browser_kind(&self) -> Browser
@@ -128,6 +131,7 @@ pub async fn load_session(&self, name: &str) -> Result<bool, SessionError>
 
 
 - `builder`: Starts configuring a scraper.
+- `start`: Launches a default headless Chrome scraper (`CdpSession::builder().build().await`) with zero configuration.
 - `page`: The tab the scraper loads pages in. It changes when the egress or the profile does.
 - `browser`: The browser the scraper drives. It changes when the profile does.
 - `browser_kind`: The configured `Browser` kind launched for this session (`Browser::Chrome` by default).
@@ -166,11 +170,19 @@ Configures a [`CdpSession`]; see [`CdpSession::builder`].
 ```rust
 pub fn browser(mut self, browser: Browser) -> Self
 pub fn launch_options(mut self, launch: LaunchOptions) -> Self
+pub fn headless(mut self, headless: bool) -> Self
 pub fn user_data_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Result<Self, SessionError>
-pub fn geo_proxies<I, S>(mut self, proxies: I) -> Result<Self, SessionError>
+pub fn proxy(mut self, spec: impl AsRef<str>) -> Result<Self, SessionError>
+pub fn geo_proxy<C>(mut self, spec: impl AsRef<str>, country: C) -> Result<Self, SessionError>
     where
-        I: IntoIterator<Item = (S, CountryCode)>,
+        C: TryInto<CountryCode>,
+        C::Error: Into<GeoError>,
+pub fn geo_proxies<I, S, C>(mut self, proxies: I) -> Result<Self, SessionError>
+    where
+        I: IntoIterator<Item = (S, C)>,
         S: AsRef<str>,
+        C: TryInto<CountryCode>,
+        C::Error: Into<GeoError>,
 pub fn proxy_rotation(mut self, rotation: RotationStrategy) -> Self
 pub fn max_challenge_attempts(mut self, attempts: u32) -> Self
 pub fn mitigation(mut self, policy: MitigationPolicy) -> Self
@@ -187,6 +199,7 @@ pub fn launcher<F, Fut>(mut self, launch: F) -> Self
         Fut: Future<Output = Result<Browser, SeleniumBaseError>> + Send + 'static,
 pub fn session_store(mut self, sessions: SessionStore) -> Self
 pub fn clock(mut self, clock: Clock) -> Self
+pub fn puzzle_solver(mut self, solver: Arc<dyn CaptchaPuzzleSolver>) -> Self
 pub async fn build(self) -> Result<CdpSession, SessionError>
 pub async fn launch(self) -> Result<CdpSession, SessionError>
 ```
@@ -194,8 +207,11 @@ pub async fn launch(self) -> Result<CdpSession, SessionError>
 
 - `browser`: Selects the Chromium-family browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Comet`, `ChromeForTesting`, `ChromeHeadlessShell`), preserving its brand across `rotate_fingerprint`.
 - `launch_options`: The launch options of the browser, a built `LaunchOptions`. The scraper adds its fingerprint to a copy of them (`LaunchOptions::with_fingerprint`), so a setting made here (a user agent, say) wins over the fingerprint's.
+- `headless`: Toggles headless mode on the launched browser without rebuilding `LaunchOptions` by hand.
 - `user_data_dir`: Persistent Chrome profile directory on the launch options passed to Chrome.
-- `geo_proxies`: Adds proxies, each with the country it exits in. The country decides the language and the time zone the browser presents while it leaves through that proxy.
+- `proxy`: Adds a single proxy without an explicit exit country.
+- `geo_proxy`: Adds a single proxy with an exit country (`CountryCode` or two-letter string such as `"DE"`).
+- `geo_proxies`: Adds proxies, each with the country it exits in (`CountryCode` or two-letter string via `TryInto<CountryCode>`). The country decides the language and the time zone the browser presents while it leaves through that proxy.
 - `proxy_rotation`: How the pool picks an egress when one is needed: at the start and at each rotation. Takes core's `seleniumbase_rs::config::proxy_list::RotationStrategy`.
 - `max_challenge_attempts`: How many loads of one URL a fetch may make before it gives up. Zero is read as one.
 - `mitigation`: The whole mitigation policy: when to rotate, how long to cool down, and how long a solved challenge is waited for (its `solve` options: `SolveOptions::new().verify_timeout(..)`; the default policy waits `DEFAULT_VERIFY_TIMEOUT`, 30 s). The attempts set by `max_challenge_attempts` still apply on top.
@@ -209,6 +225,7 @@ pub async fn launch(self) -> Result<CdpSession, SessionError>
 - `launcher`: How a browser is started: a closure from the `LaunchOptions` to a `Browser`, as core's `BrowserPool::with_launcher` takes (see [`Launcher`]). The default is core's `Browser::launch`.
 - `session_store`: The store `save_session` writes to, to share logins with other scrapers or a `BrowserPool`.
 - `clock`: The clock the scraper reads. The default is the system clock.
+- `puzzle_solver`: Registers an interactive `CaptchaPuzzleSolver` callback invoked when a puzzle challenge appears.
 - `build` / `launch`: Starts the browser and returns the scraper (`launch` is an alias for `build`).
 
 ## `session::cdp_session::launcher`

@@ -5,7 +5,7 @@ description: "Use seleniumbase-rs inside a Tauri app: a Tauri command starts a b
 keywords: ["tauri", "command", "invoke", "sb_cdp", "browser", "automation", "desktop app", "profile manager"]
 ---
 
-<Badge color="blue" shape="pill">v0.4.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">Profile manager: tested on macOS</Badge>
+<Badge color="blue" shape="pill">v0.5.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">Profile manager: tested on macOS</Badge>
 
 At the end of this guide your Tauri app has a command that starts a browser
 with seleniumbase-rs, loads a page, and returns the page title to the window's
@@ -61,8 +61,8 @@ of its own for the library.
 <Note>
 
 If the app also uses the plugin's `stealth` feature, pin the same release tags as
-`tauri-plugin-sbrs-automation` `v0.4.0` (`seleniumbase-rs` `v0.19.1` and
-`seleniumbase-rs-stealth` `v0.19.0`) so Cargo resolves one shared copy of every
+`tauri-plugin-sbrs-automation` `v0.5.0` (`seleniumbase-rs` `v0.20.0` and
+`seleniumbase-rs-stealth` `v0.20.0`) so Cargo resolves one shared copy of every
 type (`Fingerprint`, `StealthPlan`). The profile manager example does this.
 
 </Note>

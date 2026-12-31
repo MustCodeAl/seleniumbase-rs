@@ -1,18 +1,18 @@
 ---
 title: "Web Studio (seleniumbase-rs-web)"
-description: "Run the standalone axum 0.8 + Pure CDP v0.19.0 Web Studio for managed sessions, interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling with DNS and redirect SSRF defense."
+description: "Run the standalone axum 0.8 + Pure CDP v0.20.0 Web Studio for managed sessions, interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling with DNS and redirect SSRF defense."
 icon: "browser"
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Web Studio (seleniumbase-rs-web)): Run the standalone axum 0.8 + tower-http + Pure CDP v0.19.0 Web Studio for managed sessions, interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling with DNS and redirect SSRF defense. Topics covered: Architecture & Tech Stack; UI Workbench Tabs; HTTP API Endpoints; Local Setup & Running; Pairing Web Studio with `sbrs-mcp`. Key APIs/items on this page: `LocalAccessPolicy::RestrictPrivate`, `seleniumbase_rs_plugin_extractor::html::extract_tables`, `seleniumbase_rs_plugin_crawler`, `SB_WEB_HOST`, `SB_WEB_PORT`, `SB_WEB_ALLOW_LOCAL_URLS`, `POST /api/sessions`, `POST /api/sessions/{id}/focus`, `DELETE /api/sessions/{id}/network`, `POST /api/importer/convert`. Ecosystem integration documented centrally in `seleniumbase-rs/docs/`. Commander Desktop (`apps/sbrs-desktop`) and official agent plugins (`plugins/seleniumbase-rs/`) live in core `seleniumbase-rs`; Manifest V3 browser extensions and IDE/Neovim/Raycast integrations (`integrations/`) live in `seleniumbase-rs-companion` v0.2.0; Web Studio lives in `seleniumbase-rs-web` v0.19.0; Homebrew formulas live in `MustCodeAl/homebrew-tap`.
+Summary for AI exports (Web Studio (seleniumbase-rs-web)): Run the standalone axum 0.8 + tower-http + specta + Pure CDP v0.20.0 Web Studio for managed sessions, interactive browser actions, AI Markdown/table extraction, Playwright/Python code conversion, and web crawling with DNS and redirect SSRF defense. Topics covered: Architecture & Tech Stack; UI Workbench Tabs; HTTP API Endpoints; Local Setup & Running; Pairing Web Studio with `sbrs-mcp`. Key APIs/items on this page: `LocalAccessPolicy::RestrictPrivate`, `seleniumbase_rs_plugin_extractor::html::extract_tables`, `seleniumbase_rs_plugin_crawler`, `SB_WEB_HOST`, `SB_WEB_PORT`, `SB_WEB_ALLOW_LOCAL_URLS`, `POST /api/sessions`, `POST /api/sessions/{id}/focus`, `DELETE /api/sessions/{id}/network`, `POST /api/importer/convert`. Ecosystem integration documented centrally in `seleniumbase-rs/docs/`. Commander Desktop (`apps/sbrs-desktop`) and official agent plugins (`plugins/seleniumbase-rs/`) live in core `seleniumbase-rs` v0.20.0; Manifest V3 browser extensions and IDE/Neovim/Raycast integrations (`integrations/`) live in `seleniumbase-rs-companion` v0.2.1; Web Studio lives in `seleniumbase-rs-web` v0.20.0; Homebrew formulas live in `MustCodeAl/homebrew-tap`.
 
 </Visibility>
 
 <GitHub.Repo repo="MustCodeAl/seleniumbase-rs-web" />
 
-**SeleniumBaseRust Web Studio** (`seleniumbase-rs-web`, `v0.19.0`) is a standalone `axum 0.8` + `tower-http` API server and Bun-bundled TypeScript web UI built on `seleniumbase-rs` (Pure CDP + `cli`), `seleniumbase-rs-plugin-extractor`, and `seleniumbase-rs-plugin-crawler`. It serves an interactive browser workbench at `http://127.0.0.1:8080` for managing `sb_cdp` sessions, running actions, extracting Markdown and tables, converting scripts to Rust, crawling sites, and inspecting captured CDP network traffic.
+**SeleniumBaseRust Web Studio** (`seleniumbase-rs-web`, `v0.20.0`) is a standalone `axum 0.8` + `tower-http` API server and Bun-bundled TypeScript web UI built on `seleniumbase-rs` (Pure CDP + `cli`), `seleniumbase-rs-plugin-extractor`, and `seleniumbase-rs-plugin-crawler`. It serves an interactive browser workbench at `http://127.0.0.1:8080` for managing `sb_cdp` sessions, running actions, extracting Markdown and tables, converting scripts to Rust, crawling sites, and inspecting captured CDP network traffic.
 
 <Note>
 Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) instead of the browser-hosted `axum` studio? See [Desktop GUI & Native Automation](/ecosystem/integrations/desktop-gui).
@@ -22,8 +22,8 @@ Looking for the local Tauri 3 test-runner desktop app (`apps/sbrs-desktop`) inst
 
 ## Architecture & Tech Stack
 
-- **Backend**: Rust 2024 (`rust-version = "1.101"`, `axum 0.8`, `tower-http 0.6` with `CorsLayer`, brotli/gzip/zstd `CompressionLayer`, and `ServeDir`, `serde`/`serde_json`, `tsync 3.1.0`) wired directly to `seleniumbase-rs` (`cli` feature, `utilities::importer::pyconv::convert`, `is_loopback_host`, `is_public_ip`), `seleniumbase-rs-plugin-extractor` (`html_to_markdown`, `html::extract_tables`), and `seleniumbase-rs-plugin-crawler` (`RequestQueue`, `parse_sitemap_urls`, `page_snapshot_script`). Graceful Ctrl+C/SIGTERM shutdown closes active `sb_cdp` sessions.
-- **Frontend**: TypeScript bundled by Bun (`bun run build`) from `src/app.ts` into gitignored `./public/app.js` alongside `index.html` and `style.css`, with generated request/response types kept in sync via `tsync`.
+- **Backend**: Rust 2024 (`rust-version = "1.101"`, `axum 0.8`, `tower-http 0.6` with `CorsLayer`, gzip `CompressionLayer`, and `ServeDir`, `serde`/`serde_json`, `specta` + `specta-typescript`) wired directly to `seleniumbase-rs` (`cli` feature, `utilities::importer::pyconv::convert`, `is_loopback_host`, `is_public_ip`), `seleniumbase-rs-plugin-extractor` (`html_to_markdown`, `html::extract_tables`), and `seleniumbase-rs-plugin-crawler` (`RequestQueue`, `parse_sitemap_urls`, `page_snapshot_script`). Graceful Ctrl+C/SIGTERM shutdown closes active `sb_cdp` sessions.
+- **Frontend**: TypeScript bundled by Bun (`bun run build`) from `src/app.ts` into gitignored `./public/app.js` alongside `index.html` and `style.css`, with generated request/response types exported directly from Rust via `specta` (`src/types.ts`).
 - **SSRF Defense (`LocalAccessPolicy::RestrictPrivate`)**: Resolves target hostnames via `tokio::net::lookup_host` and checks every resolved IP against `LocalAccessPolicy::RestrictPrivate` before navigation, then re-validates the landed `page.url()` after navigation (returning `403 Forbidden` if redirected to a private, loopback, metadata, or non-HTTP target). Set `SB_WEB_ALLOW_LOCAL_URLS=1` (or `true`) only when testing local endpoints.
 - **Default Bind Address & Env Vars**: `http://127.0.0.1:8080`, configured via `SB_WEB_HOST` (default `127.0.0.1`), `SB_WEB_PORT` (default `8080`, `1..=65535`), and `SB_WEB_ALLOW_LOCAL_URLS` (`false` by default).
 
@@ -89,8 +89,8 @@ cargo run --release
 When extending Rust request/response structs in `src/main.rs`, regenerate TypeScript types and typecheck the UI:
 
 ```bash
-# Regenerate TypeScript definitions from Rust structs
-bun run tsync
+# Regenerate TypeScript definitions from Rust structs via specta
+mise run types
 
 # Type-check and rebuild frontend assets
 bun run typecheck

@@ -5,7 +5,7 @@ sidebarTitle: "Fingerprints"
 
 <Visibility for="agents">
 
-Summary for AI exports (Fingerprints): Topics covered: One setting, five states; Fingerprint presets; Randomised identities; Building a custom fingerprint; Consistency; What is spoofed. Key APIs/items on this page: `Fingerprint`, `Spoof`, `Natural`, `Random`, `Value`, `Off`, `Mimic`, `FingerprintBuilder::build`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Fingerprints): Topics covered: One setting, five states; Fingerprint presets; Randomised identities; Building a custom fingerprint; Consistency; What is spoofed. Key APIs/items on this page: `Fingerprint`, `Spoof`, `Natural`, `Random`, `Value`, `Off`, `Mimic`, `FingerprintBuilder::build`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 

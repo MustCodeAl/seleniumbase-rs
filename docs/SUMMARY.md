@@ -141,6 +141,7 @@ hidden: true
     - [HTTP session](stealth/api/network/http-session.mdx)
     - [Hybrid session](stealth/api/network/hybrid-session.mdx)
   - [Stealth API: session](stealth/api/session/overview.mdx)
+    - [StealthSession](stealth/api/session/stealth-session.mdx)
     - [CdpSession](stealth/api/session/cdp-session.mdx)
     - [Challenge & mitigation](stealth/api/session/challenge.mdx)
     - [Egress](stealth/api/session/egress.mdx)

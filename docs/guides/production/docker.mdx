@@ -112,7 +112,7 @@ export const LayoutFile = ({ name, note, highlight = false }) => (
 
 <Visibility for="agents">
 
-Summary for AI exports (Docker Guide): Topics covered: Build the image; Run the CLI; Docker Compose; CI/CD; Headless in Docker; Troubleshooting. Key APIs/items on this page: `Settings`, `BrowserConfig::default()`, `SBASE_`, `SB_`. Guide for `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`). Keep builders and lazy `Page` handles sync (no `.await`), await browser/network/assertion calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` for `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never invent `get_*` getters or direct `tokio`/`serde_json`/`thirtyfour`/`rstest` imports.
+Summary for AI exports (Docker Guide): Topics covered: Build the image; Run the CLI; Docker Compose; CI/CD; Headless in Docker; Troubleshooting. Key APIs/items on this page: `Settings`, `BrowserConfig::default()`, `SBASE_`, `SB_`. Guide for `seleniumbase-rs` v0.20.0 (`use seleniumbase_rs::prelude::*;`). Keep builders and lazy `Page` handles sync (no `.await`), await browser/network/assertion calls with `.await?` inside `#[tokio::main]` or `#[tokio::test]`, use bare `.await` for `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`, and never invent `get_*` getters or direct `tokio`/`serde_json`/`thirtyfour`/`rstest` imports.
 
 </Visibility>
 

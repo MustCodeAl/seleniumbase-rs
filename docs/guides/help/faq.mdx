@@ -7,7 +7,7 @@ keywords: ["faq", "questions", "async", "sync", "benchmarks", "crates.io", "brow
 
 <Visibility for="agents">
 
-Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.19.1`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.19.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
+Summary for AI exports: Ground-truth FAQ answers for `seleniumbase-rs` (`v0.20.0`). Rust port of Python SeleniumBase 4.60.4; NOT published on crates.io yet (install from GitHub tag `v0.19.1`). Measured side-by-side container benchmarks exist against Python `seleniumbase 4.60.3` (42x-207x faster browser operations, 8.7x less driving-process RAM). Sync vs async rule: builders, `Page` sub-handles (`locator`, `expect`, `cookies`, `api`, `clock`), local inspectors, and `ApiResponse` are sync; browser/DOM/network calls take `.await?`; `sb.sleep`/`pool.close`/`pool.stats`/`lease.release`/`events.next` take bare `.await` (no `?`). Zero `get_*` getters exist (`text()`, `title()`, `url()`, `current_url()`, `attribute()`, `html()`, `cookies()`). External IDE/Neovim/Raycast integrations live in `seleniumbase-rs-companion` (`integrations/`).
 
 </Visibility>
 
@@ -70,7 +70,7 @@ See [How it compares](/why-rust/comparison) for a feature-by-feature breakdown a
 The rule follows the socket boundary:
 - **Sync (no `.await`)**: builders (`LaunchOptions::builder`, `BrowserConfig::builder`), lazy `Page` handles (`page.locator`, `loc.first`, `loc.strict`, `page.expect`, `page.cookies`, `page.api`, `page.clock`), local session inspectors (`sb.is_headless`, `sb.timeout`), and `ApiResponse` readers.
 - **Fallible async (`.await?`)**: every call that launches a browser, navigates, reads or mutates the DOM, runs JS, intercepts traffic, or runs a retrying assertion.
-- **Infallible async (`.await`, no `?`)**: `sb.sleep(secs).await`, `lease.release().await`, `pool.stats().await`, `pool.close().await`, and `events.next().await`.
+- **Infallible async (`.await`, no `?`)**: `sb.sleep(duration).await`, `lease.release().await`, `pool.stats().await`, `pool.close().await`, and `events.next().await`.
 
 See the one-page [Cheat sheet](/guides/get-started/quick-reference) and [Async Rust & concurrency](/guides/write-tests/async-rust).
 

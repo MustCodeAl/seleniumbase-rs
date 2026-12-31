@@ -6,7 +6,7 @@ description: "Reference for Capability and its string forms, risk levels and enf
 
 <Visibility for="agents">
 
-Summary for AI exports (Capabilities): Reference for Capability (including `Capability::Bidi(&'static str)` and `Capability::LaunchCertTrust`), risk levels, `RuntimeKind` (`Native`/`Wasm`, `From<bool>`) and `Enforcement`, CapabilitySet, scopes (`HostScope`, `NetScope`, `PathScope`), `RawKind`, `Risk`, `ParseCapabilityError`, `HostInfo` (`cdp`, `webdriver`, `webdriver_firefox_bidi`, `embedded`), `HostKind` (`Cdp`, `WebDriverChromium`, `WebDriverFirefoxBidi`, `WebDriverOther`, `Embedded`), `switch_policy`, and `cert_trust` (`seleniumbase-rs-cert-trust`: `spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`, `validate_spki_sha256_pin`). Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`).
+Summary for AI exports (Capabilities): Reference for Capability (including `Capability::Bidi(&'static str)` and `Capability::LaunchCertTrust`), risk levels, `RuntimeKind` (`Native`/`Wasm`, `From<bool>`) and `Enforcement`, CapabilitySet, scopes (`HostScope`, `NetScope`, `PathScope`), `RawKind`, `Risk`, `ParseCapabilityError`, `HostInfo` (`cdp`, `webdriver`, `webdriver_firefox_bidi`, `embedded`), `HostKind` (`Cdp`, `WebDriverChromium`, `WebDriverFirefoxBidi`, `WebDriverOther`, `Embedded`), `switch_policy`, and `cert_trust` (`seleniumbase-rs-cert-trust`: `spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`, `validate_spki_sha256_pin`). Crate: `seleniumbase-rs-plugins` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`, curated `prelude::*`). Includes `Capability::cdp`, `Capability::bidi`, `CapabilitySet::parse_all`, and `From<[Capability; N]> for CapabilitySet`.
 
 </Visibility>
 
@@ -35,18 +35,15 @@ assert!("nonsense".parse::<Capability>().is_err());
 ```
 
 ```rust Scopes cover narrower scopes
-use seleniumbase_rs_plugin::{Capability, CapabilitySet, HostScope};
+use seleniumbase_rs_plugin::prelude::*;
+use seleniumbase_rs_plugin::HostScope;
 
-let wide: CapabilitySet = [Capability::PageScript(HostScope::Everywhere)]
-    .into_iter()
-    .collect();
+let wide = CapabilitySet::from([Capability::PageScript(HostScope::Everywhere)]);
 assert!(wide.covers(&"page.script:a.com".parse::<Capability>()?));
 
-let narrow: CapabilitySet = ["page.script:a.com".parse::<Capability>()?]
-    .into_iter()
-    .collect();
+let narrow = CapabilitySet::parse_all(["page.script:a.com"])?;
 assert!(!narrow.covers(&"page.script:*".parse::<Capability>()?));
-assert!(CapabilitySet::legacy().covers(&Capability::Cdp("Page".into())));
+assert!(CapabilitySet::legacy().covers(&Capability::cdp("Page")));
 ```
 
 ```rust What a host supports
@@ -197,6 +194,28 @@ One thing a plugin may do. Every variant has a string form (`Display` and
 | `Raw(RawKind::Switches)`: any switch not refused for everyone | `raw:switches` | Critical | no | enforced |
 
 "WASM" is `wasm_grantable()`; "Native" is `enforcement(RuntimeKind::Native)`.
+
+### Convenience constructors and `CapabilitySet` helpers
+
+```rust
+impl Capability {
+    pub fn cdp(domain: impl Into<String>) -> Self
+    pub fn bidi(domain: impl Into<String>) -> Result<Self, ParseCapabilityError>
+}
+
+impl CapabilitySet {
+    pub fn parse_all<I, S>(items: I) -> Result<Self, ParseCapabilityError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+}
+// Also: impl<const N: usize> From<[Capability; N]> for CapabilitySet
+//       impl From<&[Capability]> for CapabilitySet
+```
+
+- `Capability::cdp("Network")`: builds `Capability::Cdp(Cow::Owned("Network".into()))`.
+- `Capability::bidi("emulation")`: validates against known W3C WebDriver BiDi modules and returns `Capability::Bidi("emulation")` or `ParseCapabilityError`.
+- `CapabilitySet::parse_all(["launch.args", "cdp:Network"])`: parses an iterator of capability strings in one call.
 
 ## Capability::risk
 

@@ -78,8 +78,7 @@ use a longer name (`timeout_secs` for `timeout`).
 | `attr`, `prop` | `&str` | An attribute or property name, such as `"href"` or `"value"`. |
 | `value` | `&str` | The value to set: of an attribute, a field or a storage item. |
 | `url` | `&str` | A full URL, such as `"https://example.com/login"`. |
-| `timeout`, `timeout_secs` | `u64` | How many seconds to wait before failing. A method that takes a `Duration` says so in its signature. |
-| `seconds` | `f64` | A pause, as in `sleep(1.5)`. |
+| `timeout`, `duration` | `std::time::Duration` | How long to wait or pause before returning or failing, as in `sleep(Duration::from_millis(1500))` or `set_default_timeout(Duration::from_secs(10))`. |
 | `x`, `y` | integer | A position in pixels (`i32` or `i64`, depending on the method). |
 | `path`, `filename` | `&str` or `&Path` | A file to read or write. |
 | `index` | `usize` | A position in a list, such as an `<option>` of a `<select>`. |

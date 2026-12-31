@@ -76,13 +76,13 @@ you are. [Limits](/stealth/advanced/session/limits) states what is measured and 
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", tag = "v0.20.0" }
 ```
 
 ```toml Cargo.toml
 [dependencies]
-# Same dependency, when you also want the measured TLS/HTTP2 handshake.
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
+# Same dependency, when you also want the measured TLS/HTTP2/HTTP3 wire stack and StealthSession.
+seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", tag = "v0.20.0", features = ["network"] }
 ```
 
 `network` implies `session`, `client`, and `network-spec` and needs cmake and a C/C++ toolchain.
@@ -165,13 +165,17 @@ a real Chrome through the pure CDP engine of this crate. Chrome's own handshake
 leaves the machine. What the scraper adds is the loop around a protected page:
 detect, solve in the browser, rotate the exit address, give up.
 
-```rust
-use seleniumbase_rs_stealth::network::proxy::geo::CountryCode;
-use seleniumbase_rs_stealth::session::CdpSession;
+<CodeGroup>
 
-async fn demo() -> Result<(), seleniumbase_rs_stealth::session::SessionError> {
+```rust CdpSession (default, zero BoringSSL)
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn demo() -> Result<(), SessionError> {
+    // Zero-config launch without proxies:
+    // let mut scraper = CdpSession::start().await?;
+
     let mut scraper = CdpSession::builder()
-        .geo_proxies([("http://user:pass@de.proxy.example:8080", CountryCode::try_new("DE")?)])?
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")?
         .max_challenge_attempts(4)
         .build()
         .await?;
@@ -181,6 +185,19 @@ async fn demo() -> Result<(), seleniumbase_rs_stealth::session::SessionError> {
     Ok(())
 }
 ```
+
+```rust StealthSession (features = ["network"])
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn demo_wire() -> Result<(), HybridError> {
+    let mut session = StealthSession::start().await?;
+    let reply = session.get("https://example.com/").send().await?;
+    println!("{} bytes, status {}", reply.bytes().len(), reply.status());
+    session.close().await
+}
+```
+
+</CodeGroup>
 
 Drop `geo_proxies` when you have no proxies. Add it when the site ties a
 clearance to the exit address: a spec is

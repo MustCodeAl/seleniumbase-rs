@@ -1,0 +1,282 @@
+---
+title: "session::stealth (StealthSession)"
+sidebarTitle: "StealthSession"
+description: "Complete API reference for seleniumbase_rs_stealth::session::stealth: StealthSession, StealthSessionBuilder, StealthRequest, StealthAdvancedConfig, StealthParts, and IntoCountryCode."
+---
+
+<Visibility for="agents">
+
+Summary for AI exports (session::stealth (StealthSession)): Complete API reference for seleniumbase_rs_stealth::session::stealth: progressive-disclosure StealthSession (Tiers 1-3), StealthSessionBuilder (infallible setters with deferred validation at start/build), StealthRequest per-request overrides (via_browser, via_http, protocol, timeout, shape, header, body, json, form, without_cookies, send), StealthAdvancedConfig escape hatch, StealthParts, and IntoCountryCode. Badges/requirements: Experimental, Feature: network, Layer: session. Key APIs/items on this page: `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`, `IntoCountryCode`, `EscalationMode`, `Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
+
+</Visibility>
+
+<Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge> <Badge color="blue">Layer: session</Badge>
+
+`seleniumbase_rs_stealth::session::stealth` (`src/session/stealth.rs`) is the high-level front door for end-to-end stealth sessions. It wraps [`HybridSession`](/stealth/api/network/hybrid-session) behind three configuration tiers so callers stay inside `seleniumbase_rs_stealth::prelude::*` until they need low-level wire or session handles from `advanced::*`.
+
+- **Tier 1 (zero config)**: `StealthSession::start().await?` launches a balanced session (`StealthPreset::Balanced`, `Http3Policy::Auto`, `QuicMitmPolicy::Auto`, `EscalationMode::Auto`, `NetworkAccess::PublicOnly`).
+- **Tier 2 (editable preset builders)**: `StealthSession::fast()`, `StealthSession::balanced()`, `StealthSession::strict()`, `StealthSession::from_preset(preset)`, and `StealthSession::builder()` return a `StealthSessionBuilder` with infallible setters whose validation runs at `.start().await?` or `.build().await?`.
+- **Tier 3 (component injection, live controls, and per-request overrides)**: inject custom `WireFormat`, `Fingerprint`, `CookieJar`, `ProxyPool`, `MitmOptions`, `HttpSessionOptions`, `EvasionProvider`, `CaptchaPuzzleSolver`, or `Ledger`; mutate low-level settings in `.advanced(|cfg| ...)`; rotate egress or swap wire formats live; unwrap via `.into_parts()`; or override a single request via `.get(...)` / `.post(...)` / `.request(...)`.
+
+<Accordion title="Example: Tiers 1, 2, and 3 with per-request overrides" icon="code">
+
+```rust Tiers 1, 2, and 3 with per-request overrides
+use std::time::Duration;
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn run() -> Result<(), HybridError> {
+    // Tier 1: zero-config balanced session
+    let mut quick = StealthSession::start().await?;
+    let home = quick.get("https://example.com/").send().await?;
+    println!("tier 1 status={} bytes={}", home.status(), home.bytes().len());
+    quick.close().await?;
+
+    // Tier 2 + per-request overrides
+    let mut session = StealthSession::balanced()
+        .browser(Browser::Chrome)
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .escalation(EscalationMode::Auto)
+        .network_access(NetworkAccess::PublicOnly)
+        .timeout(Duration::from_secs(20))
+        .headless(true)
+        .start()
+        .await?;
+
+    let api = session
+        .post("https://example.com/api/search")
+        .via_http()
+        .protocol(WireProtocol::Http2)
+        .without_cookies()
+        .send()
+        .await?;
+    println!("api status={}", api.status());
+
+    let rendered = session
+        .get("https://example.com/dashboard")
+        .via_browser()
+        .send()
+        .await?;
+    println!("rendered bytes={}", rendered.bytes().len());
+
+    session.close().await
+}
+```
+
+</Accordion>
+
+## `StealthSession`
+
+<Badge color="blue" shape="pill">struct</Badge>
+
+```rust
+pub struct StealthSession
+```
+
+Re-exported in `seleniumbase_rs_stealth::prelude::*`, `seleniumbase_rs_stealth::session`, and at the crate root when `features = ["network"]` is enabled.
+
+### `StealthSession` constructors and builders
+
+<Badge color="yellow" shape="pill">method</Badge>
+
+```rust
+pub async fn start() -> Result<Self, HybridError>
+pub fn builder() -> StealthSessionBuilder
+pub fn fast() -> StealthSessionBuilder
+pub fn balanced() -> StealthSessionBuilder
+pub fn strict() -> StealthSessionBuilder
+pub fn from_preset(preset: StealthPreset) -> StealthSessionBuilder
+```
+
+- `start`: Starts a zero-config `StealthPreset::Balanced` session (equivalent to `StealthSession::balanced().start().await`).
+- `builder`: Starts an editable builder initialized to `StealthPreset::Balanced`.
+- `fast` / `balanced` / `strict` / `from_preset`: Starts an editable builder initialized from the chosen `StealthPreset`.
+
+### `StealthSession` request and live-control methods
+
+<Badge color="yellow" shape="pill">method</Badge>
+
+```rust
+pub fn get(&mut self, url: impl Into<String>) -> StealthRequest<'_>
+pub fn post(&mut self, url: impl Into<String>) -> StealthRequest<'_>
+pub fn request(&mut self, method: Method, url: impl Into<String>) -> StealthRequest<'_>
+pub async fn fetch(&mut self, url: &str) -> Result<HybridFetch, HybridError>
+pub const fn preset(&self) -> StealthPreset
+pub fn fetch_kind(&self) -> FetchKind
+pub fn cookies(&self) -> CookieJar
+pub fn wire_format(&self) -> &WireFormat
+pub fn mitm_stats(&self) -> Option<MitmStats>
+pub async fn rotate_proxy(&mut self) -> Result<(), HybridError>
+pub async fn rotate_fingerprint(&mut self) -> Result<(), HybridError>
+pub fn swap_wire_format(&mut self, format: WireFormat) -> Result<(), HybridError>
+pub async fn export_identity(&self) -> Result<Identity, HybridError>
+pub async fn import_identity(&mut self, identity: &Identity) -> Result<(), HybridError>
+pub fn identity(&self) -> &Identity
+pub fn proxy_route(&self) -> Option<&ProxyKey>
+pub fn page(&self) -> Option<&Page>
+#[cfg(feature = "webdriver")]
+pub fn browser_session(&self) -> Option<&BrowserSession>
+pub fn http_session(&self) -> Option<&HttpSession>
+pub const fn hybrid(&self) -> &HybridSession
+pub const fn hybrid_mut(&mut self) -> &mut HybridSession
+pub async fn escalate(&mut self) -> Result<(), HybridError>
+pub async fn demote(&mut self) -> Result<(), HybridError>
+pub async fn close(self) -> Result<(), HybridError>
+pub fn into_parts(self) -> StealthParts
+```
+
+- `get` / `post` / `request`: Starts a `StealthRequest` returning `Result<HttpResponse, HybridError>` from `.send().await`.
+- `fetch`: Runs the full challenge-mitigation loop and returns `HybridFetch` metadata (`attempts`, `solved`, `fetch_kind`, negotiated `protocol()`).
+- `preset` / `fetch_kind` / `cookies` / `wire_format` / `mitm_stats` / `identity` / `proxy_route`: Inspects live session state without async browser I/O.
+- `rotate_proxy` / `rotate_fingerprint`: Rotates egress or persona, dropping cookies bound to the prior IP or fingerprint.
+- `swap_wire_format`: Replaces the active `WireFormat` on the HTTP leg and any running `MitmProxy` without dropping cookies.
+- `export_identity` / `import_identity`: Snapshots or restores an `Identity` with refreshed clearances.
+- `page` / `browser_session` / `http_session` / `hybrid` / `hybrid_mut`: Borrows the active leg or underlying `HybridSession`.
+- `escalate` / `demote`: Moves between wire HTTP and the live browser leg on demand.
+- `close` / `into_parts`: Shuts down the session cleanly, or unwraps it into `StealthParts`.
+
+## `StealthSessionBuilder`
+
+<Badge color="blue" shape="pill">struct</Badge>
+
+```rust
+pub struct StealthSessionBuilder
+```
+
+Every setter on `StealthSessionBuilder` returns `Self` directly so configuration chains without intermediate `?` calls. Parse errors on proxy specs, country codes, or state files are deferred and reported by `.start().await` or `.build().await`.
+
+### `StealthSessionBuilder` methods
+
+<Badge color="yellow" shape="pill">method</Badge>
+
+```rust
+pub fn browser(mut self, browser: Browser) -> Self
+pub fn proxy(mut self, spec: impl AsRef<str>) -> Self
+pub fn geo_proxy(mut self, spec: impl AsRef<str>, country: impl IntoCountryCode) -> Self
+pub fn proxies<I, S>(mut self, proxies: I) -> Self
+    where I: IntoIterator<Item = S>, S: AsRef<str>
+pub fn geo_proxies<I, S, C>(mut self, proxies: I) -> Self
+    where I: IntoIterator<Item = (S, C)>, S: AsRef<str>, C: IntoCountryCode
+pub fn http3(mut self, policy: Http3Policy) -> Self
+pub fn quic_mitm(mut self, policy: QuicMitmPolicy) -> Self
+pub fn escalation(mut self, mode: EscalationMode) -> Self
+pub fn network_access(mut self, access: NetworkAccess) -> Self
+pub fn timeout(mut self, timeout: Duration) -> Self
+pub fn rate_limit(mut self, calls: usize, window: Duration) -> Self
+pub fn headless(mut self, headless: bool) -> Self
+pub fn state_file(mut self, path: impl Into<PathBuf>) -> Self
+pub fn with_wire_format(mut self, format: WireFormat) -> Self
+pub fn with_fingerprint(mut self, fingerprint: Fingerprint) -> Self
+pub fn with_cookie_jar(mut self, jar: CookieJar) -> Self
+pub fn with_proxy_pool(mut self, pool: ProxyPool) -> Self
+pub fn with_mitm_options(mut self, options: MitmOptions) -> Self
+pub fn with_http_options(mut self, options: HttpSessionOptions) -> Self
+pub fn with_evasion_provider(mut self, provider: impl EvasionProvider + 'static) -> Self
+pub fn with_solver(mut self, solver: Arc<dyn CaptchaPuzzleSolver>) -> Self
+pub fn with_ledger(mut self, ledger: Arc<dyn Ledger>) -> Self
+pub fn advanced<F>(mut self, configure: F) -> Self
+    where F: FnOnce(&mut StealthAdvancedConfig)
+pub async fn start(self) -> Result<StealthSession, HybridError>
+pub async fn build(self) -> Result<StealthSession, HybridError>
+```
+
+- `geo_proxy` / `geo_proxies`: Accepts any `IntoCountryCode` (`CountryCode`, `&str`, `String`, `&String`), so `"DE"` works without calling `CountryCode::try_new`.
+- `state_file`: Opens or creates an atomic `0600` `JsonLedger` at `path` during `.start()` / `.build()`.
+- `with_*`: Injects explicit Tier 3 components (wire format, fingerprint, cookie jar, proxy pool, MITM options, HTTP options, JS evasion provider, puzzle solver, or ledger).
+- `advanced`: Opens a mutable `StealthAdvancedConfig` closure for low-level tuning without abandoning the preset.
+- `start` / `build`: Validates deferred settings and starts the session (`build` is an alias for `start`).
+
+## `StealthRequest`
+
+<Badge color="blue" shape="pill">struct</Badge>
+
+```rust
+pub struct StealthRequest<'a>
+```
+
+Returned by `StealthSession::{get, post, request}`. Must be consumed with `.send().await`.
+
+### `StealthRequest` methods
+
+<Badge color="yellow" shape="pill">method</Badge>
+
+```rust
+pub fn via_browser(mut self) -> Self
+pub fn via_http(mut self) -> Self
+pub fn protocol(mut self, protocol: WireProtocol) -> Self
+pub fn timeout(mut self, timeout: Duration) -> Self
+pub fn shape(mut self, shape: RequestShape) -> Self
+pub fn header(mut self, name: &str, value: &str) -> Self
+pub fn body(mut self, body: impl Into<Bytes>) -> Self
+pub fn json<T: Serialize + ?Sized>(mut self, value: &T) -> Self
+pub fn form(mut self, fields: &[(&str, &str)]) -> Self
+pub fn without_cookies(mut self) -> Self
+pub async fn send(self) -> Result<HttpResponse, HybridError>
+```
+
+- `via_browser`: Forces this `GET` navigation through the live browser leg, escalating if currently on HTTP.
+- `via_http`: Forces this request through the wire HTTP leg without launching or escalating to a browser.
+- `protocol`: Pins the request to `WireProtocol::Http1`, `WireProtocol::Http2`, or `WireProtocol::Http3`.
+- `without_cookies`: Omits session cookies on this request and leaves the session cookie jar unchanged.
+- `send`: Executes the request and returns an [`HttpResponse`](/stealth/api/network/http-session#httpresponse) (read fields through `.status()`, `.bytes()`, `.text()`, `.json::<T>()`, `.headers()`, and `.protocol()`).
+
+## `StealthAdvancedConfig`
+
+<Badge color="blue" shape="pill">struct</Badge>
+
+```rust
+pub struct StealthAdvancedConfig
+```
+
+Mutated inside `StealthSessionBuilder::advanced(|cfg| ...)`.
+
+```rust
+pub fn mitigation(&mut self, policy: MitigationPolicy) -> &mut Self
+pub fn escalation_policy(&mut self, policy: EscalationPolicy) -> &mut Self
+pub fn max_challenge_attempts(&mut self, attempts: u32) -> &mut Self
+pub fn proxy_rotation(&mut self, rotation: RotationStrategy) -> &mut Self
+pub fn event_sink(&mut self, sink: Arc<dyn EventSink>) -> &mut Self
+pub fn geo_resolver(&mut self, geo: Arc<dyn GeoResolver>) -> &mut Self
+pub fn seed(&mut self, seed: u64) -> &mut Self
+pub fn identity(&mut self, identity: Identity) -> &mut Self
+pub fn launch_options(&mut self, launch: LaunchOptions) -> &mut Self
+pub fn launcher<F, Fut>(&mut self, launch: F) -> &mut Self
+    where
+        F: Fn(LaunchOptions) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Browser, SeleniumBaseError>> + Send + 'static
+#[cfg(feature = "webdriver")]
+pub fn browser_config(&mut self, config: BrowserConfig) -> &mut Self
+pub fn script_options(&mut self, options: StealthScriptOptions) -> &mut Self
+pub fn wire_profile_source(&mut self, source: WireProfileSource) -> &mut Self
+pub fn clock(&mut self, clock: Clock) -> &mut Self
+pub fn http_options_mut(&mut self) -> &mut HttpSessionOptions
+pub fn mitm_options_mut(&mut self) -> &mut MitmOptions
+```
+
+## `StealthParts` and `IntoCountryCode`
+
+<Badge color="blue" shape="pill">struct / trait</Badge>
+
+```rust
+pub struct StealthParts {
+    pub hybrid: HybridSession,
+    pub wire_format: WireFormat,
+    pub preset: StealthPreset,
+}
+
+pub trait IntoCountryCode: private::Sealed {
+    fn into_country_code(self) -> Result<CountryCode, GeoError>;
+}
+```
+
+- `StealthParts`: Returned by `StealthSession::into_parts()` to hand off ownership of the underlying `HybridSession`, active `WireFormat`, and starting `StealthPreset`.
+- `IntoCountryCode`: Sealed trait implemented for `CountryCode`, `&str`, `String`, and `&String`.
+
+## Related
+
+- [Session overview](/stealth/session/overview)
+- [Stealth API: session](/stealth/api/session/overview)
+- [HybridSession API](/stealth/api/network/hybrid-session)
+- [HttpSession API](/stealth/api/network/http-session)
+- [CdpSession API](/stealth/api/session/cdp-session)

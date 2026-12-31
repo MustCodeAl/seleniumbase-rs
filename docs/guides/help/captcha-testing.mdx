@@ -469,7 +469,7 @@ async fn wait_for_token(sb: &mut BaseCase, css: &str, seconds: u32) -> Result<St
                 return Ok(value);
             }
         }
-        sb.sleep(0.25).await;
+        sb.sleep(std::time::Duration::from_millis(250)).await;
     }
     Err(SeleniumBaseError::wait_timeout(
         format!("no token in {css} after {seconds} seconds"),
