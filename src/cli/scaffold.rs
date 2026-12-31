@@ -136,10 +136,11 @@ impl RelativeName {
     /// ```
     /// use seleniumbase_rs::cli::scaffold::RelativeName;
     ///
-    /// assert_eq!(RelativeName::try_new("./tests/login.rs").unwrap().to_string(), "tests/login.rs");
+    /// assert_eq!(RelativeName::try_new("./tests/login.rs")?.to_string(), "tests/login.rs");
     /// for bad in ["", "..", "a/../b", "/abs", "C:\\x", "a\\b", "a b", "-flag", ".hidden", "con.rs"] {
     ///     assert!(RelativeName::try_new(bad).is_err(), "{bad}");
     /// }
+    /// # Ok::<(), seleniumbase_rs::cli::scaffold::ScaffoldError>(())
     /// ```
     pub fn try_new(raw: &str) -> Result<Self, ScaffoldError> {
         if raw.is_empty() {
@@ -216,9 +217,10 @@ impl RelativeName {
     /// ```
     /// use seleniumbase_rs::cli::scaffold::RelativeName;
     ///
-    /// let name = RelativeName::try_new("MyTest").unwrap().with_extension_or_default("rs").unwrap();
+    /// let name = RelativeName::try_new("MyTest")?.with_extension_or_default("rs")?;
     /// assert_eq!(name.to_string(), "MyTest.rs");
-    /// assert!(RelativeName::try_new("MyTest.py").unwrap().with_extension_or_default("rs").is_err());
+    /// assert!(RelativeName::try_new("MyTest.py")?.with_extension_or_default("rs").is_err());
+    /// # Ok::<(), seleniumbase_rs::cli::scaffold::ScaffoldError>(())
     /// ```
     pub fn with_extension_or_default(&self, extension: &str) -> Result<Self, ScaffoldError> {
         match self.extension() {

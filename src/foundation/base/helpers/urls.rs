@@ -188,16 +188,14 @@ fn is_simple_ascii_bare_url(trimmed: &str) -> bool {
 }
 
 fn parse_simple_http_url(raw: &str) -> Option<SimpleHttpUrl<'_>> {
-    let (is_https, after_scheme) = if raw
-        .get(..8)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://"))
+    let (is_https, after_scheme) = if let (Some(prefix), Some(rest)) = (raw.get(..8), raw.get(8..))
+        && prefix.eq_ignore_ascii_case("https://")
     {
-        (true, &raw[8..])
-    } else if raw
-        .get(..7)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+        (true, rest)
+    } else if let (Some(prefix), Some(rest)) = (raw.get(..7), raw.get(7..))
+        && prefix.eq_ignore_ascii_case("http://")
     {
-        (false, &raw[7..])
+        (false, rest)
     } else {
         return None;
     };

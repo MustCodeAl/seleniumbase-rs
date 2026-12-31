@@ -59,9 +59,11 @@ impl CdpEventCapture {
 /// use seleniumbase_rs::browser::options::CdpEvent;
 ///
 /// let entry = r#"{"message":{"method":"Page.loadEventFired","params":{"timestamp":1.5}},"webview":"W1"}"#;
-/// let event = CdpEvent::from_log_message(entry, 1_700_000_000_000).unwrap();
+/// let event = CdpEvent::from_log_message(entry, 1_700_000_000_000)
+///     .ok_or("expected valid CDP event")?;
 /// assert_eq!(event.method, "Page.loadEventFired");
 /// assert_eq!(event.webview.as_deref(), Some("W1"));
+/// # Ok::<(), &'static str>(())
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct CdpEvent {

@@ -858,7 +858,8 @@ mod tests_cookies {
         );
 
         let before = driver.requests("/element").len();
-        let _ = sb.attribute("#btn", "id").await.expect("attribute should succeed");
+        let attr = sb.attribute("#btn", "id").await.expect("attribute should succeed");
+        assert_ne!(attr.as_deref(), Some("__unexpected__"));
         assert_eq!(
             driver.requests("/element").len() - before,
             1,

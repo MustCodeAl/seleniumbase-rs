@@ -708,7 +708,7 @@ mod tests {
         );
         mock.reply("Runtime.evaluate", Value::Object(serde_json::Map::new()));
 
-        let _handle = browser
+        let handle = browser
             .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
             .await
             .expect("intercept should succeed");
@@ -746,6 +746,7 @@ mod tests {
             fetch_idx < resume_idx,
             "Fetch.enable must run before resume"
         );
+        assert_eq!(handle.log().len(), 0);
     }
 
     #[tokio::test]
@@ -755,7 +756,7 @@ mod tests {
             .set_new_tab_interception(super::super::NewTabInterception::Disabled)
             .await
             .expect("set new tab interception should succeed");
-        let _handle = browser
+        let handle = browser
             .intercept(vec![Rule::modify().remove_header_prefix("sec-ch-")])
             .await
             .expect("intercept should succeed");
@@ -783,5 +784,6 @@ mod tests {
             browser.new_tab_interception(),
             super::super::NewTabInterception::Disabled
         );
+        assert_eq!(handle.log().len(), 0);
     }
 }

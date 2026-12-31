@@ -417,9 +417,10 @@ pub const SAVED_COOKIES_FOLDER: &str = DEFAULT_SAVED_STORAGE_DIR;
 /// ```
 /// use seleniumbase_rs::artifacts::saved_cookies_file_name;
 ///
-/// assert_eq!(saved_cookies_file_name("login").unwrap(), "login.txt");
-/// assert_eq!(saved_cookies_file_name("a/b/login.txt").unwrap(), "login.txt");
+/// assert_eq!(saved_cookies_file_name("login")?, "login.txt");
+/// assert_eq!(saved_cookies_file_name("a/b/login.txt")?, "login.txt");
 /// assert!(saved_cookies_file_name("a/").is_err());
+/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 /// ```
 pub fn saved_cookies_file_name(requested: &str) -> Result<String, SeleniumBaseError> {
     let last = requested.rsplit(['/', '\\']).next().unwrap_or_default();

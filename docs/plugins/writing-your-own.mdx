@@ -456,40 +456,40 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn every_page_gets_the_script() {
+    fn every_page_gets_the_script() -> Result<(), Box<dyn std::error::Error>> {
         let page = RecordingPage::new();
-        let set = PluginSet::new().with(Hello::new("hi")).unwrap();
-        block_on(set.on_page_created(&page)).unwrap();
+        let set = PluginSet::new().with(Hello::new("hi"))?;
+        block_on(set.on_page_created(&page))?;
         assert_eq!(page.calls(), [Call::InitScript(r#"console.log("hi");"#.into())]);
+        Ok(())
     }
 
     #[test]
-    fn a_failure_names_the_plugin_and_the_hook() {
+    fn a_failure_names_the_plugin_and_the_hook() -> Result<(), Box<dyn std::error::Error>> {
         let page = RecordingPage::new().failing("add_init_script");
-        let set = PluginSet::new().with(Hello::default()).unwrap();
-        let error = block_on(set.on_page_created(&page)).unwrap_err().to_string();
+        let set = PluginSet::new().with(Hello::default())?;
+        let error = block_on(set.on_page_created(&page))
+            .expect_err("failing hook should return an error")
+            .to_string();
         assert!(error.contains("hello") && error.contains("on_page_created"), "{error}");
+        Ok(())
     }
 
     #[test]
-    fn a_strict_set_accepts_it() {
-        let set = PluginSet::strict().with(Hello::default()).unwrap();
-        let context = LaunchContext {
-            engine: Engine::Cdp,
-            family: BrowserFamily::Chromium,
-            headless: true,
-            connecting: false,
-        };
-        set.check(&context).unwrap();
+    fn a_strict_set_accepts_it() -> Result<(), Box<dyn std::error::Error>> {
+        let set = PluginSet::strict().with(Hello::default())?;
+        set.check(&LaunchContext::cdp())?;
+        Ok(())
     }
 
     #[test]
-    fn options_are_read_and_mistakes_refused() {
-        let hello = Hello::configure(&json!({ "message": "hi" })).unwrap();
+    fn options_are_read_and_mistakes_refused() -> Result<(), Box<dyn std::error::Error>> {
+        let hello = Hello::configure(&json!({ "message": "hi" }))?;
         assert_eq!(hello.message, "hi");
-        assert_eq!(Hello::configure(&Value::Null).unwrap().message, "hello from a plugin");
+        assert_eq!(Hello::configure(&Value::Null)?.message, "hello from a plugin");
         assert!(Hello::configure(&json!({ "mesage": "hi" })).is_err());
         assert!(Hello::configure(&json!({ "message": 3 })).is_err());
+        Ok(())
     }
 }
 ```
@@ -525,16 +525,17 @@ use seleniumbase_rs::sb_cdp::{Browser, LaunchOptions, MockCtrl};
 use seleniumbase_rs_plugin_hello::Hello;
 
 #[tokio::test]
-async fn the_first_tab_gets_the_script() {
+async fn the_first_tab_gets_the_script() -> Result<(), Box<dyn std::error::Error>> {
     let mock = MockCtrl::new();
-    let plugins = PluginSet::new().with(Hello::new("hi")).unwrap();
-    let options = LaunchOptions::builder().headless(true).plugins(plugins).build().unwrap();
+    let plugins = PluginSet::new().with(Hello::new("hi"))?;
+    let options = LaunchOptions::builder().headless(true).plugins(plugins).build()?;
 
-    let browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let browser = Browser::launch_mocked(options, &mock).await?;
 
     let scripts = mock.calls_to("Page.addScriptToEvaluateOnNewDocument");
     assert!(scripts.iter().any(|call| call.params["source"] == r#"console.log("hi");"#));
-    browser.close().await.unwrap();
+    browser.close().await?;
+    Ok(())
 }
 ```
 
@@ -641,40 +642,40 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn every_page_gets_the_script() {
+    fn every_page_gets_the_script() -> Result<(), Box<dyn std::error::Error>> {
         let page = RecordingPage::new();
-        let set = PluginSet::new().with(Hello::new("hi")).unwrap();
-        block_on(set.on_page_created(&page)).unwrap();
+        let set = PluginSet::new().with(Hello::new("hi"))?;
+        block_on(set.on_page_created(&page))?;
         assert_eq!(page.calls(), [Call::InitScript(r#"console.log("hi");"#.into())]);
+        Ok(())
     }
 
     #[test]
-    fn a_failure_names_the_plugin_and_the_hook() {
+    fn a_failure_names_the_plugin_and_the_hook() -> Result<(), Box<dyn std::error::Error>> {
         let page = RecordingPage::new().failing("add_init_script");
-        let set = PluginSet::new().with(Hello::default()).unwrap();
-        let error = block_on(set.on_page_created(&page)).unwrap_err().to_string();
+        let set = PluginSet::new().with(Hello::default())?;
+        let error = block_on(set.on_page_created(&page))
+            .expect_err("failing hook should return an error")
+            .to_string();
         assert!(error.contains("hello") && error.contains("on_page_created"), "{error}");
+        Ok(())
     }
 
     #[test]
-    fn a_strict_set_accepts_it() {
-        let set = PluginSet::strict().with(Hello::default()).unwrap();
-        let context = LaunchContext {
-            engine: Engine::Cdp,
-            family: BrowserFamily::Chromium,
-            headless: true,
-            connecting: false,
-        };
-        set.check(&context).unwrap();
+    fn a_strict_set_accepts_it() -> Result<(), Box<dyn std::error::Error>> {
+        let set = PluginSet::strict().with(Hello::default())?;
+        set.check(&LaunchContext::cdp())?;
+        Ok(())
     }
 
     #[test]
-    fn options_are_read_and_mistakes_refused() {
-        let hello = Hello::configure(&json!({ "message": "hi" })).unwrap();
+    fn options_are_read_and_mistakes_refused() -> Result<(), Box<dyn std::error::Error>> {
+        let hello = Hello::configure(&json!({ "message": "hi" }))?;
         assert_eq!(hello.message, "hi");
-        assert_eq!(Hello::configure(&Value::Null).unwrap().message, "hello from a plugin");
+        assert_eq!(Hello::configure(&Value::Null)?.message, "hello from a plugin");
         assert!(Hello::configure(&json!({ "mesage": "hi" })).is_err());
         assert!(Hello::configure(&json!({ "message": 3 })).is_err());
+        Ok(())
     }
 }`}
 </CodeBlock>
@@ -1452,12 +1453,10 @@ Its test checks the exact commands with `RecordingPage`:
 
 ```rust plugins/block-resources/src/lib.rs (test)
 #[test]
-fn a_new_tab_gets_the_network_domain_and_the_patterns() {
+fn a_new_tab_gets_the_network_domain_and_the_patterns() -> Result<(), Box<dyn std::error::Error>> {
     let page = RecordingPage::new();
-    let set = PluginSet::new()
-        .with(BlockResources::patterns(["*.png"]))
-        .unwrap();
-    block_on(set.on_page_created(&page)).unwrap();
+    let set = PluginSet::new().with(BlockResources::patterns(["*.png"]))?;
+    block_on(set.on_page_created(&page))?;
     assert_eq!(
         page.calls(),
         [
@@ -1468,6 +1467,7 @@ fn a_new_tab_gets_the_network_domain_and_the_patterns() {
             ),
         ]
     );
+    Ok(())
 }
 ```
 

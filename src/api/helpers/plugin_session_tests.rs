@@ -623,11 +623,12 @@ async fn a_reconnected_session_runs_the_hooks_for_its_new_browser() {
 async fn a_session_dropped_without_quit_still_tells_the_plugins() {
     let driver = driver();
     let (plugins, log, closed) = probe_with_close_notify();
-    let session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
-        .await
-        .expect("connect to endpoint");
-
-    drop(session);
+    {
+        let session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
+            .await
+            .expect("connect to endpoint");
+        assert!(!session.session_id().expect("session id").is_empty());
+    }
 
     if count(&log, "on_close") == 0 {
         tokio::time::timeout(Duration::from_secs(2), closed.notified())

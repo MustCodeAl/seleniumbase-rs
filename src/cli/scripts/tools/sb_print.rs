@@ -11,10 +11,11 @@ use std::fs;
 /// ```
 /// use seleniumbase_rs::cli::scripts::sb_print::print_file;
 ///
-/// let dir = tempfile::tempdir().unwrap();
+/// let dir = tempfile::tempdir()?;
 /// let path = dir.path().join("note.txt");
-/// std::fs::write(&path, b"caf\xe9").unwrap();
-/// assert_eq!(print_file(&path).unwrap(), "caf\u{fffd}");
+/// std::fs::write(&path, b"caf\xe9")?;
+/// assert_eq!(print_file(&path)?, "caf\u{fffd}");
+/// # Ok::<(), std::io::Error>(())
 /// ```
 ///
 /// # Errors

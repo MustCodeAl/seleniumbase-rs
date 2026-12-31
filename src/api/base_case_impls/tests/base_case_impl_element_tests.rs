@@ -366,10 +366,11 @@ mod tests_element_semantics {
         sb.send_keys_with_timeout("#a", "?", Duration::from_secs(5))
             .await
             .expect("operation should complete before timeout");
-        let _elem = sb
+        let elem = sb
             .find_element_with_timeout("#a", Duration::from_secs(5))
             .await
             .expect("operation should complete before timeout");
+        assert!(std::mem::size_of_val(&elem) > 0);
         assert_eq!(
             sb.timeout(),
             Duration::ZERO,

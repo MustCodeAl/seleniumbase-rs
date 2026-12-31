@@ -418,7 +418,7 @@ impl BaseCase {
 
         impl Drop for TimeoutGuard<'_> {
             fn drop(&mut self) {
-                self.case.default_timeout = self.previous;
+                self.case.restore_default_timeout(self.previous);
             }
         }
 
@@ -426,8 +426,12 @@ impl BaseCase {
             previous: self.default_timeout,
             case: self,
         };
-        guard.case.default_timeout = timeout;
+        guard.case.restore_default_timeout(timeout);
         action(&mut *guard.case).await
+    }
+
+    const fn restore_default_timeout(&mut self, timeout: Duration) {
+        self.default_timeout = timeout;
     }
 
     /// Asserts that `text` is visible inside the element selected by `css`.
@@ -539,8 +543,10 @@ impl BaseCase {
                         .attribute_or_property(&element, attribute)
                         .await?
                 }
-                // Not there yet, same as a text assertion: keep looking.
-                Err(_) => None,
+                Err(error) => {
+                    tracing::debug!(%error, %css, attribute, "element lookup failed while polling attribute");
+                    None
+                }
             };
             let held = actual.as_deref() == Some(value);
             if !held && let Ok(mut slot) = seen.lock() {
@@ -1380,82 +1386,82 @@ include!("base_case_parts/checks.rs");
 include!("base_case_parts/aliases.rs");
 
 // Additional BaseCase implementations split out to keep the file manageable.
-include!("base_case_impls/base_case_impl_pdf_html.rs");
-include!("base_case_impls/base_case_impl_extra.rs");
-include!("base_case_impls/base_case_impl_extra_ops.rs");
+include!("base_case_impls/features/base_case_impl_pdf_html.rs");
+include!("base_case_impls/features/base_case_impl_extra.rs");
+include!("base_case_impls/features/base_case_impl_extra_ops.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_extra_tests.rs");
-include!("base_case_impls/base_case_impl_cdp_page.rs");
-include!("base_case_impls/base_case_impl_dialog_inspector.rs");
-include!("base_case_impls/base_case_impl_shadow.rs");
+include!("base_case_impls/tests/base_case_impl_extra_tests.rs");
+include!("base_case_impls/engines/base_case_impl_cdp_page.rs");
+include!("base_case_impls/features/base_case_impl_dialog_inspector.rs");
+include!("base_case_impls/dom/base_case_impl_shadow.rs");
 #[cfg(feature = "gui")]
-include!("base_case_impls/base_case_impl_gui.rs");
-include!("base_case_impls/base_case_impl_masterqa.rs");
-include!("base_case_impls/base_case_impl_common.rs");
-include!("base_case_impls/base_case_impl_links.rs");
-include!("base_case_impls/base_case_impl_downloads.rs");
-include!("base_case_impls/base_case_impl_storage.rs");
-include!("base_case_impls/base_case_impl_dom.rs");
-include!("base_case_impls/base_case_impl_window.rs");
-include!("base_case_impls/base_case_impl_drivers.rs");
-include!("base_case_impls/base_case_impl_mouse.rs");
-include!("base_case_impls/base_case_impl_highlight.rs");
-include!("base_case_impls/base_case_impl_alerts.rs");
-include!("base_case_impls/base_case_impl_switching.rs");
+include!("base_case_impls/features/base_case_impl_gui.rs");
+include!("base_case_impls/features/base_case_impl_masterqa.rs");
+include!("base_case_impls/dom/base_case_impl_common.rs");
+include!("base_case_impls/dom/base_case_impl_links.rs");
+include!("base_case_impls/dom/base_case_impl_downloads.rs");
+include!("base_case_impls/dom/base_case_impl_storage.rs");
+include!("base_case_impls/dom/base_case_impl_dom.rs");
+include!("base_case_impls/dom/base_case_impl_window.rs");
+include!("base_case_impls/engines/base_case_impl_drivers.rs");
+include!("base_case_impls/dom/base_case_impl_mouse.rs");
+include!("base_case_impls/dom/base_case_impl_highlight.rs");
+include!("base_case_impls/dom/base_case_impl_alerts.rs");
+include!("base_case_impls/dom/base_case_impl_switching.rs");
 
-include!("base_case_impls/base_case_impl_browser.rs");
-include!("base_case_impls/base_case_impl_nav.rs");
-include!("base_case_impls/base_case_impl_media.rs");
-include!("base_case_impls/base_case_impl_tours.rs");
-include!("base_case_impls/base_case_impl_charts.rs");
-include!("base_case_impls/base_case_impl_presentations.rs");
-include!("base_case_impls/base_case_impl_jslibs.rs");
-include!("base_case_impls/base_case_impl_misc.rs");
-include!("base_case_impls/base_case_impl_addon.rs");
-include!("base_case_impls/base_case_impl_parity.rs");
-include!("base_case_impls/base_case_impl_esc.rs");
-include!("base_case_impls/base_case_impl_rec_cdp.rs");
-include!("base_case_impls/base_case_impl_recorder.rs");
-include!("base_case_impls/base_case_impl_debug.rs");
-include!("base_case_impls/base_case_impl_test_data.rs");
-include!("base_case_impls/base_case_impl_bidi.rs");
-include!("base_case_impls/base_case_impl_actions.rs");
-include!("base_case_impls/base_case_impl_builders.rs");
-include!("base_case_impls/base_case_impl_replay.rs");
-include!("base_case_impls/base_case_impl_evidence.rs");
-include!("base_case_impls/base_case_impl_runtime.rs");
+include!("base_case_impls/engines/base_case_impl_browser.rs");
+include!("base_case_impls/dom/base_case_impl_nav.rs");
+include!("base_case_impls/dom/base_case_impl_media.rs");
+include!("base_case_impls/features/base_case_impl_tours.rs");
+include!("base_case_impls/features/base_case_impl_charts.rs");
+include!("base_case_impls/features/base_case_impl_presentations.rs");
+include!("base_case_impls/features/base_case_impl_jslibs.rs");
+include!("base_case_impls/features/base_case_impl_misc.rs");
+include!("base_case_impls/engines/base_case_impl_addon.rs");
+include!("base_case_impls/features/base_case_impl_parity.rs");
+include!("base_case_impls/engines/base_case_impl_esc.rs");
+include!("base_case_impls/engines/base_case_impl_rec_cdp.rs");
+include!("base_case_impls/engines/base_case_impl_recorder.rs");
+include!("base_case_impls/engines/base_case_impl_debug.rs");
+include!("base_case_impls/features/base_case_impl_test_data.rs");
+include!("base_case_impls/engines/base_case_impl_bidi.rs");
+include!("base_case_impls/dom/base_case_impl_actions.rs");
+include!("base_case_impls/engines/base_case_impl_builders.rs");
+include!("base_case_impls/engines/base_case_impl_replay.rs");
+include!("base_case_impls/engines/base_case_impl_evidence.rs");
+include!("base_case_impls/engines/base_case_impl_runtime.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_driver_tests.rs");
+include!("base_case_impls/tests/base_case_impl_driver_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_text_tests.rs");
+include!("base_case_impls/tests/base_case_impl_text_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_element_tests.rs");
+include!("base_case_impls/tests/base_case_impl_element_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_form_tests.rs");
-
-#[cfg(test)]
-include!("base_case_impls/base_case_impl_demo_tests.rs");
-#[cfg(test)]
-include!("base_case_impls/base_case_impl_highlight_tests.rs");
+include!("base_case_impls/tests/base_case_impl_form_tests.rs");
 
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_cdp_tests.rs");
+include!("base_case_impls/tests/base_case_impl_demo_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_mouse_tests.rs");
-#[cfg(test)]
-include!("base_case_impls/base_case_impl_misc_calls_tests.rs");
+include!("base_case_impls/tests/base_case_impl_highlight_tests.rs");
 
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_traffic_tests.rs");
+include!("base_case_impls/tests/base_case_impl_cdp_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_frame_tests.rs");
+include!("base_case_impls/tests/base_case_impl_mouse_tests.rs");
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_switch_tests.rs");
+include!("base_case_impls/tests/base_case_impl_misc_calls_tests.rs");
 
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_logs_tests.rs");
+include!("base_case_impls/tests/base_case_impl_traffic_tests.rs");
+#[cfg(test)]
+include!("base_case_impls/tests/base_case_impl_frame_tests.rs");
+#[cfg(test)]
+include!("base_case_impls/tests/base_case_impl_switch_tests.rs");
 
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_cookie_tests.rs");
+include!("base_case_impls/tests/base_case_impl_logs_tests.rs");
+
 #[cfg(test)]
-include!("base_case_impls/base_case_impl_pure_cdp_tests.rs");
+include!("base_case_impls/tests/base_case_impl_cookie_tests.rs");
+#[cfg(test)]
+include!("base_case_impls/tests/base_case_impl_pure_cdp_tests.rs");

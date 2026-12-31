@@ -139,15 +139,16 @@ impl DeferredSpec {
     /// ```
     /// use seleniumbase_rs::cli::commands::DeferredSpec;
     ///
-    /// let spec = DeferredSpec::parse("text=#msg:Welcome").unwrap();
+    /// let spec = DeferredSpec::parse("text=#msg:Welcome")?;
     /// assert_eq!(spec, DeferredSpec::Text("#msg".into(), "Welcome".into()));
     ///
-    /// let spec = DeferredSpec::parse("text=li:nth-child(2):Time: 10:30").unwrap();
+    /// let spec = DeferredSpec::parse("text=li:nth-child(2):Time: 10:30")?;
     /// assert_eq!(
     ///     spec,
     ///     DeferredSpec::Text("li:nth-child(2)".into(), "Time: 10:30".into())
     /// );
     /// assert!(DeferredSpec::parse("nope=1").is_err());
+    /// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
     /// ```
     ///
     /// # Errors
@@ -235,13 +236,14 @@ pub fn parse_deferred_specs(raw: &[String]) -> Result<Vec<DeferredSpec>, Seleniu
 /// ```
 /// use seleniumbase_rs::cli::commands::parse_deferred_spec_json;
 ///
-/// let specs = parse_deferred_spec_json(r#"["element=#a","title=Hi"]"#).unwrap();
+/// let specs = parse_deferred_spec_json(r#"["element=#a","title=Hi"]"#)?;
 /// assert_eq!(specs.len(), 2);
 ///
-/// let specs = parse_deferred_spec_json(r#"{"asserts":["url=/demo"]}"#).unwrap();
+/// let specs = parse_deferred_spec_json(r#"{"asserts":["url=/demo"]}"#)?;
 /// assert_eq!(specs.len(), 1);
 ///
 /// assert!(parse_deferred_spec_json(r#"{"assert":["url=/demo"]}"#).is_err());
+/// # Ok::<(), seleniumbase_rs::SeleniumBaseError>(())
 /// ```
 ///
 /// # Errors
@@ -447,11 +449,12 @@ pub fn html_data_url(html: &str) -> String {
 /// ```
 /// use seleniumbase_rs::cli::commands::write_new_file;
 ///
-/// let dir = tempfile::tempdir().unwrap();
+/// let dir = tempfile::tempdir()?;
 /// let path = dir.path().join("out").join("page.html");
-/// write_new_file(&path, "first").unwrap();
+/// write_new_file(&path, "first")?;
 /// assert!(write_new_file(&path, "second").is_err());
-/// assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
+/// assert_eq!(std::fs::read_to_string(&path)?, "first");
+/// # Ok::<(), std::io::Error>(())
 /// ```
 ///
 /// # Errors

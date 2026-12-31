@@ -157,19 +157,7 @@ pub trait AssertionApi: private::EngineCapability {
     ) -> impl Future<Output = crate::Result<()>> + Send;
 }
 
-/// Whether the browser's network connection is online or offline.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "lowercase")]
-#[non_exhaustive]
-pub enum NetworkState {
-    /// Normal network connectivity.
-    #[default]
-    Online,
-    /// Simulated offline mode.
-    Offline,
-}
+pub use crate::base::net::NetworkState;
 
 /// Screenshot capture operations.
 ///
