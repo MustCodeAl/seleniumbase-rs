@@ -54,6 +54,53 @@ impl Drop for PrepareGuard<'_> {
     }
 }
 
+/// Scope on which a `Target.attachedToTarget` event arrived.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AttachScope {
+    Browser,
+    ChildSession,
+}
+
+/// Enables worker target auto-attach on a page session when worker hooks are registered.
+async fn enable_page_worker_auto_attach(browser: &BrowserCore, session: &str) {
+    if browser.inner().client.is_channel() || !browser.has_worker_hooks() {
+        return;
+    }
+    let params = json!({
+        "autoAttach": true,
+        "waitForDebuggerOnStart": true,
+        "flatten": true,
+        "filter": [
+            { "type": "worker", "exclude": false },
+            { "type": "shared_worker", "exclude": false },
+            { "type": "service_worker", "exclude": false },
+            { "exclude": true },
+        ],
+    });
+    if let Err(error) = browser
+        .inner()
+        .client
+        .send("Target.setAutoAttach", params, Some(session))
+        .await
+    {
+        tracing::debug!(
+            session,
+            %error,
+            "page Target.setAutoAttach for workers failed",
+        );
+    }
+}
+
+async fn enable_worker_auto_attach_on_open_pages(browser: &BrowserCore) {
+    let open_sessions: Vec<Arc<str>> = locked(&browser.inner().sessions)
+        .values()
+        .cloned()
+        .collect();
+    for session in open_sessions {
+        enable_page_worker_auto_attach(browser, &session).await;
+    }
+}
+
 /// Enables tab protocol domains, injects helpers, and installs plugin network/interception/hooks.
 async fn prepare_session(
     browser: &BrowserCore,
@@ -63,6 +110,7 @@ async fn prepare_session(
     include_browser_intercept: bool,
 ) -> Result<(), SeleniumBaseError> {
     browser.prepare_base_session(session, injection).await?;
+    enable_page_worker_auto_attach(browser, session).await;
     #[cfg(feature = "plugins")]
     let router_started =
         super::plugin_network::start_router(browser, target, session, include_browser_intercept)
@@ -190,12 +238,17 @@ pub(in crate::sb_cdp) async fn ensure_target_auto_attach(
     let weak = browser.downgrade();
     let task = tokio::spawn(async move {
         while let Some(event) = events.next().await {
-            if event.method == "Target.attachedToTarget" && event.session_id.is_none() {
+            if event.method == "Target.attachedToTarget" {
                 let Some(inner) = weak.upgrade() else {
                     break;
                 };
+                let scope = if event.session_id.is_none() {
+                    AttachScope::Browser
+                } else {
+                    AttachScope::ChildSession
+                };
                 let core = BrowserCore::from_inner(inner);
-                handle_attached_target(&core, &event.params).await;
+                handle_attached_target(&core, &event.params, scope).await;
             }
         }
     });
@@ -220,8 +273,15 @@ pub(in crate::sb_cdp) async fn add_worker_init_script(
     browser: &BrowserCore,
     script: &str,
 ) -> Result<(), SeleniumBaseError> {
-    locked(&browser.inner().worker_init_scripts).push(script.to_owned());
-    ensure_target_auto_attach(browser).await
+    {
+        let mut scripts = locked(&browser.inner().worker_init_scripts);
+        if !scripts.iter().any(|existing| existing == script) {
+            scripts.push(script.to_owned());
+        }
+    }
+    ensure_target_auto_attach(browser).await?;
+    enable_worker_auto_attach_on_open_pages(browser).await;
+    Ok(())
 }
 
 /// Sets worker emulation overrides and ensures worker auto-attach is active.
@@ -230,7 +290,9 @@ pub(in crate::sb_cdp) async fn set_worker_overrides(
     overrides: WorkerOverrides,
 ) -> Result<(), SeleniumBaseError> {
     *locked(&browser.inner().worker_overrides) = Some(overrides);
-    ensure_target_auto_attach(browser).await
+    ensure_target_auto_attach(browser).await?;
+    enable_worker_auto_attach_on_open_pages(browser).await;
+    Ok(())
 }
 
 fn wants_auto_prepare_page(browser: &BrowserCore) -> bool {
@@ -243,6 +305,7 @@ fn wants_auto_prepare_page(browser: &BrowserCore) -> bool {
     #[cfg(not(feature = "plugins"))]
     let has_plugins = false;
     has_plugins
+        || browser.has_worker_hooks()
         || inner.intercept.has_rules_for_new_tab()
         || inner.options.has_base_session_overrides()
         || !locked(&inner.user_init_scripts).is_empty()
@@ -250,13 +313,66 @@ fn wants_auto_prepare_page(browser: &BrowserCore) -> bool {
         || locked(&inner.color_scheme).is_some()
 }
 
-async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
+async fn resume_waiting_target(client: &Client, session: &str) {
+    if let Err(error) = client
+        .send("Runtime.runIfWaitingForDebugger", json!({}), Some(session))
+        .await
+    {
+        tracing::debug!(session, %error, "could not resume waiting debugger target");
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResumeMode {
+    Resume,
+    LeavePaused,
+}
+
+fn spawn_worker_attach(browser: &BrowserCore, session: &str, resume: ResumeMode) {
+    let inner = browser.inner();
+    let core = browser.clone();
+    let session_owned = session.to_owned();
+    let overrides = locked(&inner.worker_overrides).clone();
+    let scripts = locked(&inner.worker_init_scripts).clone();
+    tokio::spawn(async move {
+        apply_worker_scope(
+            &core.inner().client,
+            &session_owned,
+            overrides.as_ref(),
+            &scripts,
+        )
+        .await;
+        if resume == ResumeMode::Resume {
+            resume_waiting_target(&core.inner().client, &session_owned).await;
+        }
+    });
+}
+
+async fn handle_attached_target(browser: &BrowserCore, params: &Value, scope: AttachScope) {
     let inner = browser.inner();
     let Some(session) = params["sessionId"].as_str() else {
         return;
     };
     let info = &params["targetInfo"];
     let target_type = info["type"].as_str().unwrap_or("");
+    let waiting = params["waitingForDebugger"].as_bool() == Some(true);
+
+    if matches!(target_type, "worker" | "shared_worker" | "service_worker") {
+        let resume = if waiting {
+            ResumeMode::Resume
+        } else {
+            ResumeMode::LeavePaused
+        };
+        spawn_worker_attach(browser, session, resume);
+        return;
+    }
+
+    if scope == AttachScope::ChildSession {
+        // Non-worker child targets (such as HAR's cross-site iframe attaches)
+        // are owned and resumed by the page-scoped feature that requested them.
+        return;
+    }
+
     if target_type == "page"
         && let Some(target_id) = info["targetId"].as_str()
     {
@@ -266,7 +382,6 @@ async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
             let target = target_id.to_owned();
             let session_owned = session.to_owned();
             let browser_context_id = info["browserContextId"].as_str().map(str::to_owned);
-            let waiting = params["waitingForDebugger"].as_bool() == Some(true);
             let include_browser = !is_popup || inner.intercept.new_tabs();
             if is_popup && !include_browser {
                 core.opt_out_intercept(&target);
@@ -288,22 +403,8 @@ async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
                         "could not prepare new tab before resuming",
                     );
                 }
-                if waiting
-                    && let Err(error) = core
-                        .inner()
-                        .client
-                        .send(
-                            "Runtime.runIfWaitingForDebugger",
-                            json!({}),
-                            Some(&session_owned),
-                        )
-                        .await
-                {
-                    tracing::debug!(
-                        session = %session_owned,
-                        %error,
-                        "could not resume waiting debugger target",
-                    );
+                if waiting {
+                    resume_waiting_target(&core.inner().client, &session_owned).await;
                 }
             });
             return;
@@ -312,6 +413,7 @@ async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
             locked(&inner.opted_out_intercept).insert(target_id.to_owned());
         }
     }
+
     #[cfg(any(feature = "webdriver", test))]
     if target_type == "page"
         && inner.auth.has_launch_credentials()
@@ -327,18 +429,13 @@ async fn handle_attached_target(browser: &BrowserCore, params: &Value) {
             "a tab's proxy login could not be turned on: {error}",
         );
     }
-    if matches!(target_type, "worker" | "shared_worker" | "service_worker") {
-        let overrides = locked(&inner.worker_overrides).clone();
-        let scripts = locked(&inner.worker_init_scripts).clone();
-        apply_worker_scope(&inner.client, session, overrides.as_ref(), &scripts).await;
-    }
-    if params["waitingForDebugger"].as_bool() == Some(true)
-        && let Err(error) = inner
-            .client
-            .send("Runtime.runIfWaitingForDebugger", json!({}), Some(session))
-            .await
-    {
-        tracing::debug!(session, %error, "could not resume waiting debugger target");
+
+    if waiting {
+        let client = Arc::clone(&inner.client);
+        let session_owned = session.to_owned();
+        tokio::spawn(async move {
+            resume_waiting_target(&client, &session_owned).await;
+        });
     }
 }
 

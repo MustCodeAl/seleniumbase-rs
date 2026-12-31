@@ -478,38 +478,131 @@ fn unpack_tar_gz(archive: &[u8], dest: &Path) -> Result<(), SeleniumBaseError> {
     })
 }
 
+/// How archive installation behaves when `dest` already exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnpackConflict {
+    /// Keep an existing `dest` untouched (safe for concurrent installs of versioned folders).
+    KeepExisting,
+    /// Atomically move an existing `dest` aside and replace it with the freshly unpacked folder.
+    ReplaceExisting,
+}
+
 /// A path next to `path` whose file name has `suffix` added.
+#[cfg(test)]
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);
     path.with_file_name(name)
 }
 
-fn remove_dir_if_exists(path: &Path) -> Result<(), SeleniumBaseError> {
-    match fs::remove_dir_all(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+fn is_dest_occupied(error: &std::io::Error, dest: &Path) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::DirectoryNotEmpty
+    ) || (error.kind() == std::io::ErrorKind::PermissionDenied && dest.exists())
+}
+
+/// Unpacks `archive` into a unique sibling staging directory and publishes it to `dest`.
+///
+/// Concurrent callers never collide on a shared `.partial` path. Under
+/// [`UnpackConflict::KeepExisting`], a racing winner's `dest` is left untouched;
+/// under [`UnpackConflict::ReplaceExisting`], any previous `dest` is swapped out
+/// atomically via a unique backup directory so bad archives leave `dest` intact.
+pub(crate) fn unpack_into_dest(
+    archive: &[u8],
+    dest: &Path,
+    conflict: UnpackConflict,
+) -> Result<(), SeleniumBaseError> {
+    let parent = dest
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let staging = tempfile::Builder::new()
+        .prefix(".partial-")
+        .tempdir_in(parent)?;
+    unpack(archive, staging.path())?;
+    match conflict {
+        UnpackConflict::KeepExisting => publish_keep_existing(staging, dest),
+        UnpackConflict::ReplaceExisting => publish_replace_existing(staging, parent, dest),
+    }
+}
+
+fn publish_keep_existing(staging: tempfile::TempDir, dest: &Path) -> Result<(), SeleniumBaseError> {
+    match fs::rename(staging.path(), dest) {
+        Ok(()) => {
+            let _ = staging.keep();
+            Ok(())
+        }
+        Err(error) if is_dest_occupied(&error, dest) => Ok(()),
         Err(error) => Err(error.into()),
     }
 }
 
+fn publish_replace_existing(
+    staging: tempfile::TempDir,
+    parent: &Path,
+    dest: &Path,
+) -> Result<(), SeleniumBaseError> {
+    const MAX_ATTEMPTS: usize = 32;
+    let mut last_error = None;
+    for _ in 0..MAX_ATTEMPTS {
+        match fs::rename(staging.path(), dest) {
+            Ok(()) => {
+                let _ = staging.keep();
+                return Ok(());
+            }
+            Err(error) if is_dest_occupied(&error, dest) => {
+                last_error = Some(error);
+                let backup = tempfile::Builder::new()
+                    .prefix(".replaced-")
+                    .tempdir_in(parent)?;
+                let backup_slot = backup.path().join("prev");
+                match fs::rename(dest, &backup_slot) {
+                    Ok(()) => match fs::rename(staging.path(), dest) {
+                        Ok(()) => {
+                            let _ = staging.keep();
+                            return Ok(());
+                        }
+                        Err(race_err) if is_dest_occupied(&race_err, dest) => {
+                            last_error = Some(race_err);
+                            std::thread::yield_now();
+                        }
+                        Err(other_err) => {
+                            if let Err(restore_err) = fs::rename(&backup_slot, dest) {
+                                tracing::warn!(
+                                    %restore_err,
+                                    dest = %dest.display(),
+                                    "could not restore previous folder after unpack rename error",
+                                );
+                            }
+                            return Err(other_err.into());
+                        }
+                    },
+                    Err(move_err) if move_err.kind() == std::io::ErrorKind::NotFound => {
+                        std::thread::yield_now();
+                    }
+                    Err(move_err) => return Err(move_err.into()),
+                }
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                "concurrent replacement contention",
+            )
+        })
+        .into())
+}
+
 /// Unpacks `archive` into `dest`, replacing what was there. The old folder goes
 /// only after the new one unpacked completely.
+#[cfg(test)]
 pub(crate) fn replace_with_unpacked(archive: &[u8], dest: &Path) -> Result<(), SeleniumBaseError> {
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let partial = sibling(dest, ".partial");
-    remove_dir_if_exists(&partial)?;
-    if let Err(error) = unpack(archive, &partial) {
-        if let Err(cleanup_error) = remove_dir_if_exists(&partial) {
-            tracing::warn!(%cleanup_error, path = %partial.display(), "could not clean partial unpack folder");
-        }
-        return Err(error);
-    }
-    remove_dir_if_exists(dest)?;
-    fs::rename(&partial, dest)?;
-    Ok(())
+    unpack_into_dest(archive, dest, UnpackConflict::ReplaceExisting)
 }
 
 /// Downloads the archive at `url`, at most `max_bytes` of it when a limit is
@@ -521,11 +614,12 @@ pub(crate) async fn install_archive(
     url: &str,
     dest: &Path,
     max_bytes: Option<u64>,
+    conflict: UnpackConflict,
 ) -> Result<(), SeleniumBaseError> {
     let progress = DownloadProgress::on_stdout(archive_name(url));
     let bytes = read_body(client, url, max_bytes, progress).await?;
     let dest = dest.to_owned();
-    tokio::task::spawn_blocking(move || replace_with_unpacked(&bytes, &dest))
+    tokio::task::spawn_blocking(move || unpack_into_dest(&bytes, &dest, conflict))
         .await
         .map_err(|error| {
             SeleniumBaseError::new(
@@ -680,7 +774,14 @@ pub(crate) async fn install_chromedriver_from(
     if let Some(found) = find_executable_async(folder.clone(), &CHROMEDRIVER_NAMES).await {
         return Ok(found);
     }
-    install_archive(&client, &build.url, &folder, None).await?;
+    install_archive(
+        &client,
+        &build.url,
+        &folder,
+        None,
+        UnpackConflict::KeepExisting,
+    )
+    .await?;
     let executable = find_executable_async(folder, &CHROMEDRIVER_NAMES)
         .await
         .ok_or_else(|| {
@@ -765,7 +866,14 @@ pub(crate) async fn install_browser_from(
     let build =
         resolve_build_from(sources, &client, version, artifact, platform_label()?, None).await?;
     let dest = root.join(folder);
-    install_archive(&client, &build.url, &dest, None).await?;
+    install_archive(
+        &client,
+        &build.url,
+        &dest,
+        None,
+        UnpackConflict::ReplaceExisting,
+    )
+    .await?;
     let executable = downloaded_executable_async(browser, dest.clone())
         .await
         .ok_or_else(|| {
@@ -1298,6 +1406,100 @@ mod tests {
             assert!(!error.to_string().is_empty());
         }
         assert!(!dir.path().join("escaped.txt").exists());
+    }
+
+    fn assert_no_unpack_temp_dirs(root: &Path) {
+        let leftovers: Vec<String> = fs::read_dir(root)
+            .expect("read temp root")
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.starts_with(".partial") || name.starts_with(".replaced"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover staging dirs: {leftovers:?}");
+    }
+
+    #[test]
+    fn concurrent_keep_existing_unpacks_do_not_clobber_winner() {
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let dest = dir.path().join("chromedriver-159.0.0.1");
+        let threads = 8usize;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let handles: Vec<_> = (0..threads)
+            .map(|worker| {
+                let dest = dest.clone();
+                let barrier = std::sync::Arc::clone(&barrier);
+                let payload = format!("#!/bin/sh\n# worker-{worker}\n").into_bytes();
+                let marker = format!("worker-{worker}").into_bytes();
+                let archive = zip_of(&[
+                    ("chromedriver-linux64/chromedriver", &payload, 0o755),
+                    ("chromedriver-linux64/marker.txt", &marker, 0o644),
+                ]);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    unpack_into_dest(&archive, &dest, UnpackConflict::KeepExisting)
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            handle
+                .join()
+                .expect("worker thread should not panic")
+                .expect("concurrent KeepExisting unpack must succeed");
+        }
+
+        let found = crate::base::binaries::find_executable(&dest, &CHROMEDRIVER_NAMES)
+            .expect("driver executable must exist after concurrent unpack");
+        let marker = fs::read_to_string(dest.join("chromedriver-linux64/marker.txt"))
+            .expect("marker file should be intact");
+        let driver_body = fs::read_to_string(&found).expect("driver file should be readable");
+        assert!(
+            driver_body.contains(&marker),
+            "driver body {driver_body:?} and marker {marker:?} must come from the same winner"
+        );
+        assert_no_unpack_temp_dirs(dir.path());
+    }
+
+    #[test]
+    fn concurrent_replace_with_unpacked_succeeds_without_errors_or_leftovers() {
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let dest = dir.path().join("cft");
+        let threads = 8usize;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let handles: Vec<_> = (0..threads)
+            .map(|worker| {
+                let dest = dest.clone();
+                let barrier = std::sync::Arc::clone(&barrier);
+                let payload = format!("#!/bin/sh\n# build-{worker}\n").into_bytes();
+                let marker = format!("build-{worker}").into_bytes();
+                let archive = zip_of(&[
+                    ("chromedriver-linux64/chromedriver", &payload, 0o755),
+                    ("chromedriver-linux64/marker.txt", &marker, 0o644),
+                ]);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    replace_with_unpacked(&archive, &dest)
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            handle
+                .join()
+                .expect("worker thread should not panic")
+                .expect("concurrent replace_with_unpacked must succeed");
+        }
+
+        let found = crate::base::binaries::find_executable(&dest, &CHROMEDRIVER_NAMES)
+            .expect("driver executable must exist after concurrent replace");
+        let marker = fs::read_to_string(dest.join("chromedriver-linux64/marker.txt"))
+            .expect("marker file should be intact");
+        let driver_body = fs::read_to_string(&found).expect("driver file should be readable");
+        assert!(
+            driver_body.contains(&marker),
+            "driver body {driver_body:?} and marker {marker:?} must come from the same archive"
+        );
+        assert_no_unpack_temp_dirs(dir.path());
     }
 
     #[test]

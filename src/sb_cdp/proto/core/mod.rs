@@ -918,10 +918,15 @@ impl BrowserCore {
         include_browser && self.inner.intercept.has_any_browser_wide()
     }
 
+    /// Whether worker emulation overrides or worker bootstrap scripts are registered.
+    pub(in crate::sb_cdp) fn has_worker_hooks(&self) -> bool {
+        locked(&self.inner.worker_overrides).is_some()
+            || !locked(&self.inner.worker_init_scripts).is_empty()
+    }
+
     /// Whether `start_core` should enable `Target.setAutoAttach` at launch.
     pub(in crate::sb_cdp) fn wants_browser_auto_attach(&self) -> bool {
-        let wanted = !self.inner.options.worker_init_scripts.is_empty()
-            || self.inner.options.worker_overrides.is_some()
+        let wanted = self.has_worker_hooks()
             || self.inner.intercept.has_rules_for_new_tab()
             || self.inner.options.has_base_session_overrides()
             || !locked(&self.inner.user_init_scripts).is_empty()

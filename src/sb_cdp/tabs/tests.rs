@@ -388,6 +388,235 @@ mod proxy_login_tests {
             "worker must still be released even when overrides and init script fail"
         );
     }
+
+    fn assert_page_worker_auto_attach(calls: &[Call], page_session: &str) {
+        let matches: Vec<&Call> = calls
+            .iter()
+            .filter(|call| {
+                call.method == "Target.setAutoAttach"
+                    && call.session_id.as_deref() == Some(page_session)
+            })
+            .collect();
+        assert!(
+            !matches.is_empty(),
+            "expected page-scoped Target.setAutoAttach on {page_session:?}, got {calls:?}"
+        );
+        let params = &matches[0].params;
+        assert_eq!(params["autoAttach"], true);
+        assert_eq!(params["waitForDebuggerOnStart"], true);
+        assert_eq!(params["flatten"], true);
+        let filter = params["filter"]
+            .as_array()
+            .expect("page worker auto-attach filter should be an array");
+        assert!(
+            filter
+                .iter()
+                .any(|entry| entry["type"] == "worker" && entry["exclude"] == false),
+            "filter must include dedicated worker targets: {filter:?}"
+        );
+        assert!(
+            filter
+                .iter()
+                .any(|entry| entry["type"] == "shared_worker" && entry["exclude"] == false),
+            "filter must include shared_worker targets: {filter:?}"
+        );
+        assert!(
+            filter
+                .iter()
+                .any(|entry| entry["type"] == "service_worker" && entry["exclude"] == false),
+            "filter must include service_worker targets: {filter:?}"
+        );
+        assert_eq!(
+            filter.last().and_then(|entry| entry["exclude"].as_bool()),
+            Some(true),
+            "filter must end with catch-all exclude: {filter:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dedicated_worker_from_page_session_gets_overrides_init_script_and_resume() {
+        use crate::sb_cdp::WorkerOverrides;
+
+        let (browser, mock) = Browser::new_mocked();
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should attach");
+        assert_eq!(page.id(), "T1");
+        assert!(
+            sent(&mock.calls(), "Target.setAutoAttach", "S1").is_empty(),
+            "page auto-attach should not be sent before worker hooks are registered"
+        );
+
+        browser
+            .set_worker_overrides(
+                WorkerOverrides::new()
+                    .user_agent("DedicatedUA/1.0")
+                    .platform("Win32"),
+            )
+            .await
+            .expect("set worker overrides should succeed");
+        browser
+            .add_worker_init_script("self.__ded = 1;")
+            .await
+            .expect("add worker init script should succeed");
+        browser
+            .add_worker_init_script("self.__ded = 1;")
+            .await
+            .expect("duplicate worker init script should succeed");
+
+        assert_page_worker_auto_attach(&mock.calls(), "S1");
+
+        mock.emit(
+            "Target.attachedToTarget",
+            json!({
+                "sessionId": "W-DED-1",
+                "waitingForDebugger": true,
+                "targetInfo": {
+                    "targetId": "WT-1",
+                    "type": "worker",
+                    "url": "https://example.test/worker.js",
+                }
+            }),
+            Some("S1"),
+        );
+        settle().await;
+
+        let calls = mock.calls();
+        let ua = sent(&calls, "Emulation.setUserAgentOverride", "W-DED-1");
+        let eval = sent(&calls, "Runtime.evaluate", "W-DED-1");
+        let resume = sent(&calls, "Runtime.runIfWaitingForDebugger", "W-DED-1");
+        assert_eq!(ua.len(), 1, "worker UA override must be sent once");
+        assert_eq!(calls[ua[0]].params["userAgent"], "DedicatedUA/1.0");
+        assert_eq!(calls[ua[0]].params["platform"], "Win32");
+        assert_eq!(
+            eval.len(),
+            1,
+            "duplicate worker init script must deduplicate"
+        );
+        assert_eq!(calls[eval[0]].params["expression"], "self.__ded = 1;");
+        assert_eq!(resume.len(), 1, "dedicated worker must be resumed");
+        assert!(
+            ua[0] < resume[0],
+            "UA override must run before worker resume"
+        );
+        assert!(
+            eval[0] < resume[0],
+            "worker init script must run before worker resume"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn page_prepared_after_worker_hooks_enables_page_worker_auto_attach() {
+        use crate::sb_cdp::WorkerOverrides;
+
+        let (browser, mock) = Browser::new_mocked();
+        browser
+            .set_worker_overrides(WorkerOverrides::new().platform("Win32"))
+            .await
+            .expect("set worker overrides should succeed");
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should attach");
+        assert_eq!(page.id(), "T1");
+
+        assert_page_worker_auto_attach(&mock.calls(), "S1");
+
+        // A browser-scoped waiting target (e.g. browser-level OOPIF) is resumed so it cannot hang.
+        reported(&mock, "IF-BROWSER", "iframe", "S-B-IFRAME", true);
+        settle().await;
+        assert_eq!(
+            sent(
+                &mock.calls(),
+                "Runtime.runIfWaitingForDebugger",
+                "S-B-IFRAME"
+            )
+            .len(),
+            1,
+            "browser-scoped waiting target must be resumed"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn launch_options_worker_hooks_enable_page_auto_attach_and_patch_dedicated_worker() {
+        use super::super::super::client::Client;
+        use super::super::super::core::{LOCAL_HOST, MOCK_WS_URL};
+        use super::super::super::tab_ops::ensure_target_auto_attach;
+        use crate::sb_cdp::WorkerOverrides;
+
+        let mock = MockCtrl::new();
+        let client = Arc::new(Client::mocked(mock.clone()));
+        let options = LaunchOptions::builder()
+            .headless(false)
+            .worker_overrides(
+                WorkerOverrides::new()
+                    .user_agent("LaunchWorkerUA/1.0")
+                    .platform("Win32"),
+            )
+            .worker_init_script("self.__launchWorker = true;")
+            .build()
+            .expect("build launch options with worker hooks");
+        let browser = Browser::from_parts(
+            client,
+            None,
+            None,
+            None,
+            (LOCAL_HOST.to_owned(), 0),
+            MOCK_WS_URL.to_owned(),
+            options,
+        );
+        assert!(
+            browser.core().has_worker_hooks(),
+            "launch options worker hooks should activate has_worker_hooks"
+        );
+        assert!(
+            browser.core().wants_browser_auto_attach(),
+            "launch options worker hooks should require browser auto-attach"
+        );
+
+        ensure_target_auto_attach(browser.core())
+            .await
+            .expect("browser auto-attach should succeed");
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should attach");
+        assert_eq!(page.id(), "T1");
+
+        assert_page_worker_auto_attach(&mock.calls(), "S1");
+
+        mock.emit(
+            "Target.attachedToTarget",
+            json!({
+                "sessionId": "W-LAUNCH-1",
+                "waitingForDebugger": true,
+                "targetInfo": {
+                    "targetId": "WT-LAUNCH-1",
+                    "type": "worker",
+                    "url": "https://example.test/launch-worker.js",
+                }
+            }),
+            Some("S1"),
+        );
+        settle().await;
+
+        let calls = mock.calls();
+        let ua = sent(&calls, "Emulation.setUserAgentOverride", "W-LAUNCH-1");
+        let eval = sent(&calls, "Runtime.evaluate", "W-LAUNCH-1");
+        let resume = sent(&calls, "Runtime.runIfWaitingForDebugger", "W-LAUNCH-1");
+        assert_eq!(ua.len(), 1);
+        assert_eq!(calls[ua[0]].params["userAgent"], "LaunchWorkerUA/1.0");
+        assert_eq!(calls[ua[0]].params["platform"], "Win32");
+        assert_eq!(eval.len(), 1);
+        assert_eq!(
+            calls[eval[0]].params["expression"],
+            "self.__launchWorker = true;"
+        );
+        assert_eq!(resume.len(), 1);
+        assert!(ua[0] < resume[0]);
+        assert!(eval[0] < resume[0]);
+    }
 }
 
 #[cfg(test)]
