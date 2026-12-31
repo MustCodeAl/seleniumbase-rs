@@ -743,7 +743,7 @@ mod tests_recorder_mode {
     fn browser(tabs: Vec<Tab>, now: i64) -> MockWebDriver {
         let current = Arc::new(Mutex::new(tabs[0].handle.to_owned()));
         MockWebDriver::start(json!({}), move |request| {
-            let here = current.lock().unwrap().clone();
+            let here = current.lock().expect("acquire mutex lock").clone();
             let open = tabs.iter().find(|tab| tab.handle == here);
             match (request.method.as_str(), request.path.as_str()) {
                 ("GET", "/window/handles") => {
@@ -752,7 +752,7 @@ mod tests_recorder_mode {
                 ("GET", "/window") => Reply::Value(json!(here)),
                 ("POST", "/window") => {
                     let to = request.body["handle"].as_str().unwrap_or_default();
-                    *current.lock().unwrap() = to.to_owned();
+                    *current.lock().expect("acquire mutex lock") = to.to_owned();
                     Reply::Value(Value::Null)
                 }
                 ("GET", "/url") => Reply::Value(json!(open.map_or("about:blank", |tab| tab.url))),
@@ -799,7 +799,7 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn recorder_mode_registers_the_page_script_in_plain_webdriver_mode() {
         let driver = browser(vec![tab("w1", "about:blank", Value::Null)], now());
-        let sb = BaseCase::new(config(&driver)).await.unwrap();
+        let sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         assert!(sb.recorder_mode());
 
         let commands = driver.requests("/goog/cdp/execute");
@@ -808,7 +808,7 @@ mod tests_recorder_mode {
             commands[0].body["cmd"],
             "Page.addScriptToEvaluateOnNewDocument"
         );
-        let source = commands[0].body["params"]["source"].as_str().unwrap();
+        let source = commands[0].body["params"]["source"].as_str().expect("JSON value should be a string");
         assert!(source.contains("__sbRecorderHooked"), "{source}");
         assert!(
             source.contains("sessionStorage"),
@@ -847,9 +847,9 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn a_blank_page_is_refused_and_nothing_is_sent() {
         let driver = browser(vec![tab("w1", "about:blank", Value::Null)], now());
-        let mut sb = BaseCase::new(config(&driver)).await.unwrap();
+        let mut sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         let before = driver.all_requests().len();
-        sb.activate_recorder().await.unwrap();
+        sb.activate_recorder().await.expect("activate recorder should succeed");
         let after: Vec<_> = driver.all_requests().into_iter().skip(before).collect();
         assert!(
             after
@@ -878,32 +878,32 @@ mod tests_recorder_mode {
             ],
             base,
         );
-        let mut sb = BaseCase::new(config(&driver)).await.unwrap();
+        let mut sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         // A call the page cannot see, between the two tabs' actions.
-        sb.recorder.lock().unwrap().actions.push(RecordedAction {
+        sb.recorder.lock().expect("acquire mutex lock").actions.push(RecordedAction {
             command: crate::api::recording::RecordedCommand::Hover {
                 selector: "#h".to_owned(),
             },
-            timestamp_ms: u128::try_from(base + 100_700).unwrap(),
+            timestamp_ms: u128::try_from(base + 100_700).expect("convert value"),
         });
         let (_root, folder) = temp("harvest");
         sb.set_recording_output(
             RecordingTarget::new("shop", "Shop", "test_checkout").in_folder(&folder),
         );
 
-        let saved = sb.finish_recording().await.unwrap().expect("a recording");
+        let saved = sb.finish_recording().await.expect("finish recording should succeed").expect("a recording");
 
         let visited: Vec<_> = driver
             .requests("/window")
             .iter()
             .filter(|request| request.method == "POST")
-            .map(|request| request.body["handle"].as_str().unwrap().to_owned())
+            .map(|request| request.body["handle"].as_str().expect("JSON value should be a string").to_owned())
             .collect();
         assert!(
             visited.contains(&"w1".to_owned()) && visited.contains(&"w2".to_owned()),
             "{visited:?}"
         );
-        let code = std::fs::read_to_string(&saved.code).unwrap();
+        let code = std::fs::read_to_string(&saved.code).expect("read file to string");
         let at = |needle: &str| {
             code.find(needle)
                 .unwrap_or_else(|| panic!("{needle} in {code}"))
@@ -912,7 +912,7 @@ mod tests_recorder_mode {
         assert!(at("sb.hover(\"#h\")") < at("sb.click(\"#x\")"), "{code}");
         assert!(saved.json.exists());
         // It runs once.
-        assert!(sb.finish_recording().await.unwrap().is_none());
+        assert!(sb.finish_recording().await.expect("finish recording should succeed").is_none());
     }
 
     #[tokio::test]
@@ -924,12 +924,12 @@ mod tests_recorder_mode {
             .recorder_mode(false)
             .build()
             .expect("a valid config");
-        let mut sb = BaseCase::new(config).await.unwrap();
+        let mut sb = BaseCase::new(config).await.expect("construct instance");
         let (_root, folder) = temp("off");
         sb.set_recording_output(RecordingTarget::new("off", "Off", "t").in_folder(&folder));
         assert!(!sb.recorder_mode());
-        assert!(sb.finish_recording().await.unwrap().is_none());
-        sb.quit().await.unwrap();
+        assert!(sb.finish_recording().await.expect("finish recording should succeed").is_none());
+        sb.quit().await.expect("quit session");
         assert!(!folder.exists());
     }
 
@@ -939,18 +939,18 @@ mod tests_recorder_mode {
         let stored = json!([["begin", "https://a.test", "https://a.test/", base + 100_000]]);
         let driver = browser(vec![tab("w1", "https://a.test/", stored)], base);
         let (_root, folder) = temp("quit");
-        let mut one = BaseCase::new(config(&driver)).await.unwrap();
+        let mut one = BaseCase::new(config(&driver)).await.expect("construct instance");
         one.set_recording_output(
             RecordingTarget::new("pair", "Pair", "test_one").in_folder(&folder),
         );
-        one.quit().await.unwrap();
-        let mut two = BaseCase::new(config(&driver)).await.unwrap();
+        one.quit().await.expect("quit session");
+        let mut two = BaseCase::new(config(&driver)).await.expect("construct instance");
         two.set_recording_output(
             RecordingTarget::new("pair", "Pair", "test_two").in_folder(&folder),
         );
-        two.quit().await.unwrap();
+        two.quit().await.expect("quit session");
 
-        let code = std::fs::read_to_string(folder.join("pair_rec.rs")).unwrap();
+        let code = std::fs::read_to_string(folder.join("pair_rec.rs")).expect("read file to string");
         assert!(
             code.contains("async fn test_one(") && code.contains("async fn test_two("),
             "{code}"
@@ -969,7 +969,7 @@ mod tests_recorder_mode {
         });
         let mut sb = BaseCase::with_session(
             config(&driver),
-            BrowserSession::connect(config(&driver)).await.unwrap(),
+            BrowserSession::connect(config(&driver)).await.expect("connect to endpoint"),
         );
         assert!(
             !sb.watch_tick().await,
@@ -987,7 +987,7 @@ mod tests_recorder_mode {
         });
         let mut sb = BaseCase::with_session(
             config(&driver),
-            BrowserSession::connect(config(&driver)).await.unwrap(),
+            BrowserSession::connect(config(&driver)).await.expect("connect to endpoint"),
         );
         assert!(sb.watch_tick().await);
     }
@@ -995,11 +995,11 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn shift_esc_and_the_time_limit_end_wait_for_recorder_end() {
         let driver = browser(vec![tab("w1", "https://a.test/", Value::Null)], now());
-        let mut sb = BaseCase::new(config(&driver)).await.unwrap();
+        let mut sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         let end = sb
             .wait_for_recorder_end(Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("wait for recorder end should succeed");
         assert_eq!(end, RecorderEnd::ShiftEsc);
         assert!(
             driver
@@ -1024,12 +1024,12 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn a_breakpoint_goes_on_with_c_and_asks_again_for_other_text() {
         let driver = browser(vec![tab("w1", "https://a.test/", Value::Null)], now());
-        let mut sb = BaseCase::new(config(&driver)).await.unwrap();
+        let mut sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         let mut out = Vec::new();
         sb.recorder_breakpoint_with("now", &mut out, false, typed(&["x", "c"]))
             .await
-            .unwrap();
-        let said = String::from_utf8(out).unwrap();
+            .expect("recorder breakpoint with should succeed");
+        let said = String::from_utf8(out).expect("decode UTF-8");
         assert_eq!(
             said.matches("[RECORDER BREAKPOINT]: now").count(),
             2,
@@ -1040,7 +1040,7 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn a_breakpoint_quits_with_q_and_goes_on_at_the_end_of_the_input() {
         let driver = browser(vec![tab("w1", "https://a.test/", Value::Null)], now());
-        let mut sb = BaseCase::new(config(&driver)).await.unwrap();
+        let mut sb = BaseCase::new(config(&driver)).await.expect("construct instance");
         let mut out = Vec::new();
         let quit = sb
             .recorder_breakpoint_with("now", &mut out, false, typed(&["q"]))
@@ -1049,10 +1049,10 @@ mod tests_recorder_mode {
         let mut out = Vec::new();
         sb.recorder_breakpoint_with("again", &mut out, false, typed(&[]))
             .await
-            .unwrap();
+            .expect("recorder breakpoint with should succeed");
         assert!(
             String::from_utf8(out)
-                .unwrap()
+                .expect("decode UTF-8")
                 .contains("input closed: continuing")
         );
     }
@@ -1072,7 +1072,7 @@ mod tests_recorder_mode {
     #[tokio::test]
     async fn starting_the_recorder_without_a_webdriver_is_an_error_not_a_panic() {
         let mut sb = without_a_webdriver();
-        let error = sb.start_recorder().await.unwrap_err();
+        let error = sb.start_recorder().await.expect_err("start recorder should fail");
         assert!(
             matches!(error.kind(), ErrorKind::SessionNotStarted),
             "{error:?}"
@@ -1084,7 +1084,7 @@ mod tests_recorder_mode {
     async fn finishing_a_recording_without_a_webdriver_is_an_error_not_a_panic() {
         let mut sb = without_a_webdriver();
         sb.recording.on = true;
-        let error = sb.finish_recording().await.unwrap_err();
+        let error = sb.finish_recording().await.expect_err("finish recording should fail");
         assert!(
             matches!(error.kind(), ErrorKind::SessionNotStarted),
             "{error:?}"

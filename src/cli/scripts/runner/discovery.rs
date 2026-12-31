@@ -54,39 +54,48 @@ mod tests {
 
     #[test]
     fn only_rust_files_directly_in_the_folder_come_back_sorted() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for name in ["zeta.rs", "alpha.rs", "mid.rs", "notes.txt"] {
-            std::fs::write(dir.path().join(name), "").unwrap();
+            std::fs::write(dir.path().join(name), "").expect("write test file");
         }
         // A folder that happens to be called x.rs, and a file below a folder.
-        std::fs::create_dir(dir.path().join("sub.rs")).unwrap();
-        std::fs::write(dir.path().join("sub.rs").join("inner.rs"), "").unwrap();
+        std::fs::create_dir(dir.path().join("sub.rs")).expect("create directory");
+        std::fs::write(dir.path().join("sub.rs").join("inner.rs"), "").expect("write test file");
 
-        let files = rust_files(dir.path()).unwrap();
+        let files = rust_files(dir.path()).expect("rust files should succeed");
 
         let names: Vec<_> = files
             .iter()
-            .map(|p| p.file_name().unwrap().to_str().unwrap())
+            .map(|p| {
+                p.file_name()
+                    .expect("path should have file name")
+                    .to_str()
+                    .expect("convert to UTF-8 string")
+            })
             .collect();
         assert_eq!(names, ["alpha.rs", "mid.rs", "zeta.rs"]);
     }
 
     #[test]
     fn a_folder_that_is_not_there_has_no_files() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
-        assert!(rust_files(&dir.path().join("missing")).unwrap().is_empty());
+        assert!(
+            rust_files(&dir.path().join("missing"))
+                .expect("rust files should succeed")
+                .is_empty()
+        );
     }
 
     #[test]
     fn a_project_is_searched_in_tests_and_examples_and_any_other_folder_in_itself() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         assert_eq!(test_folders(dir.path()), [dir.path().to_path_buf()]);
 
-        std::fs::create_dir(dir.path().join("examples")).unwrap();
+        std::fs::create_dir(dir.path().join("examples")).expect("create directory");
         assert_eq!(test_folders(dir.path()), [dir.path().join("examples")]);
 
-        std::fs::create_dir(dir.path().join("tests")).unwrap();
+        std::fs::create_dir(dir.path().join("tests")).expect("create directory");
         assert_eq!(
             test_folders(dir.path()),
             [dir.path().join("tests"), dir.path().join("examples")]

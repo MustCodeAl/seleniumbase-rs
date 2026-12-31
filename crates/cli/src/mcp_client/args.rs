@@ -417,7 +417,8 @@ mod tests {
 
     #[test]
     fn a_pair_splits_at_the_first_equals_sign() {
-        let map = pairs(&["selector=ref=e1".to_owned(), "timeout=2.5".to_owned()]).unwrap();
+        let map = pairs(&["selector=ref=e1".to_owned(), "timeout=2.5".to_owned()])
+            .expect("pairs should succeed");
         assert_eq!(map["selector"], json!("ref=e1"));
         assert_eq!(map["timeout"], json!(2.5));
     }
@@ -425,24 +426,31 @@ mod tests {
     #[test]
     fn a_pair_needs_a_key() {
         for bad in ["novalue", "=x", " =x"] {
-            let error = pairs(&[bad.to_owned()]).unwrap_err();
+            let error = pairs(&[bad.to_owned()]).expect_err("pairs should fail");
             assert_eq!(error.exit_code(), 2, "{bad}: {error}");
         }
     }
 
     #[test]
     fn the_arguments_are_one_json_object() {
-        assert_eq!(object("{\"a\":1}").unwrap()["a"], json!(1));
+        assert_eq!(
+            object("{\"a\":1}").expect("object should succeed")["a"],
+            json!(1)
+        );
         for bad in ["[1]", "\"x\"", "{", ""] {
-            assert_eq!(object(bad).unwrap_err().exit_code(), 2, "{bad}");
+            assert_eq!(
+                object(bad).expect_err("object should fail").exit_code(),
+                2,
+                "{bad}"
+            );
         }
     }
 
     #[test]
     fn a_dash_reads_the_arguments_from_standard_input() {
         let mut stdin: &[u8] = b"{\"x\": 7}";
-        let text = text_or_stdin("-", &mut stdin).unwrap();
-        assert_eq!(object(&text).unwrap()["x"], json!(7));
+        let text = text_or_stdin("-", &mut stdin).expect("text or stdin should succeed");
+        assert_eq!(object(&text).expect("object should succeed")["x"], json!(7));
     }
 
     fn call(arguments: Option<&str>, json: Option<&str>, arg: &[&str]) -> CallArgs {
@@ -469,7 +477,12 @@ mod tests {
             call(Some("{}"), None, &["a=1"]),
             call(None, Some("{}"), &["a=1"]),
         ] {
-            assert_eq!(both.arguments(&mut stdin).unwrap_err().exit_code(), 2);
+            assert_eq!(
+                both.arguments(&mut stdin)
+                    .expect_err("arguments should fail")
+                    .exit_code(),
+                2
+            );
         }
     }
 
@@ -481,13 +494,16 @@ mod tests {
             raw: false,
             connect: Connect::default(),
         };
-        assert_eq!(args.arguments().unwrap()["goal"], json!("3"));
+        assert_eq!(
+            args.arguments().expect("arguments should succeed")["goal"],
+            json!("3")
+        );
     }
 
     #[test]
     fn a_batch_is_a_list_of_calls() {
         let text = "# start\n\n{\"tool\":\"a\",\"arguments\":{\"x\":1}}\n  {\"tool\":\"b\"}  \n";
-        let calls = batch_calls(text).unwrap();
+        let calls = batch_calls(text).expect("batch calls should succeed");
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[0].tool, "a");
         assert_eq!(calls[0].arguments["x"], json!(1));
@@ -501,12 +517,14 @@ mod tests {
             ("{\"arguments\":{}}", "line 1"),
             ("{\"tool\":\"a\",\"arguments\":[1]}", "line 1"),
         ] {
-            let error = batch_calls(text).unwrap_err();
+            let error = batch_calls(text).expect_err("batch calls should fail");
             assert_eq!(error.exit_code(), 2);
             assert!(error.to_string().contains(line), "{text}: {error}");
         }
         assert_eq!(
-            batch_calls("# only a comment\n").unwrap_err().exit_code(),
+            batch_calls("# only a comment\n")
+                .expect_err("batch calls should fail")
+                .exit_code(),
             2
         );
     }
@@ -518,18 +536,27 @@ mod tests {
             server: Some(Profile::Dev),
             ..Connect::default()
         };
-        assert_eq!(both.target().unwrap_err().exit_code(), 2);
+        assert_eq!(
+            both.target().expect_err("target should fail").exit_code(),
+            2
+        );
         let orphan = Connect {
             connect_arg: vec!["--x".to_owned()],
             ..Connect::default()
         };
-        assert_eq!(orphan.target().unwrap_err().exit_code(), 2);
+        assert_eq!(
+            orphan.target().expect_err("target should fail").exit_code(),
+            2
+        );
         let token = Connect {
             token_file: Some("t".to_owned()),
             server: Some(Profile::Dev),
             ..Connect::default()
         };
-        assert_eq!(token.target().unwrap_err().exit_code(), 2);
+        assert_eq!(
+            token.target().expect_err("target should fail").exit_code(),
+            2
+        );
     }
 
     #[test]
@@ -538,7 +565,7 @@ mod tests {
             url: Some("ftp://x.test/mcp".to_owned()),
             ..Connect::default()
         };
-        assert_eq!(ftp.target().unwrap_err().exit_code(), 2);
+        assert_eq!(ftp.target().expect_err("target should fail").exit_code(), 2);
     }
 
     #[test]
@@ -549,7 +576,7 @@ mod tests {
             ..Connect::default()
         }
         .target()
-        .unwrap();
+        .expect("target should succeed");
         let Target::Spawn { program, args, env } = spawn else {
             panic!("a spawned server");
         };
@@ -561,7 +588,7 @@ mod tests {
             ..Connect::default()
         }
         .target()
-        .unwrap();
+        .expect("target should succeed");
         let Target::Spawn { args, .. } = own else {
             panic!("a spawned server");
         };
@@ -571,13 +598,20 @@ mod tests {
     #[test]
     fn the_timeout_defaults_to_a_minute_and_cannot_be_zero() {
         assert_eq!(
-            Connect::default().timeout().unwrap(),
+            Connect::default()
+                .timeout()
+                .expect("operation should complete before timeout"),
             Duration::from_secs(60)
         );
         let zero = Connect {
             timeout: Some(0),
             ..Connect::default()
         };
-        assert_eq!(zero.timeout().unwrap_err().exit_code(), 2);
+        assert_eq!(
+            zero.timeout()
+                .expect_err("operation should time out")
+                .exit_code(),
+            2
+        );
     }
 }

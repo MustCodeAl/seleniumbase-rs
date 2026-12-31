@@ -145,7 +145,7 @@ mod core_tests {
         ] {
             let error = task_launch_options_with(&with_task, Settings::default(), name)
                 .map(drop)
-                .unwrap_err();
+                .expect_err("map should fail");
             assert_eq!(error.exit_code(), 2, "{name}");
             let text = error.to_string();
             assert!(text.contains(problem), "{text}");
@@ -153,7 +153,7 @@ mod core_tests {
         }
         let error = task_launch_options_with(&registry(), Settings::default(), "plain")
             .map(drop)
-            .unwrap_err();
+            .expect_err("map should fail");
         assert!(
             error
                 .to_string()
@@ -198,7 +198,7 @@ mod core_tests {
         // `probe` is not in the selection's `enable`: the options alone are refused.
         let error = task_launch_options_with(&registry_with_a_task(), settings, "worker")
             .map(drop)
-            .unwrap_err();
+            .expect_err("map should fail");
         assert_eq!(error.exit_code(), 2);
     }
 
@@ -238,13 +238,17 @@ mod core_tests {
 
     impl SharedBuffer {
         fn text(&self) -> String {
-            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+            String::from_utf8(self.0.lock().expect("acquire mutex lock").clone())
+                .expect("decode UTF-8")
         }
     }
 
     impl std::io::Write for SharedBuffer {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
+            self.0
+                .lock()
+                .expect("acquire mutex lock")
+                .extend_from_slice(bytes);
             Ok(bytes.len())
         }
 
@@ -259,8 +263,8 @@ mod core_tests {
 
         let buffer = SharedBuffer::default();
         let sink = JsonlSink::new(buffer.clone());
-        sink.record(&json!({ "a": 1 })).unwrap();
-        sink.record(&json!("two")).unwrap();
+        sink.record(&json!({ "a": 1 })).expect("record entry");
+        sink.record(&json!("two")).expect("record entry");
         assert_eq!(buffer.text(), "{\"a\":1}\n\"two\"\n");
     }
 
@@ -268,48 +272,56 @@ mod core_tests {
     fn a_file_sink_creates_its_folders_and_replaces_an_old_file() {
         use seleniumbase_rs_plugin::Sink as _;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("deep/er/found.jsonl");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "old\n").unwrap();
+        std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        std::fs::write(&path, "old\n").expect("write test file");
 
-        let sink = JsonlSink::open(Some(&path)).unwrap();
-        sink.record(&json!({ "n": 1 })).unwrap();
+        let sink = JsonlSink::open(Some(&path)).expect("open file or resource");
+        sink.record(&json!({ "n": 1 })).expect("record entry");
 
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"n\":1}\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read file to string"),
+            "{\"n\":1}\n"
+        );
         let fresh = dir.path().join("new/folder/out.jsonl");
-        JsonlSink::open(Some(&fresh)).unwrap();
+        JsonlSink::open(Some(&fresh)).expect("open file or resource");
         assert!(fresh.exists(), "its folders were created");
         let blocked = dir.path().join("deep/er/found.jsonl/inside");
-        let error = JsonlSink::open(Some(&blocked)).unwrap_err();
+        let error = JsonlSink::open(Some(&blocked)).expect_err("JsonlSink::open should fail");
         assert_eq!(error.exit_code(), 2);
     }
 
     #[test]
     fn the_task_input_is_a_file_standard_input_or_an_empty_object() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("jobs.json");
-        std::fs::write(&file, r#"{"jobs": [1]}"#).unwrap();
-        let file = file.to_str().unwrap();
+        std::fs::write(&file, r#"{"jobs": [1]}"#).expect("write test file");
+        let file = file.to_str().expect("convert to UTF-8 string");
         let nothing: &[u8] = b"";
 
-        assert_eq!(read_task_input_from(None, nothing).unwrap(), json!({}));
         assert_eq!(
-            read_task_input_from(Some(file), nothing).unwrap(),
+            read_task_input_from(None, nothing).expect("read task input from should succeed"),
+            json!({})
+        );
+        assert_eq!(
+            read_task_input_from(Some(file), nothing).expect("read task input from should succeed"),
             json!({ "jobs": [1] })
         );
         assert_eq!(
-            read_task_input_from(Some("-"), &br#"[1, 2]"#[..]).unwrap(),
+            read_task_input_from(Some("-"), &br#"[1, 2]"#[..])
+                .expect("read task input from should succeed"),
             json!([1, 2])
         );
     }
 
     #[test]
     fn a_task_input_that_cannot_be_used_is_a_usage_error_naming_where_it_came_from() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let bad = dir.path().join("bad.json");
-        std::fs::write(&bad, "{not json").unwrap();
-        let bad = bad.to_str().unwrap();
+        std::fs::write(&bad, "{not json").expect("write test file");
+        let bad = bad.to_str().expect("convert to UTF-8 string");
         let nothing: &[u8] = b"";
 
         for (source, stdin, needle) in [
@@ -317,7 +329,8 @@ mod core_tests {
             ("no/such/file.json", nothing, "no/such/file.json".to_owned()),
             ("-", &b"oops"[..], "standard input".to_owned()),
         ] {
-            let error = read_task_input_from(Some(source), stdin).unwrap_err();
+            let error = read_task_input_from(Some(source), stdin)
+                .expect_err("read task input from should fail");
             assert_eq!(error.exit_code(), 2, "{source}");
             assert!(error.to_string().contains(&needle), "{source}: {error}");
         }
@@ -374,11 +387,11 @@ mod core_tests {
     fn nothing_is_enabled_unless_the_selection_says_so() {
         let text = list_with(&registry(), &PluginSelection::new());
         assert_eq!(
-            &words(text.lines().nth(1).unwrap())[..3],
+            &words(text.lines().nth(1).expect("expected nth iterator element"))[..3],
             ["probe", "privacy", "no"]
         );
         assert_eq!(
-            &words(text.lines().nth(2).unwrap())[..3],
+            &words(text.lines().nth(2).expect("expected nth iterator element"))[..3],
             ["plain", "core", "no"]
         );
         assert!(!text.contains("not available"), "{text}");
@@ -403,7 +416,8 @@ mod core_tests {
 
     #[test]
     fn info_shows_what_the_plugin_declares() {
-        let text = info_with(&registry(), "probe", &PluginSelection::from_list("probe")).unwrap();
+        let text = info_with(&registry(), "probe", &PluginSelection::from_list("probe"))
+            .expect("info with should succeed");
 
         assert_eq!(text.lines().next(), Some("probe 1.2.3"));
         assert_eq!(text.lines().nth(1), Some("Probes the page"));
@@ -439,7 +453,8 @@ mod core_tests {
 
     #[test]
     fn info_of_a_plugin_that_declares_little_shows_dashes() {
-        let text = info_with(&registry(), "plain", &PluginSelection::new()).unwrap();
+        let text = info_with(&registry(), "plain", &PluginSelection::new())
+            .expect("info with should succeed");
 
         assert_eq!(text.lines().next(), Some("plain"));
         assert_eq!(value_of(&text, "category"), ["core"]);
@@ -452,14 +467,15 @@ mod core_tests {
 
     #[test]
     fn info_says_how_to_give_options_and_shows_the_ones_in_effect() {
-        let none = info_with(&registry(), "probe", &PluginSelection::new()).unwrap();
+        let none = info_with(&registry(), "probe", &PluginSelection::new())
+            .expect("info with should succeed");
         let options = value_of(&none, "options").join(" ");
         assert!(options.contains("[plugins.probe]"), "{options}");
         assert!(options.contains("--plugin-opt"), "{options}");
 
         let selection =
             PluginSelection::from_list("probe").options("probe", json!({ "mode": "strict" }));
-        let some = info_with(&registry(), "probe", &selection).unwrap();
+        let some = info_with(&registry(), "probe", &selection).expect("info with should succeed");
         assert_eq!(value_of(&some, "options"), [r#"mode = "strict""#]);
     }
 
@@ -467,7 +483,7 @@ mod core_tests {
     fn info_shows_options_the_plugin_refuses() {
         let selection = PluginSelection::from_list("probe").options("probe", json!({ "mdoe": 1 }));
 
-        let text = info_with(&registry(), "probe", &selection).unwrap();
+        let text = info_with(&registry(), "probe", &selection).expect("info with should succeed");
 
         let options = value_of(&text, "options");
         assert_eq!(options[0], "mdoe = 1");
@@ -514,7 +530,8 @@ mod core_tests {
     fn info_says_when_a_plugin_does_not_start_without_options_and_when_it_refuses_the_given_ones() {
         let registry = Registry::new().with(Descriptor::of::<Needy>());
 
-        let none = info_with(&registry, "needy", &PluginSelection::new()).unwrap();
+        let none = info_with(&registry, "needy", &PluginSelection::new())
+            .expect("info with should succeed");
         let options = value_of(&none, "options");
         assert!(options[0].starts_with("none set"), "{options:?}");
         assert!(
@@ -527,7 +544,10 @@ mod core_tests {
         assert_eq!(value_of(&none, "category"), ["extension"]);
 
         let wrong = PluginSelection::from_list("needy").options("needy", json!({ "x": 1 }));
-        let refused = value_of(&info_with(&registry, "needy", &wrong).unwrap(), "options");
+        let refused = value_of(
+            &info_with(&registry, "needy", &wrong).expect("info with should succeed"),
+            "options",
+        );
         assert_eq!(refused[0], "x = 1");
         assert!(
             refused
@@ -537,13 +557,17 @@ mod core_tests {
         );
 
         let right = PluginSelection::from_list("needy").options("needy", json!({ "files": [] }));
-        let fine = value_of(&info_with(&registry, "needy", &right).unwrap(), "options");
+        let fine = value_of(
+            &info_with(&registry, "needy", &right).expect("info with should succeed"),
+            "options",
+        );
         assert_eq!(fine, ["files = []"]);
     }
 
     #[test]
     fn info_of_an_unknown_name_is_a_usage_error_that_lists_the_known_ones() {
-        let error = info_with(&registry(), "sheild", &PluginSelection::new()).unwrap_err();
+        let error = info_with(&registry(), "sheild", &PluginSelection::new())
+            .expect_err("info with should fail");
 
         assert_eq!(error.exit_code(), 2, "{error:?}");
         let text = error.to_string();
@@ -551,22 +575,24 @@ mod core_tests {
         assert!(text.contains("known: probe, plain"), "{text}");
         assert!(text.contains("sbrs plugin list"), "{text}");
 
-        let none = info_with(&Registry::new(), "x", &PluginSelection::new()).unwrap_err();
+        let none = info_with(&Registry::new(), "x", &PluginSelection::new())
+            .expect_err("info with should fail");
         assert!(none.to_string().contains("no built-in plugin"), "{none}");
     }
 
     #[test]
     fn a_selection_is_checked_name_by_name_and_option_by_option() {
-        check_selection_with(&registry(), &PluginSelection::new()).unwrap();
+        check_selection_with(&registry(), &PluginSelection::new())
+            .expect("check selection with should succeed");
         check_selection_with(
             &registry(),
             &PluginSelection::from_list("probe,plain").options("probe", json!({ "mode": "x" })),
         )
-        .unwrap();
+        .expect("check selection with should succeed");
 
         let unknown =
             check_selection_with(&registry(), &PluginSelection::from_list("probe,sheild"))
-                .unwrap_err();
+                .expect_err("check selection with should fail");
         assert_eq!(unknown.exit_code(), 2);
         assert!(unknown.to_string().contains("`sheild`"), "{unknown}");
         assert!(
@@ -578,7 +604,7 @@ mod core_tests {
             &registry(),
             &PluginSelection::from_list("probe").options("probe", json!({ "mdoe": 1 })),
         )
-        .unwrap_err();
+        .expect_err("check selection with should fail");
         assert_eq!(refused.exit_code(), 2);
         assert!(refused.to_string().contains("probe"), "{refused}");
         assert!(refused.to_string().contains("mdoe"), "{refused}");
@@ -587,7 +613,7 @@ mod core_tests {
             &registry(),
             &PluginSelection::from_list("plain").options("probe", json!({})),
         )
-        .unwrap_err();
+        .expect_err("check selection with should fail");
         assert_eq!(stray.exit_code(), 2);
         assert!(stray.to_string().contains("not in `enable`"), "{stray}");
 
@@ -595,7 +621,7 @@ mod core_tests {
             &registry(),
             &PluginSelection::new().enable("probe").enable("probe"),
         )
-        .unwrap_err();
+        .expect_err("check selection with should fail");
         assert_eq!(twice.exit_code(), 2);
         assert!(twice.to_string().contains("already in the set"), "{twice}");
     }
@@ -618,7 +644,7 @@ mod core_tests {
                 origin("probe", PluginSource::ProjectFile),
             ],
         )
-        .unwrap_err();
+        .expect_err("check origins with should fail");
         assert_eq!(error.exit_code(), 2, "{error:?}");
         let text = error.to_string();
         for wanted in [
@@ -658,7 +684,7 @@ mod core_tests {
             &PluginSelection::new(),
             &[origin("sheild", PluginSource::ProjectFile)],
         )
-        .unwrap();
+        .expect("check origins with should succeed");
     }
 
     #[test]
@@ -668,7 +694,7 @@ mod core_tests {
             &PluginSelection::new(),
             &[origin("plain", PluginSource::ProjectFile)],
         )
-        .unwrap();
+        .expect("check origins with should succeed");
         assert!(needs_the_operator("launch.proxy"));
         assert!(needs_the_operator("artifacts.write"));
         assert!(needs_the_operator("host.process"));
@@ -734,7 +760,8 @@ mod core_tests {
         );
         let from_the_project = [origin("keeper", PluginSource::ProjectFile)];
 
-        let error = check_origins_with(&registry, &writes, &from_the_project).unwrap_err();
+        let error = check_origins_with(&registry, &writes, &from_the_project)
+            .expect_err("check origins with should fail");
 
         assert_eq!(error.exit_code(), 2, "{error:?}");
         let text = error.to_string();
@@ -758,8 +785,10 @@ mod core_tests {
 
     #[test]
     fn user_config_trusts_privileged_plugins_while_project_only_still_refuses() {
-        let project: PluginSelection = toml::from_str("enable = [\"plain\", \"probe\"]").unwrap();
-        let user_without_probe: PluginSelection = toml::from_str("enable = [\"plain\"]").unwrap();
+        let project: PluginSelection =
+            toml::from_str("enable = [\"plain\", \"probe\"]").expect("parse serialized payload");
+        let user_without_probe: PluginSelection =
+            toml::from_str("enable = [\"plain\"]").expect("parse serialized payload");
         let untrusted = PluginChoice::from_layers(
             PluginLayers {
                 project: Some(project.clone()),
@@ -771,13 +800,14 @@ mod core_tests {
             &[] as &[&str],
             false,
         )
-        .unwrap();
+        .expect("PluginChoice::from_layers should succeed");
         let error = check_origins_with(&registry(), untrusted.selection(), untrusted.origins())
-            .unwrap_err();
+            .expect_err("check origins with should fail");
         assert_eq!(error.exit_code(), 2, "{error:?}");
         assert!(error.to_string().contains("`probe`"), "{error}");
 
-        let user_with_probe: PluginSelection = toml::from_str("enable = [\"probe\"]").unwrap();
+        let user_with_probe: PluginSelection =
+            toml::from_str("enable = [\"probe\"]").expect("parse serialized payload");
         let trusted = PluginChoice::from_layers(
             PluginLayers {
                 project: Some(project),
@@ -789,7 +819,7 @@ mod core_tests {
             &[] as &[&str],
             false,
         )
-        .unwrap();
+        .expect("PluginChoice::from_layers should succeed");
         check_origins_with(&registry(), trusted.selection(), trusted.origins())
             .expect("user settings file trusts privileged capabilities");
     }
@@ -797,7 +827,8 @@ mod core_tests {
     #[test]
     fn audit_reports_capabilities_risk_and_untrusted_operator_powers() {
         let registry = registry();
-        let project: PluginSelection = toml::from_str("enable = [\"probe\"]").unwrap();
+        let project: PluginSelection =
+            toml::from_str("enable = [\"probe\"]").expect("parse serialized payload");
         let choice = PluginChoice::from_layers(
             PluginLayers {
                 project: Some(project),
@@ -809,10 +840,10 @@ mod core_tests {
             &[] as &[&str],
             false,
         )
-        .unwrap();
+        .expect("PluginChoice::from_layers should succeed");
 
-        let report =
-            audit_with(&registry, choice.selection(), choice.origins(), None, false).unwrap();
+        let report = audit_with(&registry, choice.selection(), choice.origins(), None, false)
+            .expect("audit with should succeed");
         assert_eq!(report.plugins.len(), 1);
         assert_eq!(report.plugins[0].name, "probe");
         assert!(report.plugins[0].enabled);
@@ -876,7 +907,8 @@ mod core_tests {
         }
 
         let registry = Registry::new().with(Descriptor::of::<Typed>());
-        let out = info_with(&registry, "typed", &PluginSelection::new()).unwrap();
+        let out = info_with(&registry, "typed", &PluginSelection::new())
+            .expect("info with should succeed");
         assert!(out.contains("accepts"), "{out}");
         assert!(out.contains("level"), "{out}");
         assert!(out.contains("enum(basic|strict)"), "{out}");
@@ -966,7 +998,7 @@ mod choice_tests {
             &[] as &[&str],
             None,
         )
-        .unwrap();
+        .expect("PluginChoice::from_parts should succeed");
         assert_eq!(sources(&selection), [("a", PluginSource::ConfigFile)]);
     }
 
@@ -1023,7 +1055,7 @@ mod choice_tests {
             &[r#"shield.level="strict""#],
             None,
         )
-        .unwrap_err();
+        .expect_err("PluginChoice::from_parts should fail");
         assert_eq!(error.exit_code(), 2, "{error:?}");
         assert!(error.to_string().contains("nothing turns on"), "{error}");
     }
@@ -1062,7 +1094,7 @@ mod choice_tests {
             &[] as &[&str],
             false,
         )
-        .unwrap();
+        .expect("PluginChoice::from_layers should succeed");
 
         assert_eq!(resolved.selection().enabled(), ["shield", "probe", "plain"]);
         assert_eq!(
@@ -1082,19 +1114,19 @@ mod choice_tests {
 
     #[test]
     fn load_from_paths_merges_project_and_user_files_without_reading_home() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let project_path = dir.path().join("project_sbase_config.toml");
         let user_path = dir.path().join("user_sbase_config.toml");
         std::fs::write(
             &project_path,
             "[plugins]\nenable = [\"plain\", \"probe\"]\n[plugins.plain]\na = 1\n",
         )
-        .unwrap();
+        .expect("write test file");
         std::fs::write(
             &user_path,
             "[plugins]\nenable = [\"probe\"]\n[plugins.plain]\nb = 2\n",
         )
-        .unwrap();
+        .expect("write test file");
 
         let resolved = PluginChoice::load_from_paths(
             None,
@@ -1105,7 +1137,7 @@ mod choice_tests {
             &[] as &[&str],
             false,
         )
-        .unwrap();
+        .expect("PluginChoice::load_from_paths should succeed");
         assert_eq!(
             sources(&resolved),
             [
@@ -1128,12 +1160,12 @@ mod choice_tests {
             env_list: Some("shield".to_owned()),
         };
         let off = PluginChoice::from_layers(layers.clone(), &[] as &[&str], &[] as &[&str], true)
-            .unwrap();
+            .expect("PluginChoice::from_layers should succeed");
         assert!(off.selection().is_empty());
         assert!(off.origins().is_empty());
 
-        let conflict =
-            PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true).unwrap_err();
+        let conflict = PluginChoice::from_layers(layers, &["shield"], &[] as &[&str], true)
+            .expect_err("PluginChoice::from_layers should fail");
         assert_eq!(conflict.exit_code(), 2);
         assert!(conflict.to_string().contains("--no-plugins"), "{conflict}");
     }
@@ -1142,8 +1174,10 @@ mod choice_tests {
     #[test]
     fn a_build_without_plugins_refuses_to_apply_a_selection() {
         let config = BrowserConfig::default();
-        apply_to_config(config.clone(), &PluginSelection::new()).unwrap();
-        let error = apply_to_config(config, &PluginSelection::from_list("shield")).unwrap_err();
+        apply_to_config(config.clone(), &PluginSelection::new())
+            .expect("apply to config should succeed");
+        let error = apply_to_config(config, &PluginSelection::from_list("shield"))
+            .expect_err("apply to config should fail");
         assert!(
             error.to_string().contains("--features plugins-builtin"),
             "{error}"

@@ -222,8 +222,13 @@ mod tests {
 
     #[test]
     fn an_environment_is_lower_cased_and_checked() {
-        assert_eq!(TestData::parse_env(" Staging ").unwrap(), "staging");
-        let error = TestData::parse_env("nosuch").unwrap_err().to_string();
+        assert_eq!(
+            TestData::parse_env(" Staging ").expect("TestData::parse_env should succeed"),
+            "staging"
+        );
+        let error = TestData::parse_env("nosuch")
+            .expect_err("TestData::parse_env should fail")
+            .to_string();
         assert!(
             error.contains("invalid value 'nosuch' for --env (SB_ENV): choose from qa, rc,"),
             "{error}"
@@ -240,7 +245,8 @@ mod tests {
             " { 'k' : 1 } ",
             "{\"k\": 1}",
         ] {
-            let variables = TestData::parse_variables(text).unwrap();
+            let variables =
+                TestData::parse_variables(text).expect("TestData::parse_variables should succeed");
             assert_eq!(variables["k"], 1, "{text}");
         }
     }
@@ -250,7 +256,7 @@ mod tests {
         let variables = TestData::parse_variables(
             "{'on': True, 'off': False, 'none': None, 'list': [1, 'a',], 'nested': {'x': 1.5}}",
         )
-        .unwrap();
+        .expect("TestData::parse_variables should succeed");
         assert_eq!(variables["on"], true);
         assert_eq!(variables["off"], false);
         assert!(variables["none"].is_null());
@@ -263,7 +269,7 @@ mod tests {
         let variables = TestData::parse_variables(
             r#"{'a': "it's", 'b': 'say "hi"', 'c': 'it\'s', 'd': "x,}"}"#,
         )
-        .unwrap();
+        .expect("TestData::parse_variables should succeed");
         assert_eq!(variables["a"], "it's");
         assert_eq!(variables["b"], "say \"hi\"");
         assert_eq!(variables["c"], "it's");
@@ -273,7 +279,9 @@ mod tests {
     #[test]
     fn anything_but_a_dictionary_is_refused_with_the_python_hint() {
         for text in ["", "[1, 2]", "42", "abc", "{'k': }", "{'k': 1", "'text'"] {
-            let error = TestData::parse_variables(text).unwrap_err().to_string();
+            let error = TestData::parse_variables(text)
+                .expect_err("TestData::parse_variables should fail")
+                .to_string();
             assert!(
                 error.contains("Expecting a dictionary for \"variables\"!"),
                 "{text}: {error}"
@@ -311,7 +319,7 @@ mod tests {
             qa = "results-qa.db"
             "#,
         )
-        .unwrap();
+        .expect("parse serialized payload");
         assert_eq!(settings.data.env(), "qa");
         assert_eq!(settings.data.var1.as_deref(), Some("x"));
         assert_eq!(settings.data.variables["k"], 1);

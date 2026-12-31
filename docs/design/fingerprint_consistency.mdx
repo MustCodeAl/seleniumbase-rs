@@ -4,7 +4,7 @@ title: "Design: fingerprint consistency"
 
 # Fingerprint consistency
 
-Status: **implemented and extended for multi-browser spoofing through v0.17.0**
+Status: **implemented and extended for multi-browser spoofing through v0.19.0**
 (`CHANGELOG.md`, `seleniumbase-rs-stealth`). The fingerprint, capture, and
 evasion modules cited as `src/evasion/*` in the historical inventory below moved
 into the unified 4-layer [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)
@@ -12,7 +12,32 @@ crate (`identity` and `client` layers, plus `network` and `session`), building
 on the [identity API](/stealth/api/identity/overview) and
 [capture diagnostics](/stealth/api/identity/profile-payloads-capture).
 
-## v0.17.0 multi-browser, Client Hints, and worker/mobile consistency update
+## v0.19.0 navigator parity, single-source EvasionRegistry, and unified wire update
+
+- **Single-source 34-pass `EvasionRegistry` & `StealthScriptBundle`**: consolidated
+  `StealthScriptBundle` and `StealthScriptOptions` directly onto the 34-pass
+  `EvasionRegistry` pipeline (`src/client/script/bundle.rs`), retiring legacy
+  duplicate builders and splitting built-in providers into nine focused submodules
+  (`runtime`, `navigator`, `layout`, `graphics`, `noise`, `connectivity`,
+  `media_fonts`, `locale`, `dom_guards`).
+- **Navigator, mobile, and Web API parity**: added mobile empty
+  `PluginArray`/`MimeTypeArray` (with `Symbol.iterator` and `pdfViewerEnabled = false`),
+  `ProfileFingerprint::global_privacy_control` (`navigator.globalPrivacyControl`),
+  standard Navigator properties (`appCodeName`, `appName`, `product`, `vendorSub`,
+  `cookieEnabled`, `onLine`, `javaEnabled`, Gecko-only `taintEnabled`),
+  secure-context presence guards, Chromium desktop `navigator.devicePosture`,
+  WebKit `navigator.audioSession`, iOS `navigator.standalone`, expanded
+  non-Chromium Blink-only API cleanup, `window.queryLocalFonts()`, Generic Sensor
+  API quantization, `navigator.getGamepads()`, `StorageManager.prototype.persisted()`,
+  and WebGPU removal / non-Chromium `GPUAdapter.prototype.requestAdapterInfo` cleanup.
+- **Unified User-Agent parsing & multi-browser fixes**: consolidated UA brand,
+  engine, OS, and version parsing onto `UserAgentInfo::parse` (`identity::ua`),
+  enforced `client_hints(Spoof::Off)` on Safari personas, fixed `BrowserBrand::Vivaldi`
+  propagation end to end, enabled Firefox WebDriver BiDi via `Capability::Bidi` +
+  `firefox_pref` overrides, and unified HTTP/1.1, HTTP/2, and HTTP/3 onto in-process
+  `phantom-http = "=0.8.1"` + `phantom-btls = "=0.5.6-phantom.19"`.
+
+## v0.17.0 baseline (multi-browser, Client Hints, and worker/mobile consistency)
 
 - **Dynamic live-browser alignment and mobile PDF viewer closure**: unpinned
   personas auto-align UA, `core_version`, and Client Hints to the live browser
@@ -60,9 +85,11 @@ on the [identity API](/stealth/api/identity/overview) and
   and no launch mutations.
 - **Wire and session bridge**: 14 measured multi-browser TLS/HTTP2 wire
   profiles (Chrome, Edge, Brave, Opera, Firefox 157/156, Safari 26 macOS/iOS),
-  `phantom-http 0.7.1` in `h3d/`, Firefox MITM `policies.json` + BiDi
-  `network.continueWithAuth`, and `HttpSession::from_browser_session` keep
-  browser personas consistent with wire requests across engines.
+  unified in-process `phantom-http = "=0.8.1"` + `phantom-btls` HTTP/1.1+2+3
+  (`DEFAULT_PROFILE = "chrome-159-macos"`, 30 catalog entries), Firefox MITM
+  `policies.json` + BiDi `network.continueWithAuth`, and
+  `HttpSession::from_browser_session` keep browser personas consistent with wire
+  requests across engines.
 
 ## Principle
 

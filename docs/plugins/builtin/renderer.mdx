@@ -1,0 +1,278 @@
+---
+title: "renderer Plugin"
+sidebarTitle: "renderer"
+description: "Unified Axum 0.8 HTTP rendering and Prerender.io service and built-in plugin for HTML, screenshot, PDF capture, bot detection, meta directives, and bounded TTL caching."
+---
+
+<Badge color="blue">Feature: plugin-renderer</Badge> <Badge color="green">Pure CDP</Badge>
+
+Unified HTTP rendering and Prerender.io service and `seleniumbase-rs` plugin (`seleniumbase-rs-plugin-renderer`) for headless HTML, screenshot, and PDF capture, crawler detection, `<meta name="prerender-*">` directive extraction, and bounded LRU TTL caching.
+
+<Note>
+
+`RendererPlugin` requires Chromium (`Requirements::CHROMIUM_ONLY`) and runs on the pure CDP engine. By default, `RenderPolicy` enforces `SsrfPolicy::PublicOnly`, rejecting `file:`, `javascript:`, loopback, RFC-1918 private networks, link-local ranges, cloud metadata endpoints, and `.local`/`.internal` hostnames.
+
+</Note>
+
+<Visibility for="agents">
+
+Summary for AI exports: `renderer` (`seleniumbase-rs-plugin-renderer`, `seleniumbase-rs` feature `plugin-renderer`, built-in registry feature `renderer` in `seleniumbase-rs-plugins-builtin`, crate v0.19.1) provides `RendererPlugin` (`Plugin`, `Task` named `"renderer"`, `Configurable`), `RendererConfig`, and `RendererTaskInput` (`Html`, `Screenshot`, `Pdf`, `Prerender`). Capabilities: `Task`, `PageNavigate`, `PageEvaluate`, `Cdp("Page")`, `Cdp("Emulation")`, optional `Cdp("Network")`, `Requirements::CHROMIUM_ONLY`. Axum 0.8 HTTP service (`build_router`, `build_router_with_cache`, `check_request_headers`) serves `GET /health`, `GET/POST /render`, `GET/POST /html`, `GET/POST /screenshot`, `GET/POST /pdf`, `GET /prerender?url=...`, and path-prefixed `GET /{*target}` with GET dot-notation query params (`viewport.width=1920`, `clip.x=0`, `margin.top=10mm`) and POST JSON bodies. Typed option types: `RenderOptions`, `ScreenshotOptions`, `PdfOptions`, `Viewport`, `Credentials`, `ClipRegion`, `PdfMargin`, `WaitUntil`, `EmulateMedia`, `DeviceProfile`, `ScreenshotFormat`, `ScreenshotEncoding`, `CaptureScope`, `BackgroundMode`, `BackgroundGraphics`, `HeaderFooterMode`, `PageSizeMode`, `PdfOrientation`, `parse_css_length_inches`. Prerender.io pipeline: `BotDetector`, `BotCheckRequest`, `PrerenderDecision`, `TriggerReason`, `PassThroughReason`, `DEFAULT_BOT_USER_AGENTS`, `DEFAULT_IGNORED_EXTENSIONS`, `MetaDirectives`, `PrerenderHeader`, `parse_meta_directives`, `strip_executable_scripts`, `ScriptStripping` (preserves JSON-LD), `PrerenderRequest`, `PrerenderOutput`, `finalize_prerender`, and bounded LRU TTL `PrerenderCache` (`CacheConfig`, `CacheMode`, `CacheLookup`, `CacheStatus`, `CacheStats`, `CachedPage`, `X-Prerender-Recache`, `Cache-Control: no-store`/`private`). Security and backend types: `RenderPolicy`, `SsrfPolicy::PublicOnly`, `DEFAULT_MAX_CONCURRENT` (`8`), `DEFAULT_TIMEOUT_MS` (`30_000`), `MAX_TIMEOUT_MS` (`120_000`), `sanitize_filename`, `is_forbidden_response_header`, `validate_header_pair`, `RenderError`, `RenderBackend`, `PageRenderBackend`, `MockRenderBackend`, `MockFailure`, `RecordedRenderCall`.
+
+</Visibility>
+
+## Install
+
+`seleniumbase-rs-plugin-renderer` ships in `seleniumbase-rs-plugins` (`v0.20.0`) behind feature `renderer` in `seleniumbase-rs-plugins-builtin` and feature `plugin-renderer` in `seleniumbase-rs` (also included in `plugins-builtin`). Enable it by name via `seleniumbase-rs`, or depend on `seleniumbase-rs-plugin-renderer` directly when embedding the Axum router in Rust:
+
+<Tabs>
+
+<Tab title="seleniumbase-rs feature" icon="gear">
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", features = ["plugin-renderer"] }
+```
+
+```toml sbase_config.toml
+[plugins]
+enable = ["renderer"]
+
+[plugins.renderer]
+ssrf = "public-only"
+max_concurrent = 8
+script_stripping = "strip"
+cache_ttl_secs = 300
+```
+
+```sh Terminal
+sbrs plugin run renderer --input '{"mode":"html","url":"https://example.com"}'
+```
+
+</Tab>
+
+<Tab title="Direct crate (Axum router)" icon="code">
+
+```toml Cargo.toml
+[dependencies]
+seleniumbase-rs-plugin-renderer = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1" }
+# Or via the built-in plugin registry:
+# seleniumbase-rs-plugins-builtin = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", features = ["renderer"] }
+```
+
+</Tab>
+
+</Tabs>
+
+## Plugin & task registration
+
+`RendererPlugin` implements `Plugin`, `Task` (`NAME = "renderer"`), and `Configurable`. It declares `Category::Core`, `Requirements::CHROMIUM_ONLY`, and these capabilities:
+
+- Required: `task`, `page.navigate`, `page.evaluate`, `cdp:Page`, `cdp:Emulation`
+- Optional: `cdp:Network` (used for extra headers, Basic auth, and `block_resources`)
+
+```rust,no_run
+use seleniumbase_rs::plugin_api::{Configurable, PluginSet};
+use seleniumbase_rs_plugin_renderer::{RendererConfig, RendererPlugin};
+
+let plugin = RendererPlugin::new(RendererConfig::default())?;
+let set = PluginSet::strict().with(plugin)?;
+assert_eq!(set.names(), ["renderer"]);
+assert_eq!(set.task_names(), ["renderer"]);
+# Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
+```
+
+Accessors on `RendererPlugin`:
+
+- `RendererPlugin::new(config: RendererConfig) -> Result<Self>` validates timeouts, concurrency, and `default_viewport`.
+- `config(&self) -> &RendererConfig`, `policy(&self) -> &RenderPolicy`, and `cache(&self) -> &Arc<PrerenderCache>`.
+- `build_router(&self, backend: Arc<dyn RenderBackend>) -> axum::Router` wires an Axum router to the plugin's derived `RenderPolicy` and shared `PrerenderCache`.
+
+### `RendererConfig` options
+
+`RendererConfig` uses `#[serde(default, deny_unknown_fields)]` and advertises 11 `OptionSpec` entries via `Configurable::describe()`:
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `ssrf` | `SsrfPolicy` (`public-only` \| `allow-all`) | `public-only` | SSRF URL guard policy applied before navigation |
+| `default_timeout_ms` | `u64` | `30000` (`DEFAULT_TIMEOUT_MS`) | Default per-render timeout in milliseconds (`1..=max_timeout_ms`) |
+| `max_timeout_ms` | `u64` | `120000` (`MAX_TIMEOUT_MS`) | Hard upper bound on per-request timeouts in milliseconds |
+| `allowed_hosts` | `Vec<String>` | `[]` | Optional host allowlist (exact match or subdomain) |
+| `blocked_hosts` | `Vec<String>` | `[]` | Optional host denylist (exact match or subdomain) |
+| `max_concurrent` | `usize` | `8` (`DEFAULT_MAX_CONCURRENT`) | Semaphore capacity for concurrent HTTP renders (`>= 1`) |
+| `default_block_resources` | `Vec<String>` | `[]` | Default URL patterns blocked when a request omits `block_resources` |
+| `default_viewport` | `Option<Viewport>` | `None` | Default viewport override applied when a request omits `viewport` |
+| `script_stripping` | `ScriptStripping` (`preserve` \| `strip`) | `preserve` | Default executable `<script>` stripping mode for `prerender` tasks |
+| `cache_ttl_secs` | `u64` | `300` (`DEFAULT_CACHE_TTL_SECS`) | TTL in seconds for cached `prerender` snapshots |
+| `cache_max_entries` | `usize` | `512` (`DEFAULT_CACHE_MAX_ENTRIES`) | Maximum cached `prerender` snapshots kept in memory |
+
+`RendererConfig::validate(&self)` checks bounds before construction; `to_policy(&self) -> RenderPolicy` and `to_cache_config(&self) -> CacheConfig` convert the config for standalone router setup.
+
+### Task input & output (`RendererTaskInput`)
+
+`RendererTaskInput` is tagged by `mode` (`#[serde(tag = "mode", rename_all = "kebab-case")]`):
+
+- `RendererTaskInput::Html(RenderOptions)` (`"mode": "html"`, also the default when `"mode"` is omitted) returns `{"mode": "html", "url", "final_url", "html", "elapsed_ms"}`.
+- `RendererTaskInput::Screenshot(ScreenshotOptions)` (`"mode": "screenshot"`) returns `{"mode": "screenshot", "url", "format", "media_type", "bytes", "data_base64", "elapsed_ms"}`.
+- `RendererTaskInput::Pdf(PdfOptions)` (`"mode": "pdf"`) returns `{"mode": "pdf", "url", "filename", "bytes", "data_base64", "elapsed_ms"}`.
+- `RendererTaskInput::Prerender(PrerenderRequest)` (`"mode": "prerender"`) checks `PrerenderCache` first when `cache_mode` is `Enabled` and returns `{"mode": "prerender", "url", "final_url", "status_code", "headers", "html", "elapsed_ms", "cache": "hit" | "miss"}`.
+
+## Axum 0.8 HTTP service
+
+Construct an `axum::Router` with `build_router(backend, policy)` (default in-memory `PrerenderCache`) or `build_router_with_cache(backend, policy, cache)`.
+
+```rust,no_run
+use std::sync::Arc;
+use seleniumbase_rs_plugin_renderer::{
+    CacheConfig, PrerenderCache, RenderPolicy, build_router_with_cache,
+};
+
+# fn build_service(backend: Arc<dyn seleniumbase_rs_plugin_renderer::RenderBackend>) -> axum::Router {
+let policy = RenderPolicy::public_only()
+    .with_allowed_hosts(["example.com".to_owned()])
+    .with_max_concurrent(4);
+let cache = Arc::new(PrerenderCache::new(CacheConfig::new()));
+
+build_router_with_cache(backend, policy, cache)
+# }
+```
+
+### Routes
+
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/health` | `200 OK` JSON: `{"status": "ok", "service": "seleniumbase-rs-plugin-renderer", "max_concurrent", "cache": CacheStats}` |
+| `GET`, `POST` | `/render`, `/html` | `200 OK` `text/html; charset=utf-8` with `X-Final-Url` header |
+| `GET`, `POST` | `/screenshot` | `200 OK` binary `image/{png,jpeg,webp}` (`ScreenshotEncoding::Binary`) or JSON envelope `{"format", "media_type", "encoding": "base64", "data", "elapsed_ms"}` (`ScreenshotEncoding::Base64`) |
+| `GET`, `POST` | `/pdf` | `200 OK` `application/pdf` with `Content-Disposition: attachment; filename="<sanitized>.pdf"` |
+| `GET` | `/prerender?url=...` | `text/html; charset=utf-8` with effective `<meta>` status (default `200`), `X-Prerender-Cache: HIT\|MISS`, `X-Final-Url`, and validated `<meta name="prerender-header">` response headers |
+| `GET` | `/{*target}` | Prerender.io path-prefixed cached HTML (for example `GET /https://example.com/app?page=2`; normalizes collapsed single-slash `https:/...` or `http:/...` prefixes) |
+
+Every render route enforces `RenderPolicy::max_concurrent` through an internal `tokio::sync::Semaphore` and applies the resolved timeout across both semaphore queueing and backend execution.
+
+### Structured error responses
+
+HTTP errors return JSON `{"error": {"code": "...", "message": "..."}}`:
+
+| HTTP Status | Error `code` | `RenderError` variant(s) |
+|---|---|---|
+| `400 Bad Request` | `invalid_input` | `RenderError::InvalidInput`, `RenderError::InvalidUrl` |
+| `403 Forbidden` | `forbidden_url` | `RenderError::ForbiddenUrl` |
+| `502 Bad Gateway` | `backend_error` | `RenderError::Backend`, `RenderError::BackendSource` |
+| `504 Gateway Timeout` | `timeout` | `RenderError::Timeout` |
+| `500 Internal Server Error` | `internal_error` | `RenderError::Internal`, `RenderError::InternalSource` |
+
+## Typed request options & query syntax
+
+Every `/render`, `/html`, `/screenshot`, and `/pdf` endpoint accepts either a POST JSON body or GET dot-notation query parameters. Nested objects use dot prefixes (`viewport.width=1920`, `viewport.deviceScaleFactor=2`, `credentials.username=user`, `clip.x=0`, `margin.top=10mm`). Enum toggle fields also deserialize legacy JSON booleans (`fullPage: true`, `omitBackground: true`, `landscape: true`, `printBackground: true`, `displayHeaderFooter: true`, `preferCSSPageSize: true`, `viewport.isMobile: true`).
+
+<Tabs>
+
+<Tab title="GET dot-notation query" icon="globe">
+
+```sh Terminal
+curl "http://127.0.0.1:3000/screenshot?url=https://example.com&format=webp&quality=85&fullPage=true&viewport.width=1440&viewport.height=900&clip.x=0&clip.y=0&clip.width=1200&clip.height=800"
+
+curl "http://127.0.0.1:3000/pdf?url=https://example.com&landscape=true&printBackground=true&margin.top=10mm&margin.bottom=10mm&filename=report.pdf"
+```
+
+</Tab>
+
+<Tab title="POST JSON" icon="code">
+
+```sh Terminal
+curl -X POST http://127.0.0.1:3000/pdf \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "url": "https://example.com",
+    "wait_until": "network-idle",
+    "viewport": { "width": 1440, "height": 900, "device_profile": "desktop" },
+    "orientation": "landscape",
+    "background_graphics": "print",
+    "margin": { "top": "10mm", "bottom": "10mm" },
+    "filename": "report.pdf"
+  }'
+```
+
+</Tab>
+
+</Tabs>
+
+### Option structs & enums
+
+- **`RenderOptions`**: `url`, `timeout_ms` (alias `timeout`), `wait_until` (`WaitUntil`: `Load`, `DomContentLoaded`, `NetworkIdle` default), `wait_for_selector`, `delay_ms` (capped at `MAX_DELAY_MS` = `30_000`), `viewport: Option<Viewport>`, `credentials: Option<Credentials>` (redacts `password` in `Debug`), `extra_headers: BTreeMap<String, String>`, `emulate_media: Option<EmulateMedia>` (`Screen`, `Print`), `user_agent`, `block_resources: Vec<String>`.
+- **`Viewport`**: `width` (`1..=16384`, default `1280`), `height` (`1..=16384`, default `720`), `device_scale_factor` (`0.25..=8.0`, default `1.0`), `device_profile: DeviceProfile` (`Desktop` default, `Mobile`).
+- **`ScreenshotOptions`**: flattens `render: RenderOptions`, plus `format: ScreenshotFormat` (`Png` default, `Jpeg`, `Webp`; helpers `media_type()` and `cdp_name()`), `quality: Option<u8>` (`0..=100`), `capture_scope: CaptureScope` (`Viewport` default, `FullPage`), `background: BackgroundMode` (`Preserve` default, `Omit`), `encoding: ScreenshotEncoding` (`Binary` default, `Base64`), `clip: Option<ClipRegion>` (`x`, `y`, `width`, `height`, `scale` in `0.1..=8.0`).
+- **`PdfOptions`**: flattens `render: RenderOptions`, plus `orientation: PdfOrientation` (`Portrait` default, `Landscape`), `background_graphics: BackgroundGraphics` (`Omit` default, `Print`), `header_footer: HeaderFooterMode` (`Hidden` default, `Display`), `header_template`, `footer_template`, `scale` (`0.1..=2.0`, default `1.0`), `paper_width` (default `8.5` in), `paper_height` (default `11.0` in), `page_ranges`, `page_size_mode: PageSizeMode` (`PaperDimensions` default, `PreferCss`), `margin: PdfMargin` (`top`, `right`, `bottom`, `left`), and `filename: Option<String>` (sanitized via `safe_filename()`).
+- **`parse_css_length_inches(raw: &str) -> Result<f64, RenderError>`**: converts CSS print lengths (`mm`, `cm`, `in`, `px`, `pt`, or bare numeric inches) to inches, rejecting empty, negative, or non-finite values.
+
+## Prerender.io bot detection
+
+`BotDetector` decides whether an incoming HTTP request should be routed to the renderer or passed through to the origin app. Use `check_request_headers(detector, method, path_and_query, headers)` directly inside Axum middleware.
+
+```rust
+use axum::http::{HeaderMap, HeaderValue, header::USER_AGENT};
+use seleniumbase_rs_plugin_renderer::{
+    BotDetector, PrerenderDecision, TriggerReason, check_request_headers,
+};
+
+let detector = BotDetector::new()
+    .with_extra_bots(["my-preview-bot"])
+    .with_ignored_paths(["/api/", "/admin/"]);
+
+let mut headers = HeaderMap::new();
+headers.insert(USER_AGENT, HeaderValue::from_static("Mozilla/5.0 (compatible; Googlebot/2.1)"));
+
+let decision = check_request_headers(&detector, "GET", "/products/widget", &headers);
+assert!(matches!(decision, PrerenderDecision::Prerender(TriggerReason::BotUserAgent(_))));
+```
+
+Detection rules evaluated by `BotDetector::evaluate(&BotCheckRequest)`:
+
+- **Allowed methods**: only `GET` and `HEAD`; other methods return `PrerenderDecision::PassThrough(PassThroughReason::UnsupportedMethod)`.
+- **Loop guards**: requests carrying `X-Prerender`, `X-Prerender-Version`, or a `Prerender` token in `User-Agent` return `PassThroughReason::AlreadyPrerendered`.
+- **Static asset and path exclusions**: paths matching `DEFAULT_IGNORED_EXTENSIONS` (`.js`, `.css`, `.png`, `.svg`, `.woff2`, `.json`, `.pdf`, etc., extendable via `with_extra_ignored_extensions`) return `PassThroughReason::IgnoredExtension`; configured prefixes return `PassThroughReason::IgnoredPath`.
+- **Prerender triggers**:
+  - `TriggerReason::BotUserAgent(matched)` when `User-Agent` matches `DEFAULT_BOT_USER_AGENTS` (search, social, and AI crawlers including Googlebot, Bingbot, Applebot, Slackbot, Discordbot, GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot, Anthropic-AI, and custom entries from `with_extra_bots`).
+  - `TriggerReason::EscapedFragment` when the query string includes `_escaped_fragment_`.
+  - `TriggerReason::ExplicitHeader(name)` when `X-Bufferbot` is present.
+- Everything else returns `PassThroughReason::NotABot`. `BotCheckRequest` provides `get(path_and_query)`, `with_method`, `with_user_agent`, `with_bufferbot`, and `with_prerender_marker`.
+
+## Meta directives & script stripping
+
+Single-page applications can signal custom HTTP status codes and response headers inside rendered HTML:
+
+```html
+<meta name="prerender-status-code" content="404">
+<meta name="prerender-header" content="Location: https://example.com/moved">
+<meta name="prerender-header" content="Cache-Control: public, max-age=60">
+```
+
+- `parse_meta_directives(html: &str) -> MetaDirectives` scans `<meta name="prerender-status-code">` and `<meta name="prerender-header">` tags while skipping HTML comments and raw `<script>`/`<style>` element bodies. Every extracted `PrerenderHeader { name, value }` is validated with `validate_header_pair` and filtered through `is_forbidden_response_header`.
+- `strip_executable_scripts(html: &str) -> String` removes executable `<script>` elements when `ScriptStripping::Strip` is selected while preserving `type="application/ld+json"` and `type="application/json"` structured data blocks.
+- `finalize_prerender(rendered: RenderHtmlResult, script_stripping: ScriptStripping) -> PrerenderOutput` combines directive extraction and optional script stripping into `PrerenderOutput { html, final_url, status_code, headers, elapsed_ms }`, with `to_cached()` and `into_cached()` conversions into `CachedPage`.
+- `PrerenderRequest` (`new`, `with_script_stripping`, `with_cache_mode`, `validate`, `to_render_options`, `from_query_str`) represents a prerender job across both the HTTP routes and `RendererTaskInput::Prerender`.
+
+## Bounded LRU TTL cache (`PrerenderCache`)
+
+`PrerenderCache` is a thread-safe, bounded in-memory LRU cache with per-entry TTL expiration:
+
+- Defaults in `CacheConfig`: `DEFAULT_CACHE_TTL_SECS` (`300` s), `DEFAULT_CACHE_MAX_ENTRIES` (`512`, `0` disables caching), and `DEFAULT_CACHEABLE_STATUSES` (`[200, 301, 302, 404, 410]`). Customize with `CacheConfig::new().with_ttl(...).with_max_entries(...).with_cacheable_statuses(...)`.
+- **`Cache-Control` awareness**: `PrerenderCache::is_cacheable(status_code, headers)` skips storing entries whose extracted headers include `Cache-Control: no-store` or `Cache-Control: private`.
+- **Cache bypass (`X-Prerender-Recache`)**: sending `X-Prerender-Recache: 1`, `true`, or `yes` on `/prerender` or `/{*target}` switches the request to `CacheMode::Bypass`, forcing a fresh render while still updating the cache if the new response is cacheable.
+- **Inspection & deterministic testing**: `get` / `get_at` return `CacheLookup::Hit(Arc<CachedPage>)` or `CacheLookup::Miss`; `insert` / `insert_at`, `invalidate`, `clear`, `epoch`, and `stats() -> CacheStats { hits, misses, evictions, entries }` expose full lifecycle control. `CacheStatus` (`Hit` / `Miss`) formats `X-Prerender-Cache` (`HIT` / `MISS`) via `as_header_value()` and JSON strings via `as_str()`.
+
+## Security defaults & helpers
+
+- **`RenderPolicy` & `SsrfPolicy`**: `RenderPolicy::public_only()` (default) enforces an `http`/`https` scheme allowlist and blocks loopback, RFC-1918, CGNAT, link-local, cloud metadata (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`), `.local`, and `.internal` hosts. Use `RenderPolicy::allow_all()` only for trusted local/test servers. Combine with `with_allowed_hosts`, `with_blocked_hosts`, `with_timeouts`, and `with_max_concurrent`.
+- **Resource blocking**: pass URL patterns in `RenderOptions::block_resources` or set `RendererConfig::default_block_resources` so CDP `Network.setBlockedURLs` skips analytics, ads, or heavy assets during rendering.
+- **Header & filename guards**:
+  - `validate_header_pair(name, value)` rejects malformed header token characters and CR/LF/NUL control bytes.
+  - `is_forbidden_response_header(name)` blocks hop-by-hop and transport-critical headers (`connection`, `content-length`, `host`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `set-cookie`, `te`, `trailer`, `transfer-encoding`, `upgrade`) from `<meta name="prerender-header">` injection.
+  - `sanitize_filename(raw)` strips path separators, quotes, semicolons, and control characters, appends `.pdf`, caps length at 128 bytes, and falls back to `DEFAULT_PDF_FILENAME` (`"render.pdf"`).
+
+## Pluggable `RenderBackend` & offline testing
+
+The HTTP server depends only on the async `RenderBackend` trait (`render_html`, `render_screenshot`, `render_pdf`, plus a default `prerender` implementation backed by `finalize_prerender`):
+
+- **`PageRenderBackend::new(page: Arc<dyn PageHandle>, policy: RenderPolicy)`** adapts any CDP `PageHandle` into a `RenderBackend`, setting viewport/media/user-agent/auth/headers/blocked URLs concurrently via `try_join_all` before navigating and capturing output.
+- **`MockRenderBackend`** supports deterministic offline testing of routers, caching, headers, and error paths without launching Chromium. Configure canned responses with `with_html`, `with_url_html`, `with_screenshot_bytes`, `with_pdf_bytes`, and `with_failure(MockFailure::Backend(_) | MockFailure::Timeout(_))`, then inspect invocations via `calls() -> Vec<RecordedRenderCall>` (`Html`, `Screenshot`, `Pdf`).

@@ -23,7 +23,7 @@ real service.
 
 <Visibility for="agents">
 
-Summary for AI exports: `cookie_jar` and `cdp_session` use the default `session` feature (`cookie_jar` needs nothing, `cdp_session` needs a Chromium-family browser); `custom_profile`, `http_session`, `hybrid_session`, and `multi_browser_stealth` require `--features network` and need `cmake` and a measured `(Browser, OsType)` profile (`hybrid_session` also needs a matching browser installed). Run one with `cargo run --example <name>` (or `cargo run --features network --example <name>`) from the stealth repository root. None reaches the outside network, and for any unmeasured `(Browser, OsType)` pair the measured examples stop with `NotMeasured`.
+Summary for AI exports: `cookie_jar` and `cdp_session` use the default `session` feature (`cookie_jar` needs nothing, `cdp_session` needs a Chromium-family browser); `custom_profile`, `http_session`, `hybrid_session`, and `multi_browser_stealth` require `--features network` (compiling BoringSSL) and need `cmake` and a measured `(Browser, OsType)` profile (`hybrid_session` also needs a matching browser installed). For production code, start with `StealthSession` (`start()`, `fast()`, `balanced()`, `strict()`). Run examples with `cargo run --example <name>` or `cargo run --features network --example <name>` from the stealth repository root. None reaches the outside network, and any unmeasured `(Browser, OsType)` pair stops with `NotMeasured`.
 
 </Visibility>
 
@@ -104,8 +104,7 @@ cargo run --example capture_hints -- --snippet
 
 <Warning>
 
-These build BoringSSL through `btls`, so they need `cmake` and a C/C++ toolchain, and about 1 GB
-of target directory on the first build.
+These compile BoringSSL for the unified HTTP/1.1+2+3 and MITM transport, so they need `cmake`, a C/C++ toolchain, and about 1 GB of target directory space on the first build.
 
 </Warning>
 
@@ -174,11 +173,56 @@ cargo test --test impersonate_capture_h2 --features "network test-fixtures"
 
 The full procedure is in [Re-measuring when Chrome updates](/stealth/advanced/network/wire-formats#re-measuring-when-chrome-updates).
 
+### Progressive-disclosure `StealthSession` starter
+
+When moving from the standalone examples into your own binary behind `features = ["network"]`, use `StealthSession` (`seleniumbase_rs_stealth::prelude::StealthSession`) across all three tiers:
+
+```rust,no_run
+use std::time::Duration;
+use seleniumbase_rs_stealth::prelude::*;
+use seleniumbase_rs_stealth::advanced::WireFormat;
+
+async fn stealth_tiers() -> Result<(), Box<dyn std::error::Error>> {
+    // Tier 1: zero-config balanced session
+    let mut s1 = StealthSession::start().await?;
+    let _ = s1.get("https://example.com").send().await?;
+    s1.close().await?;
+
+    // Tier 2: editable preset with geo-proxy, HTTP/3, and QUIC MITM
+    let mut s2 = StealthSession::balanced()
+        .geo_proxy("http://user:pass@de.proxy.example:8080", "DE")
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .escalation(EscalationMode::Auto)
+        .network_access(NetworkAccess::PublicOnly)
+        .timeout(Duration::from_secs(20))
+        .build()
+        .await?;
+    let _ = s2.get("https://example.com/").via_http().send().await?;
+    s2.close().await?;
+
+    // Tier 3: inject a custom WireFormat and use live controls
+    let custom_wire = WireFormat::measured(Browser::Chrome)?;
+    let mut s3 = StealthSession::strict()
+        .with_wire_format(custom_wire)
+        .with_fingerprint(Fingerprint::random())
+        .advanced(|cfg| {
+            cfg.seed(42).max_challenge_attempts(5);
+        })
+        .build()
+        .await?;
+    let _stats = s3.mitm_stats();
+    let _identity = s3.export_identity().await?;
+    s3.close().await?;
+    Ok(())
+}
+```
+
 ### Tests that start a real Chrome
 
 They are the `*_chrome.rs` files and are `#[ignore]`d. Run them one binary at a time, for example:
 
 ```sh
-cargo test --test cdp_session_chrome -- --ignored --test-threads=1
-cargo test --features network --test hybrid_session_chrome -- --ignored --test-threads=1
+cargo nextest run --test cdp_session_chrome -- --ignored
+cargo nextest run --features network --test hybrid_session_chrome -- --ignored
 ```

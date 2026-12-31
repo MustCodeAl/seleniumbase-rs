@@ -14,17 +14,17 @@ resolver = "2"
 
 # Shared by workspace packages, so the command line and CDP facade match the library's version.
 [workspace.package]
-version = "0.19.1"
+version = "0.20.0"
 edition = "2024"
 rust-version = "1.101"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 
 # One version for each crate more than one package of the workspace uses (M-CARGO-WORKSPACE);
 # a package adds its own features with `{ workspace = true, features = [...] }`.
 [workspace.dependencies]
-seleniumbase-rs = { version = "0.19.1", path = "." }
-seleniumbase-rs-converter = { version = "0.19.1", path = "crates/converter" }
+seleniumbase-rs = { version = "0.20.0", path = "." }
+seleniumbase-rs-converter = { version = "0.20.0", path = "crates/converter" }
 dirs = "7.0"
 jiff = "1.1.1"
 regex = "1.13"
@@ -83,6 +83,7 @@ unnecessary_safety_comment = "allow"
 unnecessary_safety_doc = "warn"
 unneeded_field_pattern = "allow"
 unused_result_ok = "allow"
+unwrap_used = "warn"
 too_long_first_doc_paragraph = "allow"
 literal_string_with_formatting_args = "allow"
 
@@ -155,10 +156,8 @@ exclude = [
     "skills/",
     "tests/chrome/",
     "tools/",
-    "AGENTS.md",
-    "CLAUDE.md",
+    "GEMINI.md",
     "CONTRIBUTING.md",
-    "COPILOT.md",
     "Dockerfile",
     "ROADMAP.md",
     "book.toml",
@@ -424,7 +423,7 @@ zip = { version = "9.9", default-features = false, features = ["deflate-flate2-z
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"], optional = true }
 tar = { version = "0.4", default-features = false, optional = true }
 dirs.workspace = true
-pdf-extract = { version = "0.12", optional = true }
+pdf_oxide = { version = "0.3", default-features = false, optional = true }
 # Without `main` (getopts, for scraper's own CLI) and `errors` (unused parse errors).
 scraper = { version = "0.29", default-features = false }
 rfd = { version = "0.18", optional = true }
@@ -459,11 +458,11 @@ image = { version = "0.25", optional = true, default-features = false, features 
 # `Plugin` a built-in implements is not the one this crate calls.
 # `tests/plugin_features.rs` fails when they differ. A plugin crate added with
 # `cargo add --git` needs the same `--rev` (see docs/plugins/selecting.mdx).
-seleniumbase-rs-cert-trust = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52" }
-seleniumbase-rs-plugin = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
-seleniumbase-rs-plugins-builtin = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
-seleniumbase-rs-plugin-block-resources = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
-seleniumbase-rs-plugin-imap = { version = "0.19.1", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52", optional = true }
+seleniumbase-rs-cert-trust = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1" }
+seleniumbase-rs-plugin = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", optional = true }
+seleniumbase-rs-plugins-builtin = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", optional = true }
+seleniumbase-rs-plugin-block-resources = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", optional = true }
+seleniumbase-rs-plugin-imap = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1", optional = true }
 # `visual`: structural similarity (SSIM) between a screenshot and its baseline.
 # MIT; no default features; brings rayon and itertools, and `image` without
 # defaults (the PNG codec comes from the `image` line above).
@@ -537,19 +536,20 @@ plugin-crawler = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbas
 plugin-browser = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/browser"]
 plugin-json-capture = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/json-capture"]
 plugin-proxy-health = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/proxy-health"]
+plugin-renderer = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/renderer"]
 plugin-response-cache = ["plugins", "dep:seleniumbase-rs-plugins-builtin", "seleniumbase-rs-plugins-builtin/response-cache"]
 plugin-imap = ["plugins", "dep:seleniumbase-rs-plugin-imap"]
 plugin-tor = ["plugin-shield"]
 # Every built-in plugin.
-plugins-builtin = ["plugin-shield", "plugin-block-resources", "plugin-crx", "plugin-fetcher", "plugin-extractor", "plugin-batcher", "plugin-crawler", "plugin-browser", "plugin-json-capture", "plugin-proxy-health", "plugin-response-cache", "plugin-imap", "plugin-tor"]
+plugins-builtin = ["plugin-shield", "plugin-block-resources", "plugin-crx", "plugin-fetcher", "plugin-extractor", "plugin-batcher", "plugin-crawler", "plugin-browser", "plugin-json-capture", "plugin-proxy-health", "plugin-renderer", "plugin-response-cache", "plugin-imap", "plugin-tor"]
 # Visual regression testing (`visual::VisualBaseline`,
 # `BaseCase::assert_visual_match`): screenshots compared with a saved baseline
 # by structural similarity, with a diff image on a mismatch. Pure Rust.
 visual = ["dep:image-compare", "dep:image"]
 # PDF text extraction: the module `api::pdf`, `BaseCase::pdf_text` and
-# `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because
-# pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build.
-pdf = ["dep:pdf-extract"]
+# `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. Pure Rust via
+# `pdf_oxide` (`default-features = false`), optional so default builds skip PDF parsing.
+pdf = ["dep:pdf_oxide"]
 # Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle
 # that reads the run configuration (reruns, time limit, evidence on failure, debug
 # prompts) and the test id. See `docs/guides/write-tests/rust-test-tooling.mdx`.

@@ -65,7 +65,7 @@ async fn test_recording(sb: Sb) -> Result<()> {
         sb.set_attributes(".a", "title", "t").await?;
         sb.accept_alert().await?;
         sb.dismiss_alert().await?;
-        sb.sleep(1.5).await;
+        sb.sleep(std::time::Duration::from_millis(1500)).await;
         sb.save_screenshot("shot.png").await?;
         // skipped: save_screenshot_to_folder: BaseCase::save_screenshot takes a file name only, not a folder
         sb.save_screenshot_to_logs().await?;

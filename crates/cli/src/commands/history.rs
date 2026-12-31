@@ -271,12 +271,17 @@ mod tests {
     use super::*;
 
     async fn two_runs() -> (ResultStore, RunId, RunId) {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         let first = store
             .start_run(&RunInfo::new("nightly").environment("staging"))
             .await
-            .unwrap();
-        let second = store.start_run(&RunInfo::new("hotfix")).await.unwrap();
+            .expect("start run should succeed");
+        let second = store
+            .start_run(&RunInfo::new("hotfix"))
+            .await
+            .expect("start run should succeed");
         for (run, name, passed) in [
             (first, "login", true),
             (first, "checkout", false),
@@ -304,7 +309,7 @@ mod tests {
                     },
                 )
                 .await
-                .unwrap();
+                .expect("record entry");
         }
         (store, first, second)
     }
@@ -313,7 +318,7 @@ mod tests {
     async fn the_run_table_lists_every_run_with_its_counts() {
         let (store, _, _) = two_runs().await;
 
-        let table = render_runs(&store.runs(10).await.unwrap());
+        let table = render_runs(&store.runs(10).await.expect("runs should succeed"));
 
         let lines: Vec<&str> = table.lines().collect();
         assert_eq!(lines.len(), 3, "a header and two runs:\n{table}");
@@ -342,8 +347,12 @@ mod tests {
     #[tokio::test]
     async fn a_run_shows_failures_with_their_message_indented() {
         let (store, first, _) = two_runs().await;
-        let summary = store.run(first).await.unwrap().unwrap();
-        let results = store.results(first).await.unwrap();
+        let summary = store
+            .run(first)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present");
+        let results = store.results(first).await.expect("results should succeed");
 
         let text = render_run(&summary, &results);
 
@@ -366,7 +375,11 @@ mod tests {
     #[tokio::test]
     async fn json_output_is_machine_readable() {
         let (store, first, _) = two_runs().await;
-        let summary = store.run(first).await.unwrap().unwrap();
+        let summary = store
+            .run(first)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present");
 
         let value = run_json(&summary);
 
@@ -378,11 +391,14 @@ mod tests {
             (json!(1), json!(1))
         );
         assert!(
-            value["started_at"].as_str().unwrap().contains('T'),
+            value["started_at"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .contains('T'),
             "RFC 3339"
         );
         assert_eq!(
-            results_json(&store.results(first).await.unwrap())[1]["passed"],
+            results_json(&store.results(first).await.expect("results should succeed"))[1]["passed"],
             false
         );
     }
@@ -390,21 +406,31 @@ mod tests {
     #[tokio::test]
     async fn the_json_times_end_in_a_zero_offset_and_keep_the_milliseconds_they_have() {
         let (store, first, _) = two_runs().await;
-        let summary = store.run(first).await.unwrap().unwrap();
-        let shape =
-            regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?\+00:00$").unwrap();
+        let summary = store
+            .run(first)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present");
+        let shape = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?\+00:00$")
+            .expect("compile regex");
 
         let value = run_json(&summary);
 
-        let started = value["started_at"].as_str().unwrap();
+        let started = value["started_at"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(shape.is_match(started), "{started}");
-        let last = value["last_result_at"].as_str().unwrap();
+        let last = value["last_result_at"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(shape.is_match(last), "{last}");
     }
 
     #[test]
     fn a_time_is_written_the_way_chronos_to_rfc3339_wrote_it() {
-        let at = |ms: i64| Timestamp::from_millisecond(ms).unwrap();
+        let at = |ms: i64| {
+            Timestamp::from_millisecond(ms).expect("Timestamp::from_millisecond should succeed")
+        };
         // 2023-11-14T22:13:20Z.
         assert_eq!(
             rfc3339_utc(at(1_700_000_000_000)),
@@ -418,7 +444,8 @@ mod tests {
             rfc3339_utc(at(1_700_000_000_100)),
             "2023-11-14T22:13:20.100+00:00"
         );
-        let micros = Timestamp::from_microsecond(1_700_000_000_000_007).unwrap();
+        let micros = Timestamp::from_microsecond(1_700_000_000_000_007)
+            .expect("Timestamp::from_microsecond should succeed");
         assert_eq!(rfc3339_utc(micros), "2023-11-14T22:13:20.000007+00:00");
     }
 
@@ -427,12 +454,16 @@ mod tests {
     async fn a_start_time_is_shown_in_utc_to_the_second() {
         let (store, _, _) = two_runs().await;
 
-        let table = render_runs(&store.runs(1).await.unwrap());
+        let table = render_runs(&store.runs(1).await.expect("runs should succeed"));
 
-        let shape = regex::Regex::new(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}").unwrap();
+        let shape =
+            regex::Regex::new(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}").expect("compile regex");
         assert!(shape.is_match(&table), "{table}");
 
-        let colored = render_runs_for(&store.runs(1).await.unwrap(), TerminalCaps::ANSI16);
+        let colored = render_runs_for(
+            &store.runs(1).await.expect("runs should succeed"),
+            TerminalCaps::ANSI16,
+        );
         assert!(colored.contains("\x1b["), "{colored:?}");
         assert_eq!(seleniumbase_rs::common::color::strip_ansi(&colored), table);
     }

@@ -6,7 +6,7 @@ description: "Tours, presentations, charts, the recorder and other helpers."
 
 <Visibility for="agents">
 
-Summary for AI exports (Tours, charts, recorder and utilities): Tours, presentations, charts, the recorder and other helpers. Topics covered: Tours, presentations, charts; Recorder; Utility / misc helpers. Key APIs/items on this page: `BaseCase`, `TourTheme`, `play_tour()`, `start_tour()`, `activate_recorder()`, `recorded_actions()`, `export_recording_as_rust()`, `recording_sb_cdp()`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Tours, charts, recorder and utilities): Tours, presentations, charts, the recorder and other helpers. Topics covered: Tours, presentations, charts; Recorder; Utility / misc helpers. Key APIs/items on this page: `BaseCase`, `TourTheme`, `play_tour()`, `start_tour()`, `activate_recorder()`, `recorded_actions()`, `export_recording_as_rust()`, `recording_sb_cdp()`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -43,7 +43,7 @@ See the [Tours](/guides/results-and-reports/tours) and [Charts](/guides/results-
 | `recorded_actions()` | Returns actions captured so far. |
 | `export_recording_as_rust()` | Returns recorded actions as Rust source (pure CDP code when `recording_sb_cdp()` is on). |
 | `export_recording_as_cdp_rust()` | Returns recorded actions as a pure CDP program (`Page` and `Locator` calls). |
-| `save_recording_to_logs()` | Saves the recording as JSON and Rust source. |
+| `save_recording_to_logs()` | Saves the recording as JSON and Rust source, returning `SavedRecordingLogs { json_path, rust_path }`. |
 | `save_recording_json(filename)` | Saves recorded actions to a JSON file in the logs directory. |
 | `recorder_breakpoint(message)` | Pauses the test so a person can do the manual part in the browser (Recorder Mode). |
 | `wait_for_recorder_end(limit)` | Waits for SHIFT+ESC in the browser, for every window to close, or for `limit`. |

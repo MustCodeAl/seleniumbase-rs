@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn cli_parses_check_and_render_modes() {
-        let check = parse(&["seleniumbase-rs-diagrams", "--check", "README.md", "docs"]).unwrap();
+        let check = parse(&["seleniumbase-rs-diagrams", "--check", "README.md", "docs"]).expect("parse value");
         assert!(check.check);
         assert!(!check.render);
         assert_eq!(
@@ -229,7 +229,7 @@ mod tests {
             "docs/concepts/architecture.mdx",
             "out/",
         ])
-        .unwrap();
+        .expect("parse value");
         assert!(!render.check);
         assert!(render.render);
         assert_eq!(
@@ -252,10 +252,10 @@ mod tests {
             ])
             .is_err()
         );
-        let empty = parse(&["seleniumbase-rs-diagrams", "--check"]).unwrap();
+        let empty = parse(&["seleniumbase-rs-diagrams", "--check"]).expect("parse value");
         assert!(run(&empty).is_err());
 
-        let one_render = parse(&["seleniumbase-rs-diagrams", "--render", "a.md"]).unwrap();
+        let one_render = parse(&["seleniumbase-rs-diagrams", "--render", "a.md"]).expect("parse value");
         assert!(run(&one_render).is_err());
     }
 

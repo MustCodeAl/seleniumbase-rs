@@ -1,5 +1,6 @@
-# `src/lib.rs` turns on `unwrap_used` and `expect_used` for the library; tests may still use both.
-allow-unwrap-in-tests = true
+# Workspace lints enforce `unwrap_used = "warn"` everywhere (including tests and benches);
+# tests may use context-bearing `.expect("...")` while production code prefers `Result` + `?`.
+allow-unwrap-in-tests = false
 allow-expect-in-tests = true
 allow-print-in-tests = true
 

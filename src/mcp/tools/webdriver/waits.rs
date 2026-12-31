@@ -1,6 +1,6 @@
 //! Waiting and assertion handlers for WebDriver MCP servers.
 
-use super::{DEFAULT_ELEMENT_TIMEOUT_SECS, ready, whole_seconds};
+use super::{DEFAULT_ELEMENT_TIMEOUT_SECS, ready};
 use crate::api::base_case::BaseCase;
 use crate::mcp::ctx::Ctx;
 use crate::mcp::support::nonempty;
@@ -24,7 +24,7 @@ pub(super) async fn wait_for_element_present(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     ctx.session()
         .await?
         .inner()
@@ -38,10 +38,10 @@ pub(super) async fn wait_for_element_not_visible(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     ctx.session()
         .await?
-        .inner_mut()
+        .inner()
         .wait_for_element_not_visible(selector, timeout)
         .await?;
     Ok(format!("Element {selector} is no longer visible.").into())
@@ -52,7 +52,7 @@ pub(super) async fn wait_for_element_absent(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     ctx.session()
         .await?
         .inner()
@@ -64,7 +64,7 @@ pub(super) async fn wait_for_element_absent(
 pub(super) async fn wait_for_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = args.selector_text_or("selector", "html")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     ctx.session()
         .await?
         .inner()
@@ -88,7 +88,7 @@ pub(super) async fn assert_element_present(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_element_present(selector, timeout).await?;
@@ -101,9 +101,9 @@ pub(super) async fn assert_element_not_visible(
     args: Args,
 ) -> Result<Output, ToolError> {
     let selector = args.selector_text("selector")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
-    let mut guard = ctx.session().await?;
-    let case = guard.inner_mut();
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
+    let guard = ctx.session().await?;
+    let case = guard.inner();
     case.wait_for_element_not_visible(selector, timeout).await?;
     case.assert_element_not_visible(selector).await?;
     Ok(format!("Confirmed {selector} is not visible.").into())
@@ -112,7 +112,7 @@ pub(super) async fn assert_element_not_visible(
 pub(super) async fn assert_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = nonempty(&args, "selector")?.unwrap_or("html");
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_text(text, selector, timeout).await?;
@@ -123,7 +123,7 @@ pub(super) async fn assert_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
 pub(super) async fn assert_exact_text(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
     let text = args.str("text")?;
     let selector = args.selector_text_or("selector", "html")?;
-    let timeout = whole_seconds(args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?);
+    let timeout = args.seconds_or("timeout", DEFAULT_ELEMENT_TIMEOUT_SECS)?;
     let guard = ctx.session().await?;
     let case = guard.inner();
     case.wait_for_exact_text_visible(text, selector, timeout)
@@ -161,11 +161,7 @@ pub(super) async fn assert_no_404_errors(
     ctx: Ctx<BaseCase>,
     _args: Args,
 ) -> Result<Output, ToolError> {
-    ctx.session()
-        .await?
-        .inner_mut()
-        .assert_no_404_errors()
-        .await?;
+    ctx.session().await?.inner().assert_no_404_errors().await?;
     Ok("Confirmed no broken (404) links.".into())
 }
 

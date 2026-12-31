@@ -211,7 +211,10 @@ mod tests {
             notes: Some("line 1\nline 2".into()),
         });
         let md = session.to_markdown();
-        let row = md.lines().find(|l| l.starts_with("| 1 ")).unwrap();
+        let row = md
+            .lines()
+            .find(|l| l.starts_with("| 1 "))
+            .expect("matching item should exist");
         assert_eq!(row, "| 1 | is a\\|b shown? | FAIL | line 1 line 2 |");
     }
 }

@@ -10,6 +10,7 @@ mod tests_selector_forms {
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use super::Selector;
     use serde_json::{json, Value};
+    use std::time::Duration;
 
     /// A page whose every lookup finds the element `a`, displayed and enabled.
     pub(super) fn any_selector_finds_a() -> MockWebDriver {
@@ -27,15 +28,15 @@ mod tests_selector_forms {
     async fn a_selector_may_be_a_str_a_string_or_a_selector_buf() {
         let driver = any_selector_finds_a();
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
         let owned = String::from("#a");
         let typed = Selector::css("#a");
 
-        sb.click("#a").await.unwrap();
-        sb.click(owned.clone()).await.unwrap();
-        sb.click(&owned).await.unwrap();
-        sb.click(Selector::css("#a")).await.unwrap();
-        sb.click(&typed).await.unwrap();
+        sb.click("#a").await.expect("click element");
+        sb.click(owned.clone()).await.expect("click element");
+        sb.click(&owned).await.expect("click element");
+        sb.click(Selector::css("#a")).await.expect("click element");
+        sb.click(&typed).await.expect("click element");
 
         // Every form reaches the driver as the same lookup, and the same click.
         assert_eq!(driver.requests("/element/a/click").len(), 5);
@@ -51,18 +52,18 @@ mod tests_selector_forms {
     async fn an_explicit_kind_is_not_guessed_again_by_the_method() {
         let driver = any_selector_finds_a();
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
 
         // The guess reads `//a` as XPath; the constructor says it is CSS, and
         // every lookup the method makes keeps that.
-        sb.click(Selector::css("//a")).await.unwrap();
+        sb.click(Selector::css("//a")).await.expect("click element");
         for lookup in driver.requests("/element") {
             assert_eq!(lookup.body["using"], "css selector");
             assert_eq!(lookup.body["value"], "//a");
         }
-        sb.click("//a").await.unwrap();
+        sb.click("//a").await.expect("click element");
         assert_eq!(
-            driver.requests("/element").pop().unwrap().body["using"],
+            driver.requests("/element").pop().expect("collection should be non-empty").body["using"],
             "xpath"
         );
     }
@@ -71,11 +72,11 @@ mod tests_selector_forms {
     async fn a_contains_selector_is_looked_up_as_xpath_by_the_method() {
         let driver = any_selector_finds_a();
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
 
-        sb.click("p:contains('x')").await.unwrap();
+        sb.click("p:contains('x')").await.expect("click element");
 
-        let lookup = driver.requests("/element").pop().unwrap();
+        let lookup = driver.requests("/element").pop().expect("collection should be non-empty");
         assert_eq!(lookup.body["using"], "xpath");
         assert_eq!(lookup.body["value"], ".//p[contains(., 'x')]");
     }
@@ -90,6 +91,7 @@ mod tests_selector_forms_by_file {
     use super::webdriver_support::MockWebDriver;
     use super::Selector;
     use crate::api::recording::RecordedCommand;
+    use std::time::Duration;
 
     /// The method, path and body of each request sent after the first
     /// `skipped` ones (the session's own).
@@ -114,7 +116,9 @@ mod tests_selector_forms_by_file {
                 for form in 0..4 {
                     let driver = any_selector_finds_a();
                     let $sb = &mut driver.base_case().await;
-                    $sb.set_timeout(1).await.unwrap();
+                    $sb.set_timeout(Duration::from_secs(1))
+                        .await
+                        .expect("operation should complete before timeout");
                     let skipped = driver.all_requests().len();
                     match form {
                         0 => {
@@ -176,16 +180,16 @@ mod tests_selector_forms_by_file {
     async fn a_selector_is_recorded_as_the_user_wrote_it() {
         let driver = any_selector_finds_a();
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
 
-        sb.click("p:contains('x')").await.unwrap();
-        sb.click("text=Home").await.unwrap();
-        sb.click(Selector::xpath("//a[@id='x']")).await.unwrap();
+        sb.click("p:contains('x')").await.expect("click element");
+        sb.click("text=Home").await.expect("click element");
+        sb.click(Selector::xpath("//a[@id='x']")).await.expect("click element");
 
         let recorded: Vec<RecordedCommand> = sb
             .recorder
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .actions
             .iter()
             .map(|action| action.command.clone())
@@ -250,7 +254,7 @@ mod tests_element_semantics {
         for check in 0..4 {
             let driver = page(Duration::ZERO, LATE);
             let mut sb = driver.base_case().await;
-            sb.set_timeout(5).await.unwrap();
+            sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
             match check {
                 0 => sb.assert_element("#a").await,
                 1 => sb.assert_element_visible("#a").await,
@@ -265,17 +269,21 @@ mod tests_element_semantics {
     async fn an_element_that_is_in_the_dom_but_not_displayed_is_not_visible() {
         let driver = page(Duration::ZERO, NEVER);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(0).await.unwrap();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
 
-        sb.assert_element("#a").await.unwrap_err();
-        sb.assert_element_visible("#a").await.unwrap_err();
-        sb.assert_elements(&["#a"]).await.unwrap_err();
-        sb.wait_for_element("#a").timeout(Duration::ZERO).await.unwrap_err();
+        sb.assert_element("#a").await.expect_err("assert element should fail");
+        sb.assert_element_visible("#a").await.expect_err("assert element visible should fail");
+        sb.assert_elements(&["#a"]).await.expect_err("assert elements should fail");
+        sb.wait_for_element("#a").timeout(Duration::ZERO).await.expect_err("operation should time out");
         // ... but it is present.
-        sb.assert_element_present("#a").await.unwrap();
-        sb.assert_elements_present(&["#a"]).await.unwrap();
-        sb.wait_for_element_present("#a", 0).await.unwrap();
-        sb.wait_for_query_selector("#a", 0).await.unwrap();
+        sb.assert_element_present("#a").await.expect("assert element present should succeed");
+        sb.assert_elements_present(&["#a"]).await.expect("assert elements present should succeed");
+        sb.wait_for_element_present("#a", Duration::ZERO)
+            .await
+            .expect("wait for element present should succeed");
+        sb.wait_for_query_selector("#a", Duration::ZERO)
+            .await
+            .expect("wait for query selector should succeed");
     }
 
     #[tokio::test]
@@ -283,19 +291,19 @@ mod tests_element_semantics {
         for check in 0..3 {
             let driver = page(LATE, Duration::ZERO);
             let mut sb = driver.base_case().await;
-            sb.set_timeout(5).await.unwrap();
+            sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
             match check {
                 0 => sb.assert_element_present("#a").await,
                 1 => sb.assert_elements_present(&["#a"]).await,
-                _ => sb.wait_for_query_selector("#a", 5).await,
+                _ => sb.wait_for_query_selector("#a", Duration::from_secs(5)).await,
             }
             .unwrap_or_else(|error| panic!("check {check}: {error:?}"));
         }
         let driver = page(NEVER, Duration::ZERO);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(0).await.unwrap();
-        sb.assert_element_present("#a").await.unwrap_err();
-        sb.assert_elements_present(&["#a"]).await.unwrap_err();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
+        sb.assert_element_present("#a").await.expect_err("assert element present should fail");
+        sb.assert_elements_present(&["#a"]).await.expect_err("assert elements present should fail");
     }
 
     #[tokio::test]
@@ -305,7 +313,7 @@ mod tests_element_semantics {
         for check in 0..4 {
             let driver = page(LATE, LATE);
             let mut sb = driver.base_case().await;
-            sb.set_timeout(5).await.unwrap();
+            sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
             match check {
                 0 => sb.add_text("#a", "x").await,
                 1 => sb.send_keys("#a", "x").await,
@@ -325,11 +333,11 @@ mod tests_element_semantics {
     async fn adding_text_does_not_clear_the_field_but_updating_it_does() {
         let driver = page(Duration::ZERO, Duration::ZERO);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5)).await.expect("operation should complete before timeout");
 
-        sb.add_text("#a", "x").await.unwrap();
+        sb.add_text("#a", "x").await.expect("add text should succeed");
         assert!(driver.requests("/element/a/clear").is_empty());
-        sb.update_text("#a", "y").await.unwrap();
+        sb.update_text("#a", "y").await.expect("update text should succeed");
         assert_eq!(driver.requests("/element/a/clear").len(), 1);
     }
 
@@ -338,95 +346,105 @@ mod tests_element_semantics {
         // Default timeout is 0s, but a 5s per-call timeout succeeds for a late element.
         let driver = page(LATE, LATE);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(0).await.unwrap();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
 
         sb.click_with_timeout("#a", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         sb.type_text_with_timeout("#a", "hi", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         sb.update_text_with_timeout("#a", "there", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         sb.clear_with_timeout("#a", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         sb.add_text_with_timeout("#a", "!", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         sb.send_keys_with_timeout("#a", "?", Duration::from_secs(5))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         let _elem = sb
             .find_element_with_timeout("#a", Duration::from_secs(5))
             .await
-            .unwrap();
-        assert_eq!(sb.timeout_secs(), 0, "default timeout stays unchanged");
+            .expect("operation should complete before timeout");
+        assert_eq!(
+            sb.timeout(),
+            Duration::ZERO,
+            "default timeout stays unchanged"
+        );
 
         // Default timeout is 10s, but a 0s per-call timeout fails immediately on a missing element.
         let missing = page(NEVER, NEVER);
         let mut sb = missing.base_case().await;
-        sb.set_timeout(10).await.unwrap();
+        sb.set_timeout(Duration::from_secs(10)).await.expect("operation should complete before timeout");
 
         let err = sb
             .click_with_timeout("#a", Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
         let err = sb
             .type_text_with_timeout("#a", "hi", Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
         let err = sb
             .text_with_timeout("#a", Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
         let err = sb
             .attribute_with_timeout("#a", "href", Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
-        assert_eq!(sb.timeout_secs(), 10, "default timeout stays unchanged");
+        assert_eq!(
+            sb.timeout(),
+            Duration::from_secs(10),
+            "default timeout stays unchanged"
+        );
     }
 
     #[tokio::test]
     async fn with_timeout_scopes_default_timeout_and_restores_on_ok_and_err() {
         let driver = page(LATE, LATE);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(0).await.unwrap();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
 
         let inside = sb
             .with_timeout(Duration::from_secs(5), async |sb| {
-                assert_eq!(sb.timeout_secs(), 5);
+                assert_eq!(sb.timeout(), Duration::from_secs(5));
                 sb.click("#a").await?;
                 Ok(42_u32)
             })
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
         assert_eq!(inside, 42);
-        assert_eq!(sb.timeout_secs(), 0, "restored after Ok");
+        assert_eq!(sb.timeout(), Duration::ZERO, "restored after Ok");
 
         let missing = page(NEVER, NEVER);
         let mut sb = missing.base_case().await;
-        sb.set_timeout(7).await.unwrap();
+        sb.set_timeout(Duration::from_secs(7))
+            .await
+            .expect("operation should complete before timeout");
 
         let err = sb
             .with_timeout(Duration::ZERO, async |sb| {
-                assert_eq!(sb.timeout_secs(), 0);
+                assert_eq!(sb.timeout(), Duration::ZERO);
                 sb.click("#a").await
             })
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
         assert!(matches!(err.kind(), ErrorKind::WaitTimeout { .. }), "{err:?}");
-        assert_eq!(sb.timeout_secs(), 7, "restored after Err");
+        assert_eq!(sb.timeout(), Duration::from_secs(7), "restored after Err");
 
         // Dropping the future mid-await also restores the previous timeout.
         {
             let fut = sb.with_timeout(Duration::from_secs(99), async |sb| {
-                assert_eq!(sb.timeout_secs(), 99);
+                assert_eq!(sb.timeout(), Duration::from_secs(99));
                 std::future::pending::<Result<(), SeleniumBaseError>>().await
             });
             let mut fut = std::pin::pin!(fut);
@@ -434,6 +452,10 @@ mod tests_element_semantics {
             let mut cx = std::task::Context::from_waker(waker);
             assert!(fut.as_mut().poll(&mut cx).is_pending());
         }
-        assert_eq!(sb.timeout_secs(), 7, "restored after future drop/cancel");
+        assert_eq!(
+            sb.timeout(),
+            Duration::from_secs(7),
+            "restored after future drop/cancel"
+        );
     }
 }

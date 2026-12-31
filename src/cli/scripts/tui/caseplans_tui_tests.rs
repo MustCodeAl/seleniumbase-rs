@@ -576,13 +576,13 @@ fn a_failure_is_shown_as_an_error() {
 }
 
 fn project() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    std::fs::create_dir_all(dir.path().join("tests")).expect("create directory");
     std::fs::write(
         dir.path().join("tests/login.rs"),
         "#[test]\nfn valid() {}\n#[test]\nfn invalid() {}\n",
     )
-    .unwrap();
+    .expect("write test file");
     dir
 }
 
@@ -593,9 +593,10 @@ fn performing(base: &Path, effect: Effect) -> Msg {
 #[test]
 fn the_app_lists_what_the_scan_finds_with_the_plans_that_exist() {
     let dir = project();
-    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "x\n").unwrap();
+    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "x\n")
+        .expect("case_plans::write_plan should succeed");
 
-    let found = scan(dir.path(), Path::new(".")).unwrap();
+    let found = scan(dir.path(), Path::new(".")).expect("run scan");
 
     assert_eq!(
         found,
@@ -609,7 +610,8 @@ fn the_app_lists_what_the_scan_finds_with_the_plans_that_exist() {
 #[test]
 fn creating_writes_the_plans_and_says_which_were_new() {
     let dir = project();
-    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "mine\n").unwrap();
+    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "mine\n")
+        .expect("case_plans::write_plan should succeed");
 
     let msg = performing(
         dir.path(),
@@ -627,7 +629,8 @@ fn creating_writes_the_plans_and_says_which_were_new() {
         }
     );
     assert_eq!(
-        case_plans::read_plan(dir.path(), "tests/login.rs::valid").unwrap(),
+        case_plans::read_plan(dir.path(), "tests/login.rs::valid")
+            .expect("case_plans::read_plan should succeed"),
         "mine\n"
     );
     assert!(case_plans::has_plan(dir.path(), "tests/login.rs::invalid"));
@@ -636,7 +639,8 @@ fn creating_writes_the_plans_and_says_which_were_new() {
 #[test]
 fn opening_reads_the_plan_and_a_plan_that_is_gone_is_a_failure() {
     let dir = project();
-    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "steps\n").unwrap();
+    case_plans::write_plan(dir.path(), "tests/login.rs::valid", "steps\n")
+        .expect("case_plans::write_plan should succeed");
 
     assert_eq!(
         performing(dir.path(), Effect::Open("tests/login.rs::valid".to_owned())),
@@ -674,7 +678,8 @@ fn saving_writes_the_text_and_reports_the_path_below_the_project() {
         }
     );
     assert_eq!(
-        case_plans::read_plan(dir.path(), "tests/login.rs::valid").unwrap(),
+        case_plans::read_plan(dir.path(), "tests/login.rs::valid")
+            .expect("case_plans::read_plan should succeed"),
         "new text\n"
     );
 }
@@ -683,7 +688,8 @@ fn saving_writes_the_text_and_reports_the_path_below_the_project() {
 fn the_summary_is_written_for_the_listed_tests_with_a_plan() {
     let dir = project();
     assert_eq!(performing(dir.path(), Effect::Summarize), Msg::NoPlans);
-    case_plans::create_boilerplates(dir.path(), &["tests/login.rs::valid".to_owned()]).unwrap();
+    case_plans::create_boilerplates(dir.path(), &["tests/login.rs::valid".to_owned()])
+        .expect("case_plans::create_boilerplates should succeed");
 
     let msg = performing(dir.path(), Effect::Summarize);
 
@@ -702,7 +708,8 @@ fn the_summary_is_written_for_the_listed_tests_with_a_plan() {
 #[test]
 fn a_rescan_lists_a_test_that_was_added_since() {
     let dir = project();
-    std::fs::write(dir.path().join("tests/cart.rs"), "#[test]\nfn empty() {}\n").unwrap();
+    std::fs::write(dir.path().join("tests/cart.rs"), "#[test]\nfn empty() {}\n")
+        .expect("write test file");
 
     let Msg::Scanned(found) = performing(dir.path(), Effect::Rescan) else {
         panic!("a rescan lists the tests");

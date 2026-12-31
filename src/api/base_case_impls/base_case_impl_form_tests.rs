@@ -49,30 +49,32 @@ mod tests_form_signatures {
         let driver = page(0);
         let sb = driver.base_case().await;
 
-        sb.assert_true(sb.is_selected("#on").await.unwrap()).unwrap();
-        sb.assert_false(sb.is_selected("#off").await.unwrap()).unwrap();
+        sb.assert_true(sb.is_selected("#on").await.expect("is selected should succeed")).expect("assert true should succeed");
+        sb.assert_false(sb.is_selected("#off").await.expect("is selected should succeed")).expect("assert false should succeed");
     }
 
     #[tokio::test]
     async fn wait_for_element_takes_no_timeout_and_waits_for_the_default_one() {
         let driver = page(3);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(10).await.unwrap();
+        sb.set_timeout(Duration::from_secs(10)).await.expect("operation should complete before timeout");
 
-        sb.wait_for_element("#late").await.unwrap();
+        sb.wait_for_element("#late").await.expect("wait for element should succeed");
     }
 
     #[tokio::test]
     async fn the_timeout_of_a_wait_for_element_replaces_the_default() {
         let driver = page(usize::MAX);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(30).await.unwrap();
+        sb.set_timeout(Duration::from_secs(30))
+            .await
+            .expect("operation should complete before timeout");
 
         let error = sb
             .wait_for_element("#late")
             .timeout(Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should time out");
 
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
     }
@@ -119,7 +121,7 @@ mod tests_form_set_value {
         let driver = input_page("range");
         let mut sb = driver.base_case().await;
 
-        sb.set_value("#slider", "100").await.unwrap();
+        sb.set_value("#slider", "100").await.expect("set value should succeed");
 
         assert_eq!(mouse_moves(&driver), 1);
         let set = &driver.requests("/execute/sync")[0];
@@ -131,7 +133,7 @@ mod tests_form_set_value {
         let driver = input_page("text");
         let mut sb = driver.base_case().await;
 
-        sb.set_value("#name", "hello").await.unwrap();
+        sb.set_value("#name", "hello").await.expect("set value should succeed");
 
         assert_eq!(mouse_moves(&driver), 0);
     }
@@ -141,7 +143,7 @@ mod tests_form_set_value {
         let driver = input_page("text");
         let mut sb = driver.base_case().await;
 
-        sb.set_value("#search", "query\n").await.unwrap();
+        sb.set_value("#search", "query\n").await.expect("set value should succeed");
 
         let set = &driver.requests("/execute/sync")[0];
         assert_eq!(set.body["args"][1], "query");
@@ -155,7 +157,7 @@ mod tests_form_set_value {
         let driver = input_page("range");
         let mut sb = driver.base_case().await;
 
-        sb.set_value("#slider", "7\n").await.unwrap();
+        sb.set_value("#slider", "7\n").await.expect("set value should succeed");
 
         assert_eq!(driver.requests("/element/e1/value").len(), 1);
         assert_eq!(mouse_moves(&driver), 0);
@@ -167,6 +169,7 @@ mod tests_form_clicks {
     use crate::error::ErrorKind;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::time::Duration;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};
@@ -203,7 +206,7 @@ mod tests_form_clicks {
             ("#coffee", "css selector"),
         ];
         for (css, using) in selectors {
-            sb.js_click(css).await.unwrap();
+            sb.js_click(css).await.expect("js click should succeed");
 
             let find = driver.requests("/element").pop().expect("a lookup");
             assert_eq!(find.body["using"], using, "{css}");
@@ -218,9 +221,9 @@ mod tests_form_clicks {
     async fn js_click_waits_for_an_element_that_is_not_there_yet() {
         let driver = late_element(3);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(10).await.unwrap();
+        sb.set_timeout(Duration::from_secs(10)).await.expect("operation should complete before timeout");
 
-        sb.js_click("#late").await.unwrap();
+        sb.js_click("#late").await.expect("js click should succeed");
 
         assert_eq!(driver.requests("/execute/sync").len(), 1);
     }
@@ -229,9 +232,9 @@ mod tests_form_clicks {
     async fn js_click_on_an_element_that_never_comes_times_out() {
         let driver = late_element(usize::MAX);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
-        let error = sb.js_click("#never").await.unwrap_err();
+        let error = sb.js_click("#never").await.expect_err("js click should fail");
 
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
         assert!(driver.requests("/execute/sync").is_empty());
@@ -242,6 +245,7 @@ mod tests_form_clicks {
 mod tests_form_toggles {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::time::Duration;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};
@@ -290,9 +294,9 @@ mod tests_form_toggles {
         // Python raises the opacity a little, clicks, and puts it back.
         let driver = toggle_page(false);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
-        sb.check_if_unchecked("#box").await.unwrap();
+        sb.check_if_unchecked("#box").await.expect("check if unchecked should succeed");
 
         assert_eq!(driver.requests("/element/box/click").len(), 1);
         let scripts = scripts(&driver);
@@ -306,9 +310,9 @@ mod tests_form_toggles {
     async fn a_checkbox_that_stays_hidden_is_clicked_with_a_script() {
         let driver = toggle_page(true);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1)).await.expect("operation should complete before timeout");
 
-        sb.check_if_unchecked("#box").await.unwrap();
+        sb.check_if_unchecked("#box").await.expect("check if unchecked should succeed");
 
         assert!(driver.requests("/element/box/click").is_empty());
         let scripts = scripts(&driver);
@@ -329,7 +333,7 @@ mod tests_form_toggles {
         });
         let mut sb = driver.base_case().await;
 
-        sb.uncheck_if_checked("#box").await.unwrap();
+        sb.uncheck_if_checked("#box").await.expect("uncheck if checked should succeed");
 
         assert!(driver.requests("/element/box/click").is_empty());
         assert!(driver.requests("/execute/sync").is_empty());
@@ -339,6 +343,7 @@ mod tests_form_toggles {
 
 mod tests_form_attributes {
     use crate::error::ErrorKind;
+    use std::time::Duration;
 
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};
@@ -438,17 +443,17 @@ mod tests_form_attributes {
         let driver = options_page();
         let mut sb = driver.base_case().await;
 
-        let texts = sb.select_options("#pick").await.unwrap();
+        let texts = sb.select_options("#pick").await.expect("select options should succeed");
         assert_eq!(texts, ["One", "Two", "Three"]);
         let values = sb.select_options("#pick")
             .attribute("value")
             .await
-            .unwrap();
+            .expect("attribute should succeed");
         assert_eq!(values, ["v1", "v2", "v3"]);
         let indexes = sb.select_options("#pick")
             .attribute("index")
             .await
-            .unwrap();
+            .expect("attribute should succeed");
         assert_eq!(indexes, ["0", "1", "2"]);
     }
 
@@ -460,7 +465,7 @@ mod tests_form_attributes {
         let error = sb.select_options("#pick")
             .attribute("title")
             .await
-            .unwrap_err();
+            .expect_err("attribute should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}");
     }
@@ -487,11 +492,11 @@ mod tests_form_attributes {
         // script of Selenium's atom does the reading; the driver's attribute
         // endpoint is not asked.
         let driver = select_page();
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
 
-        let value = sb.attribute("#pick", "value").await.unwrap();
+        let value = sb.attribute("#pick", "value").await.expect("attribute should succeed");
         assert_eq!(value.as_deref(), Some("v2"));
-        sb.assert_attribute("#pick", "value", "v2").await.unwrap();
+        sb.assert_attribute("#pick", "value", "v2").await.expect("assert attribute should succeed");
         assert_eq!(attribute_reads(&driver), [json!("value"), json!("value")]);
         assert!(driver.requests("/element/pick/attribute/value").is_empty());
     }
@@ -502,11 +507,11 @@ mod tests_form_attributes {
         // W3C attribute endpoint answers with the stale markup attribute, and
         // Selenium's `get_attribute` with the property.
         let driver = typed_page();
-        let mut sb = driver.base_case().await;
+        let sb = driver.base_case().await;
 
-        let value = sb.attribute("#name", "value").await.unwrap();
+        let value = sb.attribute("#name", "value").await.expect("attribute should succeed");
         assert_eq!(value.as_deref(), Some("typed"));
-        sb.assert_attribute("#name", "value", "typed").await.unwrap();
+        sb.assert_attribute("#name", "value", "typed").await.expect("assert attribute should succeed");
         assert!(driver.requests("/element/name/attribute/value").is_empty());
         let reads = driver.requests("/execute/sync");
         assert_eq!(reads.len(), 2, "{reads:?}");
@@ -518,7 +523,7 @@ mod tests_form_attributes {
             let driver = select_page();
             let sb = driver.base_case().await;
 
-            let id = sb.attribute("#pick", "id").await.unwrap();
+            let id = sb.attribute("#pick", "id").await.expect("attribute should succeed");
             assert_eq!(id.as_deref(), Some("pick"));
             assert_eq!(attribute_reads(&driver), [json!("id")]);
         }
@@ -554,7 +559,9 @@ mod tests_form_attributes {
         // changing it. The third read is the one that matches.
         let driver = changing_value(&["old", "old", "ready"]);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(5).await.unwrap();
+        sb.set_timeout(Duration::from_secs(5))
+            .await
+            .expect("operation should complete before timeout");
 
         sb.assert_attribute("#pick", "value", "ready")
             .await
@@ -572,7 +579,7 @@ mod tests_form_attributes {
         let driver = changing_value(&["nope"]);
         let mut sb = driver.base_case().await;
         // A zero timeout still checks once, and must fail rather than pass.
-        sb.set_timeout(0).await.unwrap();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
 
         let error = sb
             .assert_attribute("#pick", "value", "ready")
@@ -591,6 +598,7 @@ mod tests_form_attributes {
 mod tests_form_fields {
     use super::webdriver_support::{element, MockWebDriver, Reply};
     use serde_json::{json, Value};
+    use std::time::Duration;
 
     /// The element id behind each selector of the page.
     fn id_of(selector: Option<&str>) -> Option<&'static str> {
@@ -639,23 +647,23 @@ mod tests_form_fields {
         // an `<input>` or `<textarea>`, whose rendered text is empty.
         let driver = fields();
         let mut sb = driver.base_case().await;
-        sb.set_timeout(0).await.unwrap();
+        sb.set_timeout(Duration::ZERO).await.expect("operation should complete before timeout");
 
-        sb.assert_text("This is Automated", "#name").await.unwrap();
-        sb.assert_text("Automated", "#name").await.unwrap();
+        sb.assert_text("This is Automated", "#name").await.expect("assert text should succeed");
+        sb.assert_text("Automated", "#name").await.expect("assert text should succeed");
         sb.assert_exact_text("This is Automated", "#name")
             .await
-            .unwrap();
-        sb.assert_text("Testing Time!\n", "#notes").await.unwrap();
+            .expect("assert exact text should succeed");
+        sb.assert_text("Testing Time!\n", "#notes").await.expect("assert text should succeed");
         sb.assert_exact_text("Testing Time!", "#notes")
             .await
-            .unwrap();
-        sb.assert_text("Plain", "#plain").await.unwrap();
+            .expect("assert exact text should succeed");
+        sb.assert_text("Plain", "#plain").await.expect("assert text should succeed");
 
-        sb.assert_text("Plain", "#name").await.unwrap_err();
+        sb.assert_text("Plain", "#name").await.expect_err("assert text should fail");
         sb.assert_exact_text("Automated", "#name")
             .await
-            .unwrap_err();
+            .expect_err("assert exact text should fail");
     }
 
     #[tokio::test]
@@ -663,16 +671,20 @@ mod tests_form_fields {
         let driver = fields();
         let sb = driver.base_case().await;
 
-        assert!(sb.is_text_visible("Automated", "#name").await.unwrap());
-        assert!(!sb.is_text_visible("Plain", "#name").await.unwrap());
+        assert!(sb.is_text_visible("Automated", "#name").await.expect("is text visible should succeed"));
+        assert!(!sb.is_text_visible("Plain", "#name").await.expect("is text visible should succeed"));
         assert!(sb
             .is_exact_text_visible("This is Automated", "#name")
             .await
-            .unwrap());
-        sb.wait_for_text_visible("Time", "#notes", 0).await.unwrap();
-        sb.wait_for_exact_text_visible("Testing Time!", "#notes", 0)
+            .expect("is exact text visible should succeed"));
+        sb.wait_for_text_visible("Time", "#notes", Duration::ZERO)
             .await
-            .unwrap();
-        sb.wait_for_text("Automated", "#name", 0).await.unwrap();
+            .expect("wait for text visible should succeed");
+        sb.wait_for_exact_text_visible("Testing Time!", "#notes", Duration::ZERO)
+            .await
+            .expect("wait for exact text visible should succeed");
+        sb.wait_for_text("Automated", "#name", Duration::ZERO)
+            .await
+            .expect("wait for text should succeed");
     }
 }

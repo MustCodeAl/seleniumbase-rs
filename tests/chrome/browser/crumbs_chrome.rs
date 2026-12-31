@@ -61,7 +61,10 @@ async fn cookies_seen(page: &str) -> (Value, Option<String>) {
         .expect("attach to the browser");
     let session = sb.session_id();
     sb.open(page).await.expect("open the page");
-    let cookies = sb.execute_script("return document.cookie;").await.unwrap();
+    let cookies = sb
+        .execute_script("return document.cookie;")
+        .await
+        .expect("execute script");
     sb.quit().await.expect("give the browser back");
     (cookies, session)
 }

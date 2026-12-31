@@ -7,7 +7,7 @@ keywords: ["tauri", "cdp", "chromium", "cef", "webview2", "stealth", "debugger"]
 
 <Visibility for="agents">
 
-Summary for AI exports (Chromium CDP): Authenticated CDP discovery and CdpStealthConfig for app-owned CEF or WebView2, including fingerprint stealth and seleniumbase-rs plugins. Badges/requirements: GET. Topics covered: Discover the endpoint; Rust configuration: CdpStealthConfig; Client attachment and stealth. Key APIs/items on this page: `CdpStealthConfig`, `SBRS_AUTOMATION_TOKEN`, `Origin`, `debugging_port`, `SBRS_CDP_PORT`, `stealth_args`, `extra_args`, `CdpStealthConfig::default()`. Crate: companion `tauri-plugin-sbrs-automation` (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, W3C WebDriver HTTP endpoints exposed by the embedded driver server for Tauri apps). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
+Summary for AI exports (Chromium CDP): Authenticated CDP discovery and zero-`unsafe` CdpStealthConfig (`webview2_args`, `webview2_args_with_existing`, `WebView2Args`, `cdp::WEBVIEW2_ARGS_ENV`) for app-owned CEF or WebView2, including fingerprint stealth and seleniumbase-rs plugins. Badges/requirements: GET. Topics covered: Discover the endpoint; Rust configuration: CdpStealthConfig; Client attachment and stealth. Key APIs/items on this page: `CdpStealthConfig`, `CdpStealthConfig::builder()`, `CdpStealthConfig::webview2_args()`, `CdpStealthConfig::webview2_args_with_existing()`, `WebView2Args`, `cdp::WEBVIEW2_ARGS_ENV`, `SBRS_AUTOMATION_TOKEN`, `Origin`, `SBRS_CDP_PORT`. Crate: companion `tauri-plugin-sbrs-automation` v0.4.0 (`https://github.com/MustCodeAl/tauri-plugin-sbrs-automation`, aligned with `seleniumbase-rs` v0.19.1 and `seleniumbase-rs-stealth` v0.19.0). Drive these endpoints from `seleniumbase-rs` `BaseCase` by pointing `BrowserConfig::builder().webdriver_url(...)` at the Tauri driver URL, or call the HTTP JSON routes directly.
 
 </Visibility>
 
@@ -157,28 +157,28 @@ keeps its existing `ready` and `message` fields.
 
 ## Rust configuration: CdpStealthConfig
 
-Enable the plugin's `cdp` feature. It adds no dependency: the few stealth flags
-are kept in the plugin, so its minimum Rust version stays 1.88.
+Enable the plugin's `cdp` feature (`tauri-plugin-sbrs-automation` `v0.4.0`, Rust `1.101`, zero `unsafe`). It adds no extra dependencies: the five opt-in stealth flags live in `src/cdp.rs`.
 
-| Public field | Type | Default |
+| Setting (`CdpStealthConfigBuilder`) | Type | Default |
 |---|---|---|
 | `debugging_port` | `Option<u16>` | A valid nonzero `SBRS_CDP_PORT`, else `None`: a free loopback port, the same for the life of the process. A port that is asked for and already in use turns nothing on. |
 | `stealth_args` | `bool` | `false`. Opt in to five flags that hide `navigator.webdriver` and stop background throttling; none of them turns off a protection of the app's browser (site isolation, the popup blocker and the encryption of stored data stay on). |
 | `extra_args` | `Vec<String>` | Empty. Trusted additional Chromium arguments; the debugging switches are reserved. |
 
-| Method | Result and behavior |
+| Item / Method | Result and behavior |
 |---|---|
-| `CdpStealthConfig::default()` | Creates the default configuration. |
-| `debugging_port(self, port: u16) -> Self` | A fixed local port; zero asks for a free one, as `None` does. The port must be free when the arguments are built. |
-| `stealth_args(self, enabled: bool) -> Self` | Opts in to (or out of) the stealth flags. Off by default. |
-| `arg(self, arg: impl Into<String>) -> Self` | Appends an additional argument. |
-| `chromium_args(&self) -> Vec<String>` | The loopback debugging switches, the opt-in stealth flags, then the additional arguments; nothing at all when the automation gate is off. |
+| `cdp::WEBVIEW2_ARGS_ENV` | Constant `"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"` naming the WebView2 environment variable. |
+| `CdpStealthConfig::default()` | Creates the default configuration (reads `SBRS_CDP_PORT`). |
+| `CdpStealthConfig::builder() -> CdpStealthConfigBuilder` | Starts a builder from `Default` (also `config.into_builder()`). Builder methods: `debugging_port(u16)`, `stealth_args(bool)`, `arg(impl Into<String>)`, `build() -> CdpStealthConfig`. |
+| `chromium_args(&self) -> Vec<String>` | The loopback debugging switches, the opt-in stealth flags, then the additional arguments; empty when the automation gate is off. |
 | `port(&self) -> Option<u16>` | The port these settings use, for an app that turns on CEF's remote debugging itself; `None` when the gate is off or the port asked for is in use. |
 | `devtools_port(&self) -> Option<u16>` | Alias for `port(&self)` returning the resolved DevTools debugging port. |
-| `webview2_args(&self) -> Option<WebView2Args>` | Reads `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` without mutating the process environment and returns the merged `WebView2Args` (`env_name()`, `env_value()`, `args()`, `into_args()`); returns `None` when the gate is off or an existing value contains reserved switches or invalid Unicode. |
+| `webview2_args(&self) -> Option<WebView2Args>` | Pure, zero-`unsafe` helper that reads `WEBVIEW2_ARGS_ENV` without mutating the process environment and returns `Some(WebView2Args)` (`env_name()`, `env_value()`, `args()`, `into_args()`), or `None` when the gate is off or an existing value contains reserved switches or invalid Unicode. |
 | `webview2_args_with_existing(&self, existing: Option<&str>) -> Option<WebView2Args>` | Pure variant of `webview2_args` that merges against an explicit `existing` string without reading or mutating the process environment. |
 | `cdp::enabled_port() -> Option<u16>` | The port the launch settings turned on in this process, which the plugin reports. |
 | `cdp::devtools_port() -> Option<u16>` | Alias for `cdp::enabled_port()` returning the active DevTools debugging port for this process. |
+
+`WebView2Args` exposes four accessors: `env_name(&self) -> &'static str` (returns `WEBVIEW2_ARGS_ENV`), `env_value(&self) -> &str` (Windows-quoted merged argument string), `args(&self) -> &[String]` (individual Chromium switches), and `into_args(self) -> Vec<String>`.
 
 With the automation gate on (a debug build, or `SBRS_AUTOMATION` set to `1`,
 `true` or `on`; any other value turns it off), `chromium_args()` includes
@@ -189,12 +189,15 @@ or that contain a NUL byte, are dropped.
 
 Call `webview2_args()` (or the fully pure `webview2_args_with_existing(existing)`)
 to compute the merged WebView2 arguments safely with zero `unsafe` and no
-process-global environment mutation. It respects the automation gate and returns
-`None` when that gate is off, when no port is active, or when existing WebView2
-arguments contain reserved switches or invalid Unicode. Pass
-`webview2.env_value()` to `WebviewWindowBuilder::additional_browser_args`, or
-forward `(webview2.env_name(), webview2.env_value())` to a child process with
-`Command::env`.
+process-global environment mutation (replacing the removed `unsafe fn apply_env`).
+It respects the automation gate and returns `None` when that gate is off, when no
+port is active, or when existing WebView2 arguments contain reserved switches or
+invalid Unicode. Pass `webview2.env_value()` to
+`WebviewWindowBuilder::additional_browser_args`, inspect `webview2.args()` /
+`webview2.into_args()`, or forward `(webview2.env_name(), webview2.env_value())`
+to a child process with `Command::env` (and clear `WEBVIEW2_ARGS_ENV` via
+`Command::env_remove(WEBVIEW2_ARGS_ENV)` on unrelated child processes if your app
+sets that variable).
 
 ```rust
 use tauri_plugin_sbrs_automation::cdp::CdpStealthConfig;

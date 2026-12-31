@@ -6,7 +6,7 @@ description: "What seleniumbase_rs re-exports at its root and what each item is 
 
 <Visibility for="agents">
 
-Summary for AI exports (Public items of the crate root): What seleniumbase_rs re-exports at its root and what each item is for. Topics covered: Public items of the crate root; Curated prelude (`seleniumbase_rs::prelude`); Lean Pure CDP crate (`seleniumbase-rs-cdp`). Key APIs/items on this page: `BaseCase`, `seleniumbase_rs::Name`, `Selector`, `Cookie`, `Key`, `SelectBy`, `RetryPolicy`, `ErrorKind`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Public items of the crate root): What seleniumbase_rs re-exports at its root and what each item is for. Topics covered: Public items of the crate root; Curated prelude (`seleniumbase_rs::prelude`); Lean Pure CDP crate (`seleniumbase-rs-cdp`). Key APIs/items on this page: `BaseCase`, `seleniumbase_rs::Name`, `Selector`, `Cookie`, `Key`, `SelectBy`, `RetryPolicy`, `ErrorKind`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -83,7 +83,7 @@ APIs retain their feature gates.
 | `init_tracing()`, `init_tracing_json()` | Install the global `tracing` subscriber (text or JSON) and bridge `log`. They read `RUST_LOG` (default `info`) and ignore a second call. |
 | `init_tracing_with_filter(filter)`, `init_tracing_json_with_filter(filter)` | The same with an `EnvFilter` string; an unparsable filter falls back to `RUST_LOG`, then `info`. The process environment is not changed. |
 | `init_tracing_from_runtime(&RuntimeConfig)` | Uses `SB_LOG_LEVEL` and `SB_LOG_FORMAT`; without a valid `SB_LOG_LEVEL` the filter is `RUST_LOG`, then `info`. |
-| `UPSTREAM_SELENIUMBASE_VERSION` | The constant `"4.60.4"`, the Python SeleniumBase version the API tracks. |
+| `UPSTREAM_SELENIUMBASE_VERSION` | The constant `"4.60.5"`, the Python SeleniumBase version the API tracks. |
 
 ### Macros
 

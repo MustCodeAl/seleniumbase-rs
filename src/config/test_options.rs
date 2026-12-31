@@ -1001,9 +1001,9 @@ mod tests {
             assert_eq!(find_option(spelling).map(|row| row.long), Some("dark-mode"));
         }
         assert!(find_option("--nosuch").is_none());
-        let metrics = find_option("--metrics").unwrap();
+        let metrics = find_option("--metrics").expect("find option should succeed");
         assert!(metrics.matches_sb_name("device_metrics"));
-        let mobile = find_option("--mobile-emulator").unwrap();
+        let mobile = find_option("--mobile-emulator").expect("find option should succeed");
         assert!(mobile.matches_sb_name("is_mobile"));
         assert!(!mobile.matches_sb_name("is_desktop"));
     }
@@ -1092,10 +1092,10 @@ mod tests {
         assert!(problems.is_empty());
         assert_eq!(settings.browser.kind, Browser::Firefox);
         assert_eq!(settings.session.mode, Some(DriverMode::Uc));
-        let chrome = find_option("--chrome").unwrap();
+        let chrome = find_option("--chrome").expect("find option should succeed");
         assert_eq!(chrome.kind, OptionKind::Sets("chrome"));
         assert_eq!(chrome.env, "SB_BROWSER");
-        let headed = find_option("--gui").unwrap();
+        let headed = find_option("--gui").expect("find option should succeed");
         assert_eq!(
             (headed.env, headed.kind),
             ("SB_HEADLESS", OptionKind::Sets("false"))

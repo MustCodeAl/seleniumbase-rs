@@ -805,8 +805,14 @@ mod tests {
             .iter()
             .map(|pattern| {
                 (
-                    pattern["urlPattern"].as_str().unwrap().to_owned(),
-                    pattern["requestStage"].as_str().unwrap().to_owned(),
+                    pattern["urlPattern"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
+                    pattern["requestStage"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
                     pattern["resourceType"].as_str().map(str::to_owned),
                 )
             })

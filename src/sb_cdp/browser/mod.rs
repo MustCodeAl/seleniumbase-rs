@@ -5,4 +5,4 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use state::Browser;
+pub use state::{Browser, NewTabInterception};

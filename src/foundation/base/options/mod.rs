@@ -119,7 +119,7 @@ pub use remote::{GridProtocol, grid_url};
 pub use session::{DEFAULT_WEBDRIVER_URL, GridSettings, ReuseClass, SessionSettings};
 pub use switches::{LaunchSwitch, chrome_preferences, firefox_preferences, nested_preferences};
 pub use virtual_display::VirtualDisplay;
-pub use window::{WindowPosition, WindowSize};
+pub use window::{ScreenSize, WindowPosition, WindowRect, WindowSize};
 
 #[cfg(test)]
 mod tests {
@@ -133,12 +133,12 @@ mod tests {
     fn the_default_changes_nothing_and_writes_only_the_browser() {
         let settings = BrowserSettings::default();
         assert_eq!(
-            serde_json::to_string(&settings).unwrap(),
+            serde_json::to_string(&settings).expect("serialize JSON to string"),
             r#"{"kind":"Chrome","headless":false,"proxy":{},"chromium":{}}"#
         );
         assert!(settings.switches.is_empty());
         assert_eq!(
-            serde_json::from_str::<BrowserSettings>("{}").unwrap(),
+            serde_json::from_str::<BrowserSettings>("{}").expect("parse JSON string"),
             settings
         );
     }
@@ -160,7 +160,7 @@ mod tests {
     fn a_switch_the_map_says_false_is_off() {
         let settings: BrowserSettings =
             serde_json::from_str(r#"{"switches":{"dark-mode":false,"block-images":true}}"#)
-                .unwrap();
+                .expect("parse JSON string");
         assert!(!settings.has(LaunchSwitch::DarkMode));
         assert!(settings.has(LaunchSwitch::BlockImages));
         assert_eq!(
@@ -180,17 +180,21 @@ mod tests {
         settings.window_position = Some(WindowPosition::new(-10, 5));
         settings.device_metrics = Some(DeviceMetrics::new(360, 640, 2.0));
         settings.proxy.server = Some("proxy.example.com:3128".to_owned());
-        settings.proxy.bypass_list = ProxyBypassList::try_new(["*.a.com"]).unwrap();
+        settings.proxy.bypass_list =
+            ProxyBypassList::try_new(["*.a.com"]).expect("construct instance");
         settings.extensions = vec![PathBuf::from("/opt/ext")];
         settings.chromium.disable_features = vec!["Translate".to_owned()];
         settings.chromium.host_resolver_rules = Some("MAP a.test 127.0.0.1".to_owned());
         settings.virtual_display = Some(VirtualDisplay::new(1024, 768));
         settings.debugging_port = Some(9222);
-        settings.ad_block_list = Some(AdBlockList::from_hosts(["ads.example.com"]).unwrap());
+        settings.ad_block_list = Some(
+            AdBlockList::from_hosts(["ads.example.com"])
+                .expect("AdBlockList::from_hosts should succeed"),
+        );
 
-        let text = serde_json::to_string(&settings).unwrap();
+        let text = serde_json::to_string(&settings).expect("serialize JSON to string");
         assert_eq!(
-            serde_json::from_str::<BrowserSettings>(&text).unwrap(),
+            serde_json::from_str::<BrowserSettings>(&text).expect("parse JSON string"),
             settings
         );
     }
@@ -198,7 +202,8 @@ mod tests {
     #[test]
     fn unset_fields_are_filled_with_defaults_when_reading() {
         let settings: BrowserSettings =
-            serde_json::from_str(r#"{"headless":true,"switches":{"block-images":true}}"#).unwrap();
+            serde_json::from_str(r#"{"headless":true,"switches":{"block-images":true}}"#)
+                .expect("parse JSON string");
         assert!(settings.headless);
         assert!(settings.has(LaunchSwitch::BlockImages));
         assert_eq!(settings.kind, Browser::Chrome);

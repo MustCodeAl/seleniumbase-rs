@@ -6,7 +6,7 @@ description: "Take screenshots, run JavaScript and change the DOM."
 
 <Visibility for="agents">
 
-Summary for AI exports (Screenshots and scripts): Take screenshots, run JavaScript and change the DOM. Topics covered: Screenshots; Script execution and DOM modification. Key APIs/items on this page: `BaseCase`, `screenshot_as_png()`, `PathBuf`, `execute_script()`, `execute_async_script()`, `is_connected()`, `seleniumbase_rs::json::Value`, `load_html_string`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Screenshots and scripts): Take screenshots, run JavaScript and change the DOM. Topics covered: Screenshots; Script execution and DOM modification. Key APIs/items on this page: `BaseCase`, `screenshot_as_png()`, `PathBuf`, `execute_script()`, `execute_async_script()`, `is_connected()`, `seleniumbase_rs::json::Value`, `load_html_string`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -39,9 +39,11 @@ through `Page.captureScreenshot`.
 
 | Method | Description |
 |--------|-------------|
-| `execute_script(script)` | Executes JavaScript and returns the result. |
+| `execute_script(script)` | Executes JavaScript and returns the JSON `Value`. |
+| `execute_script_with(script, args)` | Executes JavaScript passing serialized JSON `args` (`impl IntoIterator<Item = Value>`) as `arguments[0]`, `arguments[1]`, .... |
+| `execute_script_as::<T>(script)` | Executes JavaScript and deserializes the return value into `T: DeserializeOwned`. |
 | `execute_async_script(script)` | Executes asynchronous JavaScript. |
-| `safe_execute_script(script, default)` | Executes JavaScript; on an error returns `default` (a `seleniumbase_rs::json::Value`) instead of failing. |
+| `safe_execute_script(script, default)` | Executes JavaScript; on a page/JS error returns `default` (`seleniumbase_rs::json::Value`), while still propagating fatal session/connection errors. |
 | `evaluate(script)` | Alias for `execute_script`. |
 | `set_attribute(selector, attr, value)` | Sets an element attribute. |
 | `remove_attribute(selector, attr)` | Removes an element attribute. |

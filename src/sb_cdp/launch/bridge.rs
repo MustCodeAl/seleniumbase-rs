@@ -280,9 +280,10 @@ mod tests {
     fn what_only_the_webdriver_engine_uses_is_listed() {
         let mut config = BrowserConfig::default();
         config.session.page_load_strategy = Some(PageLoadStrategy::Eager);
-        config.session.driver_version = Some("126".parse().unwrap());
+        config.session.driver_version = Some("126".parse().expect("parse value"));
         config.session.cdp_events = CdpEventCapture::Always;
-        config.session.capabilities = CapabilityOverrides::from_text(r#"{"name":"t"}"#).unwrap();
+        config.session.capabilities = CapabilityOverrides::from_text(r#"{"name":"t"}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         config.browser.set(LaunchSwitch::EscEnd, true);
         config.browser.set(LaunchSwitch::BlockImages, true);
         assert_eq!(
@@ -348,7 +349,7 @@ mod tests {
         let error = LaunchOptionsBuilder::default()
             .browser_config(&config)
             .build()
-            .unwrap_err();
+            .expect_err("build should fail");
         assert!(!error.to_string().contains("hunter2"), "{error}");
         assert!(!format!("{error:?}").contains("hunter2"), "{error:?}");
     }

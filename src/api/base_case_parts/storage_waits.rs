@@ -175,7 +175,7 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns an error if the folder cannot be made or a file cannot be written.
-    pub fn save_recording_to_logs(&self) -> Result<(PathBuf, PathBuf), SeleniumBaseError> {
+    pub fn save_recording_to_logs(&self) -> Result<SavedRecordingLogs, SeleniumBaseError> {
         let dir = self.test_logs_dir()?;
         let json_path = artifact_path(&dir, "recording", "json");
         let rust_path = artifact_path(&dir, "recording", "rs");
@@ -196,24 +196,21 @@ impl BaseCase {
                 .with_source(e)
         })?;
 
-        Ok((json_path, rust_path))
+        Ok(SavedRecordingLogs {
+            json_path,
+            rust_path,
+        })
     }
 
-    /// Pauses execution for `seconds`.
+    /// Pauses execution for `duration`.
     ///
     /// With [`RunSettingsBuilder::record_sleep`](crate::RunSettingsBuilder::record_sleep) on, the pause goes into the
     /// recording as a `sleep` action.
-    pub async fn sleep(&self, seconds: f64) {
-        const MS_PER_SECOND: f64 = 1000.0;
+    pub async fn sleep(&self, duration: Duration) {
         if self.run_settings.record_sleep() {
-            self.record("sleep", None, Some(&seconds.to_string()));
+            self.record("sleep", None, Some(&duration.as_secs_f64().to_string()));
         }
-        let millis = if seconds <= 0.0 {
-            0_u64
-        } else {
-            (seconds * MS_PER_SECOND) as u64
-        };
-        tokio::time::sleep(Duration::from_millis(millis)).await;
+        tokio::time::sleep(duration).await;
     }
 
     /// Executes the `execute_async_script` action.
@@ -256,13 +253,13 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Executes the `window_size` action.
+    /// Returns the browser window size in pixels.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`] if no session is active, or the
     /// driver error when querying the window size.
-    pub async fn window_size(&self) -> Result<(u32, u32), SeleniumBaseError> {
+    pub async fn window_size(&self) -> Result<crate::base::options::WindowSize, SeleniumBaseError> {
         self.session.window_size().await
     }
 
@@ -303,7 +300,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let element = self
-            .await_element_within(css, Ready::Clickable, self.wait_secs(timeout))
+            .await_element_within(css, Ready::Clickable, self.wait_duration(timeout))
             .await?;
         self.record_selector("double_click", css, None);
         self.demo_highlight(css).await?;
@@ -356,7 +353,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let element = self
-            .await_element_within(css, Ready::Clickable, self.wait_secs(timeout))
+            .await_element_within(css, Ready::Clickable, self.wait_duration(timeout))
             .await?;
         self.record_selector("context_click", css, None);
         self.demo_highlight(css).await?;
@@ -380,13 +377,13 @@ impl BaseCase {
     /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
     /// when querying the enabled state.
     pub async fn is_enabled(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<bool, SeleniumBaseError> {
         self.is_enabled_inner(&selector.into()).await
     }
 
-    async fn is_enabled_inner(&mut self, css: &Selector) -> Result<bool, SeleniumBaseError> {
+    async fn is_enabled_inner(&self, css: &Selector) -> Result<bool, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         self.session.is_enabled(selector).await
     }
@@ -418,13 +415,13 @@ impl BaseCase {
     /// [`ErrorKind::ElementNotFound`] if no element matches, or the driver error
     /// when querying visibility.
     pub async fn is_displayed(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<bool, SeleniumBaseError> {
         self.is_displayed_inner(&selector.into()).await
     }
 
-    async fn is_displayed_inner(&mut self, css: &Selector) -> Result<bool, SeleniumBaseError> {
+    async fn is_displayed_inner(&self, css: &Selector) -> Result<bool, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         self.session.is_displayed(selector).await
     }
@@ -588,7 +585,7 @@ impl BaseCase {
     /// is invalid, or [`ErrorKind::TestLifecycle`] if the test time limit has
     /// elapsed.
     pub async fn assert_element_not_visible(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
         self.assert_element_not_visible_inner(&selector.into())
@@ -596,14 +593,15 @@ impl BaseCase {
     }
 
     async fn assert_element_not_visible_inner(
-        &mut self,
+        &self,
         css: &Selector,
     ) -> Result<(), SeleniumBaseError> {
-        let timeout = self.default_wait_secs();
+        let timeout = self.default_wait();
         match self.wait_for_element_not_visible(css, timeout).await {
             Err(error) if error.is_wait_timeout() => {
+                let shown = format_timeout_short(timeout);
                 Err(SeleniumBaseError::assertion_failed(format!(
-                    "expected element '{css}' to not be visible after {timeout}s"
+                    "expected element '{css}' to not be visible after {shown}"
                 )))
             }
             other => other,
@@ -670,31 +668,31 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Waits up to `timeout` seconds for `css` to become clickable.
+    /// Waits up to `timeout` for `css` to become clickable.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid,
     /// [`ErrorKind::WaitTimeout`] if the element is not clickable within
-    /// `timeout_secs`, or the underlying driver error.
+    /// `timeout`, or the underlying driver error.
     pub async fn wait_for_element_clickable(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
-        self.wait_for_element_clickable_inner(&selector.into(), timeout_secs)
+        self.wait_for_element_clickable_inner(&selector.into(), timeout)
             .await
     }
 
     async fn wait_for_element_clickable_inner(
-        &mut self,
+        &self,
         css: &Selector,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.record_selector("wait_for_element_clickable", css, None);
         let selector = shadow_find::checked(css)?;
         self.session
-            .wait_for_element_clickable(selector, timeout_secs)
+            .wait_for_element_clickable(selector, self.effective_timeout(timeout))
             .await?;
         Ok(())
     }
@@ -791,7 +789,7 @@ impl BaseCase {
         self.record_selector("js_click", css, None);
         let selector = shadow_find::checked(css)?;
         let element = self
-            .await_element_within(css, Ready::Present, self.wait_secs(timeout))
+            .await_element_within(css, Ready::Present, self.wait_duration(timeout))
             .await?;
         self.demo_highlight(css).await?;
         match self.session.js_click_element(&element).await {
@@ -920,12 +918,12 @@ impl BaseCase {
         css: &Selector,
         path: &Path,
     ) -> Result<(), SeleniumBaseError> {
-        const FILE_INPUT_WAIT_SECS: u64 = 10;
+        const FILE_INPUT_WAIT: Duration = Duration::from_secs(10);
         self.record_selector("choose_file", css, Some(&path.to_string_lossy()));
         let selector = shadow_find::checked(css)?;
         let element = self
             .session
-            .wait_for_element(selector, FILE_INPUT_WAIT_SECS)
+            .wait_for_element(selector, FILE_INPUT_WAIT)
             .await?;
 
         let abs_path = tokio::fs::canonicalize(path).await.map_err(|e| {
@@ -976,7 +974,7 @@ impl BaseCase {
     /// [`ErrorKind::WaitTimeout`] if no element appears within 10 seconds, or
     /// the underlying driver error.
     pub async fn find_element(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<Element, SeleniumBaseError> {
         self.find_element_inner(&selector.into(), None).await
@@ -989,7 +987,7 @@ impl BaseCase {
     ///
     /// As [`find_element`](Self::find_element).
     pub async fn find_element_with_timeout(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
@@ -998,14 +996,14 @@ impl BaseCase {
     }
 
     async fn find_element_inner(
-        &mut self,
+        &self,
         css: &Selector,
         timeout: Option<Duration>,
     ) -> Result<Element, SeleniumBaseError> {
-        const FIND_ELEMENT_WAIT_SECS: u64 = 10;
+        const FIND_ELEMENT_WAIT: Duration = Duration::from_secs(10);
         self.record_selector("find_element", css, None);
-        let wait_secs = timeout.map_or(FIND_ELEMENT_WAIT_SECS, |t| self.wait_secs(Some(t)));
-        self.session.wait_for_element(css, wait_secs).await
+        let wait = timeout.map_or(FIND_ELEMENT_WAIT, |t| self.wait_duration(Some(t)));
+        self.session.wait_for_element(css, wait).await
     }
 
     /// Returns all elements matching `css`, as [`Element`]s, possibly none.
@@ -1015,14 +1013,14 @@ impl BaseCase {
     /// Returns [`ErrorKind::InvalidSelector`] if `selector` is invalid, or the
     /// underlying driver error.
     pub async fn find_elements(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<Vec<Element>, SeleniumBaseError> {
         self.find_elements_inner(&selector.into()).await
     }
 
     async fn find_elements_inner(
-        &mut self,
+        &self,
         css: &Selector,
     ) -> Result<Vec<Element>, SeleniumBaseError> {
         self.record_selector("find_elements", css, None);
@@ -1044,13 +1042,13 @@ impl BaseCase {
     }
 
     async fn slow_click_inner(&mut self, css: &Selector) -> Result<(), SeleniumBaseError> {
-        const SLOW_CLICK_WAIT_SECS: u64 = 10;
+        const SLOW_CLICK_WAIT: Duration = Duration::from_secs(10);
         const SLOW_CLICK_HOVER_PAUSE: Duration = Duration::from_millis(500);
         self.record_selector("slow_click", css, None);
         let selector = shadow_find::checked(css)?;
         let element = self
             .session
-            .wait_for_element_clickable(selector, SLOW_CLICK_WAIT_SECS)
+            .wait_for_element_clickable(selector, SLOW_CLICK_WAIT)
             .await?;
         self.hover(css).await?;
         tokio::time::sleep(SLOW_CLICK_HOVER_PAUSE).await;
@@ -1163,7 +1161,7 @@ impl BaseCase {
     ) -> Result<(), SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let elem = self
-            .await_element_within(css, Ready::Visible, self.wait_secs(timeout))
+            .await_element_within(css, Ready::Visible, self.wait_duration(timeout))
             .await?;
         self.record_selector("add_text", css, Some(text));
         self.demo_highlight(css).await?;
@@ -1217,7 +1215,7 @@ impl BaseCase {
     /// Returns the errors of [`property`](Self::property) or
     /// [`attribute`](Self::attribute).
     pub async fn value(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
     ) -> Result<String, SeleniumBaseError> {
         self.value_inner(&selector.into(), None).await
@@ -1230,7 +1228,7 @@ impl BaseCase {
     ///
     /// As [`value`](Self::value).
     pub async fn value_with_timeout(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         timeout: Duration,
     ) -> Result<String, SeleniumBaseError> {
@@ -1238,13 +1236,13 @@ impl BaseCase {
     }
 
     async fn value_inner(
-        &mut self,
+        &self,
         css: &Selector,
         timeout: Option<Duration>,
     ) -> Result<String, SeleniumBaseError> {
         let selector = shadow_find::checked(css)?;
         let element = if timeout.is_some() {
-            self.await_element_within(css, Ready::Present, self.wait_secs(timeout))
+            self.await_element_within(css, Ready::Present, self.wait_duration(timeout))
                 .await?
         } else {
             self.session.find(selector).await?
@@ -1290,20 +1288,23 @@ impl BaseCase {
         Ok(())
     }
 
-    /// Executes the `wait_for_and_accept_alert` action.
+    /// Waits up to `timeout` for a JavaScript alert and accepts it.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
-    /// seconds, or the driver error when accepting the alert.
-    pub async fn wait_for_and_accept_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`,
+    /// or the driver error when accepting the alert.
+    pub async fn wait_for_and_accept_alert(
+        &self,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
         let start = tokio::time::Instant::now();
-        let timeout_dur = Duration::from_secs(timeout);
+        let timeout_dur = self.effective_timeout(timeout);
         loop {
             if start.elapsed() > timeout_dur {
                 return Err(SeleniumBaseError::wait_timeout(
-                    format!("Alert not present after {} seconds", timeout),
-                    None,
+                    format!("Alert not present after {}", format_timeout_short(timeout_dur)),
+                    Some(timeout_dur),
                 ));
             }
             if self.session.alert_text().await.is_ok() {
@@ -1315,21 +1316,24 @@ impl BaseCase {
         }
     }
 
-    /// Executes the `wait_for_and_dismiss_alert` action.
+    /// Waits up to `timeout` for a JavaScript alert and dismisses it.
     ///
     /// # Errors
     ///
-    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`
-    /// seconds, or the driver error when dismissing the alert.
-    pub async fn wait_for_and_dismiss_alert(&self, timeout: u64) -> Result<(), SeleniumBaseError> {
+    /// Returns [`ErrorKind::WaitTimeout`] if no alert appears within `timeout`,
+    /// or the driver error when dismissing the alert.
+    pub async fn wait_for_and_dismiss_alert(
+        &self,
+        timeout: Duration,
+    ) -> Result<(), SeleniumBaseError> {
         const ALERT_POLL_INTERVAL: Duration = Duration::from_millis(50);
         let start = tokio::time::Instant::now();
-        let timeout_dur = Duration::from_secs(timeout);
+        let timeout_dur = self.effective_timeout(timeout);
         loop {
             if start.elapsed() > timeout_dur {
                 return Err(SeleniumBaseError::wait_timeout(
-                    format!("Alert not present after {} seconds", timeout),
-                    None,
+                    format!("Alert not present after {}", format_timeout_short(timeout_dur)),
+                    Some(timeout_dur),
                 ));
             }
             if self.session.alert_text().await.is_ok() {

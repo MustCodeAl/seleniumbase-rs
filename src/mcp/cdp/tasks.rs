@@ -275,7 +275,8 @@ mod tests {
 
     #[test]
     fn a_plugin_the_operator_did_not_enable_is_refused_and_the_enabled_ones_are_named() {
-        let error = task_selection(&operator(), "crawler", None).unwrap_err();
+        let error =
+            task_selection(&operator(), "crawler", None).expect_err("task selection should fail");
 
         let ToolError::Refused(reason) = &error else {
             panic!("expected a refusal, got {error:?}");
@@ -283,33 +284,38 @@ mod tests {
         assert!(reason.contains("`crawler` is not enabled"), "{reason}");
         assert!(reason.contains("enabled: shield, crx"), "{reason}");
 
-        let none = task_selection(&PluginSelection::new(), "crawler", None).unwrap_err();
+        let none = task_selection(&PluginSelection::new(), "crawler", None)
+            .expect_err("task selection should fail");
         assert!(none.to_string().contains("enabled: none"), "{none}");
     }
 
     #[test]
     fn without_a_list_the_task_runs_with_all_the_operators_plugins_and_options() {
-        let chosen = task_selection(&operator(), "crx", None).unwrap();
+        let chosen =
+            task_selection(&operator(), "crx", None).expect("task selection should succeed");
 
         assert_eq!(chosen, operator());
     }
 
     #[test]
     fn a_list_picks_a_subset_with_the_operators_options_and_the_task_plugin_first() {
-        let chosen = task_selection(&operator(), "crx", Some(" shield, ,crx")).unwrap();
+        let chosen = task_selection(&operator(), "crx", Some(" shield, ,crx"))
+            .expect("task selection should succeed");
 
         assert_eq!(chosen.enabled(), ["crx", "shield"]);
         assert_eq!(
             chosen.options_of("shield"),
             Some(&json!({ "level": "strict" }))
         );
-        let alone = task_selection(&operator(), "shield", Some("")).unwrap();
+        let alone =
+            task_selection(&operator(), "shield", Some("")).expect("task selection should succeed");
         assert_eq!(alone.enabled(), ["shield"]);
     }
 
     #[test]
     fn a_list_cannot_add_a_plugin_the_operator_did_not_enable() {
-        let error = task_selection(&operator(), "crx", Some("shield,tor")).unwrap_err();
+        let error = task_selection(&operator(), "crx", Some("shield,tor"))
+            .expect_err("task selection should fail");
 
         assert!(
             matches!(&error, ToolError::InvalidArgument { name, .. } if name == "plugins"),
@@ -325,10 +331,12 @@ mod tests {
     fn the_results_are_counted_kept_up_to_a_limit_and_reported_in_order() {
         let (reported, mut counts) = tokio::sync::mpsc::channel(PROGRESS_CHANNEL_CAPACITY);
         let records = TaskRecords::new(reported);
-        let total = u32::try_from(MAX_TASK_RECORDS + 5).unwrap();
+        let total = u32::try_from(MAX_TASK_RECORDS + 5).expect("convert value");
 
         for index in 0..total {
-            records.record(&json!({ "index": index })).unwrap();
+            records
+                .record(&json!({ "index": index }))
+                .expect("record entry");
         }
         let (kept, count) = records.finish();
 
@@ -349,10 +357,12 @@ mod tests {
 
         records
             .record(&json!({ "text": "x".repeat(MAX_RECORD_TEXT * 3) }))
-            .unwrap();
+            .expect("record entry");
         let (kept, _) = records.finish();
 
-        let text = kept[0]["text"].as_str().unwrap();
+        let text = kept[0]["text"]
+            .as_str()
+            .expect("JSON value should be a string");
         assert!(text.len() < MAX_RECORD_TEXT * 2, "{} bytes", text.len());
     }
 }

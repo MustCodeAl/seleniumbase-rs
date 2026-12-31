@@ -27,7 +27,7 @@ fn text(bytes: &[u8]) -> String {
 
 #[test]
 fn both_commands_are_listed_and_describe_their_options() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     for command in ["grid-hub", "grid-node"] {
         let out = sbrs(state.path(), &[command, "--help"]);
         assert!(out.status.success(), "{command}: {}", text(&out.stderr));
@@ -40,7 +40,7 @@ fn both_commands_are_listed_and_describe_their_options() {
 
 #[test]
 fn starting_without_a_jar_fails_and_says_nothing_is_downloaded() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(state.path(), &["grid-hub", "start"]);
     assert!(!out.status.success());
     let error = text(&out.stderr);
@@ -53,7 +53,7 @@ fn starting_without_a_jar_fails_and_says_nothing_is_downloaded() {
 
 #[test]
 fn a_jar_that_does_not_exist_is_refused() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(
         state.path(),
         &["grid-hub", "start", "--jar", "/definitely/not/here.jar"],
@@ -68,7 +68,7 @@ fn a_jar_that_does_not_exist_is_refused() {
 
 #[test]
 fn nothing_is_running_when_nothing_was_started() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     let stop = sbrs(state.path(), &["grid-node", "stop"]);
     assert!(stop.status.success(), "{}", text(&stop.stderr));
     assert!(
@@ -87,7 +87,7 @@ fn nothing_is_running_when_nothing_was_started() {
 
 #[test]
 fn the_help_uses_the_python_names_for_verbose_and_the_idle_timeout() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     for command in ["grid-hub", "grid-node"] {
         let out = sbrs(state.path(), &[command, "--help"]);
         assert!(out.status.success(), "{command}: {}", text(&out.stderr));
@@ -106,7 +106,7 @@ fn the_help_uses_the_python_names_for_verbose_and_the_idle_timeout() {
 
 #[test]
 fn the_python_spellings_grid_hub_and_grid_node_are_the_same_commands() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     for command in ["grid_hub", "grid_node"] {
         let status = sbrs(state.path(), &[command, "status"]);
         assert!(
@@ -124,7 +124,7 @@ fn the_python_spellings_grid_hub_and_grid_node_are_the_same_commands() {
 
 #[test]
 fn verbose_and_timeout_are_accepted_before_the_jar_is_looked_for() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     for flags in [
         &["-v", "--timeout", "30"][..],
         &["--verbose", "--timeout=30"],
@@ -150,7 +150,7 @@ fn verbose_and_timeout_are_accepted_before_the_jar_is_looked_for() {
 
 #[test]
 fn the_earlier_long_names_and_a_timeout_that_is_not_a_number_are_usage_errors() {
-    let state = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().expect("create temp directory");
     for args in [
         &["grid-hub", "start", "--grid-verbose"][..],
         &["grid-node", "start", "--session-timeout", "30"],

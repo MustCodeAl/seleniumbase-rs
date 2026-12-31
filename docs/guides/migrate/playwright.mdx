@@ -169,7 +169,7 @@ let title = page.title().await?;
 | `mouse.click(x, y)`, `mouse.down()`, `mouse.up()`, `mouse.wheel(dx, dy)` | `page.mouse().click(Point::new(x, y))` (`{ button: 'right' }` is `right_click`, `{ clickCount: 2 }` `double_click`), `page.mouse().down(pt, Button::Left)`, `up(pt, Button::Left)`, `wheel(pt, dx, dy)` |
 | `clock.install()`, `pauseAt`/`setFixedTime`, `pause`, `fastForward`/`runFor`, `resume` | `page.clock().install(...)`, `.pause_at(ms)`, `.pause()`, `.fast_forward(...)`, `.resume()` (`VirtualClock`) |
 | `addScriptTag({ url \| content \| path })`, `addStyleTag(...)` | `page.add_script_tag(TagSource::url(...) \| TagSource::content(...))`, `page.add_style_tag(...)` |
-| `emulateMedia`, `emulateMediaFeatures`, `emulateTimezone`, `setOfflineMode`, `setGeolocation` | `page.emulation().color_scheme(ColorScheme::...)`, `.timezone(id)`, `.offline(bool)`, `.geolocation(lat, lon, acc)` (`Emulation`) |
+| `emulateMedia`, `emulateMediaFeatures`, `emulateTimezone`, `setOfflineMode`, `setGeolocation` | `page.emulation().color_scheme(ColorScheme::...)`, `.timezone(id)`, `.go_offline()` / `.go_online()` / `.set_network_state(NetworkState::...)`, `.geolocation(lat, lon, acc)` (`Emulation`) |
 | `routeFromHAR(path, ...)` | `page.replay_har_file(path, ...)` (`HarReplayer`) |
 | `setDefaultTimeout(ms)` | `let page = page.with_timeout(...)` |
 

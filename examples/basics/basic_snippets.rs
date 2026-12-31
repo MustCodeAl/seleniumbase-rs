@@ -20,6 +20,8 @@
 mod local_site;
 
 use local_site::{DEMO_PATH, Site};
+use std::time::Duration;
+
 use seleniumbase_rs::{BaseCase, BrowserConfig, Result, tokio};
 
 #[tokio::main]
@@ -89,6 +91,6 @@ async fn run_js_cookies_and_artifacts(sb: &mut BaseCase) -> Result<()> {
 async fn handle_alert(sb: &mut BaseCase) -> Result<()> {
     // The page raises the alert a moment after the click, so wait for it.
     sb.click("#alertButton").await?;
-    sb.wait_for_and_accept_alert(5).await?;
+    sb.wait_for_and_accept_alert(Duration::from_secs(5)).await?;
     Ok(())
 }

@@ -498,7 +498,7 @@ RUN mkdir -p src/bin tools ./examples/ \\
 RUN touch src/never_counted.rs
 ";
 
-    let skeleton = skeleton(dockerfile).unwrap();
+    let skeleton = skeleton(dockerfile).expect("skeleton should succeed");
 
     assert_eq!(
         skeleton
@@ -548,7 +548,7 @@ fn a_target_in_a_folder_that_is_never_made_is_caught() {
 fn mkdir_without_p_makes_only_the_folder_it_names() {
     let dockerfile = "COPY Cargo.toml ./\nRUN mkdir src/bin && touch src/bin/other.rs\n";
 
-    let skeleton = skeleton(dockerfile).unwrap();
+    let skeleton = skeleton(dockerfile).expect("skeleton should succeed");
 
     assert!(skeleton.folders.contains("src/bin"));
     assert!(!skeleton.folders.contains("src"));

@@ -420,7 +420,7 @@ fn sb_plugins_replaces_the_names_of_the_file_and_keeps_the_options_of_the_rest()
 fn a_refused_variable_names_its_variable_and_its_flag() {
     let error = Settings::default()
         .apply_options(&[("SB_HEADLESS", "maybe".to_owned())])
-        .unwrap_err()
+        .expect_err("apply options should fail")
         .to_string();
     assert!(
         error.contains("SB_HEADLESS (--headless): cannot parse bool: maybe"),
@@ -428,7 +428,7 @@ fn a_refused_variable_names_its_variable_and_its_flag() {
     );
     let error = Settings::default()
         .apply_options(&[("SB_TIMEOUT", "soon".to_owned())])
-        .unwrap_err()
+        .expect_err("apply options should fail")
         .to_string();
     assert!(error.contains("SB_TIMEOUT: "), "{error}");
 }
@@ -439,15 +439,17 @@ fn a_refused_file_value_a_typo_and_a_repeated_key_have_their_texts() {
     let toml = |content: &str| file_with(dir.path(), "sbase_config.toml", content);
 
     let error = Settings::from_file(toml("headless = \"maybe\"\n"))
-        .unwrap_err()
+        .expect_err("Settings::from_file should fail")
         .to_string();
     assert!(error.contains("failed to parse TOML settings"), "{error}");
     let json = file_with(dir.path(), "settings.json", r#"{"headless": "maybe"}"#);
-    let error = Settings::from_file(json).unwrap_err().to_string();
+    let error = Settings::from_file(json)
+        .expect_err("Settings::from_file should fail")
+        .to_string();
     assert!(error.contains("failed to parse settings"), "{error}");
 
     let error = Settings::from_file(toml("blok_images = true\n"))
-        .unwrap_err()
+        .expect_err("Settings::from_file should fail")
         .to_string();
     assert!(
         error.contains(
@@ -457,7 +459,7 @@ fn a_refused_file_value_a_typo_and_a_repeated_key_have_their_texts() {
     );
 
     let error = Settings::from_file(toml("dark = true\ndark_mode = true\n"))
-        .unwrap_err()
+        .expect_err("Settings::from_file should fail")
         .to_string();
     assert!(
         error.contains(
@@ -672,14 +674,14 @@ fn the_run_group_is_read_flat_or_in_its_table() {
     );
 
     let twice = read("twice.toml", "demo = true\n[run]\ndemo_mode = true\n")
-        .unwrap_err()
+        .expect_err("read should fail")
         .to_string();
     assert!(
         twice.contains("\"demo\" and \"[run] demo_mode\" are the same setting (run.demo_mode)"),
         "{twice}"
     );
     let unknown = read("unknown.toml", "[run]\nnosuch = 1\n")
-        .unwrap_err()
+        .expect_err("read should fail")
         .to_string();
     assert!(
         unknown.contains("unknown setting \"nosuch\" in the [run] table"),
@@ -738,7 +740,7 @@ fn the_test_table_still_reads_the_report_keys_it_held() {
         "twice.toml",
         "[test]\nhtml = \"a.html\"\n[report]\nhtml = \"b.html\"\n",
     ))
-    .unwrap_err()
+    .expect_err("Settings::from_file should fail")
     .to_string();
     assert!(
         twice.contains(
@@ -749,7 +751,7 @@ fn the_test_table_still_reads_the_report_keys_it_held() {
 
     // A report key is no key of the other tables.
     let misplaced = Settings::from_file(toml("misplaced.toml", "[report]\nsbdb = true\n"))
-        .unwrap_err()
+        .expect_err("Settings::from_file should fail")
         .to_string();
     assert!(
         misplaced.contains("unknown setting \"sbdb\" in the [report] table"),
@@ -762,7 +764,9 @@ fn the_test_table_still_reads_the_report_keys_it_held() {
 fn finding_2_a_typo_in_the_test_table_is_refused() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = file_with(dir.path(), "sbase_config.toml", "[test]\nrerun = 2\n");
-    let error = Settings::from_file(path).unwrap_err().to_string();
+    let error = Settings::from_file(path)
+        .expect_err("Settings::from_file should fail")
+        .to_string();
     assert!(
         error.contains("unknown setting \"rerun\" in the [test] table of sbase_config.toml"),
         "{error}"
@@ -1056,7 +1060,9 @@ fn finding_11_a_settings_file_cannot_name_the_settings_file() {
             "sbase_config.toml",
             &format!("{key} = \"other.toml\"\n"),
         );
-        let error = Settings::from_file(path).unwrap_err().to_string();
+        let error = Settings::from_file(path)
+            .expect_err("Settings::from_file should fail")
+            .to_string();
         assert!(
             error.contains(&format!("\"{key}\" names the settings file")),
             "{error}"

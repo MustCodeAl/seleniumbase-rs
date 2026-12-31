@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn a_status_is_a_lower_case_word_in_json_and_an_upper_case_one_on_a_page() {
         assert_eq!(
-            serde_json::to_string(&TestStatus::Unreported).unwrap(),
+            serde_json::to_string(&TestStatus::Unreported).expect("serialize JSON to string"),
             "\"unreported\""
         );
         assert_eq!(TestStatus::Passed.to_string(), "passed");
@@ -582,11 +582,11 @@ mod tests {
             )
         }];
 
-        let json = render_json_report(&rows).unwrap();
-        let back: Vec<TestResult> = serde_json::from_str(&json).unwrap();
+        let json = render_json_report(&rows).expect("render json report should succeed");
+        let back: Vec<TestResult> = serde_json::from_str(&json).expect("parse JSON string");
 
         assert_eq!(back, rows);
-        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse JSON string");
         assert_eq!(value[0]["failure"]["kind"], "assertion_failed");
         assert_eq!(value[0]["log_dir"], "latest_logs/checkout");
         assert!(
@@ -597,14 +597,14 @@ mod tests {
 
     #[test]
     fn the_json_report_keeps_its_shape() {
-        let json = render_json_report(&mixed()).unwrap();
+        let json = render_json_report(&mixed()).expect("render json report should succeed");
 
-        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let rows = value.as_array().unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse JSON string");
+        let rows = value.as_array().expect("JSON value should be an array");
         assert_eq!(rows.len(), 3);
         let mut keys: Vec<&str> = rows[1]
             .as_object()
-            .unwrap()
+            .expect("JSON value should be an object")
             .keys()
             .map(String::as_str)
             .collect();
@@ -612,43 +612,57 @@ mod tests {
         assert_eq!(keys, ["duration_secs", "message", "name", "status"]);
         assert_eq!(rows[1]["name"], "checkout");
         assert_eq!(rows[1]["status"], "failed");
-        let back: Vec<TestResult> = serde_json::from_str(&json).unwrap();
+        let back: Vec<TestResult> = serde_json::from_str(&json).expect("parse JSON string");
         assert_eq!(back, mixed());
     }
 
     #[test]
     fn an_empty_json_report_is_an_empty_array() {
-        assert_eq!(render_json_report(&[]).unwrap(), "[]");
+        assert_eq!(
+            render_json_report(&[]).expect("render json report should succeed"),
+            "[]"
+        );
     }
 
     #[test]
     fn written_reports_replace_the_old_file_and_leave_nothing_behind() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let json = dir.path().join("report.json");
-        std::fs::write(&json, "old").unwrap();
+        std::fs::write(&json, "old").expect("write test file");
 
-        write_json_report(&json, &mixed()).unwrap();
-        write_json_report(&json, &mixed()[..1]).unwrap();
+        write_json_report(&json, &mixed()).expect("write json report should succeed");
+        write_json_report(&json, &mixed()[..1]).expect("write json report should succeed");
 
         let rows: Vec<TestResult> =
-            serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(&json).expect("read file to string"))
+                .expect("parse JSON string");
         assert_eq!(rows.len(), 1, "the second write replaced the first");
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            1
+        );
     }
 
     #[test]
     fn a_report_that_cannot_be_written_is_an_error_and_leaves_no_temp_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing_parent = dir.path().join("no-such-dir").join("report.json");
 
         assert!(write_json_report(&missing_parent, &mixed()).is_err());
         assert!(write_atomically(&dir.path().join(".."), b"x").is_err());
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[test]
     fn a_path_with_no_file_name_is_refused() {
-        let error = write_json_report("/", &mixed()).unwrap_err();
+        let error = write_json_report("/", &mixed()).expect_err("write json report should fail");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(
             error.to_string().contains("does not name a file"),
@@ -658,21 +672,28 @@ mod tests {
 
     #[tokio::test]
     async fn the_async_writer_matches_the_blocking_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let json = dir.path().join("r.json");
 
-        write_json_report_async(&json, &mixed()).await.unwrap();
+        write_json_report_async(&json, &mixed())
+            .await
+            .expect("write json report async should succeed");
 
         assert_eq!(
-            std::fs::read_to_string(&json).unwrap(),
-            render_json_report(&mixed()).unwrap()
+            std::fs::read_to_string(&json).expect("read file to string"),
+            render_json_report(&mixed()).expect("render json report should succeed")
         );
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn an_async_report_that_cannot_be_written_is_an_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing_parent = dir.path().join("no-such-dir").join("report.json");
 
         assert!(
@@ -680,6 +701,11 @@ mod tests {
                 .await
                 .is_err()
         );
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 }

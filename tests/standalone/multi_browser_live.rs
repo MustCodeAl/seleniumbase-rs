@@ -24,21 +24,26 @@ async fn multi_browser_live_smoke_skips_absent_browsers() {
             .headless(true)
             .executable_path(binary)
             .build()
-            .unwrap();
-        let browser = CdpBrowser::launch(opts).await.unwrap();
-        let page = browser.default_page().await.unwrap();
-        page.goto("about:blank").await.unwrap();
-        browser.close().await.unwrap();
+            .expect("build instance");
+        let browser = CdpBrowser::launch(opts).await.expect("launch instance");
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
+        page.goto("about:blank").await.expect("goto should succeed");
+        browser.close().await.expect("close handle");
     }
 
     if binaries::locate(Browser::Firefox).is_some() {
         let ff = FirefoxBidiBrowser::launch(FirefoxBidiOptions::builder().headless(true).build())
             .await
-            .unwrap();
+            .expect("launch instance");
         if let Some(ctx) = ff.default_context().map(str::to_owned) {
-            ff.navigate(&ctx, "about:blank").await.unwrap();
+            ff.navigate(&ctx, "about:blank")
+                .await
+                .expect("navigate page");
         }
-        ff.close().await.unwrap();
+        ff.close().await.expect("close handle");
     } else {
         eprintln!("skipping Firefox BiDi: Firefox binary not installed");
     }

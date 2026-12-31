@@ -6,7 +6,7 @@ description: "Switch windows, tabs and frames, and drive several browsers."
 
 <Visibility for="agents">
 
-Summary for AI exports (Windows, frames and drivers): Switch windows, tabs and frames, and drive several browsers. Topics covered: Windows, frames, and multiple drivers. Key APIs/items on this page: `BaseCase`, `switch_to_default_content()`, `switch_to_parent_frame()`, `set_content_to_default()`, `set_content_to_frame`, `set_content_to_parent()`, `switch_to_new_window()`, `switch_to_newest_window()`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Windows, frames and drivers): Switch windows, tabs and frames, and drive several browsers. Topics covered: Windows, frames, and multiple drivers. Key APIs/items on this page: `BaseCase`, `switch_to_default_content()`, `switch_to_parent_frame()`, `set_content_to_default()`, `set_content_to_frame`, `set_content_to_parent()`, `switch_to_new_window()`, `switch_to_newest_window()`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -38,8 +38,10 @@ Methods are listed as `name(arguments)`, called on a `BaseCase` as `sb.name(...)
 | `set_window_size(w, h)` | Resizes window. |
 | `set_window_position(x, y)` | Moves window. |
 | `set_window_rect(x, y, w, h)` | Sets position and size. |
-| `window_rect()` | Returns `(x, y, width, height)`. |
-| `screen_rect()` | Returns `(width, height)`. |
+| `window_rect()` | Returns typed `WindowRect` (`x`, `y`, `width`, `height`, plus `.size()` and `.position()`). |
+| `window_size()` | Returns typed `WindowSize` (`width`, `height`). |
+| `window_position()` | Returns typed `WindowPosition` (`x`, `y`). |
+| `screen_rect()` | Returns typed `ScreenRect` (`width`, `height`, `avail_width`, `avail_height`, `avail_left`, `avail_top`, `color_depth`, `pixel_depth`). |
 | `new_driver()` / `new_driver_with(config)` | Opens a new browser with the current configuration (or `config`), makes it active and returns its `DriverId`. The browser that was active stays open. |
 | `switch_to_driver(id)` | Makes the browser `id` the active one. Repeating the call changes nothing. An id that does not exist or was quit returns `InvalidConfig` and changes nothing. |
 | `switch_to_default_driver()` | Makes the browser the case started with (`DriverId::DEFAULT`) the active one, however many others were opened. |

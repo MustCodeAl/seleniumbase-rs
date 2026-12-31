@@ -240,12 +240,12 @@ mod tests {
     }
 
     fn read(path: &Path) -> String {
-        std::fs::read_to_string(path).unwrap()
+        std::fs::read_to_string(path).expect("read file to string")
     }
 
     #[tokio::test]
     async fn a_failure_leaves_the_screenshot_the_source_and_the_info() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let taken = take_failure(
             logs.path(),
             &subject("login.valid_login"),
@@ -261,7 +261,7 @@ mod tests {
             Some("https://example.com/login")
         );
         assert_eq!(
-            std::fs::read(folder.join(SCREENSHOT_FILE)).unwrap(),
+            std::fs::read(folder.join(SCREENSHOT_FILE)).expect("read file bytes"),
             b"\x89PNG-bytes"
         );
         let source = read(&folder.join(PAGE_SOURCE_FILE));
@@ -290,7 +290,7 @@ mod tests {
 
     #[tokio::test]
     async fn no_screenshot_leaves_out_the_png_only() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let taken = take_failure(
             logs.path(),
             &subject("t"),
@@ -308,7 +308,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_page_that_cannot_answer_still_leaves_what_could_be_taken() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let page = FakePage {
             url: Err("tab gone"),
             png: Err("tab gone"),
@@ -325,7 +325,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_pass_leaves_the_screenshot_and_the_source_but_no_info() {
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let taken = take_pass(logs.path(), &subject("t"), &FakePage::working()).await;
         let folder = logs.path().join("t");
         assert!(folder.join(SCREENSHOT_FILE).is_file());

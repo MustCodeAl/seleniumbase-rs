@@ -292,6 +292,8 @@ mod tests {
         assert!(!expression.contains("// @include selector_core.js"));
         assert!(expression.contains("function sbRoleOf("));
         assert!(expression.contains("function sbLooksGenerated("));
+        assert!(expression.contains("var INTERACTIVE_ROLES = SB_INTERACTIVE_ROLES;"));
+        assert!(expression.contains("var textOfIds = sbTextOfIds;"));
         assert!(expression.ends_with("})(\"state\", {\"raw\":\"a\\\"b\"})"));
     }
 }

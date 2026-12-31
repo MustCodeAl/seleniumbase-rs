@@ -98,7 +98,7 @@ impl private::TargetAttachment for BaseCase {
                 target_id: self.current_window_handle().await.ok(),
                 url: self.current_url().await.ok(),
             },
-            timeout: Duration::from_secs(self.timeout_secs()),
+            timeout: self.timeout(),
         })
     }
 }

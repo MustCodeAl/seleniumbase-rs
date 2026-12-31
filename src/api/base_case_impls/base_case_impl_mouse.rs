@@ -91,8 +91,8 @@ impl BaseCase {
     scroll: bool,) -> Result<(), SeleniumBaseError> { if number == 0 {
         return Err(SeleniumBaseError::invalid_config("number counts from 1, as in Python (got 0)".to_owned()));
     }
-    let seconds = self.wait_secs(timeout);
-    self.await_ready_within(selector, Ready::Present, seconds)
+    let wait = self.wait_duration(timeout);
+    self.await_ready_within(selector, Ready::Present, wait)
         .await?;
     let visible = self.find_visible_elements(selector).await?;
     let Some(element) = visible.get(number - 1) else {
@@ -111,9 +111,9 @@ impl BaseCase {
     arrow: Arrow, selector: &Selector, times: u32,) -> Result<(), SeleniumBaseError> { if times < 1 {
         return Ok(());
     }
-    let seconds = self.wait_secs(None);
+    let wait = self.wait_duration(None);
     let element = self
-        .await_element_within(selector, Ready::Present, seconds)
+        .await_element_within(selector, Ready::Present, wait)
         .await?;
     self.demo_highlight(selector).await?;
     if !self.run_settings.demo_mode() && !self.run_settings.slow_mode() {
@@ -137,7 +137,7 @@ impl BaseCase {
     /// The work of [`hover_and_double_click`](Self::hover_and_double_click) and
     /// [`hover_and_js_click`](Self::hover_and_js_click).
     pub(crate) async fn run_hover_and_click(&mut self, hover_selector: &Selector, click_selector: &Selector, kind: HoverClick,
-    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let wait = Duration::from_secs(self.wait_secs(timeout));
+    timeout: Option<Duration>,) -> Result<(), SeleniumBaseError> { let wait = self.wait_duration(timeout);
     self.hover_with_timeout(hover_selector.clone(), wait).await?;
     match kind {
         HoverClick::Double => {
@@ -147,7 +147,7 @@ impl BaseCase {
         HoverClick::Js => {
             let selector = shadow_find::checked(click_selector)?;
             let element = self
-                .await_element_within(click_selector, Ready::Visible, wait.as_secs())
+                .await_element_within(click_selector, Ready::Visible, wait)
                 .await?;
             self.record_selector("js_click", click_selector, None);
             self.demo_highlight(click_selector).await?;

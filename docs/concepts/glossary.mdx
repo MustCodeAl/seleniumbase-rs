@@ -117,7 +117,7 @@ See [TLS Server and MitmProxy](/stealth/advanced/network/mitm-proxy).
 
 <Badge color="red">Network</Badge>
 
-An HTTPS response header (`Alt-Svc: h3=":443"; ma=86400`, or `Alt-Svc: clear`) through which an origin advertises an alternative transport such as HTTP/3 over QUIC. In `seleniumbase-rs-stealth`, `HttpSessionOptions::http3_alt_svc(true)` enables same-host upgrades with per-origin negative cooldowns when UDP is blocked, falling back to HTTP/2.
+An HTTPS response header (`Alt-Svc: h3=":443"; ma=86400`, or `Alt-Svc: clear`) through which an origin advertises an alternative transport such as HTTP/3 over QUIC. In `seleniumbase-rs-stealth`, `HttpSessionOptions::http3(Http3Policy::Auto)` (the default) enables same-host upgrades with per-origin negative cooldowns when UDP is blocked, falling back to HTTP/2.
 
 See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic#alt-svc-discovery-rfc-7838-and-negative-cooldown).
 
@@ -974,7 +974,7 @@ See [Cookies, Identity and Challenges](/stealth/advanced/session/identity#identi
 
 <Badge color="red">Network</Badge>
 
-Making a client send the same TLS handshake, HTTP/2 start and headers as a [measured](#measured-profile) browser, so a site sees that browser's [wire fingerprint](#wire-fingerprint). `seleniumbase-rs-stealth`'s `network::wire` layer does it with a wreq client across 14 measured profiles (Chrome, Edge, Brave, Opera, Firefox, and Safari).
+Making a client send the same TLS handshake, HTTP/2 start, HTTP/3 negotiation, and headers as a [measured](#measured-profile) browser, so a site sees that browser's [wire fingerprint](#wire-fingerprint). `seleniumbase-rs-stealth`'s `network::wire` layer does this through `WireFormat` and `WireClient` over BoringSSL across 14 measured profiles (Chrome, Edge, Brave, Opera, Firefox, and Safari).
 
 See [Wire Formats and Impersonation](/stealth/advanced/network/wire-formats#an-impersonating-client).
 
@@ -1278,7 +1278,7 @@ See [Fingerprint & Stealth Profiles](/stealth/client/evasions#native-level-cdp-s
 
 <Badge color="purple">Stealth</Badge>
 
-The shaping and rewriting of network-level protocols and framing—specifically TLS `ClientHello` extensions, cipher suites, and GREASE permutation, HTTP/2 `SETTINGS` and `WINDOW_UPDATE` frames, HTTP/3 QUIC transport parameters, header casing, and loopback MitM proxy interception—so that an automated client's wire fingerprints match those of a real target browser.
+The shaping and rewriting of network-level protocols and framing (TLS `ClientHello` extensions, cipher suites, and GREASE permutation, HTTP/2 `SETTINGS` and `WINDOW_UPDATE` frames, HTTP/3 QUIC transport parameters, header casing, and loopback MITM proxy interception) so that an automated client's wire fingerprints match a real target browser.
 
 See [Network patching and wire-level impersonation](/concepts/network-patching) and [Network Patching](/stealth/advanced/network/wire-formats).
 
@@ -1482,7 +1482,7 @@ See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic#http-3-frames-and-qpack)
 
 <Badge color="red">Network</Badge>
 
-The UDP-based transport that carries HTTP/3, combining stream multiplexing and TLS 1.3 into one handshake. A [StealthPolicy](#stealthpolicy) can force it off (`--disable-quic`), force it on (`--enable-quic`), or leave it to Chrome, while `seleniumbase-rs-stealth` isolates its HTTP/3 client inside `sbrs-h3d`.
+The UDP-based transport that carries HTTP/3, combining stream multiplexing and TLS 1.3 into one handshake. A [StealthPolicy](#stealthpolicy) controls browser QUIC flags through `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), while `seleniumbase-rs-stealth` runs unified in-process HTTP/1.1, HTTP/2, and HTTP/3 in `WireClient` and optional loopback QUIC MITM in `MitmProxy` (`QuicMitmPolicy`) behind the `network` feature.
 
 See [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic) and [Fingerprint & Stealth Profiles](/stealth/identity/policies).
 
@@ -1710,7 +1710,7 @@ See [Deployment](/guides/production/deployment#selenium-grid).
 
 <Badge color="purple">Stealth</Badge>
 
-The companion crate organized into four layers: `identity` (fingerprints, profiles, coherence audits), `client` (JS evasion providers, `StealthLayer`, engine extensions), `network` (wire specs, TLS/HTTP/2/HTTP/3 impersonation, [MitmProxy](#mitmproxy)), and `session` ([CdpSession](#cdpsession), [HttpSession](#httpsession), [HybridSession](#hybridsession), challenge detection, cookie jar, ledger), plus the standalone `h3d/` HTTP/3 binary.
+The companion crate (`v0.20.0`) organized into four layers with curated `prelude::*` and `advanced::*` namespaces: `identity` (`Fingerprint`, `BrowserBrand`, `Spoof`, `StealthPolicy`, `Http3Policy`, `UserAgentInfo::parse`, coherence audits), `client` (`StealthLayer`, `StealthScriptBundle`, 32-pass `EvasionRegistry`, unified `with_stealth` and `apply_stealth` extensions), `network` (wire specs, unified BoringSSL `WireFormat`/`WireClient` HTTP/1.1+2+3 transport, [MitmProxy](#mitmproxy) with `QuicMitmPolicy` and `NetworkAccess`), and `session` (`StealthSession` front door with `EscalationMode`, [CdpSession](#cdpsession), [HttpSession](#httpsession), [HybridSession](#hybridsession), challenge detection via `antibot-detector::challenge`, cookie jar, and ledger).
 
 See [Stealth Scraping](/stealth/session/overview).
 

@@ -527,7 +527,8 @@ let config = BrowserConfig::builder().window_size(WindowSize::new(1920, 1080)).b
 
 // Inside the test:
 sb.set_window_size(1366, 768).await?;
-let (width, height) = sb.window_size().await?;
+let size = sb.window_size().await?;
+println!("{}x{}", size.width, size.height);
 ```
 
 </Tab>

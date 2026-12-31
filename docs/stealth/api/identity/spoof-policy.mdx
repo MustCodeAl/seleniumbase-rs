@@ -1,12 +1,12 @@
 ---
 title: "Spoof States, Policy & Settings"
 sidebarTitle: "Spoof, policy & settings"
-description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::{spoof, policy, settings}: Spoof<T>, StealthPolicy, CanvasNoise, AudioNoise, QuicMode, WebRtcPolicy, and all typed dimension structs."
+description: "Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::{spoof, policy, settings}: Spoof<T>, StealthPolicy, CanvasNoise, AudioNoise, Http3Policy, WebRtcPolicy, and all typed dimension structs."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Spoof States, Policy & Settings): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(spoof, policy, settings): Spoof&lt;T&gt;, StealthPolicy, CanvasNoise, AudioNoise, QuicMode, WebRtcPolicy, and all typed dimension structs. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Five-state wrapper (`identity::fingerprint::spoof`); Delivery & protection policy (`identity::fingerprint::policy`); Typed dimension settings (`identity::fingerprint::settings`). Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `seleniumbase_rs_stealth::identity`, `identity::fingerprint::spoof`, `Fingerprint`, `Default`, `Spoof::Natural`, `Spoof::Random`, `Specimen`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Spoof States, Policy & Settings): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint::(spoof, policy, settings): Spoof&lt;T&gt;, StealthPolicy, CanvasNoise, AudioNoise, unified Http3Policy, WebRtcPolicy, and all typed dimension structs. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Five-state wrapper (`identity::fingerprint::spoof`); Delivery & protection policy (`identity::fingerprint::policy`); Typed dimension settings (`identity::fingerprint::settings`). Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `Spoof`, `StealthPolicy`, `Http3Policy`, `CanvasNoise`, `AudioNoise`, `WebRtcPolicy`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), unified `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -70,17 +70,22 @@ assert!(mimicked.is_mimic());
   - `pub const fn density(self) -> u32` (`8` for `Low`, `1` otherwise)
 - **`AudioNoise`** (`#[non_exhaustive]`): `Natural` (`#[default]`), `Persistent` (seeded deterministic noise), `Random` (fresh noise per generated script).
   - `pub const fn adds_noise(self) -> bool`
-- **`QuicMode`** (`#[non_exhaustive]`, in `identity::fingerprint`): `Natural` (`#[default]`), `Disabled`, `Enabled`, `ForceHttp2`, `Auto`.
+- **`Http3Policy`** (`#[non_exhaustive]`, in `identity::fingerprint::policy`, re-exported at `identity`, `network`, and `prelude` with `network`): unifies HTTP/3 and QUIC behavior across browser launch flags and wire transport:
+  - `Http3Policy::Auto` (`#[default]`, serde alias `"Natural"`): discovers HTTP/3 via `Alt-Svc` / DNS `HTTPS` with HTTP/2 fallback; leaves browser QUIC default unchanged.
+  - `Http3Policy::Prefer` (serde alias `"Enabled"`): attempts HTTP/3 eagerly with HTTP/2 fallback; passes `--enable-quic` on browser launch.
+  - `Http3Policy::Force`: requires HTTP/3 without TCP fallback; passes `--enable-quic` on browser launch.
+  - `Http3Policy::Disabled` (serde alias `"ForceHttp2"`): TCP only (HTTP/2 or HTTP/1.1); passes `--disable-quic` on browser launch.
+  - Methods: `pub const fn allows_http3(self) -> bool`, `pub const fn is_forced(self) -> bool`.
 - **`WebRtcPolicy`** (`#[non_exhaustive]`, in `identity::fingerprint`): `DisableNonProxiedUdp` (`#[default]`), `PublicAndPrivateInterfaces`, `PublicInterfaceOnly` (converts `From`/`Into` `seleniumbase_rs::WebRtcPolicy`).
 
 ### `StealthPolicy` fields & presets
 
 | Constructor | Field defaults |
 |---|---|
-| `StealthPolicy::default()` | `native_tostring: true`, `open_shadow_roots: true`; all noise `Natural`; `webrtc_policy: None`; `quic: QuicMode::Natural`; all other flags `false`, lists empty. |
+| `StealthPolicy::default()` | `native_tostring: true`, `open_shadow_roots: true`; all noise `Natural`; `webrtc_policy: None`; `quic: Http3Policy::Auto`; all other flags `false`, lists empty. |
 | `StealthPolicy::balanced()` | Default + `webrtc_policy: Some(DisableNonProxiedUdp)`, `canvas_noise: Persistent`, `audio_noise: Persistent`, `chrome_runtime: true`, `headless_fixes: true`. |
 | `StealthPolicy::native_only()` | Default + `webrtc_policy: Some(DisableNonProxiedUdp)`, `native_spoofing: true` (CDP/launch args only; JS stubs and canvas/audio noise off). |
-| `StealthPolicy::max()` | `balanced()` + `grant_permissions: true`, `block_trackers: true`, `quic: QuicMode::Disabled`. |
+| `StealthPolicy::max()` | `balanced()` + `grant_permissions: true`, `block_trackers: true`, `quic: Http3Policy::Disabled`. |
 
 Public fields & matching fluent setters (`pub fn <field>(mut self, ...) -> Self`) on `StealthPolicy`:
 
@@ -97,7 +102,7 @@ Public fields & matching fluent setters (`pub fn <field>(mut self, ...) -> Self`
 | `block_trackers` | `bool` | Block tracker/fingerprinter domains listed in `blocked_trackers` or `default_tracker_hosts()`. |
 | `blocked_trackers` | `Vec<String>` | Custom blocked tracker domain list. |
 | `blocked_ports` | `Vec<u16>` | Loopback destination ports blocked in page context. |
-| `quic` | `QuicMode` | QUIC protocol launch flag behavior (`--disable-quic`, `--enable-quic`). |
+| `quic` | `Http3Policy` | QUIC / HTTP/3 policy (`Auto`, `Prefer`, `Force`, `Disabled`; serde aliases `"quic_mode"`, `"http3"`). |
 | `disable_csp` | `bool` | Bypass Content-Security-Policy for page execution context (`Page.setBypassCSP`). |
 | `open_shadow_roots` | `bool` | Force closed shadow roots open so automation can query them (`false` avoids detection risk). |
 
@@ -111,9 +116,9 @@ Every composite setting type converts from its natural tuple (`From<(A, B)>`) in
 |---|---|---|
 | `ScreenSize` | `pub width: u32`, `pub height: u32` (`From<(u32, u32)>`) | `pub const fn new(width: u32, height: u32) -> Self` |
 | `DynamicRange` | `Standard` (`#[default]`), `High` | `pub const fn media_value(self) -> &'static str` (`"standard"` / `"high"`) |
-| `ColorGamut` | `Srgb` (`#[default]`), `P3`, `Rec2020` | — |
+| `ColorGamut` | `Srgb` (`#[default]`), `P3`, `Rec2020` | None |
 | `ColorScheme` (`#[non_exhaustive]`) | `Light`, `Dark`, `NoPreference` | `pub const fn as_str(self) -> &'static str` |
-| `Contrast` | `NoPreference` (`#[default]`), `More`, `Less`, `Custom` | — |
+| `Contrast` | `NoPreference` (`#[default]`), `More`, `Less`, `Custom` | None |
 | `PointerType` | `Fine` (`#[default]`), `Coarse`, `None` | `pub const fn media_value(self) -> &'static str` (`"fine"` / `"coarse"` / `"none"`) |
 | `HoverType` | `Hover` (`#[default]`), `None` | `pub const fn media_value(self) -> &'static str` (`"hover"` / `"none"`) |
 | `MediaFeatures` | `color_gamut: ColorGamut`, `color_scheme: ColorScheme`, `reduced_motion: bool`, `reduced_transparency: bool`, `contrast: Contrast`, `forced_colors: bool`, `dynamic_range: DynamicRange`, `pointer: PointerType`, `hover: HoverType` | `pub const fn new(color_gamut: ColorGamut) -> Self` |

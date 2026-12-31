@@ -530,40 +530,49 @@ mod tests {
 
     #[test]
     fn playwright_engines() {
-        assert_eq!(playwright("#login").unwrap(), [css("#login")]);
-        assert_eq!(playwright("css=div > a").unwrap(), [css("div > a")]);
         assert_eq!(
-            playwright("xpath=//button").unwrap(),
+            playwright("#login").expect("playwright should succeed"),
+            [css("#login")]
+        );
+        assert_eq!(
+            playwright("css=div > a").expect("playwright should succeed"),
+            [css("div > a")]
+        );
+        assert_eq!(
+            playwright("xpath=//button").expect("playwright should succeed"),
             [Step::XPath("//button".into())]
         );
         assert_eq!(
-            playwright("//form//input").unwrap(),
+            playwright("//form//input").expect("playwright should succeed"),
             [Step::XPath("//form//input".into())]
         );
         assert_eq!(
-            playwright("text=Sign in").unwrap(),
+            playwright("text=Sign in").expect("playwright should succeed"),
             [Step::Text {
                 text: "Sign in".into(),
                 exact: false
             }]
         );
         assert_eq!(
-            playwright("text=\"Sign in\"").unwrap(),
+            playwright("text=\"Sign in\"").expect("playwright should succeed"),
             [Step::Text {
                 text: "Sign in".into(),
                 exact: true
             }]
         );
         assert_eq!(
-            playwright("'Sign in'").unwrap(),
+            playwright("'Sign in'").expect("playwright should succeed"),
             [Step::Text {
                 text: "Sign in".into(),
                 exact: true
             }]
         );
-        assert_eq!(playwright("id=main").unwrap(), [css("[id=\"main\"]")]);
         assert_eq!(
-            playwright("data-testid=place-order").unwrap(),
+            playwright("id=main").expect("playwright should succeed"),
+            [css("[id=\"main\"]")]
+        );
+        assert_eq!(
+            playwright("data-testid=place-order").expect("playwright should succeed"),
             [css("[data-testid=\"place-order\"]")]
         );
     }
@@ -571,7 +580,7 @@ mod tests {
     #[test]
     fn playwright_chains_and_positions() {
         assert_eq!(
-            playwright("form >> text=Go >> nth=1").unwrap(),
+            playwright("form >> text=Go >> nth=1").expect("playwright should succeed"),
             [
                 css("form"),
                 Step::Text {
@@ -581,10 +590,13 @@ mod tests {
                 Step::Nth(1)
             ]
         );
-        assert_eq!(playwright("li >> nth=-1").unwrap(), [css("li"), Step::Last]);
+        assert_eq!(
+            playwright("li >> nth=-1").expect("playwright should succeed"),
+            [css("li"), Step::Last]
+        );
         // `>>` inside quotes is text.
         assert_eq!(
-            playwright("text=\"a >> b\"").unwrap(),
+            playwright("text=\"a >> b\"").expect("playwright should succeed"),
             [Step::Text {
                 text: "a >> b".into(),
                 exact: true
@@ -595,11 +607,12 @@ mod tests {
     #[test]
     fn has_text_and_visible_become_steps() {
         assert_eq!(
-            playwright("button:has-text(\"Sign in\")").unwrap(),
+            playwright("button:has-text(\"Sign in\")").expect("playwright should succeed"),
             [css("button"), Step::HasText("Sign in".into())]
         );
         assert_eq!(
-            playwright("article:has-text('a'):has-text(b):visible").unwrap(),
+            playwright("article:has-text('a'):has-text(b):visible")
+                .expect("playwright should succeed"),
             [
                 css("article"),
                 Step::HasText("a".into()),
@@ -608,7 +621,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            playwright(":has-text(\"x\")").unwrap(),
+            playwright(":has-text(\"x\")").expect("playwright should succeed"),
             [css("*"), Step::HasText("x".into())]
         );
     }
@@ -630,7 +643,7 @@ mod tests {
     #[test]
     fn role_selectors() {
         assert_eq!(
-            playwright("role=button[name=\"Sign in\"]").unwrap(),
+            playwright("role=button[name=\"Sign in\"]").expect("playwright should succeed"),
             [Step::Role {
                 role: "button".into(),
                 name: Some("Sign in".into()),
@@ -638,7 +651,7 @@ mod tests {
             }]
         );
         assert_eq!(
-            playwright("role=link[name='About' s]").unwrap(),
+            playwright("role=link[name='About' s]").expect("playwright should succeed"),
             [Step::Role {
                 role: "link".into(),
                 name: Some("About".into()),
@@ -651,18 +664,18 @@ mod tests {
     #[test]
     fn puppeteer_prefixes() {
         assert_eq!(
-            puppeteer("xpath///h2").unwrap(),
+            puppeteer("xpath///h2").expect("puppeteer should succeed"),
             [Step::XPath("//h2".into())]
         );
         assert_eq!(
-            puppeteer("text/Checkout").unwrap(),
+            puppeteer("text/Checkout").expect("puppeteer should succeed"),
             [Step::Text {
                 text: "Checkout".into(),
                 exact: false
             }]
         );
         assert_eq!(
-            puppeteer("aria/Sign in[role=\"button\"]").unwrap(),
+            puppeteer("aria/Sign in[role=\"button\"]").expect("puppeteer should succeed"),
             [Step::Role {
                 role: "button".into(),
                 name: Some("Sign in".into()),
@@ -670,7 +683,7 @@ mod tests {
             }]
         );
         assert_eq!(
-            puppeteer("aria/Sign in").unwrap(),
+            puppeteer("aria/Sign in").expect("puppeteer should succeed"),
             [Step::Role {
                 role: String::new(),
                 name: Some("Sign in".into()),
@@ -684,14 +697,14 @@ mod tests {
     #[test]
     fn puppeteer_p_selectors() {
         assert_eq!(
-            puppeteer("::-p-text(Checkout)").unwrap(),
+            puppeteer("::-p-text(Checkout)").expect("puppeteer should succeed"),
             [Step::Text {
                 text: "Checkout".into(),
                 exact: false
             }]
         );
         assert_eq!(
-            puppeteer("div ::-p-text(\"He said: \\\"Hi\\\"\")").unwrap(),
+            puppeteer("div ::-p-text(\"He said: \\\"Hi\\\"\")").expect("puppeteer should succeed"),
             [
                 css("div"),
                 Step::Text {
@@ -701,15 +714,16 @@ mod tests {
             ]
         );
         assert_eq!(
-            puppeteer("button::-p-text(Checkout \\(2 items\\))").unwrap(),
+            puppeteer("button::-p-text(Checkout \\(2 items\\))").expect("puppeteer should succeed"),
             [css("button"), Step::HasText("Checkout (2 items)".into())]
         );
         assert_eq!(
-            puppeteer("::-p-xpath(//h2)").unwrap(),
+            puppeteer("::-p-xpath(//h2)").expect("puppeteer should succeed"),
             [Step::XPath("//h2".into())]
         );
         assert_eq!(
-            puppeteer("::-p-aria([name=\"Click me\"][role=\"button\"])").unwrap(),
+            puppeteer("::-p-aria([name=\"Click me\"][role=\"button\"])")
+                .expect("puppeteer should succeed"),
             [Step::Role {
                 role: "button".into(),
                 name: Some("Click me".into()),

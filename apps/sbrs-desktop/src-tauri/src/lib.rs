@@ -11,10 +11,17 @@ use tauri::{AppHandle, Runtime, State, command, generate_context, generate_handl
 mod discovery;
 mod error;
 mod runner;
+mod script_commands;
+mod script_events;
+mod step_runner;
+mod ts_runner;
 
 use discovery::{WorkspaceSnapshot, safe_workspace_path};
 use error::DesktopError;
 use runner::{RunRequest, RunnerState};
+use script_commands::{
+    ScriptRunnerState, export_steps_to_rust, preview_steps, run_steps, run_ts_script, stop_script,
+};
 
 /// Resolves the best default workspace directory on launch.
 #[command]
@@ -399,11 +406,13 @@ fn find_sbrs_binary(workspace: &Path) -> Option<String> {
 /// Launches the SeleniumBase Commander Tauri desktop application.
 pub fn run() {
     let state = Arc::new(RunnerState::default());
+    let script_state = Arc::new(ScriptRunnerState::default());
 
     if let Err(error) = tauri::Builder::default()
         .runtime(tauri_runtime_wry::Wry::default())
         .plugin(tauri_plugin_opener::init())
         .manage(state)
+        .manage(script_state)
         .invoke_handler(generate_handler![
             default_workspace,
             inspect_workspace,
@@ -413,6 +422,11 @@ pub fn run() {
             write_case_plan,
             create_feature_file,
             read_log_artifact,
+            preview_steps,
+            export_steps_to_rust,
+            run_steps,
+            run_ts_script,
+            stop_script,
         ])
         .run(generate_context!())
     {

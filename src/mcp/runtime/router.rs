@@ -370,18 +370,27 @@ mod tests {
     }
 
     async fn send_line(client: &mut DuplexStream, line: &str) {
-        client.write_all(line.as_bytes()).await.unwrap();
-        client.write_all(b"\n").await.unwrap();
+        client
+            .write_all(line.as_bytes())
+            .await
+            .expect("write bytes to stream");
+        client
+            .write_all(b"\n")
+            .await
+            .expect("write bytes to stream");
     }
 
     async fn read_json(client: &mut DuplexStream) -> Value {
         let mut line = Vec::new();
         let mut byte = [0_u8; 1];
         loop {
-            client.read_exact(&mut byte).await.unwrap();
+            client
+                .read_exact(&mut byte)
+                .await
+                .expect("read exact bytes");
             if byte[0] == b'\n' {
-                let text = String::from_utf8(line).unwrap();
-                return serde_json::from_str(&text).unwrap();
+                let text = String::from_utf8(line).expect("decode UTF-8");
+                return serde_json::from_str(&text).expect("parse JSON string");
             }
             line.push(byte[0]);
         }

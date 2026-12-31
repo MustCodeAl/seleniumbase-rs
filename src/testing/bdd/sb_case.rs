@@ -53,7 +53,7 @@ impl SbCase {
             Box::pin(async move {
                 let mut case = Box::pin(BaseCase::new(browser)).await?;
                 if let Some(seconds) = soft {
-                    case.set_time_limit(seconds)?;
+                    case.set_time_limit(std::time::Duration::from_secs(seconds))?;
                 }
                 Ok::<_, SeleniumBaseError>(case)
             })

@@ -248,7 +248,8 @@ impl OsPointer {
 
 impl Pointer for OsPointer {
     fn screen_size(&self) -> Result<(i32, i32), SeleniumBaseError> {
-        self.gui.screen_size()
+        let size = self.gui.screen_size()?;
+        Ok((size.width, size.height))
     }
 
     fn location(&self) -> Option<(i32, i32)> {
@@ -665,7 +666,7 @@ mod tests {
         assert!(ensure_on_screen((1440, 900), screen, "press").is_ok());
         for point in [(-1, 10), (10, -1), (1441, 10), (10, 901)] {
             let error = ensure_on_screen(point, screen, "press")
-                .unwrap_err()
+                .expect_err("ensure on screen should fail")
                 .to_string();
             assert!(
                 error.contains(&format!("({}, {})", point.0, point.1)),
@@ -711,7 +712,7 @@ mod tests {
         }
 
         fn events(&self) -> Vec<Event> {
-            self.events.lock().unwrap().clone()
+            self.events.lock().expect("acquire mutex lock").clone()
         }
 
         fn moves(&self) -> Vec<(i32, i32)> {
@@ -725,7 +726,7 @@ mod tests {
         }
 
         fn log(&self, event: Event) {
-            self.events.lock().unwrap().push(event);
+            self.events.lock().expect("acquire mutex lock").push(event);
         }
     }
 
@@ -767,7 +768,7 @@ mod tests {
     }
 
     fn person() -> Humanizer {
-        Humanizer::new(Behavior::builder().seed(7).build().unwrap())
+        Humanizer::new(Behavior::builder().seed(7).build().expect("build instance"))
     }
 
     fn checkbox_plan() -> ClickPlan {
@@ -782,7 +783,8 @@ mod tests {
     fn the_pointer_travels_to_the_checkbox_and_then_clicks_it() {
         let mut fake = Fake::new();
 
-        move_and_click(&mut fake, &mut person(), &checkbox_plan()).unwrap();
+        move_and_click(&mut fake, &mut person(), &checkbox_plan())
+            .expect("move and click should succeed");
 
         let events = fake.events();
         let moves = fake.moves();
@@ -792,9 +794,15 @@ mod tests {
         let last_move = events
             .iter()
             .rposition(|event| matches!(event, Event::Move(..)))
-            .unwrap();
-        let press = events.iter().position(|e| *e == Event::Press).unwrap();
-        let release = events.iter().position(|e| *e == Event::Release).unwrap();
+            .expect("rposition should succeed");
+        let press = events
+            .iter()
+            .position(|e| *e == Event::Press)
+            .expect("matching element position should exist");
+        let release = events
+            .iter()
+            .position(|e| *e == Event::Release)
+            .expect("matching element position should exist");
         assert!(last_move < press && press < release, "{events:?}");
         assert_eq!(events.iter().filter(|e| **e == Event::Press).count(), 1);
         assert!(
@@ -810,7 +818,8 @@ mod tests {
         let mut fake = Fake::new();
         fake.at = Some((300, 500));
 
-        move_and_click(&mut fake, &mut person(), &checkbox_plan()).unwrap();
+        move_and_click(&mut fake, &mut person(), &checkbox_plan())
+            .expect("move and click should succeed");
 
         let first = fake.moves()[0];
         let distance = f64::from(first.0 - 300).hypot(f64::from(first.1 - 500));
@@ -822,7 +831,8 @@ mod tests {
         let mut fake = Fake::new();
         fake.at = None;
 
-        move_and_click(&mut fake, &mut person(), &checkbox_plan()).unwrap();
+        move_and_click(&mut fake, &mut person(), &checkbox_plan())
+            .expect("move and click should succeed");
 
         assert_eq!(fake.moves().last(), Some(&(700, 400)));
     }
@@ -836,7 +846,7 @@ mod tests {
         };
         fake.at = Some((0, 0));
 
-        move_and_click(&mut fake, &mut person(), &plan).unwrap();
+        move_and_click(&mut fake, &mut person(), &plan).expect("move and click should succeed");
 
         for (x, y) in fake.moves() {
             assert!(
@@ -855,7 +865,7 @@ mod tests {
             release: Some((740, 400)),
         };
 
-        move_and_click(&mut fake, &mut person(), &plan).unwrap();
+        move_and_click(&mut fake, &mut person(), &plan).expect("move and click should succeed");
 
         let events = fake.events();
         assert_eq!(fake.moves().last(), Some(&(500, 400)));
@@ -878,7 +888,8 @@ mod tests {
         ] {
             let mut fake = Fake::new();
 
-            let error = move_and_click(&mut fake, &mut person(), &plan).unwrap_err();
+            let error = move_and_click(&mut fake, &mut person(), &plan)
+                .expect_err("move and click should fail");
 
             assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
             assert!(fake.events().is_empty(), "{:?}", fake.events());
@@ -890,7 +901,8 @@ mod tests {
         let mut fake = Fake::new();
         fake.fail_move = Some(3);
 
-        let error = move_and_click(&mut fake, &mut person(), &checkbox_plan()).unwrap_err();
+        let error = move_and_click(&mut fake, &mut person(), &checkbox_plan())
+            .expect_err("move and click should fail");
 
         assert!(error.to_string().contains("the pointer is gone"), "{error}");
         assert!(!fake.events().contains(&Event::Press));
@@ -949,7 +961,11 @@ mod tests {
             script_window(mock, "normal");
         });
 
-        let plan = page.gui_captcha_plan().await.unwrap().unwrap();
+        let plan = page
+            .gui_captcha_plan()
+            .await
+            .expect("gui captcha plan should succeed")
+            .expect("inner value should be present");
 
         assert_eq!(
             plan,
@@ -975,7 +991,12 @@ mod tests {
             script_window(mock, "normal");
         });
 
-        assert_eq!(page.gui_captcha_plan().await.unwrap(), None);
+        assert_eq!(
+            page.gui_captcha_plan()
+                .await
+                .expect("gui captcha plan should succeed"),
+            None
+        );
         assert_eq!(mock.calls_to("Browser.getWindowForTarget"), []);
     }
 
@@ -990,7 +1011,10 @@ mod tests {
             script_window(mock, "normal");
         });
 
-        let error = page.gui_captcha_plan().await.unwrap_err();
+        let error = page
+            .gui_captcha_plan()
+            .await
+            .expect_err("gui captcha plan should fail");
 
         assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("headless"), "{error}");
@@ -1003,7 +1027,10 @@ mod tests {
             script_window(mock, "minimized");
         });
 
-        let error = page.gui_captcha_plan().await.unwrap_err();
+        let error = page
+            .gui_captcha_plan()
+            .await
+            .expect_err("gui captcha plan should fail");
 
         assert!(error.to_string().contains("minimised"), "{error}");
     }
@@ -1020,7 +1047,12 @@ mod tests {
             script_window(mock, "normal");
         });
 
-        assert_eq!(page.gui_captcha_plan().await.unwrap(), None);
+        assert_eq!(
+            page.gui_captcha_plan()
+                .await
+                .expect("gui captcha plan should succeed"),
+            None
+        );
     }
 
     #[tokio::test]
@@ -1030,7 +1062,10 @@ mod tests {
             mock.fail("Browser.getWindowForTarget", "no such window");
         });
 
-        let error = page.gui_captcha_plan().await.unwrap_err();
+        let error = page
+            .gui_captcha_plan()
+            .await
+            .expect_err("gui captcha plan should fail");
 
         assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error}");
     }
@@ -1047,7 +1082,7 @@ mod tests {
         let clicked = page
             .click_captcha_with(move || Ok(for_thread))
             .await
-            .unwrap();
+            .expect("click captcha with should succeed");
 
         assert_eq!(clicked, Some(Captcha::Turnstile));
         let order: Vec<_> = mock
@@ -1079,7 +1114,7 @@ mod tests {
         let clicked = page
             .click_captcha_with(move || Ok(for_thread))
             .await
-            .unwrap();
+            .expect("click captcha with should succeed");
 
         assert_eq!(clicked, None);
         assert_eq!(fake.events(), []);
@@ -1095,7 +1130,7 @@ mod tests {
         let error = page
             .click_captcha_with(|| -> Result<Fake, _> { Err(SeleniumBaseError::gui("no display")) })
             .await
-            .unwrap_err();
+            .expect_err("click captcha with should fail");
 
         assert!(matches!(error.kind(), ErrorKind::Gui(_)), "{error}");
         assert!(error.to_string().contains("no display"), "{error}");

@@ -157,7 +157,7 @@ Code style, testing rules and how to open a pull request.
 
 <Visibility for="agents">
 
-Summary for AI exports: `BaseCase` is defined in `src/api/base_case.rs`, and its methods are split by domain across `src/api/base_case_impls/*.rs`. The capability traits are in `src/api/traits.rs`. Fallible calls return `crate::Result<T>` with `SeleniumBaseError`. No library feature is on by default; the `sbrs` and `sbrs-mcp` binaries are the package `seleniumbase-rs-cli` in `crates/cli`. Browser tests use `run_browser_test` so cleanup is awaited after success or failure.
+Summary for AI exports: `BaseCase` is defined in `src/api/base_case.rs`, and its methods are split by domain across `src/api/base_case_impls/*.rs`. The capability traits are in `src/api/traits.rs`. Fallible calls return `crate::Result<T>` with `SeleniumBaseError`. The library uses `default = ["webdriver"]` (disable defaults or use `crates/cdp` for Pure CDP only); the `sbrs`, `sbrs-mcp`, and `sbrs-dev` binaries live in `seleniumbase-rs-cli` (`crates/cli`) with lean `default = ["mcp-server", "mcp-client"]` (379 crates total, down 80 from 459; `pdf` and `plugins-builtin` are opt-in for source installs and pre-enabled in release binaries). Browser tests use `run_browser_test` so cleanup is awaited after success or failure.
 
 </Visibility>
 
@@ -198,15 +198,17 @@ presentations, and optional stealth/CDP integrations.
 <LayoutDir name="crates" open note="the workspace members besides the library">
 <LayoutDir name="cdp" open note="the package seleniumbase-rs-cdp: lean pure-CDP facade with zero WebDriver or driver dependencies">
 <LayoutFile name="Cargo.toml" note="depends on seleniumbase-rs with default-features = false" />
-<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="LICENSE-APACHE" note="Apache-2.0 license bundled for standalone packaging" />
+<LayoutFile name="LICENSE-MIT" note="MIT license bundled for standalone packaging" />
 <LayoutFile name="README.md" note="crate overview for crates.io and docs.rs" />
 <LayoutDir name="src" open>
 <LayoutFile name="lib.rs" highlight note="re-exports sb_cdp, prelude, undetected, tokio, and shared core types" />
 </LayoutDir>
 </LayoutDir>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
-<LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
-<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="Cargo.toml" note="default features: mcp-server, mcp-client (opt-in pdf, plugins-builtin)" />
+<LayoutFile name="LICENSE-APACHE" note="Apache-2.0 license bundled for standalone packaging" />
+<LayoutFile name="LICENSE-MIT" note="MIT license bundled for standalone packaging" />
 <LayoutFile name="README.md" note="CLI crate overview for crates.io" />
 <LayoutDir name="src" open>
 <LayoutFile name="sbrs.rs" highlight note="the sbrs command line" />
@@ -318,7 +320,7 @@ presentations, and optional stealth/CDP integrations.
 <LayoutFile name="SECURITY.md" note="security policy, threat model, and vulnerability reporting" />
 <LayoutFile name="CHANGELOG.md" note="what changed in each release" />
 <LayoutFile name="ROADMAP.md" note="what is done and what is missing" />
-<LayoutFile name="CLAUDE.md" note="the module map for coding assistants" />
+<LayoutFile name="GEMINI.md" note="primary Antigravity instructions and module map" />
 </LayoutDir>
 </LayoutTree>
 
@@ -919,8 +921,9 @@ owns the dependencies only they use (the `usage` command-line parser).
 
 <LayoutTree>
 <LayoutDir name="cli" open note="the package seleniumbase-rs-cli: the sbrs and sbrs-mcp binaries">
-<LayoutFile name="Cargo.toml" note="default features: pdf, mcp-server, mcp-client, plugins-builtin" />
-<LayoutFile name="LICENSE" note="MIT license bundled for standalone packaging" />
+<LayoutFile name="Cargo.toml" note="default features: mcp-server, mcp-client (opt-in pdf, plugins-builtin)" />
+<LayoutFile name="LICENSE-APACHE" note="Apache-2.0 license bundled for standalone packaging" />
+<LayoutFile name="LICENSE-MIT" note="MIT license bundled for standalone packaging" />
 <LayoutFile name="README.md" note="CLI crate overview for crates.io" />
 <LayoutDir name="assets" open note="embedded usage spec and man page packaged with the CLI crate">
 <LayoutFile name="sbrs.1" note="embedded copy of man/man1/sbrs.1" />

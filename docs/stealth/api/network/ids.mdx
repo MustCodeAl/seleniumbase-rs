@@ -6,7 +6,7 @@ description: "IANA names of the TLS and HTTP/2 ids in seleniumbase-rs-stealth (`
 
 <Visibility for="agents">
 
-Summary for AI exports (network::spec::ids): IANA names of the TLS and HTTP/2 ids in seleniumbase-rs-stealth (`network::spec`) (Registry and its tables), and the lists of what BoringSSL can emit and what the spec refuses. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `Registry`; Registries; `is_grease`, `is_alpn`; Constants; What BoringSSL can emit; What the spec refuses. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::ids`, `Registry`, `REFUSED_EXTENSIONS`, `UNSUPPORTED_GROUPS`, `ML_DSA_SIGALGS`, `is_grease`, `is_alpn`, `ALPN_PROTOCOLS`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::spec::ids): IANA names of the TLS and HTTP/2 ids in seleniumbase-rs-stealth (`network::spec`) (Registry and its tables), and the lists of what BoringSSL can emit and what the spec refuses. Badges/requirements: Experimental, Layer: network::spec, struct. Topics covered: `Registry`; Registries; `is_grease`, `is_alpn`; Constants; What BoringSSL can emit; What the spec refuses. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::ids`, `Registry`, `REFUSED_EXTENSIONS`, `UNSUPPORTED_GROUPS`, `ML_DSA_SIGALGS`, `is_grease`, `is_alpn`, `ALPN_PROTOCOLS`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -18,7 +18,7 @@ Each registry is a `Registry`: a static table of `(id, IANA name)` rows, looked 
 in both directions. The `BORINGSSL_*` slices list the ids BoringSSL can emit; the
 `*_CIPHERS`, `REFUSED_EXTENSIONS`, `UNSUPPORTED_GROUPS` and `ML_DSA_SIGALGS`
 constants list the ids the spec refuses before a client exists. The numbers come
-from the vendored BoringSSL headers of btls-sys 0.5.6, cross-checked against
+from the vendored BoringSSL headers, cross-checked against
 rustls 0.23.45 and http2 0.5.20; the wire probe of the wire crate decides what
 the wire really carries.
 
@@ -188,7 +188,7 @@ pub const REFUSED_EXTENSIONS: &[(u16, &str)] = &[
     (0x0032, "BoringSSL does not emit it"),
     (0x0016, "BoringSSL does not emit it"),
     (0x000F, "BoringSSL does not emit it"),
-    (0xCA34, "needs btls newer than 0.5.6 and wreq newer than rc.31"),
+    (0xCA34, "trust_anchors payload IDs are not modeled by TlsSpec"),
 ];
 pub const UNSUPPORTED_GROUPS: &[u16] = &[
     0x0016, 0x001A, 0x001B, 0x001C, 0x001E, 0x0102, 0x0103, 0x0104, 0x0200, 0x0201, 0x11EB,

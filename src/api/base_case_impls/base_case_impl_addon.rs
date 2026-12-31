@@ -245,7 +245,7 @@ mod tests_addon {
     async fn an_install_sends_the_path_and_the_temporary_flag_and_returns_the_id() {
         let driver = gecko();
         let sb = firefox(&driver).await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = xpi(&dir, "my-addon.xpi");
 
         let id = sb
@@ -264,7 +264,7 @@ mod tests_addon {
     async fn a_permanent_install_says_so() {
         let driver = gecko();
         let sb = firefox(&driver).await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = xpi(&dir, "signed.XPI");
 
         sb.install_addon(&file, AddonLifetime::Permanent)
@@ -279,9 +279,9 @@ mod tests_addon {
     async fn an_unpacked_add_on_directory_is_installed_too() {
         let driver = gecko();
         let sb = firefox(&driver).await;
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("manifest.json"), b"{}").unwrap();
-        let folder = dir.path().to_str().unwrap().to_owned();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::write(dir.path().join("manifest.json"), b"{}").expect("write test file");
+        let folder = dir.path().to_str().expect("convert to UTF-8 string").to_owned();
 
         sb.install_addon(&folder, AddonLifetime::Temporary)
             .await
@@ -309,7 +309,7 @@ mod tests_addon {
         let driver = gecko();
         // `base_case` starts a Chrome session.
         let sb = driver.base_case().await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = xpi(&dir, "my-addon.xpi");
 
         let install = sb
@@ -334,11 +334,11 @@ mod tests_addon {
     async fn a_path_geckodriver_could_not_use_is_refused_before_anything_is_sent() {
         let driver = gecko();
         let sb = firefox(&driver).await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = xpi(&dir, "my-addon.xpi");
         let notes = xpi(&dir, "notes.txt");
-        let beside = format!("{}/sub/../my-addon.xpi", dir.path().to_str().unwrap());
-        let missing = format!("{}/missing.xpi", dir.path().to_str().unwrap());
+        let beside = format!("{}/sub/../my-addon.xpi", dir.path().to_str().expect("convert to UTF-8 string"));
+        let missing = format!("{}/missing.xpi", dir.path().to_str().expect("convert to UTF-8 string"));
 
         let refused = [
             ("", "empty"),
@@ -387,7 +387,7 @@ mod tests_addon {
             Reply::Error(400, "invalid argument")
         });
         let sb = firefox(&driver).await;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = xpi(&dir, "broken.xpi");
 
         let install = sb

@@ -84,20 +84,26 @@ async fn wait_delay(page: &Page, n: usize) -> Spread {
             "document.getElementById('late') && document.getElementById('late').remove()",
         )
         .await
-        .unwrap();
+        .expect("evaluate script on page");
         page.evaluate(
             "(() => { setTimeout(() => { const i = document.createElement('i'); \
              i.id = 'late'; i.textContent = 'x'; document.body.append(i); \
              window.__shown = performance.now(); }, 100); })()",
         )
         .await
-        .unwrap();
+        .expect("evaluate script on page");
         page.locator("#late")
             .wait_for(State::Visible)
             .await
-            .unwrap();
-        let seen: f64 = page.evaluate_as("performance.now()").await.unwrap();
-        let shown: f64 = page.evaluate_as("window.__shown").await.unwrap();
+            .expect("wait for should succeed");
+        let seen: f64 = page
+            .evaluate_as("performance.now()")
+            .await
+            .expect("evaluate as should succeed");
+        let shown: f64 = page
+            .evaluate_as("window.__shown")
+            .await
+            .expect("evaluate as should succeed");
         samples.push(Duration::from_secs_f64(((seen - shown) / 1000.0).max(0.0)));
     }
     spread(samples)
@@ -128,11 +134,16 @@ async fn main() {
             .expect("Chrome starts");
         launches.push(started.elapsed());
         let started = Instant::now();
-        let page = browser.default_page().await.unwrap();
-        page.goto(format!("{url}/")).await.unwrap();
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
+        page.goto(format!("{url}/"))
+            .await
+            .expect("goto should succeed");
         first_pages.push(started.elapsed());
         launch_first_pages.push(total_started.elapsed());
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
     let launch_spread = spread(launches);
     let first_page_spread = spread(first_pages);
@@ -146,8 +157,13 @@ async fn main() {
     let browser = Browser::launch(options(headed))
         .await
         .expect("Chrome starts");
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{url}/")).await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{url}/"))
+        .await
+        .expect("goto should succeed");
     let rss_one_session = rss_kib().await as f64 / 1024.0;
     let p = &page;
 
@@ -155,39 +171,51 @@ async fn main() {
     println!("| operation | runs | median | p95 | fastest |");
     println!("|---|---|---|---|---|");
     let eval_spread = bench("evaluate `1 + 1`", 500, || async move {
-        p.evaluate("1 + 1").await.unwrap();
+        p.evaluate("1 + 1").await.expect("evaluate script on page");
     })
     .await;
     let count_spread = bench("locator count", 500, || async move {
-        p.locator("#btn").count().await.unwrap();
+        p.locator("#btn")
+            .count()
+            .await
+            .expect("count should succeed");
     })
     .await;
     let text_spread = bench("read text", 300, || async move {
-        p.locator("#para").text().await.unwrap();
+        p.locator("#para")
+            .text()
+            .await
+            .expect("read HTTP response text");
     })
     .await;
     let click_spread = bench("click a button", 300, || async move {
-        p.locator("#btn").click().await.unwrap();
+        p.locator("#btn").click().await.expect("click element");
     })
     .await;
     let fill_spread = bench("fill a field (11 chars)", 300, || async move {
-        p.locator("#field").fill("hello world").await.unwrap();
+        p.locator("#field")
+            .fill("hello world")
+            .await
+            .expect("fill should succeed");
     })
     .await;
     let type_spread = bench("type a field key by key (11 chars)", 100, || async move {
         let field = p.locator("#field");
-        field.clear().await.unwrap();
-        field.type_text("hello world").await.unwrap();
+        field.clear().await.expect("clear state");
+        field
+            .type_text("hello world")
+            .await
+            .expect("type text should succeed");
     })
     .await;
     let shot_spread = bench("screenshot (viewport PNG)", 30, || async move {
-        p.screenshot().await.unwrap();
+        p.screenshot().await.expect("capture screenshot");
     })
     .await;
     let navigate = format!("{url}/");
     let nav = &navigate;
     let goto_spread = bench("goto a local page", 50, || async move {
-        p.goto(nav).await.unwrap();
+        p.goto(nav).await.expect("goto should succeed");
     })
     .await;
     let rss_after_ops = rss_kib().await as f64 / 1024.0;
@@ -200,7 +228,7 @@ async fn main() {
     let wait_spread = wait_delay(&page, 40).await;
     row("wait for an element to become visible", 40, &wait_spread);
     println!();
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 
     // ----- concurrency ----------------------------------------------------
     println!("## Many tabs at once (one Chrome)\n");
@@ -214,19 +242,24 @@ async fn main() {
     for tabs in [1_usize, 2, 4, 8] {
         let mut pages = Vec::new();
         for _ in 0..tabs {
-            pages.push(browser.new_page_at(format!("{url}/")).await.unwrap());
+            pages.push(
+                browser
+                    .new_page_at(format!("{url}/"))
+                    .await
+                    .expect("new page at should succeed"),
+            );
         }
         let started = Instant::now();
         let mut tasks = Vec::new();
         for page in pages.clone() {
             tasks.push(tokio::spawn(async move {
                 for _ in 0..150 {
-                    page.locator("#btn").click().await.unwrap();
+                    page.locator("#btn").click().await.expect("click element");
                 }
             }));
         }
         for task in tasks {
-            task.await.unwrap();
+            task.await.expect("run plugin task");
         }
         let wall = started.elapsed();
         let clicks = tabs * 150;
@@ -239,10 +272,10 @@ async fn main() {
             "clicks_per_sec": round_tenth(cps),
         }));
         for page in pages {
-            page.close().await.unwrap();
+            page.close().await.expect("close handle");
         }
     }
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
     println!();
 
     println!("## Memory of the driving process\n");
@@ -260,9 +293,14 @@ async fn main() {
         let browser = Browser::launch(options(headed))
             .await
             .expect("Chrome starts");
-        let page = browser.default_page().await.unwrap();
-        page.goto(format!("{url}/")).await.unwrap();
-        page.locator("#btn").click().await.unwrap();
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
+        page.goto(format!("{url}/"))
+            .await
+            .expect("goto should succeed");
+        page.locator("#btn").click().await.expect("click element");
         browsers.push(browser);
         if count == 1 || count == 4 || count == 8 {
             let mib = rss_kib().await as f64 / 1024.0;
@@ -274,7 +312,7 @@ async fn main() {
         }
     }
     for browser in browsers {
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     if let Some(path) = json_path {

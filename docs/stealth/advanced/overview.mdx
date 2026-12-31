@@ -1,12 +1,12 @@
 ---
 title: "Advanced stealth"
 sidebarTitle: "Overview"
-description: "Deep dive into binary patching, full graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions."
+description: "Technical reference for binary patching, graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Advanced stealth): Deep dive into binary patching, full graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions. Topics covered: Quick start: compose full-stack stealth; API references. Key APIs/items on this page: `undetected::patcher`, `engine_spoofing_args()`, `OffscreenCanvas`, `DOMRect`, `Spoof::Mimic`, `BayesianSampler`, `EvasionProvider`, `StealthLayer`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Advanced stealth): Technical reference for binary patching, graphics and API spoofing, custom JS evasion providers, Playwright stealth, TLS/H2/H3 wire formats, MitmProxy, and hybrid scraping sessions. Topics covered: Quick start: compose full-stack stealth; API references. Key APIs/items on this page: `undetected::patcher`, `engine_spoofing_args()`, `OffscreenCanvas`, `DOMRect`, `Spoof::Mimic`, `BayesianSampler`, `EvasionProvider`, `StealthLayer`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -54,13 +54,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 |---|---|---|
 | [Binary patching](/stealth/advanced/core/binary-patching) | `seleniumbase-rs` (`undetected::patcher`) | Scrub automation byte markers from `chromedriver` and Chrome binaries; `engine_spoofing_args()` |
 | [Browser & graphics spoofing](/stealth/advanced/identity/signal-spoofing) | `identity` + `client` (zero BoringSSL) | Coherent WebGL 1/2, WebGPU, Canvas/`OffscreenCanvas`, `DOMRect`, Web Audio, fonts, Client Hints, `Spoof::Mimic`, `BayesianSampler` |
-| [Evasion providers](/stealth/advanced/client/providers) | `client` (zero BoringSSL) | Priority-ordered 32 built-in JS `EvasionProvider` passes and registering custom providers |
+| [Evasion providers](/stealth/advanced/client/providers) | `client` (zero BoringSSL) | Priority-ordered 32-pass `EvasionRegistry` backing `StealthScriptBundle` and custom `EvasionProvider` passes |
 | [Stealth with Playwright mode](/stealth/advanced/client/playwright) | `seleniumbase-rs-playwright` | Combine `StealthLayer`, isolated proxy contexts, `Humanizer`, and `PlaywrightSidecar` |
-| [Wire formats](/stealth/advanced/network/wire-formats) | `network-spec` / `network` | 14 measured multi-browser TLS/HTTP2 specs (Chrome, Edge, Brave, Opera, Firefox 157, Safari 26), JA3/JA4/peetprint/Akamai parsers, and `WireFormat` client builder |
-| [MitmProxy](/stealth/advanced/network/mitm-proxy) | `network` (BoringSSL) | Carry a Chromium-family browser or Firefox (`FirefoxMitmPolicy` + BiDi auth) through a loopback proxy presenting the measured TLS/H2 handshake (and optional upstream HTTP/3) |
-| [HTTP/3](/stealth/advanced/network/http3) | `http3` + `h3d/` (BoringSSL) | Send HTTP/3 requests and `Http3Mode` (`AltSvc`, `PreferHttp3`, `StrictHttp3`) upgrades through the standalone `sbrs-h3d` helper |
-| [Stealthy scraping](/stealth/session/overview) | `session` (default) / `network` | `CdpSession` (zero BoringSSL) and `HttpSession` (with `network`) for sites that block automated clients |
-| [Advanced stealthy scraping](/stealth/advanced/session/overview) | `session` + `network` | `HybridSession`, identity passports, challenge detection and mitigation, runnable examples, limits |
+| [Wire formats](/stealth/advanced/network/wire-formats) | `network-spec` / `network` | 14 measured multi-browser TLS/HTTP2 specs (Chrome, Edge, Brave, Opera, Firefox 157, Safari 26), JA3/JA4/peetprint/Akamai parsers, `WireFormat`, and unified `WireClient` |
+| [MitmProxy](/stealth/advanced/network/mitm-proxy) | `network` (BoringSSL) | Carry Chromium or Firefox (`FirefoxMitmPolicy` + BiDi auth) through a loopback proxy presenting measured TLS/H2/H3, WebSocket relay, `NetworkAccess` SSRF guard, and optional QUIC MITM (`QuicMitmPolicy`) |
+| [HTTP/3](/stealth/advanced/network/http3) | `network` (BoringSSL) | Unified HTTP/3 negotiation via `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`) in `WireClient`, `HttpSession`, `MitmProxy`, and `StealthSession`, plus QUIC MITM (`QuicMitmPolicy`) and wire capture |
+| [Stealthy scraping](/stealth/session/overview) | `session` (default) / `network` | `CdpSession` (zero BoringSSL) and `StealthSession` (progressive-disclosure front door with `network`) |
+| [Advanced stealthy scraping](/stealth/advanced/session/overview) | `session` + `network` | `HttpSession`, `HybridSession`, `EscalationMode`, identity passports, challenge detection and mitigation, runnable examples, limits |
 
 ## API references
 

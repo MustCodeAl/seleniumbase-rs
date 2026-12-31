@@ -6,7 +6,7 @@ description: "Complete API reference for seleniumbase_rs_stealth::identity::{pro
 
 <Visibility for="agents">
 
-Summary for AI exports (External Profile Payloads & Live Probe Capture): Complete API reference for seleniumbase_rs_stealth::identity::(profile_payloads, capture, js): ProfileParams, Parameters, ProfileFlags, switches allowlist, CapturedFingerprint, ProbeInfo, and CAPTURE_JS. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: External profile payloads (`identity::profile_payloads`); Live browser probe capture (`identity::capture` & `identity::js`). Key APIs/items on this page: `identity::profile_payloads`, `Fingerprint`, `BrowserConfig`, `identity::capture`, `identity::js::capture_js::CAPTURE_JS`, `ProfileParams`, `browser_type`, `folder_id`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (External Profile Payloads & Live Probe Capture): Complete API reference for seleniumbase_rs_stealth::identity::(profile_payloads, capture, js): ProfileParams, Parameters, ProfileFlags, switches allowlist, CapturedFingerprint, ProbeInfo, and CAPTURE_JS. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: External profile payloads (`identity::profile_payloads`); Live browser probe capture (`identity::capture` & `identity::js`). Key APIs/items on this page: `identity::profile_payloads`, `Fingerprint`, `BrowserConfig`, `identity::capture`, `identity::js::capture_js::CAPTURE_JS`, `ProfileParams`, `browser_type`, `folder_id`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -44,8 +44,8 @@ Summary for AI exports (External Profile Payloads & Live Probe Capture): Complet
 
 ### Command-line switch allowlist (`identity::profile_payloads::switches`)
 
-- `pub fn permitted_switch(flag: &str, value: &str) -> bool` — allows only benign visual/fingerprint/locale switches and blocks switches that launch external commands, load extensions/code, disable web security, override proxy/host resolution, or expose debugging sockets.
-- `pub fn switches_to_args<'a>(switches: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<String>` — formats permitted switches into `--flag` or `--flag=value` Chromium arguments.
+- `pub fn permitted_switch(flag: &str, value: &str) -> bool`, allows only benign visual/fingerprint/locale switches and blocks switches that launch external commands, load extensions/code, disable web security, override proxy/host resolution, or expose debugging sockets.
+- `pub fn switches_to_args<'a>(switches: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<String>`, formats permitted switches into `--flag` or `--flag=value` Chromium arguments.
 
 ```rust
 use seleniumbase_rs_stealth::identity::profile_payloads::ProfileParams;

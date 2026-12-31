@@ -309,15 +309,15 @@ fn format_display_and_from_str() {
     assert_eq!(HarStreamFormat::RawEvents.to_string(), "raw-events");
 
     assert_eq!(
-        HarStreamFormat::from_str("jsonl").unwrap(),
+        HarStreamFormat::from_str("jsonl").expect("parse serialized payload"),
         HarStreamFormat::JsonLines
     );
     assert_eq!(
-        HarStreamFormat::from_str("har").unwrap(),
+        HarStreamFormat::from_str("har").expect("parse serialized payload"),
         HarStreamFormat::HarChunks
     );
     assert_eq!(
-        HarStreamFormat::from_str("raw").unwrap(),
+        HarStreamFormat::from_str("raw").expect("parse serialized payload"),
         HarStreamFormat::RawEvents
     );
     assert!(HarStreamFormat::from_str("invalid").is_err());

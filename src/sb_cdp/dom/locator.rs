@@ -11,6 +11,26 @@ use super::types::{ElementInfo, OffsetFrom, Point, Rect, RoleOptions, SelectBy, 
 use crate::base::selectors::Selector;
 use crate::error::SeleniumBaseError;
 
+/// Target state for [`Locator::set_checked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CheckState {
+    /// Ensure the checkbox or radio input is checked.
+    Checked,
+    /// Ensure the checkbox or radio input is unchecked.
+    Unchecked,
+}
+
+impl From<bool> for CheckState {
+    fn from(checked: bool) -> Self {
+        if checked {
+            Self::Checked
+        } else {
+            Self::Unchecked
+        }
+    }
+}
+
 impl Locator {
     /// How long actions on this locator wait for an element to be ready.
     #[must_use]
@@ -78,44 +98,44 @@ impl Locator {
 
     /// Finds elements inside this locator matching the given ARIA `role` and [`RoleOptions`].
     #[must_use]
-    pub fn by_role(&self, role: &str, options: RoleOptions<'_>) -> Self {
-        self.locator(role_selector(role, options))
+    pub fn by_role(&self, role: impl AsRef<str>, options: RoleOptions<'_>) -> Self {
+        self.locator(role_selector(role.as_ref(), options))
     }
 
     /// Finds elements inside this locator whose visible text matches `text`.
     #[must_use]
-    pub fn by_text(&self, text: &str, match_mode: TextMatch) -> Self {
-        self.locator(text_selector(text, match_mode))
+    pub fn by_text(&self, text: impl AsRef<str>, match_mode: TextMatch) -> Self {
+        self.locator(text_selector(text.as_ref(), match_mode))
     }
 
     /// Finds form controls inside this locator labelled by `text`.
     #[must_use]
-    pub fn by_label(&self, text: &str, match_mode: TextMatch) -> Self {
-        self.locator(label_selector(text, match_mode))
+    pub fn by_label(&self, text: impl AsRef<str>, match_mode: TextMatch) -> Self {
+        self.locator(label_selector(text.as_ref(), match_mode))
     }
 
     /// Finds elements inside this locator whose `placeholder` attribute matches `text`.
     #[must_use]
-    pub fn by_placeholder(&self, text: &str, match_mode: TextMatch) -> Self {
-        self.locator(attr_selector("placeholder", text, match_mode))
+    pub fn by_placeholder(&self, text: impl AsRef<str>, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("placeholder", text.as_ref(), match_mode))
     }
 
     /// Finds elements inside this locator with `[data-testid="..."]`.
     #[must_use]
-    pub fn by_test_id(&self, test_id: &str) -> Self {
-        self.locator(test_id_selector(test_id))
+    pub fn by_test_id(&self, test_id: impl AsRef<str>) -> Self {
+        self.locator(test_id_selector(test_id.as_ref()))
     }
 
     /// Finds elements inside this locator whose `alt` attribute matches `text`.
     #[must_use]
-    pub fn by_alt_text(&self, text: &str, match_mode: TextMatch) -> Self {
-        self.locator(attr_selector("alt", text, match_mode))
+    pub fn by_alt_text(&self, text: impl AsRef<str>, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("alt", text.as_ref(), match_mode))
     }
 
     /// Finds elements inside this locator whose `title` attribute matches `text`.
     #[must_use]
-    pub fn by_title(&self, text: &str, match_mode: TextMatch) -> Self {
-        self.locator(attr_selector("title", text, match_mode))
+    pub fn by_title(&self, text: impl AsRef<str>, match_mode: TextMatch) -> Self {
+        self.locator(attr_selector("title", text.as_ref(), match_mode))
     }
 
     /// Keeps only the match at `index` (zero-based).
@@ -161,7 +181,7 @@ impl Locator {
 
     /// Moves to the immediately preceding element sibling of each match.
     #[must_use]
-    pub fn prev_sibling(&self) -> Self {
+    pub fn previous_sibling(&self) -> Self {
         self.locator(crate::utils::selectors::Selector::xpath(
             "preceding-sibling::*[1]",
         ))
@@ -264,23 +284,26 @@ impl Locator {
             .collect())
     }
 
-    /// Raw `textContent` of every current match, in document order. Does not wait.
+    /// Raw `textContent` of the first match, including hidden text and raw whitespace.
+    ///
+    /// Unlike [`text`](Self::text) (which reads rendered text / input values),
+    /// `text_content` reads the element's DOM `textContent` property directly.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid,
-    /// or [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if matches disappear mid-read.
+    /// or [`ErrorKind::ElementNotFound`](crate::ErrorKind::ElementNotFound) if nothing matches in time.
+    pub async fn text_content(&self) -> Result<String, SeleniumBaseError> {
+        self.core().text_content().await
+    }
+
+    /// Raw `textContent` of every current match, in document order. Does not wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidSelector`](crate::ErrorKind::InvalidSelector) if the selector is invalid.
     pub async fn all_text_contents(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        let matches = self.all().await?;
-        let mut contents = Vec::with_capacity(matches.len());
-        for item in matches {
-            let value = item
-                .core()
-                .with_element("return el.textContent ?? '';")
-                .await?;
-            contents.push(value.as_str().unwrap_or_default().to_owned());
-        }
-        Ok(contents)
+        self.core().all_text_contents().await
     }
 
     /// Waits for and returns the trimmed finite numeric text of the first match
@@ -718,12 +741,14 @@ impl Locator {
         self.core().uncheck().await
     }
 
-    /// Sets a checkbox to `checked`, clicking only if it differs.
+    /// Sets a checkbox to `state` ([`CheckState::Checked`] or [`CheckState::Unchecked`]),
+    /// clicking only if its current state differs.
     ///
     /// # Errors
     ///
     /// See [`click`](Self::click).
-    pub async fn set_checked(&self, checked: bool) -> Result<(), SeleniumBaseError> {
+    pub async fn set_checked(&self, state: impl Into<CheckState>) -> Result<(), SeleniumBaseError> {
+        let checked = matches!(state.into(), CheckState::Checked);
         self.core().set_checked(checked).await
     }
 
@@ -945,6 +970,8 @@ mod tests {
                 }))
             } else if expr.contains("resolve(") && expr.contains(".length") {
                 Ok(json!({ "result": { "value": 2 } }))
+            } else if expr.contains("textContent") && expr.contains(".map(") {
+                Ok(json!({ "result": { "value": ["raw", "raw"] } }))
             } else if expr.contains("textContent") {
                 Ok(json!({ "result": { "value": "raw" } }))
             } else if expr.contains("isContentEditable") {

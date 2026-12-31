@@ -394,8 +394,10 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
-        let cookies = browser.cookies(None).await.unwrap();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
+        let cookies = browser.cookies(None).await.expect("read cookies");
         assert_eq!(cookies.len(), 1);
         assert_eq!(cookies[0].name, "sid");
         assert_eq!(cookies[0].value, "abc123");
@@ -404,18 +406,24 @@ mod tests {
         let new_cookie = Cookie::new("theme", "dark")
             .domain("example.com")
             .secure(true);
-        browser.set_cookie(&new_cookie).await.unwrap();
-        browser.delete_cookies(Some("sid")).await.unwrap();
+        browser
+            .set_cookie(&new_cookie)
+            .await
+            .expect("set cookie should succeed");
+        browser
+            .delete_cookies(Some("sid"))
+            .await
+            .expect("delete cookies should succeed");
 
         browser
             .emulate_color_scheme(None, ColorScheme::Dark)
             .await
-            .unwrap();
+            .expect("emulate color scheme should succeed");
         browser
             .emulate_color_scheme(None, ColorScheme::NoPreference)
             .await
-            .unwrap();
-        browser.close().await.unwrap();
+            .expect("emulate color scheme should succeed");
+        browser.close().await.expect("close handle");
 
         let cmds = server.commands();
         assert!(cmds.iter().any(|c| {
@@ -456,16 +464,33 @@ mod tests {
         })
         .await;
 
-        let browser = FirefoxBidiBrowser::connect(server.url()).await.unwrap();
+        let browser = FirefoxBidiBrowser::connect(server.url())
+            .await
+            .expect("connect to endpoint");
         assert_eq!(
-            browser.url("ctx-1").await.unwrap(),
+            browser.url("ctx-1").await.expect("read page URL"),
             "https://example.test/home"
         );
-        assert_eq!(browser.title("ctx-1").await.unwrap(), "Home");
-        assert_eq!(browser.text("ctx-1", "h1").await.unwrap(), "Hello");
-        browser.fill("ctx-1", "#email", "a@b.test").await.unwrap();
-        browser.click("ctx-1", "#submit").await.unwrap();
-        browser.close().await.unwrap();
+        assert_eq!(
+            browser.title("ctx-1").await.expect("read page title"),
+            "Home"
+        );
+        assert_eq!(
+            browser
+                .text("ctx-1", "h1")
+                .await
+                .expect("read HTTP response text"),
+            "Hello"
+        );
+        browser
+            .fill("ctx-1", "#email", "a@b.test")
+            .await
+            .expect("fill should succeed");
+        browser
+            .click("ctx-1", "#submit")
+            .await
+            .expect("click element");
+        browser.close().await.expect("close handle");
 
         let cmds = server.commands();
         assert!(cmds.iter().any(|c| {

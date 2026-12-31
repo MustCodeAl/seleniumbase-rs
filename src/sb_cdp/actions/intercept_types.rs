@@ -973,12 +973,18 @@ mod tests {
     fn sent_headers(params: &Value) -> BTreeMap<String, String> {
         params["headers"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .map(|header| {
                 (
-                    header["name"].as_str().unwrap().to_owned(),
-                    header["value"].as_str().unwrap().to_owned(),
+                    header["name"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
+                    header["value"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
                 )
             })
             .collect()
@@ -1142,7 +1148,9 @@ mod tests {
         let params = fulfill_params("R1", &response);
         assert_eq!(params["requestId"], "R1");
         assert_eq!(params["responseCode"], 201);
-        let headers = params["responseHeaders"].as_array().unwrap();
+        let headers = params["responseHeaders"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert!(
             headers
                 .iter()
@@ -1150,8 +1158,12 @@ mod tests {
         );
         assert!(headers.iter().any(|h| h["name"] == "X-Mock"));
         let body = base64::engine::general_purpose::STANDARD
-            .decode(params["body"].as_str().unwrap())
-            .unwrap();
+            .decode(
+                params["body"]
+                    .as_str()
+                    .expect("JSON value should be a string"),
+            )
+            .expect("decode payload");
         assert_eq!(body, br#"{"ok":true}"#);
     }
 
@@ -1175,12 +1187,18 @@ mod tests {
 
         let headers: BTreeMap<String, String> = params["headers"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .map(|h| {
                 (
-                    h["name"].as_str().unwrap().to_owned(),
-                    h["value"].as_str().unwrap().to_owned(),
+                    h["name"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
+                    h["value"]
+                        .as_str()
+                        .expect("JSON value should be a string")
+                        .to_owned(),
                 )
             })
             .collect();

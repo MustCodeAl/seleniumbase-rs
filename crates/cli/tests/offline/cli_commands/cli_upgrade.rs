@@ -13,7 +13,7 @@ use crate::sbrs::{SBRS, command_in, run, stderr, stdout};
 
 #[test]
 fn upgrade_and_update_alias_help_work() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for cmd in ["upgrade", "update"] {
         let out = run(dir.path(), &[], &[cmd, "--help"]);
         assert!(out.status.success(), "{}", stderr(&out));
@@ -33,9 +33,9 @@ fn upgrade_and_update_alias_help_work() {
 
 #[test]
 fn package_manager_methods_check_dry_run_and_execute_mock_tools() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let bin = dir.path().join("bin");
-    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&bin).expect("create directory");
     let log = dir.path().join("calls.log");
 
     #[cfg(unix)]
@@ -50,10 +50,12 @@ fn package_manager_methods_check_dry_run_and_execute_mock_tools() {
                     log.display()
                 ),
             )
-            .unwrap();
-            let mut perms = fs::metadata(&script).unwrap().permissions();
+            .expect("write test file");
+            let mut perms = fs::metadata(&script)
+                .expect("read file metadata")
+                .permissions();
             perms.set_mode(0o755);
-            fs::set_permissions(&script, perms).unwrap();
+            fs::set_permissions(&script, perms).expect("set file permissions");
         }
     }
 
@@ -81,7 +83,8 @@ fn package_manager_methods_check_dry_run_and_execute_mock_tools() {
             &["upgrade", "--method", method, "--check", "--json"],
         );
         assert!(check.status.success(), "{}", stderr(&check));
-        let json: serde_json::Value = serde_json::from_str(&stdout(&check)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout(&check)).expect("parse JSON string");
         assert_eq!(json["method"], method);
         assert_eq!(json["status"], "check-only");
         assert_eq!(json["command"], expected_cmd);
@@ -99,7 +102,7 @@ fn package_manager_methods_check_dry_run_and_execute_mock_tools() {
 
     #[cfg(unix)]
     {
-        let recorded = fs::read_to_string(&log).unwrap();
+        let recorded = fs::read_to_string(&log).expect("read file to string");
         assert!(
             recorded.contains("brew upgrade mustcodeal/tap/sbrs"),
             "{recorded}"
@@ -164,8 +167,8 @@ fn spawn_mock_release_server(
     archive_bytes: Vec<u8>,
     sums_text: String,
 ) -> MockReleaseServer {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let addr = listener.local_addr().expect("read local socket address");
     let base_url = format!("http://{addr}");
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
@@ -207,7 +210,7 @@ fn spawn_mock_release_server(
                 (
                     "200 OK",
                     "application/json",
-                    serde_json::to_vec(&json).unwrap(),
+                    serde_json::to_vec(&json).expect("serialize JSON to bytes"),
                 )
             } else if path == "/download/SHA256SUMS.txt" {
                 ("200 OK", "text/plain", sums_text.as_bytes().to_vec())
@@ -237,24 +240,24 @@ fn spawn_mock_release_server(
 #[cfg(unix)]
 #[test]
 fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let bin_dir = dir.path().join("install");
     let stage_dir = dir.path().join("stage");
-    fs::create_dir_all(&bin_dir).unwrap();
-    fs::create_dir_all(&stage_dir).unwrap();
+    fs::create_dir_all(&bin_dir).expect("create directory");
+    fs::create_dir_all(&stage_dir).expect("create directory");
 
     // Copy real sbrs binary into isolated dir + create sibling sbrs-mcp and sbrs-dev
     let local_sbrs = bin_dir.join("sbrs");
     let local_mcp = bin_dir.join("sbrs-mcp");
     let local_dev = bin_dir.join("sbrs-dev");
-    fs::copy(Path::new(SBRS), &local_sbrs).unwrap();
-    fs::write(&local_mcp, b"old-mcp").unwrap();
-    fs::write(&local_dev, b"old-dev").unwrap();
+    fs::copy(Path::new(SBRS), &local_sbrs).expect("copy file");
+    fs::write(&local_mcp, b"old-mcp").expect("write test file");
+    fs::write(&local_dev, b"old-dev").expect("write test file");
 
     // Create staged new binaries inside .tar.gz
-    fs::write(stage_dir.join("sbrs"), b"#!/bin/sh\necho new-sbrs\n").unwrap();
-    fs::write(stage_dir.join("sbrs-mcp"), b"new-mcp").unwrap();
-    fs::write(stage_dir.join("sbrs-dev"), b"new-dev").unwrap();
+    fs::write(stage_dir.join("sbrs"), b"#!/bin/sh\necho new-sbrs\n").expect("write test file");
+    fs::write(stage_dir.join("sbrs-mcp"), b"new-mcp").expect("write test file");
+    fs::write(stage_dir.join("sbrs-dev"), b"new-dev").expect("write test file");
 
     let archive_name = format!("seleniumbase-rs-v99.0.0-{}.tar.gz", target_triple());
     let archive_path = dir.path().join(&archive_name);
@@ -265,9 +268,9 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
         .arg(&stage_dir)
         .arg(".")
         .status()
-        .unwrap();
+        .expect("wait for child process");
     assert!(tar_status.success());
-    let archive_bytes = fs::read(&archive_path).unwrap();
+    let archive_bytes = fs::read(&archive_path).expect("read file bytes");
 
     // Checksum mismatch must fail and leave binaries untouched
     let bad_sums = format!(
@@ -276,7 +279,7 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     let server_bad =
         spawn_mock_release_server(archive_name.clone(), archive_bytes.clone(), bad_sums);
     let fail = command_in(
-        local_sbrs.to_str().unwrap(),
+        local_sbrs.to_str().expect("convert to UTF-8 string"),
         dir.path(),
         &[(
             "SB_UPGRADE_API_BASE",
@@ -285,7 +288,7 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     )
     .args(["upgrade", "--method", "archive", "--force"])
     .output()
-    .unwrap();
+    .expect("run child process");
     drop(server_bad);
     assert!(!fail.status.success(), "checksum mismatch must fail");
     assert!(
@@ -293,24 +296,24 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
         "{}",
         stderr(&fail)
     );
-    assert_eq!(fs::read(&local_mcp).unwrap(), b"old-mcp");
+    assert_eq!(fs::read(&local_mcp).expect("read file bytes"), b"old-mcp");
 
     // Valid SHA256SUMS replaces sbrs and both sibling binaries
     let sha_out = Command::new("shasum")
         .args(["-a", "256"])
         .arg(&archive_path)
         .output()
-        .unwrap();
+        .expect("run child process");
     let real_hash = String::from_utf8_lossy(&sha_out.stdout)
         .split_whitespace()
         .next()
-        .unwrap()
+        .expect("iterator should yield item")
         .to_owned();
     let good_sums = format!("{real_hash}  {archive_name}\n");
     let server_ok = spawn_mock_release_server(archive_name, archive_bytes, good_sums);
 
     let check = command_in(
-        local_sbrs.to_str().unwrap(),
+        local_sbrs.to_str().expect("convert to UTF-8 string"),
         dir.path(),
         &[(
             "SB_UPGRADE_API_BASE",
@@ -319,14 +322,15 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     )
     .args(["upgrade", "--method", "archive", "--check", "--json"])
     .output()
-    .unwrap();
+    .expect("run child process");
     assert!(check.status.success(), "{}", stderr(&check));
-    let check_json: serde_json::Value = serde_json::from_str(&stdout(&check)).unwrap();
+    let check_json: serde_json::Value =
+        serde_json::from_str(&stdout(&check)).expect("parse JSON string");
     assert_eq!(check_json["status"], "update-available");
     assert_eq!(check_json["target_version"], "v99.0.0");
 
     let ok = command_in(
-        local_sbrs.to_str().unwrap(),
+        local_sbrs.to_str().expect("convert to UTF-8 string"),
         dir.path(),
         &[(
             "SB_UPGRADE_API_BASE",
@@ -335,11 +339,11 @@ fn archive_upgrade_verifies_sha256_rejects_mismatch_and_replaces_siblings() {
     )
     .args(["upgrade", "--method", "archive", "--force", "--json"])
     .output()
-    .unwrap();
+    .expect("run child process");
     drop(server_ok);
     assert!(ok.status.success(), "{}", stderr(&ok));
-    let ok_json: serde_json::Value = serde_json::from_str(&stdout(&ok)).unwrap();
+    let ok_json: serde_json::Value = serde_json::from_str(&stdout(&ok)).expect("parse JSON string");
     assert_eq!(ok_json["status"], "upgraded");
-    assert_eq!(fs::read(&local_mcp).unwrap(), b"new-mcp");
-    assert_eq!(fs::read(&local_dev).unwrap(), b"new-dev");
+    assert_eq!(fs::read(&local_mcp).expect("read file bytes"), b"new-mcp");
+    assert_eq!(fs::read(&local_dev).expect("read file bytes"), b"new-dev");
 }

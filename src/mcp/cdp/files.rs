@@ -172,7 +172,10 @@ mod tests {
     async fn start_har_and_stop_har_export_all_supported_formats() {
         let (_dir, host, _ctrl) = mocked_cdp_host().await;
 
-        let err = host.call("stop_har", object(json!({}))).await.unwrap_err();
+        let err = host
+            .call("stop_har", object(json!({})))
+            .await
+            .expect_err("call task should fail");
         assert!(matches!(err, ToolError::Refused(_)), "{err:?}");
 
         for (format, filename, needle) in [
@@ -187,7 +190,10 @@ mod tests {
                 .expect("start_har succeeds");
             assert_eq!(started.as_json().expect("json reply")["recording"], true);
 
-            let dup = host.call("start_har", object(json!({}))).await.unwrap_err();
+            let dup = host
+                .call("start_har", object(json!({})))
+                .await
+                .expect_err("call task should fail");
             assert!(matches!(dup, ToolError::Refused(_)), "{dup:?}");
 
             let stopped = host

@@ -5,7 +5,7 @@ sidebarTitle: "Overview"
 
 <Visibility for="agents">
 
-Summary for AI exports (Advanced stealthy scraping): Key APIs/items on this page: `HttpSession`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Advanced stealthy scraping): Key APIs/items on this page: `StealthSession`, `EscalationMode`, `HttpSession`, `HybridSession`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `StealthSession::start()` / `fast()` / `balanced()` / `strict()` for everyday progressive-disclosure scraping, or drop down to `advanced::{HttpSession, HybridSession}` when wiring components manually.
 
 </Visibility>
 
@@ -17,15 +17,18 @@ the [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stea
 repository.
 
 ```rust,no_run
-use seleniumbase_rs_stealth::session::{HybridSession, SessionError};
+use seleniumbase_rs_stealth::prelude::*;
 
-async fn fetch_with_hybrid() -> Result<(), SessionError> {
-    let mut session = HybridSession::builder()
-        .max_challenge_attempts(4)
+async fn fetch_with_stealth() -> Result<(), HybridError> {
+    let mut session = StealthSession::balanced()
+        .escalation(EscalationMode::Auto)
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .network_access(NetworkAccess::PublicOnly)
         .build()
         .await?;
 
-    let response = session.fetch("https://example.com/").await?;
+    let response = session.get("https://example.com/").send().await?;
     println!("status={} body_len={}", response.status, response.body.len());
     session.close().await
 }
@@ -33,7 +36,8 @@ async fn fetch_with_hybrid() -> Result<(), SessionError> {
 
 | Page | What it covers |
 |---|---|
-| [HybridSession](/stealth/advanced/session/hybrid-session) | A browser and an `HttpSession` sharing one identity, and moving between them |
+| [HttpSession](/stealth/advanced/session/http-session) | Plain HTTP/1.1+2+3 requests with measured TLS/H2/H3, `NetworkAccess`, and RFC 6265 cookies |
+| [HybridSession](/stealth/advanced/session/hybrid-session) | Low-level dual-mode session behind `StealthSession`, `EscalationMode`, and manual leg transitions |
 | [Cookies, identity and challenges](/stealth/advanced/session/identity) | The cookie jar, the identity file and session policy, challenge detection |
 | [Runnable examples](/stealth/advanced/session/examples) | The examples in the stealth repository, feature by feature |
 | [Limits and troubleshooting](/stealth/advanced/session/limits) | What is measured and what is not, and what to do when a fetch fails |

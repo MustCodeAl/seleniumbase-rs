@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::core::TabCore;
+use super::device_emulation::{DeviceFormFactor, TouchSupport};
 use super::page::Page;
 pub use super::types::ColorScheme;
 use super::types::MediaOptions;
@@ -528,17 +529,41 @@ impl Emulation {
         Ok(())
     }
 
-    /// Simulates losing (`true`) or regaining (`false`) the network.
+    /// Sets the tab's simulated network connectivity to [`NetworkState::Online`](crate::NetworkState::Online)
+    /// or [`NetworkState::Offline`](crate::NetworkState::Offline).
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
-    pub async fn offline(&self, offline: bool) -> Result<(), SeleniumBaseError> {
+    pub async fn set_network_state(
+        &self,
+        state: crate::api::traits::NetworkState,
+    ) -> Result<(), SeleniumBaseError> {
         self.network_throttle(&NetworkThrottle {
-            offline,
+            offline: matches!(state, crate::api::traits::NetworkState::Offline),
             ..NetworkThrottle::default()
         })
         .await
+    }
+
+    /// Simulates losing network connectivity on this tab.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
+    pub async fn go_offline(&self) -> Result<(), SeleniumBaseError> {
+        self.set_network_state(crate::api::traits::NetworkState::Offline)
+            .await
+    }
+
+    /// Restores normal network connectivity on this tab.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
+    pub async fn go_online(&self) -> Result<(), SeleniumBaseError> {
+        self.set_network_state(crate::api::traits::NetworkState::Online)
+            .await
     }
 
     /// Cuts the tab off from the network, slows it down, or lets it through as it is,
@@ -619,8 +644,9 @@ impl Emulation {
     pub async fn device_metrics(
         &self,
         metrics: DeviceMetrics,
-        mobile: bool,
+        form_factor: impl Into<DeviceFormFactor>,
     ) -> Result<(), SeleniumBaseError> {
+        let mobile = matches!(form_factor.into(), DeviceFormFactor::Mobile);
         self.tab
             .execute(
                 "Emulation.setDeviceMetricsOverride",
@@ -654,11 +680,10 @@ impl Emulation {
     /// # Errors
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser rejects it.
-    pub async fn touch(&self, enabled: bool) -> Result<(), SeleniumBaseError> {
-        let params = if enabled {
-            json!({ "enabled": true, "maxTouchPoints": 5 })
-        } else {
-            json!({ "enabled": false })
+    pub async fn touch(&self, touch: impl Into<TouchSupport>) -> Result<(), SeleniumBaseError> {
+        let params = match touch.into() {
+            TouchSupport::Enabled => json!({ "enabled": true, "maxTouchPoints": 5 }),
+            TouchSupport::Disabled => json!({ "enabled": false }),
         };
         self.tab
             .execute("Emulation.setTouchEmulationEnabled", params)
@@ -820,11 +845,21 @@ mod tests {
         assert_eq!(meta["mobile"], false);
         assert_eq!(meta["fullVersion"], "159.0.8154.59");
         assert_eq!(meta["formFactors"], json!(["Desktop"]));
-        let brands = meta["brands"].as_array().unwrap();
+        let brands = meta["brands"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert!(
             brands
                 .iter()
-                .any(|b| b["brand"] == "Not.A/Brand" && b["version"] == "24")
+                .any(|b| b["brand"] == "Not/A)Brand" && b["version"] == "8")
+        );
+        let full_versions = meta["fullVersionList"]
+            .as_array()
+            .expect("fullVersionList should be an array");
+        assert!(
+            full_versions
+                .iter()
+                .any(|b| b["brand"] == "Not/A)Brand" && b["version"] == "8.0.0.0")
         );
         assert!(
             brands

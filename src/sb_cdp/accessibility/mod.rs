@@ -1162,7 +1162,7 @@ mod tests {
             assert_eq!(parsed, level);
         }
         assert_eq!(
-            "WCAG2.2AA".parse::<WcagLevel>().unwrap(),
+            "WCAG2.2AA".parse::<WcagLevel>().expect("parse value"),
             WcagLevel::Wcag22Aa
         );
         assert!("bogus".parse::<WcagLevel>().is_err());
@@ -1174,7 +1174,9 @@ mod tests {
         assert!(AccessibilityImpact::Moderate < AccessibilityImpact::Serious);
         assert!(AccessibilityImpact::Serious < AccessibilityImpact::Critical);
         assert_eq!(
-            "SERIOUS".parse::<AccessibilityImpact>().unwrap(),
+            "SERIOUS"
+                .parse::<AccessibilityImpact>()
+                .expect("parse value"),
             AccessibilityImpact::Serious
         );
         assert!("unknown".parse::<AccessibilityImpact>().is_err());
@@ -1197,7 +1199,7 @@ mod tests {
             .include_passes(true)
             .source(AccessibilitySource::url("https://example.com/axe.min.js"))
             .build()
-            .unwrap();
+            .expect("build instance");
 
         assert_eq!(
             built.resolved_tags(),
@@ -1276,7 +1278,8 @@ mod tests {
             "inapplicable_count": 42
         });
 
-        let report: AccessibilityReport = serde_json::from_value(json).unwrap();
+        let report: AccessibilityReport =
+            serde_json::from_value(json).expect("deserialize JSON value");
         assert!(!report.is_clean());
         assert_eq!(report.violation_count(), 1);
         assert_eq!(report.total_violating_nodes(), 1);
@@ -1300,7 +1303,7 @@ mod tests {
 
     #[test]
     fn report_saves_pretty_json_creating_parent_directory() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let out_path = dir.path().join("nested").join("a11y.json");
         let report = AccessibilityReport {
             url: "https://example.test".to_owned(),
@@ -1309,9 +1312,12 @@ mod tests {
             ..AccessibilityReport::default()
         };
 
-        report.save_json(&out_path).unwrap();
+        report
+            .save_json(&out_path)
+            .expect("save json should succeed");
         let saved: AccessibilityReport =
-            serde_json::from_str(&std::fs::read_to_string(&out_path).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(&out_path).expect("read file to string"))
+                .expect("parse JSON string");
         assert_eq!(saved, report);
     }
 }

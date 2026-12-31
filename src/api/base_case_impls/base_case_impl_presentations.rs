@@ -445,16 +445,16 @@ mod tests_presentations {
     #[tokio::test]
     async fn two_named_presentations_exist_side_by_side() {
         let mut sb = case();
-        sb.create_presentation().await.unwrap();
+        sb.create_presentation().await.expect("create presentation should succeed");
         sb.create_presentation()
             .name("other")
             .theme(PresentationTheme::Sky)
             .transition(Transition::Zoom)
             .await
-            .unwrap();
-        sb.add_slide("<h1>one</h1>").await.unwrap();
-        sb.add_slide("<h1>two</h1>").name("other").await.unwrap();
-        sb.add_slide("<h1>three</h1>").name("other").await.unwrap();
+            .expect("transition should succeed");
+        sb.add_slide("<h1>one</h1>").await.expect("add slide should succeed");
+        sb.add_slide("<h1>two</h1>").name("other").await.expect("name should succeed");
+        sb.add_slide("<h1>three</h1>").name("other").await.expect("name should succeed");
 
         assert_eq!(sb.presentations["default"].slides().len(), 1);
         assert_eq!(sb.presentations["default"].theme(), PresentationTheme::Serif);
@@ -466,15 +466,15 @@ mod tests_presentations {
     #[tokio::test]
     async fn creating_a_presentation_again_starts_it_over() {
         let mut sb = case();
-        sb.add_slide("old").await.unwrap();
-        sb.create_presentation().await.unwrap();
+        sb.add_slide("old").await.expect("add slide should succeed");
+        sb.create_presentation().await.expect("create presentation should succeed");
         assert!(sb.presentations["default"].slides().is_empty());
     }
 
     #[tokio::test]
     async fn a_slide_for_a_presentation_that_does_not_exist_creates_it_as_python_does() {
         let mut sb = case();
-        sb.add_slide("x").name("fresh").await.unwrap();
+        sb.add_slide("x").name("fresh").await.expect("name should succeed");
         assert_eq!(sb.presentations["fresh"].slides().len(), 1);
         assert_eq!(sb.presentations["fresh"].transition(), Transition::None);
     }
@@ -490,7 +490,7 @@ mod tests_presentations {
             .notes("n")
             .transition(Transition::Fade)
             .await
-            .unwrap();
+            .expect("transition should succeed");
         let slide = &sb.presentations["default"].slides()[0];
         assert_eq!(
             slide,
@@ -507,22 +507,22 @@ mod tests_presentations {
     #[tokio::test]
     async fn saving_or_beginning_a_presentation_that_does_not_exist_says_so() {
         let mut sb = case();
-        let error = sb.save_presentation().name("nope").await.unwrap_err();
+        let error = sb.save_presentation().name("nope").await.expect_err("name should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m == "Presentation {nope} does not exist!"),
         "{error:?}");
         // The default name is checked too.
-        let error = sb.save_presentation().await.unwrap_err();
+        let error = sb.save_presentation().await.expect_err("save presentation should fail");
         assert!(error.to_string().contains("Presentation {default} does not exist!"));
         sb.config = sb.config.clone().into_builder().headless(false).build().expect("a valid config");
-        let error = sb.begin_presentation().name("nope").await.unwrap_err();
+        let error = sb.begin_presentation().name("nope").await.expect_err("name should fail");
         assert!(error.to_string().contains("Presentation {nope} does not exist!"));
     }
 
     #[tokio::test]
     async fn a_presentation_file_must_end_in_html() {
         let mut sb = case();
-        sb.add_slide("x").await.unwrap();
-        let error = sb.save_presentation().filename("deck.md").await.unwrap_err();
+        sb.add_slide("x").await.expect("add slide should succeed");
+        let error = sb.save_presentation().filename("deck.md").await.expect_err("filename should fail");
         assert!(error.to_string().contains("Presentation file must end in \".html\"!"));
     }
 
@@ -535,14 +535,14 @@ mod tests_presentations {
             BrowserConfig::builder().headless(false).xvfb(true).build().expect("a valid config"),
         ] {
             let mut sb = BaseCase::with_session(config, BrowserSession::disconnected());
-            sb.add_slide("x").await.unwrap();
-            assert_eq!(sb.begin_presentation().await.unwrap(), None);
+            sb.add_slide("x").await.expect("add slide should succeed");
+            assert_eq!(sb.begin_presentation().await.expect("begin presentation should succeed"), None);
         }
     }
 
     #[test]
     fn a_presentation_is_written_with_the_run_s_interval_unless_one_is_given() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let settings = RunSettings::builder().interval(Duration::from_secs(4)).build();
         let mut sb = BaseCase::with_session(
             BrowserConfig::builder().run_settings(settings).build().expect("a valid config"),
@@ -554,12 +554,12 @@ mod tests_presentations {
         );
         sb.presentations
             .get_mut("default")
-            .unwrap()
+            .expect("mutable entry should be present")
             .add_slide(Slide::new("<h1>hi</h1>"));
 
         let mut options = PresentationOptions::default();
-        let path = sb.write_presentation(&options, folder.path(), EndMarker::Omit).unwrap();
-        let html = std::fs::read_to_string(&path).unwrap();
+        let path = sb.write_presentation(&options, folder.path(), EndMarker::Omit).expect("write presentation should succeed");
+        let html = std::fs::read_to_string(&path).expect("read file to string");
         assert!(html.contains("autoSlide: 4000,"), "{html}");
         assert!(html.contains("theme/moon.css"));
         assert!(!html.contains("End_Presentation_Now"));
@@ -567,9 +567,9 @@ mod tests_presentations {
         options.interval = Duration::from_millis(1500);
         options.show_notes = true;
         options.filename = Some("other.html");
-        let path = sb.write_presentation(&options, folder.path(), EndMarker::Add).unwrap();
+        let path = sb.write_presentation(&options, folder.path(), EndMarker::Add).expect("write presentation should succeed");
         assert_eq!(path, folder.path().join("other.html"));
-        let html = std::fs::read_to_string(&path).unwrap();
+        let html = std::fs::read_to_string(&path).expect("read file to string");
         assert!(html.contains("autoSlide: 1500,") && html.contains("showNotes: true"));
         assert!(html.contains("End_Presentation_Now"));
         // The end marker is in the file only: the presentation is unchanged.

@@ -518,13 +518,26 @@ mod tests {
     }
 
     async fn vault(passphrase: &str) -> ProfileVault {
-        ProfileVault::on(db::open_memory().await.unwrap(), passphrase, FAST)
-            .await
-            .unwrap()
+        ProfileVault::on(
+            db::open_memory()
+                .await
+                .expect("db::open_memory should succeed"),
+            passphrase,
+            FAST,
+        )
+        .await
+        .expect("ProfileVault::on should succeed")
     }
 
     async fn on_disk(path: &Path, passphrase: &str) -> Result<ProfileVault> {
-        ProfileVault::on(db::open_file(path).await.unwrap(), passphrase, FAST).await
+        ProfileVault::on(
+            db::open_file(path)
+                .await
+                .expect("db::open_file should succeed"),
+            passphrase,
+            FAST,
+        )
+        .await
     }
 
     #[tokio::test]
@@ -533,9 +546,12 @@ mod tests {
         vault
             .put("profiles", "p1", &profile("EU shop"))
             .await
-            .unwrap();
+            .expect("send PUT request");
 
-        let back: Option<Profile> = vault.get("profiles", "p1").await.unwrap();
+        let back: Option<Profile> = vault
+            .get("profiles", "p1")
+            .await
+            .expect("entry should be present");
 
         assert_eq!(back, Some(profile("EU shop")));
     }
@@ -545,7 +561,10 @@ mod tests {
         let vault = vault("pw").await;
 
         assert_eq!(
-            vault.get::<Profile>("profiles", "nope").await.unwrap(),
+            vault
+                .get::<Profile>("profiles", "nope")
+                .await
+                .expect("entry should be present"),
             None
         );
     }
@@ -554,14 +573,18 @@ mod tests {
     async fn putting_again_replaces_and_keeps_the_original_position() {
         let vault = vault("pw").await;
         for id in ["a", "b", "c"] {
-            vault.put("profiles", id, &profile(id)).await.unwrap();
+            vault
+                .put("profiles", id, &profile(id))
+                .await
+                .expect("send PUT request");
         }
         vault
             .put("profiles", "a", &profile("a, renamed"))
             .await
-            .unwrap();
+            .expect("send PUT request");
 
-        let all: Vec<(String, Profile)> = vault.list("profiles").await.unwrap();
+        let all: Vec<(String, Profile)> =
+            vault.list("profiles").await.expect("list should succeed");
 
         assert_eq!(
             all.iter()
@@ -577,12 +600,26 @@ mod tests {
         vault
             .put("profiles", "x", &profile("a profile"))
             .await
-            .unwrap();
-        vault.put("tags", "x", &"a tag").await.unwrap();
+            .expect("send PUT request");
+        vault
+            .put("tags", "x", &"a tag")
+            .await
+            .expect("send PUT request");
 
-        assert_eq!(vault.list::<Profile>("profiles").await.unwrap().len(), 1);
         assert_eq!(
-            vault.get::<String>("tags", "x").await.unwrap().as_deref(),
+            vault
+                .list::<Profile>("profiles")
+                .await
+                .expect("list should succeed")
+                .len(),
+            1
+        );
+        assert_eq!(
+            vault
+                .get::<String>("tags", "x")
+                .await
+                .expect("entry should be present")
+                .as_deref(),
             Some("a tag")
         );
     }
@@ -590,11 +627,30 @@ mod tests {
     #[tokio::test]
     async fn delete_reports_whether_something_was_removed() {
         let vault = vault("pw").await;
-        vault.put("profiles", "p", &profile("p")).await.unwrap();
+        vault
+            .put("profiles", "p", &profile("p"))
+            .await
+            .expect("send PUT request");
 
-        assert!(vault.delete("profiles", "p").await.unwrap());
-        assert!(!vault.delete("profiles", "p").await.unwrap());
-        assert!(vault.list::<Profile>("profiles").await.unwrap().is_empty());
+        assert!(
+            vault
+                .delete("profiles", "p")
+                .await
+                .expect("send DELETE request")
+        );
+        assert!(
+            !vault
+                .delete("profiles", "p")
+                .await
+                .expect("send DELETE request")
+        );
+        assert!(
+            vault
+                .list::<Profile>("profiles")
+                .await
+                .expect("list should succeed")
+                .is_empty()
+        );
     }
 
     #[tokio::test]
@@ -608,7 +664,10 @@ mod tests {
             (long.as_str(), "id"),
             ("c", long.as_str()),
         ] {
-            let error = vault.put(collection, id, &1).await.unwrap_err();
+            let error = vault
+                .put(collection, id, &1)
+                .await
+                .expect_err("put should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(_)),
                 "{error}"
@@ -618,9 +677,15 @@ mod tests {
 
     #[tokio::test]
     async fn an_empty_passphrase_is_refused() {
-        let error = ProfileVault::on(db::open_memory().await.unwrap(), "", FAST)
-            .await
-            .unwrap_err();
+        let error = ProfileVault::on(
+            db::open_memory()
+                .await
+                .expect("db::open_memory should succeed"),
+            "",
+            FAST,
+        )
+        .await
+        .expect_err("ProfileVault::on should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
@@ -630,21 +695,21 @@ mod tests {
 
     #[tokio::test]
     async fn the_file_on_disk_contains_no_plaintext() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("v.db");
         {
-            let vault = on_disk(&path, "pw").await.unwrap();
+            let vault = on_disk(&path, "pw").await.expect("on disk should succeed");
             vault
                 .put("profiles", "p1", &profile("Very Recognisable Name"))
                 .await
-                .unwrap();
+                .expect("send PUT request");
             // A control: text stored unencrypted must be findable, or the scan
             // below could not tell a sealed vault from one never flushed to disk.
             vault
                 .conn
                 .execute("CREATE TABLE control (v TEXT)", ())
                 .await
-                .unwrap();
+                .expect("execute command");
             vault
                 .conn
                 .execute(
@@ -652,12 +717,15 @@ mod tests {
                     (),
                 )
                 .await
-                .unwrap();
+                .expect("execute command");
         }
 
         let mut bytes = Vec::new();
-        for entry in std::fs::read_dir(dir.path()).unwrap() {
-            bytes.extend(std::fs::read(entry.unwrap().path()).unwrap());
+        for entry in std::fs::read_dir(dir.path()).expect("read directory") {
+            bytes.extend(
+                std::fs::read(entry.expect("entry should succeed").path())
+                    .expect("read file bytes"),
+            );
         }
         let contains = |needle: &str| bytes.windows(needle.len()).any(|w| w == needle.as_bytes());
 
@@ -675,19 +743,32 @@ mod tests {
 
     #[tokio::test]
     async fn the_right_passphrase_reopens_and_the_wrong_one_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("v.db");
         {
-            let vault = on_disk(&path, "right").await.unwrap();
-            vault.put("profiles", "p", &profile("kept")).await.unwrap();
+            let vault = on_disk(&path, "right")
+                .await
+                .expect("on disk should succeed");
+            vault
+                .put("profiles", "p", &profile("kept"))
+                .await
+                .expect("send PUT request");
         }
 
-        let reopened = on_disk(&path, "right").await.unwrap();
-        let back: Profile = reopened.get("profiles", "p").await.unwrap().unwrap();
+        let reopened = on_disk(&path, "right")
+            .await
+            .expect("on disk should succeed");
+        let back: Profile = reopened
+            .get("profiles", "p")
+            .await
+            .expect("entry should be present")
+            .expect("inner value should be present");
         assert_eq!(back.name, "kept");
         drop(reopened);
 
-        let error = on_disk(&path, "wrong").await.unwrap_err();
+        let error = on_disk(&path, "wrong")
+            .await
+            .expect_err("on disk should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Authentication(_)),
             "{error}"
@@ -704,11 +785,11 @@ mod tests {
         vault
             .put("profiles", "victim", &profile("victim"))
             .await
-            .unwrap();
+            .expect("send PUT request");
         vault
             .put("profiles", "attacker", &profile("attacker"))
             .await
-            .unwrap();
+            .expect("send PUT request");
         // Someone with write access to the file copies one sealed body over another.
         vault
             .conn
@@ -718,7 +799,7 @@ mod tests {
                 (),
             )
             .await
-            .unwrap();
+            .expect("execute command");
         vault
             .conn
             .execute(
@@ -726,13 +807,16 @@ mod tests {
                 (),
             )
             .await
-            .unwrap();
+            .expect("execute command");
 
         let swapped = vault
             .get::<Profile>("profiles", "victim")
             .await
-            .unwrap_err();
-        let moved = vault.get::<Profile>("tags", "attacker").await.unwrap_err();
+            .expect_err("get should fail");
+        let moved = vault
+            .get::<Profile>("tags", "attacker")
+            .await
+            .expect_err("get should fail");
 
         assert!(swapped.to_string().contains("integrity check"), "{swapped}");
         assert!(moved.to_string().contains("integrity check"), "{moved}");
@@ -741,13 +825,24 @@ mod tests {
     #[tokio::test]
     async fn a_modified_body_is_rejected() {
         let vault = vault("pw").await;
-        vault.put("profiles", "p", &profile("p")).await.unwrap();
+        vault
+            .put("profiles", "p", &profile("p"))
+            .await
+            .expect("send PUT request");
         let mut rows = vault
             .conn
             .query("SELECT body FROM docs WHERE id = 'p'", ())
             .await
-            .unwrap();
-        let mut body = blob(&rows.next().await.unwrap().unwrap(), 0).unwrap();
+            .expect("execute query");
+        let mut body = blob(
+            &rows
+                .next()
+                .await
+                .expect("iterator should yield item")
+                .expect("inner value should be present"),
+            0,
+        )
+        .expect("blob should succeed");
         drop(rows);
         let last = body.len() - 1;
         body[last] ^= 0x01;
@@ -755,9 +850,12 @@ mod tests {
             .conn
             .execute("UPDATE docs SET body = ?1 WHERE id = 'p'", [body])
             .await
-            .unwrap();
+            .expect("execute command");
 
-        let error = vault.get::<Profile>("profiles", "p").await.unwrap_err();
+        let error = vault
+            .get::<Profile>("profiles", "p")
+            .await
+            .expect_err("get should fail");
 
         assert!(error.to_string().contains("integrity check"), "{error}");
     }
@@ -766,11 +864,16 @@ mod tests {
     async fn sealing_the_same_document_twice_gives_different_bytes() {
         let key = VaultKey(Zeroizing::new([7; 32]));
 
-        let a = seal(&key, b"aad", b"same").unwrap();
-        let b = seal(&key, b"aad", b"same").unwrap();
+        let a = seal(&key, b"aad", b"same").expect("seal should succeed");
+        let b = seal(&key, b"aad", b"same").expect("seal should succeed");
 
         assert_ne!(a, b, "a nonce is never reused");
-        assert_eq!(open_sealed(&key, b"aad", &a).unwrap().as_slice(), b"same");
+        assert_eq!(
+            open_sealed(&key, b"aad", &a)
+                .expect("open sealed should succeed")
+                .as_slice(),
+            b"same"
+        );
         assert!(open_sealed(&key, b"other", &a).is_err());
         assert!(open_sealed(&VaultKey(Zeroizing::new([8; 32])), b"aad", &a).is_err());
         assert!(open_sealed(&key, b"aad", &a[..NONCE_LEN]).is_err());
@@ -779,30 +882,56 @@ mod tests {
 
     #[tokio::test]
     async fn changing_the_passphrase_keeps_every_document() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("v.db");
         {
-            let mut vault = on_disk(&path, "old").await.unwrap();
+            let mut vault = on_disk(&path, "old").await.expect("on disk should succeed");
             for id in ["a", "b"] {
-                vault.put("profiles", id, &profile(id)).await.unwrap();
+                vault
+                    .put("profiles", id, &profile(id))
+                    .await
+                    .expect("send PUT request");
             }
-            vault.put("tags", "t", &"work").await.unwrap();
-            vault.change_passphrase("new").await.unwrap();
+            vault
+                .put("tags", "t", &"work")
+                .await
+                .expect("send PUT request");
+            vault
+                .change_passphrase("new")
+                .await
+                .expect("change passphrase should succeed");
             // The open handle keeps working under the new key.
-            assert_eq!(vault.list::<Profile>("profiles").await.unwrap().len(), 2);
+            assert_eq!(
+                vault
+                    .list::<Profile>("profiles")
+                    .await
+                    .expect("list should succeed")
+                    .len(),
+                2
+            );
         }
 
         assert!(matches!(
-            on_disk(&path, "old").await.unwrap_err().kind(),
+            on_disk(&path, "old")
+                .await
+                .expect_err("on disk should fail")
+                .kind(),
             ErrorKind::Authentication(_)
         ));
-        let reopened = on_disk(&path, "new").await.unwrap();
-        assert_eq!(reopened.list::<Profile>("profiles").await.unwrap().len(), 2);
+        let reopened = on_disk(&path, "new").await.expect("on disk should succeed");
+        assert_eq!(
+            reopened
+                .list::<Profile>("profiles")
+                .await
+                .expect("list should succeed")
+                .len(),
+            2
+        );
         assert_eq!(
             reopened
                 .get::<String>("tags", "t")
                 .await
-                .unwrap()
+                .expect("entry should be present")
                 .as_deref(),
             Some("work")
         );
@@ -810,17 +939,20 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_passphrase_change_leaves_the_old_one_working() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("v.db");
         {
-            let mut vault = on_disk(&path, "old").await.unwrap();
-            vault.put("profiles", "a", &profile("a")).await.unwrap();
+            let mut vault = on_disk(&path, "old").await.expect("on disk should succeed");
+            vault
+                .put("profiles", "a", &profile("a"))
+                .await
+                .expect("send PUT request");
             // A corrupt document makes the re-encryption refuse to start.
             vault
                 .conn
                 .execute("UPDATE docs SET body = x'00' WHERE id = 'a'", ())
                 .await
-                .unwrap();
+                .expect("execute command");
             assert!(vault.change_passphrase("new").await.is_err());
             assert!(vault.change_passphrase("").await.is_err());
         }
@@ -834,11 +966,13 @@ mod tests {
 
     #[tokio::test]
     async fn a_results_database_is_not_a_vault() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("r.db");
-        super::super::ResultStore::open(&path).await.unwrap();
+        super::super::ResultStore::open(&path)
+            .await
+            .expect("open file or resource");
 
-        let error = on_disk(&path, "pw").await.unwrap_err();
+        let error = on_disk(&path, "pw").await.expect_err("on disk should fail");
 
         assert!(error.to_string().contains("not a vault"), "{error}");
     }

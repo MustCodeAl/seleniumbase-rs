@@ -784,7 +784,7 @@ mod tests {
             "javascript:void(0)",
         ];
         for (idx, url) in internal.iter().enumerate() {
-            let time = i64::try_from(idx).unwrap() + 2;
+            let time = i64::try_from(idx).expect("convert value") + 2;
             let raw = vec![
                 open("begin", "https://a.test/", 1),
                 row("click", json!("#go"), json!(""), 1000),

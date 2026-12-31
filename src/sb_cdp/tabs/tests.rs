@@ -23,16 +23,21 @@ mod attach_tests {
     /// passes, instead of hanging.
     #[tokio::test]
     async fn an_endpoint_that_never_answers_is_given_up() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let port = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
         let silent = tokio::spawn(async move {
-            let (_stream, _) = listener.accept().await.unwrap();
+            let (_stream, _) = listener.accept().await.expect("accept incoming connection");
             std::future::pending::<()>().await;
         });
         let options = LaunchOptions::builder()
             .startup_timeout(Duration::from_millis(300))
             .build()
-            .unwrap();
+            .expect("operation should complete before timeout");
         let attached = tokio::time::timeout(
             Duration::from_secs(10),
             Browser::attach("127.0.0.1", port, options),
@@ -269,15 +274,28 @@ mod proxy_login_tests {
             Ok(json!({ "targetInfos": infos }))
         });
 
-        let initial = browser.list_pages().await.unwrap();
+        let initial = browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed");
         assert_eq!(initial[0].id, "tab-1");
         assert_eq!(initial[1].id, "tab-2");
 
         reordered.store(true, Ordering::SeqCst);
-        let after = browser.list_pages().await.unwrap();
+        let after = browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed");
         assert_eq!(after[0].id, "tab-1");
         assert_eq!(after[1].id, "tab-2");
-        assert_eq!(browser.newest_page().await.unwrap().id(), "tab-2");
+        assert_eq!(
+            browser
+                .newest_page()
+                .await
+                .expect("newest page should succeed")
+                .id(),
+            "tab-2"
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -296,11 +314,11 @@ mod proxy_login_tests {
                     .timezone_id("America/New_York"),
             )
             .await
-            .unwrap();
+            .expect("set worker overrides should succeed");
         browser
             .add_worker_init_script("self.__patched = true;")
             .await
-            .unwrap();
+            .expect("add worker init script should succeed");
 
         for (idx, kind) in ["worker", "shared_worker", "service_worker"]
             .iter()
@@ -354,11 +372,11 @@ mod proxy_login_tests {
         browser
             .set_worker_overrides(WorkerOverrides::new().user_agent("FailUA"))
             .await
-            .unwrap();
+            .expect("set worker overrides should succeed");
         browser
             .add_worker_init_script("throw new Error('boom');")
             .await
-            .unwrap();
+            .expect("add worker init script should succeed");
 
         reported(&mock, "W-FAIL", "worker", "WS-FAIL", true);
         settle().await;
@@ -475,7 +493,7 @@ mod navigation_origin_tests {
         ) -> PluginResult<NavDecision> {
             self.0
                 .lock()
-                .unwrap()
+                .expect("acquire mutex lock")
                 .push(format!("{:?} {}", navigation.origin, navigation.url));
             Ok(NavDecision::Continue)
         }
@@ -487,22 +505,33 @@ mod navigation_origin_tests {
         let mock = crate::sb_cdp::mock::MockCtrl::new();
         let options = LaunchOptions::builder()
             .headless(true)
-            .plugins(PluginSet::new().with(Origins(Arc::clone(&seen))).unwrap())
+            .plugins(
+                PluginSet::new()
+                    .with(Origins(Arc::clone(&seen)))
+                    .expect("register plugin in PluginSet"),
+            )
             .build()
-            .unwrap();
-        let browser = Browser::launch_mocked(options, &mock).await.unwrap();
-        let page = browser.default_page().await.unwrap();
+            .expect("build instance");
+        let browser = Browser::launch_mocked(options, &mock)
+            .await
+            .expect("Browser::launch_mocked should succeed");
+        let page = browser
+            .default_page()
+            .await
+            .expect("default page should succeed");
 
-        page.goto("https://a.example/").await.unwrap();
+        page.goto("https://a.example/")
+            .await
+            .expect("goto should succeed");
         page.goto_from("https://b.example/", NavOrigin::Mcp)
             .await
-            .unwrap();
+            .expect("goto from should succeed");
         PageHandle::navigate(&page, "https://c.example/")
             .await
-            .unwrap();
+            .expect("navigate page");
 
         assert_eq!(
-            *seen.lock().unwrap(),
+            *seen.lock().expect("acquire mutex lock"),
             [
                 "Program https://a.example/",
                 "Mcp https://b.example/",
@@ -559,7 +588,7 @@ mod trace_goto_tests {
         let page = browser
             .default_page()
             .await
-            .unwrap()
+            .expect("default page should succeed")
             .with_timeout(Duration::from_millis(150));
         (page, mock)
     }
@@ -568,13 +597,14 @@ mod trace_goto_tests {
     async fn traced_tab(console: Value) -> (Page, MockCtrl, tempfile::TempDir, PathBuf) {
         let (page, mock) = tab().await;
         script(&mock, console, "Cart");
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().expect("create temp directory");
         let dir = temp.path().join("trace");
         (page, mock, temp, dir)
     }
 
     fn json_file(dir: &Path, name: &str) -> Value {
-        serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+        serde_json::from_str(&std::fs::read_to_string(dir.join(name)).expect("read file to string"))
+            .expect("parse JSON string")
     }
 
     /// Every file under `dir`, read as lossy text.
@@ -582,12 +612,14 @@ mod trace_goto_tests {
         let mut text = String::new();
         let mut stack = vec![dir.to_path_buf()];
         while let Some(path) = stack.pop() {
-            for entry in std::fs::read_dir(path).unwrap() {
-                let path = entry.unwrap().path();
+            for entry in std::fs::read_dir(path).expect("read directory") {
+                let path = entry.expect("entry should succeed").path();
                 if path.is_dir() {
                     stack.push(path);
                 } else {
-                    text.push_str(&String::from_utf8_lossy(&std::fs::read(&path).unwrap()));
+                    text.push_str(&String::from_utf8_lossy(
+                        &std::fs::read(&path).expect("read file bytes"),
+                    ));
                 }
             }
         }
@@ -597,12 +629,15 @@ mod trace_goto_tests {
     #[tokio::test]
     async fn goto_is_noted_with_the_address_and_without_its_credentials() {
         let (page, mock, _temp, dir) = traced_tab(json!([])).await;
-        let recorder = page.start_trace(&dir).await.unwrap();
+        let recorder = page
+            .start_trace(&dir)
+            .await
+            .expect("start trace should succeed");
 
         page.goto("https://ada:lovelace@shop.test/login?next=%2F")
             .await
-            .unwrap();
-        recorder.stop().await.unwrap();
+            .expect("goto should succeed");
+        recorder.stop().await.expect("stop session or service");
 
         let file = json_file(&dir, "trace.json");
         assert_eq!(file["actions"][0]["name"], "goto");
@@ -621,10 +656,13 @@ mod trace_goto_tests {
             "Page.navigate",
             json!({ "errorText": "net::ERR_NAME_NOT_RESOLVED" }),
         );
-        let recorder = page.start_trace(&dir).await.unwrap();
+        let recorder = page
+            .start_trace(&dir)
+            .await
+            .expect("start trace should succeed");
 
         let result = page.goto("https://admin:s3cret@staging.internal/").await;
-        recorder.stop().await.unwrap();
+        recorder.stop().await.expect("stop session or service");
 
         assert!(matches!(
             result.as_ref().map_err(SeleniumBaseError::kind),
@@ -644,18 +682,27 @@ mod trace_goto_tests {
     #[tokio::test]
     async fn a_goto_refused_before_it_is_sent_notes_no_credentials_either() {
         let (page, mock, _temp, dir) = traced_tab(json!([])).await;
-        let recorder = page.start_trace(&dir).await.unwrap();
+        let recorder = page
+            .start_trace(&dir)
+            .await
+            .expect("start trace should succeed");
 
         // Without a scheme the address is refused as one with the scheme
         // `admin`, and the refusal quotes it.
         let schemeless = page.goto("admin:s3cret@staging.internal").await;
         let foreign = page.goto("ftp://admin:s3cret@staging.internal/").await;
-        recorder.stop().await.unwrap();
+        recorder.stop().await.expect("stop session or service");
 
         assert!(schemeless.is_err() && foreign.is_err());
         assert_eq!(mock.calls_to("Page.navigate").len(), 0);
         let file = json_file(&dir, "trace.json");
-        assert_eq!(file["actions"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            file["actions"]
+                .as_array()
+                .expect("JSON value should be an array")
+                .len(),
+            2
+        );
         assert!(!all_text(&dir).contains("s3cret"));
     }
 }

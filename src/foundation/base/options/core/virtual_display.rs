@@ -136,11 +136,13 @@ mod tests {
     #[test]
     fn metrics_are_read_like_the_python_option() {
         assert_eq!(
-            "1920,1080".parse::<VirtualDisplay>().unwrap(),
+            "1920,1080".parse::<VirtualDisplay>().expect("parse value"),
             VirtualDisplay::new(1920, 1080)
         );
         assert_eq!(
-            " 800 , 600 ".parse::<VirtualDisplay>().unwrap(),
+            " 800 , 600 "
+                .parse::<VirtualDisplay>()
+                .expect("parse value"),
             VirtualDisplay::new(800, 600)
         );
         for bad in [

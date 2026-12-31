@@ -489,7 +489,7 @@ mod tests {
             Effect::Inspect,
             json!({ "state": "seconds_passed", "timeout": 3 })
                 .as_object()
-                .unwrap(),
+                .expect("JSON value should be an object"),
             true,
             "",
         );

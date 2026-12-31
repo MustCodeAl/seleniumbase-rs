@@ -145,16 +145,26 @@ mod tests {
     #[test]
     fn codes_and_names_both_parse_in_any_case() {
         for language in Language::ALL {
-            assert_eq!(language.code().parse::<Language>().unwrap(), language);
-            assert_eq!(language.name().parse::<Language>().unwrap(), language);
             assert_eq!(
-                language.name().to_uppercase().parse::<Language>().unwrap(),
+                language.code().parse::<Language>().expect("parse value"),
+                language
+            );
+            assert_eq!(
+                language.name().parse::<Language>().expect("parse value"),
+                language
+            );
+            assert_eq!(
+                language
+                    .name()
+                    .to_uppercase()
+                    .parse::<Language>()
+                    .expect("parse value"),
                 language
             );
             assert_eq!(
                 format!("  {}\n", language.code())
                     .parse::<Language>()
-                    .unwrap(),
+                    .expect("parse value"),
                 language
             );
         }
@@ -174,7 +184,10 @@ mod tests {
 
     #[test]
     fn an_unknown_language_lists_the_choices() {
-        let error = "klingon".parse::<Language>().unwrap_err().to_string();
+        let error = "klingon"
+            .parse::<Language>()
+            .expect_err("parse should fail")
+            .to_string();
         assert!(error.contains("klingon"), "{error}");
         assert!(
             error.contains("en, zh, nl, fr, it, ja, ko, pt, ru, es"),

@@ -409,7 +409,7 @@ async fn call_with_hands_reports_to_the_given_sink() {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let log = std::sync::Arc::clone(&seen);
     let sink = ProgressSink::new(move |update: ProgressUpdate| {
-        log.lock().unwrap().push(update);
+        log.lock().expect("acquire mutex lock").push(update);
         std::future::ready(Ok::<(), String>(()))
     });
 
@@ -419,7 +419,7 @@ async fn call_with_hands_reports_to_the_given_sink() {
         .expect("the call succeeds");
 
     assert_eq!(output.as_text(), Some("done"));
-    let seen = seen.lock().unwrap();
+    let seen = seen.lock().expect("acquire mutex lock");
     let steps: Vec<_> = seen.iter().map(|update| update.progress).collect();
     assert_eq!(steps, [1, 2, 3]);
 }
@@ -551,7 +551,7 @@ async fn an_unknown_resource_and_a_refused_one_are_told_apart() {
     assert!(
         missing["error"]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("test://nothing")
     );
     assert_eq!(refused["error"]["code"], json!(-32602), "{refused}");
@@ -579,7 +579,7 @@ fn button_script(mock: &MockCtrl) {
 
 #[test_log::test(tokio::test)]
 async fn a_page_snapshot_reaches_a_client_as_marked_text_structured_content_and_a_resource() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (mut client, _host, mock) = cdp_client(dir.path()).await;
     button_script(&mock);
 
@@ -599,17 +599,23 @@ async fn a_page_snapshot_reaches_a_client_as_marked_text_structured_content_and_
     assert_eq!(result["structuredContent"]["nodes"][0]["ref"], "e1");
     assert_eq!(result["structuredContent"]["snapshot"], 1);
     assert_eq!(
-        read["contents"][0]["text"].as_str().unwrap(),
+        read["contents"][0]["text"]
+            .as_str()
+            .expect("JSON value should be a string"),
         text.strip_prefix(UNTRUSTED_NOTICE)
-            .unwrap()
+            .expect("expected prefix should match")
             .trim_start_matches('\n'),
         "the resource holds the snapshot, without the notice"
     );
     let uris: Vec<_> = listed["resources"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|resource| resource["uri"].as_str().unwrap())
+        .map(|resource| {
+            resource["uri"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     assert!(
         uris.contains(&"sbrs://page/snapshot") && uris.contains(&"sbrs://page/text"),
@@ -619,7 +625,7 @@ async fn a_page_snapshot_reaches_a_client_as_marked_text_structured_content_and_
 
 #[test_log::test(tokio::test)]
 async fn a_ref_over_the_protocol_is_journaled_as_its_selector_and_a_bad_one_is_an_error_result() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (mut client, _host, mock) = cdp_client(dir.path()).await;
     button_script(&mock);
     client.call("page_snapshot", json!({})).await;
@@ -638,15 +644,23 @@ async fn a_ref_over_the_protocol_is_journaled_as_its_selector_and_a_bad_one_is_a
         .await;
 
     assert_eq!(bad["isError"], json!(true), "{bad}");
-    let report = bad["content"][0]["text"].as_str().unwrap();
+    let report = bad["content"][0]["text"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(
         report.contains("unknown ref e7; the last snapshot (1) has e1..e1"),
         "{report}"
     );
     assert_eq!(bad["structuredContent"]["kind"], "invalid_argument");
-    let journal: Value =
-        serde_json::from_str(read["contents"][0]["text"].as_str().unwrap()).unwrap();
-    let calls = journal["calls"].as_array().unwrap();
+    let journal: Value = serde_json::from_str(
+        read["contents"][0]["text"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    )
+    .expect("parse JSON string");
+    let calls = journal["calls"]
+        .as_array()
+        .expect("JSON value should be an array");
     let click = calls
         .iter()
         .find(|call| call["tool"] == "click_element")
@@ -667,7 +681,7 @@ async fn cdp_client(output_dir: &std::path::Path) -> (Client, Host<Cdp>, MockCtr
 
 #[test_log::test(tokio::test)]
 async fn the_session_resource_describes_the_running_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (mut client, _host, mock) = cdp_client(dir.path()).await;
     mock.on("Runtime.evaluate", |_params| {
         Ok(json!({ "result": { "value": {
@@ -681,8 +695,12 @@ async fn the_session_resource_describes_the_running_browser() {
         .result("resources/read", json!({ "uri": "sbrs://session" }))
         .await;
 
-    let session: Value =
-        serde_json::from_str(read["contents"][0]["text"].as_str().unwrap()).unwrap();
+    let session: Value = serde_json::from_str(
+        read["contents"][0]["text"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    )
+    .expect("parse JSON string");
     assert_eq!(session["browser"], json!(true));
     assert_eq!(session["engine"], "cdp");
     assert_eq!(session["url"], "https://a.test/");
@@ -692,21 +710,25 @@ async fn the_session_resource_describes_the_running_browser() {
 
 #[test_log::test(tokio::test)]
 async fn the_session_resource_says_so_when_no_browser_runs() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut client = Client::start(cdp::host(Settings::new(dir.path()))).await;
 
     let read = client
         .result("resources/read", json!({ "uri": "sbrs://session" }))
         .await;
 
-    let session: Value =
-        serde_json::from_str(read["contents"][0]["text"].as_str().unwrap()).unwrap();
+    let session: Value = serde_json::from_str(
+        read["contents"][0]["text"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    )
+    .expect("parse JSON string");
     assert_eq!(session, json!({ "browser": false }));
 }
 
 #[test_log::test(tokio::test)]
 async fn the_journal_lists_the_calls_without_what_was_typed() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
     let mut client = Client::start(host.clone()).await;
     // No browser runs, so the call fails: it still goes in the journal.
@@ -722,9 +744,11 @@ async fn the_journal_lists_the_calls_without_what_was_typed() {
         .result("resources/read", json!({ "uri": "sbrs://journal" }))
         .await;
 
-    let text = read["contents"][0]["text"].as_str().unwrap();
+    let text = read["contents"][0]["text"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(!text.contains("hunter2-secret"), "{text}");
-    let journal: Value = serde_json::from_str(text).unwrap();
+    let journal: Value = serde_json::from_str(text).expect("parse JSON string");
     let calls = journal["calls"].as_array().expect("a list of calls");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["tool"], "type_text");
@@ -736,10 +760,10 @@ async fn the_journal_lists_the_calls_without_what_was_typed() {
 
 #[test_log::test(tokio::test)]
 async fn output_files_are_read_through_the_template() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("shots")).unwrap();
-    std::fs::write(dir.path().join("note.txt"), "saved text").unwrap();
-    std::fs::write(dir.path().join("shots/a.png"), [0x89, b'P', 0xff]).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    std::fs::create_dir_all(dir.path().join("shots")).expect("create directory");
+    std::fs::write(dir.path().join("note.txt"), "saved text").expect("write test file");
+    std::fs::write(dir.path().join("shots/a.png"), [0x89, b'P', 0xff]).expect("write test file");
     let mut client = Client::start(cdp::host(Settings::new(dir.path()))).await;
 
     let text = client
@@ -764,12 +788,13 @@ async fn output_files_are_read_through_the_template() {
 
 #[test_log::test(tokio::test)]
 async fn output_paths_that_leave_the_directory_are_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let root = dir.path().join("out");
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(dir.path().join("secret.txt"), "private").unwrap();
+    std::fs::create_dir_all(&root).expect("create directory");
+    std::fs::write(dir.path().join("secret.txt"), "private").expect("write test file");
     #[cfg(unix)]
-    std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt"))
+        .expect("fs::symlink should succeed");
     let mut client = Client::start(cdp::host(Settings::new(&root))).await;
 
     for uri in [
@@ -802,7 +827,7 @@ async fn output_paths_that_leave_the_directory_are_refused() {
 
 #[test_log::test(tokio::test)]
 async fn all_servers_advertise_prompts_and_resources() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let settings = || Settings::new(dir.path());
 
     let cdp = Client::start(cdp::host(settings())).await;
@@ -818,7 +843,7 @@ async fn all_servers_advertise_prompts_and_resources() {
 
 #[test]
 fn every_prompt_names_only_tools_its_server_has() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let browser_hosts = [
         (
             "cdp",
@@ -881,7 +906,7 @@ fn a_prompt_that_names_a_missing_tool_is_reported() {
 
 #[test_log::test(tokio::test)]
 async fn prompts_are_listed_with_their_arguments() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut client = Client::start(cdp::host(Settings::new(dir.path()))).await;
 
     let listed = client.result("prompts/list", json!({})).await;
@@ -889,7 +914,11 @@ async fn prompts_are_listed_with_their_arguments() {
     let prompts = listed["prompts"].as_array().expect("a list of prompts");
     let names: Vec<_> = prompts
         .iter()
-        .map(|prompt| prompt["name"].as_str().unwrap())
+        .map(|prompt| {
+            prompt["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     assert_eq!(names, ["write_test", "debug_failure", "extract_data"]);
     let write_test = &prompts[0];
@@ -905,7 +934,7 @@ async fn prompts_are_listed_with_their_arguments() {
 
 #[test_log::test(tokio::test)]
 async fn a_prompt_is_rendered_with_its_arguments() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut client = Client::start(cdp::host(Settings::new(dir.path()))).await;
 
     let prompt = client
@@ -931,7 +960,7 @@ async fn a_prompt_is_rendered_with_its_arguments() {
 
 #[test_log::test(tokio::test)]
 async fn a_missing_argument_and_an_unknown_prompt_are_invalid_params() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut client = Client::start(cdp::host(Settings::new(dir.path()))).await;
 
     let missing = client
@@ -948,21 +977,21 @@ async fn a_missing_argument_and_an_unknown_prompt_are_invalid_params() {
     assert!(
         missing["error"]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("goal")
     );
     assert_eq!(unknown["error"]["code"], json!(-32602), "{unknown}");
     assert!(
         unknown["error"]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("write_test")
     );
 }
 
 #[test]
 fn the_tools_that_return_page_text_are_marked_untrusted() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let settings = || Settings::new(dir.path());
 
     assert_eq!(

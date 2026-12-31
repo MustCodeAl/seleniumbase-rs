@@ -298,13 +298,13 @@ mod tests_masterqa {
         sb.start_qa_session("Checkout")
             .steps
             .push(answered("The total is right", true));
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let target = dir.path().join("qa.md");
 
-        let saved = sb.save_qa_report_to(&target).unwrap();
+        let saved = sb.save_qa_report_to(&target).expect("save qa report to should succeed");
 
         assert_eq!(saved, target);
-        let report = std::fs::read_to_string(&target).unwrap();
+        let report = std::fs::read_to_string(&target).expect("read file to string");
         assert!(report.starts_with("# Checkout"), "{report}");
         assert!(report.contains("| 1 | The total is right | PASS |"), "{report}");
     }
@@ -312,7 +312,7 @@ mod tests_masterqa {
     #[test]
     fn a_report_without_a_session_is_an_error_not_an_empty_file() {
         let sb = BaseCase::with_session(BrowserConfig::default(), BrowserSession::disconnected());
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let target = dir.path().join("qa.md");
 
         assert!(matches!(sb.save_qa_report_to(&target).map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));

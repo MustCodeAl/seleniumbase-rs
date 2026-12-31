@@ -5,7 +5,7 @@ sidebarTitle: "CdpSession"
 
 <Visibility for="agents">
 
-Summary for AI exports (CdpSession): Badges/requirements: Layer: session. Topics covered: The fetch loop; Egress and the profile; Identities and sessions; Events and errors; Lifetime; Moving a fingerprint to a locale. Key APIs/items on this page: `CdpSession`, `seleniumbase_rs_stealth::session`, `session::cdp_session::CdpSession`, `SessionError`, `CountryCode`, `Chrome`, `Edge`, `Brave`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (CdpSession): Badges/requirements: Layer: session. Topics covered: The fetch loop; Egress and the profile; Identities and sessions; Events and errors; Lifetime; Moving a fingerprint to a locale. Key APIs/items on this page: `CdpSession`, `seleniumbase_rs_stealth::session`, `session::cdp_session::CdpSession`, `SessionError`, `CountryCode`, `Chrome`, `Edge`, `Brave`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -13,9 +13,7 @@ Summary for AI exports (CdpSession): Badges/requirements: Layer: session. Topics
 
 <Note>
 
-`CdpSession` is re-exported at `seleniumbase_rs_stealth::session`. The path
-`session::cdp_session::CdpSession` is the same type. Use either.
-`SessionError` and `CountryCode` are re-exported beside it. No BoringSSL.
+`CdpSession`, `SessionError`, and `CountryCode` are re-exported in `seleniumbase_rs_stealth::prelude::*` as well as `seleniumbase_rs_stealth::session` (same type as `session::cdp_session::CdpSession`). Zero BoringSSL is required. When you also want fast HTTP-first requests with automatic browser escalation, use `StealthSession` behind `features = ["network"]`.
 
 </Note>
 

@@ -6,7 +6,7 @@ description: "Reference for seleniumbase-rs-plugin-testing: RecordingPage and Re
 
 <Visibility for="agents">
 
-Summary for AI exports (Testing Plugins): Reference for seleniumbase-rs-plugin-testing: RecordingPage and RecordingBrowser, recording fakes of the plugin handles, the Call they record, and block_on, to test a plugin's hooks without a browser or an async runtime. Badges/requirements: enum. Topics covered: Depend on it; Call; RecordingPage; RecordingPage::new; RecordingPage::on; RecordingPage::failing. Key APIs/items on this page: `PageHandle`, `BrowserHandle`, `seleniumbase_rs_plugin_testing::Call`, `Call`, `RecordingPage::add_init_script`, `init_script()`, `RecordingPage::evaluate`, `seleniumbase_rs_plugin_testing::RecordingPage`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Testing Plugins): Reference for seleniumbase-rs-plugin-testing: RecordingPage and RecordingBrowser, recording fakes of the plugin handles, the Call they record, and block_on, to test a plugin's hooks without a browser or an async runtime. Badges/requirements: enum. Topics covered: Depend on it; Call; RecordingPage; RecordingPage::new; RecordingPage::on; RecordingPage::failing. Key APIs/items on this page: `PageHandle`, `BrowserHandle`, `seleniumbase_rs_plugin_testing::Call`, `Call`, `RecordingPage::add_init_script`, `init_script()`, `RecordingPage::evaluate`, `seleniumbase_rs_plugin_testing::RecordingPage`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes `RecordingPage::with_family` and `RecordingPageBuilder::family`. Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -96,7 +96,7 @@ plugin `block-resources` failed in `on_page_created`: Network.setBlockedURLs fai
 
 ```toml Cargo.toml
 [dev-dependencies]
-seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "170d960491cfa5ed86d1a6d7b3eb255244e3fa52" }
+seleniumbase-rs-plugin-testing = { git = "https://github.com/MustCodeAl/seleniumbase-rs-plugins", rev = "e520df135d2c763d5f0d9d2af26033b067ae06b1" }
 ```
 
 Take it at the same `rev` as `seleniumbase-rs-plugin`, so both name one copy of
@@ -152,7 +152,7 @@ An expression to evaluate, from `RecordingPage::evaluate`.
 
 ```rust
 #[derive(Debug)]
-pub struct RecordingPage { /* private: engine, recorder */ }
+pub struct RecordingPage { /* private: engine, family, recorder, id, context */ }
 
 impl Default for RecordingPage { /* RecordingPage::new() */ }
 
@@ -166,6 +166,7 @@ A fake tab that records what a plugin asks of it. Every method of
 | Method | Records | Answers |
 |---|---|---|
 | `engine()` | nothing | the engine it was made with |
+| `family()` | nothing | the browser family (`BrowserFamily::Chromium` by default, or set via `with_family` / `RecordingPageBuilder::family`) |
 | `send(method, params)` | `Call::Send(method, params)` | the reply set for `method`, or `null` |
 | `add_init_script(source)` | `Call::InitScript(source)` | `Ok(())` |
 | `evaluate(expression)` | `Call::Evaluate(expression)` | the reply set for `"evaluate"`, or `null` |
@@ -205,9 +206,43 @@ The engine `engine()` reports, such as `Engine::WebDriver`.
 
 <ResponseField name="return" type="RecordingPage">
 
-A fake tab of `engine`.
+A fake tab of `engine` (with `family` defaulting to `BrowserFamily::Chromium`).
 
 </ResponseField>
+
+## RecordingPage::with_family
+
+<Badge color="green">fn</Badge>
+
+```rust
+#[must_use]
+pub fn with_family(mut self, family: BrowserFamily) -> Self
+```
+
+<ParamField body="family" type="BrowserFamily" required>
+
+The browser family that [`PageHandle::family`](/plugins/api/handles#pagehandlefamily) reports (for example `BrowserFamily::Firefox` or `BrowserFamily::Safari`).
+
+</ParamField>
+
+<ResponseField name="return" type="RecordingPage">
+
+The fake tab configured with `family`. Useful for testing multi-browser plugins such as `shield` across `Engine::WebDriver` + `BrowserFamily::Chromium` vs. `BrowserFamily::Firefox`.
+
+</ResponseField>
+
+## RecordingPageBuilder
+
+<Badge color="blue">struct</Badge> `seleniumbase_rs_plugin_testing::RecordingPageBuilder`
+
+```rust
+let page = RecordingPage::builder()
+    .id(PageId::new("tab-1"))
+    .family(BrowserFamily::Firefox)
+    .build();
+```
+
+`RecordingPage::builder()` starts from `RecordingPage::new()`, and `page.into_builder()` starts from an existing `RecordingPage`. Methods: `id(PageId)`, `family(BrowserFamily)`, and `build() -> RecordingPage`.
 
 ## RecordingPage::failing
 

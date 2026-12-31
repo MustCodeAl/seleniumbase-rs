@@ -233,10 +233,12 @@ mod tests {
         let mut firefox = FirefoxOptions::default();
         firefox
             .add_args("width=800, -height=600 ,--private,,")
-            .unwrap();
+            .expect("add args should succeed");
         assert_eq!(firefox.args(), ["--width=800", "-height=600", "--private"]);
         // The same argument twice counts once.
-        firefox.add_args("private").unwrap();
+        firefox
+            .add_args("private")
+            .expect("add args should succeed");
         assert_eq!(firefox.args().len(), 3);
     }
 
@@ -254,7 +256,7 @@ mod tests {
         let mut firefox = FirefoxOptions::default();
         firefox
             .add_preferences("a.b:1, c.d:true,e.f:http://x:80/,g.h:old,g.h:new")
-            .unwrap();
+            .expect("add preferences should succeed");
         let preferences = firefox.preferences();
         assert_eq!(preferences["a.b"], FirefoxPreference::Int(1));
         assert_eq!(preferences["c.d"], FirefoxPreference::Bool(true));
@@ -280,7 +282,11 @@ mod tests {
         firefox.set_preference("javascript.enabled", FirefoxPreference::Bool(true));
         firefox.set_preference("a", FirefoxPreference::Text("x".into()));
         let base = json!({ "javascript.enabled": false, "permissions.default.image": 2 });
-        let merged = firefox.preferences_over(base.as_object().unwrap().clone());
+        let merged = firefox.preferences_over(
+            base.as_object()
+                .expect("JSON value should be an object")
+                .clone(),
+        );
         assert_eq!(
             Value::Object(merged),
             json!({ "javascript.enabled": true, "permissions.default.image": 2, "a": "x" })
@@ -290,15 +296,19 @@ mod tests {
     #[test]
     fn it_round_trips_through_json_with_plain_values() {
         let mut firefox = FirefoxOptions::default();
-        firefox.add_args("headless").unwrap();
-        firefox.add_preferences("a:1,b:true,c:text").unwrap();
-        let text = serde_json::to_string(&firefox).unwrap();
+        firefox
+            .add_args("headless")
+            .expect("add args should succeed");
+        firefox
+            .add_preferences("a:1,b:true,c:text")
+            .expect("add preferences should succeed");
+        let text = serde_json::to_string(&firefox).expect("serialize JSON to string");
         assert_eq!(
             text,
             r#"{"args":["--headless"],"preferences":{"a":1,"b":true,"c":"text"}}"#
         );
         assert_eq!(
-            serde_json::from_str::<FirefoxOptions>(&text).unwrap(),
+            serde_json::from_str::<FirefoxOptions>(&text).expect("parse JSON string"),
             firefox
         );
     }

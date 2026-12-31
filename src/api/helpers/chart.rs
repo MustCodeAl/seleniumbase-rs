@@ -755,7 +755,7 @@ mod tests {
         chart.add_data_point("a", 2.5);
         chart.add_data_point("b", 3.0);
         chart.add_data_point("c", f64::NAN);
-        let json: Value = serde_json::from_str(&chart.to_json()).unwrap();
+        let json: Value = serde_json::from_str(&chart.to_json()).expect("parse JSON string");
         assert_eq!(json["datasets"][0]["data"], json!([2.5, 3, null]));
     }
 
@@ -918,7 +918,8 @@ mod tests {
 
     #[test]
     fn series_are_matched_to_labels_by_name_and_gaps_are_not_zero() {
-        let json: Value = serde_json::from_str(&two_series_chart().to_json()).unwrap();
+        let json: Value =
+            serde_json::from_str(&two_series_chart().to_json()).expect("parse JSON string");
         assert_eq!(json["labels"], json!(["a", "b", "c"]));
         assert_eq!(json["datasets"][0]["label"], "first");
         assert_eq!(json["datasets"][0]["data"], json!([1, 2, null]));
@@ -928,7 +929,7 @@ mod tests {
     #[test]
     fn the_json_and_the_page_agree_on_every_value() {
         let chart = two_series_chart();
-        let json: Value = serde_json::from_str(&chart.to_json()).unwrap();
+        let json: Value = serde_json::from_str(&chart.to_json()).expect("parse JSON string");
         let config = config_of(&chart);
         assert_eq!(config["data"]["labels"], json["labels"]);
         for index in 0..2 {
@@ -954,7 +955,7 @@ mod tests {
 
         let names: Vec<&str> = chart.series().iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Series 1", "Series 2", "Named"]);
-        let json: Value = serde_json::from_str(&chart.to_json()).unwrap();
+        let json: Value = serde_json::from_str(&chart.to_json()).expect("parse JSON string");
         assert_eq!(
             json["labels"],
             json!(["Q1"]),
@@ -1062,27 +1063,37 @@ mod tests {
 
     #[test]
     fn a_chart_is_saved_under_the_name_given_in_the_folder_given() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let folder = dir.path().join("charts");
         let mut chart = Chart::new("Votes", ChartType::Pie);
         chart.add_data_point("A", 1.0);
 
-        let path = chart.save_in(&folder, DEFAULT_FILENAME).unwrap();
+        let path = chart
+            .save_in(&folder, DEFAULT_FILENAME)
+            .expect("save in should succeed");
         assert_eq!(path, folder.join("my_chart.html"));
-        assert!(fs::read_to_string(&path).unwrap().contains("Votes"));
+        assert!(
+            fs::read_to_string(&path)
+                .expect("read file to string")
+                .contains("Votes")
+        );
 
         let plain = dir.path().join("plain.html");
-        chart.save(&plain).unwrap();
-        assert!(fs::read_to_string(plain).unwrap().contains("new Chart("));
+        chart.save(&plain).expect("save state or data");
+        assert!(
+            fs::read_to_string(plain)
+                .expect("read file to string")
+                .contains("new Chart(")
+        );
     }
 
     #[test]
     fn a_file_name_must_end_in_html_and_stay_in_its_folder() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let chart = Chart::new("t", ChartType::Pie);
         let error = chart
             .save_in(dir.path(), "chart.png")
-            .unwrap_err()
+            .expect_err("save in should fail")
             .to_string();
         assert!(
             error.contains("Chart file must end in \".html\"!"),
@@ -1091,7 +1102,12 @@ mod tests {
         for bad in ["../chart.html", "a/chart.html", "/tmp/chart.html"] {
             assert!(chart.save_in(dir.path(), bad).is_err(), "{bad}");
         }
-        assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
+        assert!(
+            fs::read_dir(dir.path())
+                .expect("read directory")
+                .next()
+                .is_none()
+        );
     }
 
     #[test]

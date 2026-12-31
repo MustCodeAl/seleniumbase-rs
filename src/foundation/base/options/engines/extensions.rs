@@ -158,50 +158,65 @@ mod tests {
 
     #[test]
     fn a_comma_separated_list_is_split_trimmed_and_checked() {
-        let list = ExtensionArchive::parse_list(" a.zip ,b.crx,, ").unwrap();
+        let list = ExtensionArchive::parse_list(" a.zip ,b.crx,, ")
+            .expect("ExtensionArchive::parse_list should succeed");
         let paths: Vec<_> = list.iter().map(|a| a.path().to_owned()).collect();
         assert_eq!(paths, [PathBuf::from("a.zip"), PathBuf::from("b.crx")]);
         assert!(ExtensionArchive::parse_list("a.zip,b.exe").is_err());
-        assert!(ExtensionArchive::parse_list("").unwrap().is_empty());
+        assert!(
+            ExtensionArchive::parse_list("")
+                .expect("ExtensionArchive::parse_list should succeed")
+                .is_empty()
+        );
     }
 
     #[test]
     fn the_capability_holds_the_files_bytes_in_base64() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("x.crx");
-        std::fs::write(&path, b"Cr24 not really").unwrap();
-        let encoded = ExtensionArchive::try_new(&path).unwrap().encoded().unwrap();
-        assert_eq!(STANDARD.decode(encoded).unwrap(), b"Cr24 not really");
+        std::fs::write(&path, b"Cr24 not really").expect("write test file");
+        let encoded = ExtensionArchive::try_new(&path)
+            .expect("construct instance")
+            .encoded()
+            .expect("encoded should succeed");
+        assert_eq!(
+            STANDARD.decode(encoded).expect("decode payload"),
+            b"Cr24 not really"
+        );
     }
 
     #[test]
     fn a_missing_file_is_an_error_that_names_it() {
         let error = ExtensionArchive::try_new("/no/such/ext.zip")
-            .unwrap()
+            .expect("construct instance")
             .encoded()
-            .unwrap_err();
+            .expect_err("encoded should fail");
         assert!(error.to_string().contains("/no/such/ext.zip"), "{error}");
     }
 
     #[test]
     fn it_is_stored_as_a_plain_path() {
-        let archive = ExtensionArchive::try_new("a/b.zip").unwrap();
-        assert_eq!(serde_json::to_string(&archive).unwrap(), r#""a/b.zip""#);
+        let archive = ExtensionArchive::try_new("a/b.zip").expect("construct instance");
+        assert_eq!(
+            serde_json::to_string(&archive).expect("serialize JSON to string"),
+            r#""a/b.zip""#
+        );
         assert!(serde_json::from_str::<ExtensionArchive>(r#""a/b.txt""#).is_err());
     }
 
     #[test]
     fn the_bundled_extensions_are_readable_zips_with_a_manifest() {
         for bundled in [Bundled::DisableCsp, Bundled::Recorder] {
-            let decoded = STANDARD.decode(bundled.encoded()).unwrap();
+            let decoded = STANDARD.decode(bundled.encoded()).expect("decode payload");
             assert_eq!(decoded, bundled.archive());
-            let mut zip = zip::ZipArchive::new(Cursor::new(decoded)).unwrap();
+            let mut zip = zip::ZipArchive::new(Cursor::new(decoded)).expect("construct instance");
             let mut manifest = String::new();
             zip.by_name("manifest.json")
-                .unwrap()
+                .expect("by name should succeed")
                 .read_to_string(&mut manifest)
-                .unwrap();
-            let manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+                .expect("read file to string");
+            let manifest: serde_json::Value =
+                serde_json::from_str(&manifest).expect("parse JSON string");
             assert_eq!(manifest["manifest_version"], 3, "{bundled:?}");
         }
     }

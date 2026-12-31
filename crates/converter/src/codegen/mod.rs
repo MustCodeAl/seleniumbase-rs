@@ -8,5 +8,5 @@ mod replay_parse;
 
 pub use basecase::{BasecaseStatements, basecase_program, basecase_statements};
 pub use cdp::{CdpStatements, cdp_program, cdp_statements};
-pub use common::{Entry, ProgramOptions, is_cdp_key, selenium_key};
+pub use common::{Entry, ProgramOptions, SecretNote, is_cdp_key, selenium_key};
 pub use replay::{ReplayOptions, ReplayRecording, Viewport, from_replay, to_replay};

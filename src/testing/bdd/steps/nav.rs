@@ -1,7 +1,7 @@
 //! Steps about the page as a whole: navigation, windows and drivers, alerts,
 //! cookies and storage, downloads.
 
-use super::{DOWNLOAD_SECONDS, file_name_of};
+use super::{DOWNLOAD_TIMEOUT, file_name_of};
 
 sb_steps! {
     /// Opens a URL.
@@ -70,7 +70,7 @@ sb_steps! {
     /// Downloads a URL into the downloads folder.
     fn download_file(sb, file: String) {
         let name = file_name_of(&file);
-        sb.download_file_in_browser(&file, &name, DOWNLOAD_SECONDS).await.map(drop)
+        sb.download_file_in_browser(&file, &name, DOWNLOAD_TIMEOUT).await.map(drop)
     }
         "Download {file:string} to downloads", "Download file {file:string} to downloads",
         "User downloads {file:string} to downloads";
@@ -78,7 +78,7 @@ sb_steps! {
     /// Downloads a URL, then copies the file into a folder.
     fn download_file_to_destination(sb, file: String, destination: String) {
         let name = file_name_of(&file);
-        let downloaded = sb.download_file_in_browser(&file, &name, DOWNLOAD_SECONDS).await?;
+        let downloaded = sb.download_file_in_browser(&file, &name, DOWNLOAD_TIMEOUT).await?;
         tokio::fs::create_dir_all(&destination).await?;
         tokio::fs::copy(&downloaded, std::path::Path::new(&destination).join(&name)).await?;
         Ok(())

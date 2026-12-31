@@ -268,6 +268,8 @@ pub(super) struct Inner {
     pub(super) extension_ids: StdMutex<Vec<String>>,
     /// Running trace sinks by tab id.
     pub(super) traces: StdMutex<HashMap<String, Arc<dyn TraceSink>>>,
+    /// Fast flag avoiding a `traces` mutex lock when no trace is active.
+    pub(super) has_active_traces: AtomicBool,
     /// Cached browser-level `User-Agent` from `Browser.getVersion`, avoiding a
     /// renderer `Runtime.evaluate("navigator.userAgent")` round trip per tab.
     pub(super) browser_user_agent: StdMutex<Option<String>>,
@@ -458,6 +460,7 @@ impl BrowserCore {
                 context_routes: StdMutex::new(HashMap::new()),
                 extension_ids: StdMutex::new(Vec::new()),
                 traces: StdMutex::new(HashMap::new()),
+                has_active_traces: AtomicBool::new(false),
                 open_dialogs: StdMutex::new(HashMap::new()),
                 browser_user_agent: StdMutex::new(None),
                 initial_target_id: StdMutex::new(None),

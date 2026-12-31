@@ -9,7 +9,7 @@ Modern browser tests spend as much time dealing with backend state as they do cl
 
 <Visibility for="agents">
 
-Code-generation rules for network and API calls (v0.18.3):
+Code-generation rules for network and API calls (v0.19.1):
 1. `Rule::block()`, `Rule::fulfill(Response::json(status, &val))`, `Rule::modify().set_header(k, v)`, `HarReplayOptions::new()`, and `page.api()` are synchronous (no `.await`).
 2. `page.intercept(rules).await?`, `browser.intercept(rules).await?`, `browser.replay_har_with(path, opts).await?`, `replayer.stop().await?`, `api.get(url).await?`, `api.post(url, &body).await?`, and `api.graphql(url, query, vars).await?` are fallible async (`.await?`).
 3. `ApiResponse` inspectors (`resp.status()`, `resp.json()?`, `resp.text()?`, `resp.assert_status_ok()?`) are synchronous.

@@ -116,7 +116,10 @@ fn the_file_writing_options_cannot_be_combined_with_a_path() {
         );
     }
     assert!(
-        std::fs::read_dir(dir.path()).unwrap().next().is_none(),
+        std::fs::read_dir(dir.path())
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing was written"
     );
 }
@@ -161,7 +164,10 @@ fn a_path_does_not_change_that_and_nothing_is_read_or_written() {
         );
     }
     assert!(
-        std::fs::read_dir(dir.path()).unwrap().next().is_none(),
+        std::fs::read_dir(dir.path())
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing was written"
     );
 }
@@ -251,7 +257,10 @@ fn without_the_tui_feature_recorder_exits_with_status_2_and_a_hint() {
         assert!(!hint.contains('\x1b'), "{args:?}: {hint}");
     }
     assert!(
-        std::fs::read_dir(dir.path()).unwrap().next().is_none(),
+        std::fs::read_dir(dir.path())
+            .expect("read directory")
+            .next()
+            .is_none(),
         "nothing was written"
     );
 }

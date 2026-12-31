@@ -25,11 +25,11 @@ use serde_json::{Value, json};
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn note(log: &Log, entry: impl Into<String>) {
-    log.lock().unwrap().push(entry.into());
+    log.lock().expect("acquire mutex lock").push(entry.into());
 }
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 /// Launches a browser against `mock` with these plugins.
@@ -44,7 +44,7 @@ async fn launch(plugins: PluginSet, mock: &MockCtrl) -> Browser {
         .headless(true)
         .plugins(plugins)
         .build()
-        .unwrap();
+        .expect("build instance");
     launch_with(options, mock).await
 }
 
@@ -137,13 +137,21 @@ async fn a_plugin_that_cancels_a_navigation_stops_it_before_the_browser_hears_of
     let log = Log::default();
     let mock = MockCtrl::new();
     let browser = launch(
-        PluginSet::new().with(Fence { log: log.clone() }).unwrap(),
+        PluginSet::new()
+            .with(Fence { log: log.clone() })
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
-    let error = page.goto("https://prod.example/pay").await.unwrap_err();
+    let error = page
+        .goto("https://prod.example/pay")
+        .await
+        .expect_err("goto should fail");
 
     let ErrorKind::Plugin { plugin, reason, .. } = error.kind() else {
         panic!("expected a plugin error, got {error:?}");
@@ -167,7 +175,9 @@ async fn a_plugin_that_cancels_a_navigation_stops_it_before_the_browser_hears_of
     // The tab is still usable: the next navigation goes through, and the
     // plugins hear the status of the document.
     mock.reply("Runtime.evaluate", json!({ "result": { "value": 200 } }));
-    page.goto("https://ok.example/").await.unwrap();
+    page.goto("https://ok.example/")
+        .await
+        .expect("goto should succeed");
     assert_eq!(navigations(&mock), ["https://ok.example/"]);
     assert_eq!(
         entries(&log)[1..],
@@ -183,17 +193,25 @@ async fn a_navigation_that_fails_is_reported_to_the_plugins_with_the_browsers_re
     let log = Log::default();
     let mock = MockCtrl::new();
     let browser = launch(
-        PluginSet::new().with(Fence { log: log.clone() }).unwrap(),
+        PluginSet::new()
+            .with(Fence { log: log.clone() })
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     mock.reply(
         "Page.navigate",
         json!({ "errorText": "net::ERR_NAME_NOT_RESOLVED" }),
     );
 
-    let error = page.goto("https://gone.example/").await.unwrap_err();
+    let error = page
+        .goto("https://gone.example/")
+        .await
+        .expect_err("goto should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Navigation { .. }),
@@ -237,13 +255,18 @@ async fn a_redirect_changes_what_is_sent_and_the_later_plugins_see_the_new_addre
     let mock = MockCtrl::new();
     let plugins = PluginSet::new()
         .with(Redirector)
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Fence { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let browser = launch(plugins, &mock).await;
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
-    page.goto("http://old.example/").await.unwrap();
+    page.goto("http://old.example/")
+        .await
+        .expect("goto should succeed");
 
     assert_eq!(navigations(&mock), ["https://new.example/"]);
     assert_eq!(
@@ -260,17 +283,24 @@ async fn goto_if_not_url_runs_the_hooks_only_when_it_navigates() {
     let log = Log::default();
     let mock = MockCtrl::new();
     let browser = launch(
-        PluginSet::new().with(Fence { log: log.clone() }).unwrap(),
+        PluginSet::new()
+            .with(Fence { log: log.clone() })
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     mock.reply(
         "Runtime.evaluate",
         json!({ "result": { "value": "https://ok.example/" } }),
     );
 
-    page.goto_if_not_url("https://ok.example/").await.unwrap();
+    page.goto_if_not_url("https://ok.example/")
+        .await
+        .expect("goto if not url should succeed");
     assert!(
         entries(&log).is_empty(),
         "already there: {:?}",
@@ -280,7 +310,7 @@ async fn goto_if_not_url_runs_the_hooks_only_when_it_navigates() {
     let error = page
         .goto_if_not_url("https://prod.example/pay")
         .await
-        .unwrap_err();
+        .expect_err("goto if not url should fail");
     assert!(
         matches!(error.kind(), ErrorKind::Plugin { .. }),
         "{error:?}"
@@ -316,10 +346,22 @@ impl Plugin for Stuck {
 #[test_log::test(tokio::test)]
 async fn a_navigation_hook_that_runs_out_of_time_stops_the_navigation() {
     let mock = MockCtrl::new();
-    let browser = launch(PluginSet::new().with(Stuck).unwrap(), &mock).await;
-    let page = browser.default_page().await.unwrap();
+    let browser = launch(
+        PluginSet::new()
+            .with(Stuck)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await;
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
-    let error = page.goto("https://ok.example/").await.unwrap_err();
+    let error = page
+        .goto("https://ok.example/")
+        .await
+        .expect_err("goto should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains("timed out")),
@@ -333,7 +375,9 @@ async fn a_tab_a_plugin_stopped_on_its_way_to_its_first_page_is_closed() {
     let log = Log::default();
     let mock = MockCtrl::new();
     let browser = launch(
-        PluginSet::new().with(Fence { log: log.clone() }).unwrap(),
+        PluginSet::new()
+            .with(Fence { log: log.clone() })
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
@@ -341,7 +385,7 @@ async fn a_tab_a_plugin_stopped_on_its_way_to_its_first_page_is_closed() {
     let error = browser
         .new_page_at("https://prod.example/pay")
         .await
-        .unwrap_err();
+        .expect_err("new page at should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin { .. }),
@@ -446,10 +490,10 @@ async fn a_context_is_made_with_the_plugins_settings_and_they_hear_when_it_is_go
     let mock = mock_with_context();
     let plugins = PluginSet::new()
         .with(Contexts::new("anon", &log).proxy("socks5://127.0.0.1:1080"))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let browser = launch(plugins, &mock).await;
 
-    let context = browser.new_context().await.unwrap();
+    let context = browser.new_context().await.expect("create browser context");
 
     let made = mock.calls_to("Target.createBrowserContext");
     assert_eq!(made.len(), 1);
@@ -461,8 +505,8 @@ async fn a_context_is_made_with_the_plugins_settings_and_they_hear_when_it_is_go
     assert_eq!(route.proxy.server(), "socks5://127.0.0.1:1080");
     assert_eq!(entries(&log), ["anon created C1"]);
 
-    context.dispose().await.unwrap();
-    context.dispose().await.unwrap();
+    context.dispose().await.expect("dispose should succeed");
+    context.dispose().await.expect("dispose should succeed");
     assert_eq!(
         entries(&log),
         ["anon created C1", "anon closed C1"],
@@ -478,16 +522,16 @@ async fn a_context_without_contexts_plugins_is_made_as_before() {
             .with(Fence {
                 log: Log::default(),
             })
-            .unwrap(),
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
 
-    let context = browser.new_context().await.unwrap();
+    let context = browser.new_context().await.expect("create browser context");
 
     let made = mock.calls_to("Target.createBrowserContext");
     assert_eq!(made[0].params, json!({}));
-    context.dispose().await.unwrap();
+    context.dispose().await.expect("dispose should succeed");
 }
 
 /// Makes a context that a plugin stops with `fail`, after another plugin
@@ -497,12 +541,15 @@ async fn a_stopped_context_is_disposed_of(fail: Fail, expected: &str) {
     let mock = mock_with_context();
     let plugins = PluginSet::new()
         .with(Contexts::new("watcher", &log))
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Contexts::new("bad", &log).failing(fail))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let browser = launch(plugins, &mock).await;
 
-    let error = browser.new_context().await.unwrap_err();
+    let error = browser
+        .new_context()
+        .await
+        .expect_err("new context should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ reason, .. } if reason.contains(expected)),
@@ -559,9 +606,18 @@ impl Plugin for BadBeforeContext {
 #[test_log::test(tokio::test)]
 async fn a_plugin_that_refuses_in_before_context_makes_no_context() {
     let mock = mock_with_context();
-    let browser = launch(PluginSet::new().with(BadBeforeContext).unwrap(), &mock).await;
+    let browser = launch(
+        PluginSet::new()
+            .with(BadBeforeContext)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await;
 
-    let error = browser.new_context().await.unwrap_err();
+    let error = browser
+        .new_context()
+        .await
+        .expect_err("new context should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin { .. }),
@@ -640,11 +696,11 @@ async fn a_plugin_opens_a_context_and_a_tab_through_the_handles_and_the_hooks_se
     let mock = mock_with_context();
     let plugins = PluginSet::new()
         .with(Blocker)
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Fence { log: log.clone() })
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Spawner { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let _browser = launch(plugins, &mock).await;
 
@@ -712,9 +768,9 @@ async fn another_plugins_cancel_reaches_the_plugin_that_opened_the_tab_and_the_t
         .with(Fence {
             log: Log::default(),
         })
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Wanderer { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let _browser = launch(plugins, &mock).await;
 
@@ -777,9 +833,13 @@ async fn before_close_runs_while_the_browser_answers_and_before_on_close() {
     let options = LaunchOptions::builder()
         .headless(true)
         .extension("/opt/extensions/a")
-        .plugins(PluginSet::new().with(Closer { log: log.clone() }).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(Closer { log: log.clone() })
+                .expect("register plugin in PluginSet"),
+        )
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = launch_with(options, &mock).await;
     assert_eq!(
         entries(&log),
@@ -788,8 +848,8 @@ async fn before_close_runs_while_the_browser_answers_and_before_on_close() {
     );
     assert!(mock.calls_to("Network.enable").is_empty());
 
-    browser.close().await.unwrap();
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
+    browser.close().await.expect("close handle");
 
     assert_eq!(
         entries(&log)[1..],
@@ -863,9 +923,13 @@ async fn extension_workers_are_the_running_service_workers_of_the_extensions_the
         .headless(true)
         .extension("/opt/extensions/a")
         .extension("/opt/extensions/b")
-        .plugins(PluginSet::new().with(Lister { log: log.clone() }).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(Lister { log: log.clone() })
+                .expect("register plugin in PluginSet"),
+        )
         .build()
-        .unwrap();
+        .expect("build instance");
 
     let _browser = launch_with(options, &mock).await;
 
@@ -886,7 +950,9 @@ async fn a_browser_without_extensions_has_no_workers() {
     let mock = MockCtrl::new();
 
     let _browser = launch(
-        PluginSet::new().with(Lister { log: log.clone() }).unwrap(),
+        PluginSet::new()
+            .with(Lister { log: log.clone() })
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
@@ -911,14 +977,14 @@ mod the_browser_plugin {
     /// An unpacked MV3 extension folder called `name`, with a service worker.
     fn extension(root: &Path, name: &str) -> PathBuf {
         let folder = root.join(name);
-        std::fs::create_dir(&folder).unwrap();
+        std::fs::create_dir(&folder).expect("create directory");
         std::fs::write(
             folder.join("manifest.json"),
             r#"{"manifest_version": 3, "name": "t", "version": "1",
                 "background": {"service_worker": "sw.js"}}"#,
         )
-        .unwrap();
-        std::fs::write(folder.join("sw.js"), "").unwrap();
+        .expect("write test file");
+        std::fs::write(folder.join("sw.js"), "").expect("write test file");
         folder
     }
 
@@ -928,7 +994,7 @@ mod the_browser_plugin {
                 .enable("browser")
                 .options("browser", options),
         )
-        .unwrap()
+        .expect("build instance")
     }
 
     fn launch_options(headless: bool, options: Value) -> LaunchOptions {
@@ -936,7 +1002,7 @@ mod the_browser_plugin {
             .headless(headless)
             .plugins(browser_plugin(options))
             .build()
-            .unwrap()
+            .expect("build instance")
     }
 
     /// Chrome's targets: the first tab and these service workers.
@@ -962,7 +1028,7 @@ mod the_browser_plugin {
 
     #[test_log::test(tokio::test)]
     async fn wait_for_workers_returns_once_chrome_lists_the_worker() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let folder = extension(root.path(), "ext");
         let mock = MockCtrl::new();
         ids_by_folder(&mock);
@@ -985,7 +1051,7 @@ mod the_browser_plugin {
 
     #[test_log::test(tokio::test)]
     async fn wait_for_workers_names_itself_when_the_worker_never_starts() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let folder = extension(root.path(), "ext");
         let mock = MockCtrl::new();
         ids_by_folder(&mock);
@@ -1002,14 +1068,14 @@ mod the_browser_plugin {
             &mock,
         )
         .await
-        .unwrap_err();
+        .expect_err("Browser::launch_mocked should fail");
 
         assert!(error.to_string().contains("wait_for_workers"), "{error}");
     }
 
     #[test_log::test(tokio::test)]
     async fn a_session_is_saved_on_close_and_put_back_in_the_next_browser() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let sessions = root.path().join("sessions");
         let first = MockCtrl::new();
         first.reply("Storage.getCookies", json!({ "cookies": [cookie()] }));
@@ -1025,8 +1091,9 @@ mod the_browser_plugin {
             first.calls_to("Storage.setCookies").is_empty(),
             "a session that was never saved is a fresh start"
         );
-        browser.close().await.unwrap();
-        let saved = std::fs::read_to_string(sessions.join("login.json")).unwrap();
+        browser.close().await.expect("close handle");
+        let saved =
+            std::fs::read_to_string(sessions.join("login.json")).expect("read file to string");
         assert!(saved.contains("\"sid\""), "{saved}");
 
         let second = MockCtrl::new();
@@ -1057,7 +1124,7 @@ mod the_browser_plugin {
 
     #[test_log::test(tokio::test)]
     async fn the_sign_in_task_waits_for_the_person_and_saves_the_session() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let sessions = root.path().join("sessions");
         let mock = MockCtrl::new();
         mock.reply("Storage.getCookies", json!({ "cookies": [cookie()] }));
@@ -1086,7 +1153,7 @@ mod the_browser_plugin {
             &SignedIn { told: told.clone() },
         )
         .await
-        .unwrap();
+        .expect("run task on should succeed");
 
         let Outcome::Completed(summary) = outcome else {
             panic!("the task did not complete");
@@ -1145,7 +1212,7 @@ async fn the_protocol_events_a_plugin_named_reach_it_and_no_others() {
     let browser = launch(
         PluginSet::new()
             .with(Listener { log: log.clone() })
-            .unwrap(),
+            .expect("register plugin in PluginSet"),
         &mock,
     )
     .await;
@@ -1172,7 +1239,7 @@ async fn the_protocol_events_a_plugin_named_reach_it_and_no_others() {
             "Log.entryAdded \"after\" on cdp:127.0.0.1:0",
         ]
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 // ----------------------------------------------------------------------
@@ -1204,10 +1271,22 @@ impl Plugin for FileRedirector {
 #[test_log::test(tokio::test)]
 async fn a_redirect_to_a_file_is_refused_and_nothing_is_sent() {
     let mock = MockCtrl::new();
-    let browser = launch(PluginSet::new().with(FileRedirector).unwrap(), &mock).await;
-    let page = browser.default_page().await.unwrap();
+    let browser = launch(
+        PluginSet::new()
+            .with(FileRedirector)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await;
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
-    let error = page.goto("https://ok.example/").await.unwrap_err();
+    let error = page
+        .goto("https://ok.example/")
+        .await
+        .expect_err("goto should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, reason, .. }
@@ -1268,16 +1347,16 @@ async fn the_context_hooks_run_in_plugin_order_around_the_browsers_own_commands(
             name: "first",
             log: log.clone(),
         })
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Ordered {
             name: "second",
             log: log.clone(),
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let browser = launch(plugins, &mock).await;
 
-    let context = browser.new_context().await.unwrap();
-    context.dispose().await.unwrap();
+    let context = browser.new_context().await.expect("create browser context");
+    context.dispose().await.expect("dispose should succeed");
 
     assert_eq!(
         entries(&log),

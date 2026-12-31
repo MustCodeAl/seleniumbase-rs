@@ -148,6 +148,67 @@ impl FromStr for WindowPosition {
     }
 }
 
+/// Position and size of a browser window in screen pixels.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+pub struct WindowRect {
+    /// Distance from the left edge of the screen.
+    pub x: i64,
+    /// Distance from the top edge of the screen.
+    pub y: i64,
+    /// Width in pixels.
+    pub width: i64,
+    /// Height in pixels.
+    pub height: i64,
+}
+
+impl WindowRect {
+    /// Creates a window rectangle at `(x, y)` with dimensions `width` x `height`.
+    #[must_use]
+    pub const fn new(x: i64, y: i64, width: i64, height: i64) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// Returns the window's `(width, height)` clamped to non-negative `u32` pixels.
+    #[must_use]
+    pub fn size(self) -> WindowSize {
+        WindowSize::new(
+            u32::try_from(self.width).unwrap_or(0),
+            u32::try_from(self.height).unwrap_or(0),
+        )
+    }
+
+    /// Returns the window's top-left corner clamped to `i32` screen coordinates.
+    #[must_use]
+    pub fn position(self) -> WindowPosition {
+        WindowPosition::new(
+            i32::try_from(self.x).unwrap_or(if self.x < 0 { i32::MIN } else { i32::MAX }),
+            i32::try_from(self.y).unwrap_or(if self.y < 0 { i32::MIN } else { i32::MAX }),
+        )
+    }
+}
+
+/// Dimensions of an OS display in pixels.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
+pub struct ScreenSize {
+    /// Width in pixels.
+    pub width: i32,
+    /// Height in pixels.
+    pub height: i32,
+}
+
+impl ScreenSize {
+    /// Creates a screen size of `width` x `height` pixels.
+    #[must_use]
+    pub const fn new(width: i32, height: i32) -> Self {
+        Self { width, height }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,19 +216,19 @@ mod tests {
     #[test]
     fn a_size_is_read_from_the_text_python_takes() {
         assert_eq!(
-            "1280,720".parse::<WindowSize>().unwrap(),
+            "1280,720".parse::<WindowSize>().expect("parse value"),
             WindowSize::new(1280, 720)
         );
         assert_eq!(
-            " 800 , 600 ".parse::<WindowSize>().unwrap(),
+            " 800 , 600 ".parse::<WindowSize>().expect("parse value"),
             WindowSize::new(800, 600)
         );
         assert_eq!(
-            "1024x768".parse::<WindowSize>().unwrap(),
+            "1024x768".parse::<WindowSize>().expect("parse value"),
             WindowSize::new(1024, 768)
         );
         assert_eq!(
-            "1024X768".parse::<WindowSize>().unwrap(),
+            "1024X768".parse::<WindowSize>().expect("parse value"),
             WindowSize::new(1024, 768)
         );
     }
@@ -191,11 +252,11 @@ mod tests {
     #[test]
     fn a_position_may_be_negative_and_is_not_split_on_x() {
         assert_eq!(
-            "0,0".parse::<WindowPosition>().unwrap(),
+            "0,0".parse::<WindowPosition>().expect("parse value"),
             WindowPosition::new(0, 0)
         );
         assert_eq!(
-            "-1920,40".parse::<WindowPosition>().unwrap(),
+            "-1920,40".parse::<WindowPosition>().expect("parse value"),
             WindowPosition::new(-1920, 40)
         );
         assert!("10x20".parse::<WindowPosition>().is_err());

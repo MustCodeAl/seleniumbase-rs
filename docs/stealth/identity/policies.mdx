@@ -5,7 +5,7 @@ sidebarTitle: "Policies & levels"
 
 <Visibility for="agents">
 
-Summary for AI exports (Stealth policies and levels): Topics covered: Layer 2: `StealthLayer` levels; Layer 2: `StealthScriptOptions` levels; Layer 1: `StealthPolicy` presets; Fingerprints as JSON. Key APIs/items on this page: `StealthLayer`, `StealthScriptOptions`, `StealthPolicy`, `Fingerprint`, `native_only`, `seleniumbase_rs_stealth::client::StealthLayer`, `ProfileFingerprint`, `StealthPlan`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Stealth policies and levels): Topics covered: Layer 2: `StealthLayer` levels; Layer 2: `StealthScriptOptions` levels; Layer 1: `StealthPolicy` presets; Unified `Http3Policy`; Fingerprints as JSON. Key APIs/items on this page: `StealthLayer`, `StealthScriptOptions`, `StealthPolicy`, `Http3Policy`, `StealthPreset`, `Fingerprint`, `native_only`, `ProfileFingerprint`, `StealthPlan`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -16,7 +16,7 @@ Stealth depth is controlled at two complementary layers in [seleniumbase-rs-stea
 
 ## Layer 2: `StealthLayer` levels
 
-`StealthLayer` (`seleniumbase_rs_stealth::client::StealthLayer`) bundles a fingerprint, `ProfileFingerprint`, `StealthPlan`, and selective `StealthScriptBundle` into one reusable value:
+`StealthLayer` (`seleniumbase_rs_stealth::prelude::StealthLayer`) bundles a `Fingerprint`, `ProfileFingerprint`, `StealthPlan`, and selective `StealthScriptBundle` into one reusable value. It also implements `From<Fingerprint>`, `From<ProfileFingerprint>`, `From<GeneratedFingerprint>`, `From<StealthScriptBundle>`, and (with `features = ["network"]`) `From<StealthPreset>`, so `with_stealth(...)` and `apply_stealth(...)` accept any of them directly:
 
 | Level | Constructor | Active script surfaces | Summary |
 |---|---|---|---|
@@ -95,7 +95,7 @@ Ok::<(), FingerprintError>(())
 | `grant_permissions` (`.grant_permissions(..)`) | `Browser.grantPermissions` for `notifications`, `midi`, `midiSysex`, `clipboardReadWrite`, `clipboardSanitizedWrite`, `paymentHandler`, `backgroundSync`, `idleDetection`, and `webAppInstallation`. A position grants the geolocation permission itself. |
 | `block_trackers`, `blocked_trackers` | The `tracker_block` provider and `Network.setBlockedURLs` for `Fingerprint::tracker_hosts()`. A tracker list is itself the request to block them. |
 | `blocked_ports` (`.blocked_ports(..)`) | Ports refused on `localhost`, `127.0.0.1`, and `[::1]` with `Network.setBlockedURLs`, in the same command as the tracker hosts. |
-| `quic` (`.quic(..)`) | `Disabled` and `ForceHttp2` add `--disable-quic`; `Enabled` adds `--enable-quic`; `Natural` and `Auto` add nothing. |
+| `quic` (`.quic(Http3Policy)`) | Unified `Http3Policy`: `Http3Policy::Auto` (default) leaves Chrome's default QUIC behavior unchanged, `Http3Policy::Prefer` and `Http3Policy::Force` add `--enable-quic`, and `Http3Policy::Disabled` adds `--disable-quic`. Legacy JSON aliases (`"Natural"`, `"Enabled"`, `"ForceHttp2"`, `"quic_mode"`) still deserialize cleanly. |
 | `disable_csp` (`.disable_csp(..)`) | `Page.setBypassCSP`. |
 | `open_shadow_roots` | The `attach_shadow` provider, which forces closed shadow roots open so automation can reach into them. A page can detect this, so turn it off where it matters. |
 

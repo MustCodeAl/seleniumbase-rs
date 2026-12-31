@@ -11,7 +11,7 @@ Chromium extension loading (`.crx`, `.zip`, and unpacked Manifest V3 folders, wi
 
 <Visibility for="agents">
 
-Summary for AI exports: `browser` (`seleniumbase-rs-plugin-browser` in `seleniumbase-rs-plugins` v0.17.0, Cargo feature `plugin-browser`, with `plugin-crx` aliasing `plugin-browser`) is a built-in plugin for containerized persistent browser sessions and Chromium extension loading (`crx` feature enabled by default). It persists cookies, per-origin `localStorage` and `sessionStorage`, open tab URLs, container identity (`country`, `locale`, `timezone`, `geolocation`, `user_agent`, `user_data_dir`, referrer rules, sticky proxy index) to `<session_dir>/<session>.json` (atomic `0600` owner-only writes, plaintext JSON or AES-256-GCM encrypted with `SBRSBRW1` header when `encryption_key` is set) with `ttl_secs` expiry, 40 built-in country profiles (`geo::catalog()`), IP auto-rotation (`sticky`, `round-robin`, `per-context`), `ProfileSet` bulk provisioning with `(user_agent, canvas, webgl, timezone, screen)` `BucketSignature` anti-collision checks, `save_profile` / `load_profile` / `delete_profile` / `list_profiles`, headed interactive sign-in capture, a multi-step dynamic SPA flow/extraction task (`sbrs plugin run browser`), and Chromium extension loading (`CrxConfig`, `crx_zip`/`extension_zip`, `crx_dir`/`extension_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`, plus low-level `archive`/`unpack`).
+Summary for AI exports: `browser` (`seleniumbase-rs-plugin-browser` in `seleniumbase-rs-plugins` v0.19.1, Cargo feature `plugin-browser`, with `plugin-crx` aliasing `plugin-browser`) is a built-in plugin for containerized persistent browser sessions across Chromium, Firefox, and Safari (`browser`: `TargetBrowser::Chromium | Firefox | Safari`) and Chromium extension loading (`crx` feature enabled by default), with full `option_specs()` advertised via `Configurable::describe()`. On Firefox it applies `LaunchSettings::set_user_data_dir` and `LaunchSettings::firefox_pref` (`intl.accept_languages`, `intl.locale.requested`, `geo.enabled`, `geo.provider.network.url`, `general.useragent.override`) plus proxy routing; on Safari it injects storage init scripts without altering launch flags; on Chromium (pure CDP) it persists cookies, per-origin `localStorage` and `sessionStorage`, open tab URLs, container identity (`country`, `locale`, `timezone`, `geolocation`, `user_agent`, `user_data_dir`, referrer rules, sticky proxy index) to `<session_dir>/<session>.json` (atomic `0600` owner-only writes via `write_atomic_private`, plaintext JSON or AES-256-GCM encrypted with `SBRSBRW1` header when `encryption_key` is set) with `ttl_secs` expiry, 40 built-in country profiles (`geo::catalog()`), IP auto-rotation (`sticky`, `round-robin`, `per-context`), `ProfileSet` bulk provisioning with `(user_agent, canvas, webgl, timezone, screen)` `BucketSignature` anti-collision checks, `save_profile` / `load_profile` / `delete_profile` / `list_profiles`, headed interactive sign-in capture, a multi-step dynamic SPA flow/extraction task (`sbrs plugin run browser`), and Chromium extension loading (`CrxConfig`, `crx_zip`/`extension_zip`, `crx_dir`/`extension_dir`, `wait_for_workers`, `worker_timeout_secs`, `require_manifest_v3`, plus low-level `archive`/`unpack`).
 
 </Visibility>
 
@@ -118,6 +118,7 @@ sbrs --plugin browser \
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `session` (alias `container`) | `string` | `None` | Container name (`1..=64` ASCII alnum, `.`, `_`, `-`). Stored at `<session_dir>/<name>.json` |
+| `browser` | `"chromium" \| "firefox" \| "safari"` | `"chromium"` | Target browser family (`TargetBrowser`; also accepts `chrome`, `edge`, `brave`, `opera`, `vivaldi`) |
 | `session_dir` | `path` | `"saved_sessions"` | Folder for container state bundles (created with `0700` permissions on Unix) |
 | `save_on_close` | `bool` | `false` | Persist cookies, Web Storage, open tabs, and identity in `before_close` (pure CDP engine) |
 | `restore_tabs` | `bool` | `true` | Re-open saved `http://`/`https://` tab URLs when restoring a container |
@@ -127,7 +128,7 @@ sbrs --plugin browser \
 | `timezone` | `string` | derived / `None` | Explicit IANA timezone (`Emulation.setTimezoneOverride`) |
 | `geolocation` | `[f64, f64]` | derived / `None` | Explicit `[latitude, longitude]` (`Emulation.setGeolocationOverride`) |
 | `user_agent` | `string` | `None` | Explicit `User-Agent` override kept with container identity |
-| `user_data_dir` | `path` | `None` | Chromium `--user-data-dir` path persisted with the container profile |
+| `user_data_dir` | `path` | `None` | Persistent browser profile directory forwarded via `LaunchSettings::set_user_data_dir` (`Capability::LaunchProfile`) for Chromium and Firefox |
 | `encryption_key` | `[u8; 32]` (builder/runtime) | `None` | 256-bit AES-GCM key (`SBRSBRW1` envelope) via `SessionConfigBuilder::encryption_key` or `BrowserSession::with_encryption_key` |
 | `referrer_policy` | `string` | `None` | Default HTTP `Referrer-Policy` header applied to outgoing requests (`net.intercept`) |
 | `referrer_rules` | `ProfileReferrerRule[]` | `[]` | Per-pattern `Referer` / `Referrer-Policy` rules (`ProfileReferrerRule::new(url_match, replace_with).with_policy(..)`) |
@@ -156,3 +157,11 @@ sbrs --plugin browser \
 - `entries() -> &[ProfileEntry]` inspects each provisioned profile, `config`, `fingerprint`, and `buckets`.
 - `with_proxies(proxies)`, `with_user_data_dirs(root)`, `with_session_dir(dir)`, `with_encryption_key(key)`, `with_referrer_policy(policy)`, `with_referrer_rules(rules)`, and `with_ttl_secs(secs)` configure the set uniformly.
 - `save_all()` persists every profile to disk and `into_plugins()` builds one `BrowserSession` plugin per entry. `geo::catalog()` exposes all built-in country locale definitions.
+
+## Multi-browser behavior (Chromium, Firefox, Safari)
+
+`browser` advertises every option above through `Configurable::describe()` (`option_specs()`) and adapts its launch and page hooks to the configured `browser` (`TargetBrowser`) and runtime `BrowserFamily`:
+
+- **Chromium (`TargetBrowser::Chromium`, default)**: Applies `--lang`, `set_user_data_dir`, proxy selection, CDP `Emulation.*` overrides (`locale`, `timezone`, `geolocation`, `user_agent`), CDP cookie save/restore, `save_on_close`, interactive sign-in, SPA flow tasks, and optional `crx` extension loading.
+- **Firefox (`TargetBrowser::Firefox`)**: Applies `set_user_data_dir`, proxy selection, and Firefox preferences via `LaunchSettings::firefox_pref` (`intl.accept_languages`, `intl.locale.requested`, `geo.enabled`, `geo.provider.network.url`, `general.useragent.override`) in `before_launch`, injects saved Web Storage init scripts in `on_page_created`, and skips Chromium-only CDP cookie/emulation commands.
+- **Safari (`TargetBrowser::Safari`)**: Leaves launch arguments and preferences untouched (`safaridriver` forbids them) while still injecting saved Web Storage init scripts in `on_page_created`. `save_on_close`, `interactive`, `crx`, and `Task::run` require Chromium.

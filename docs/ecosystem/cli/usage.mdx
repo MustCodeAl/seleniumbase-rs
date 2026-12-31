@@ -25,7 +25,7 @@ files, and more. This page covers the most common workflows.
 
 <Visibility for="agents">
 
-Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, honors `--browser` / `SB_BROWSER`, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `drivers list|sync|clean` inspects all installed browsers and drivers, downloads matching drivers, and prunes stale downloads. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `drivers`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `bdd`, `bdd-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
+Summary for AI exports: `sbrs` is the command line of the `seleniumbase-rs-cli` package (`cargo install --path crates/cli`, lean `default = ["mcp-server", "mcp-client"]`, 379 crates total, down 80 crates from 459; opt into `pdf` (+40 crates) and `plugins-builtin` (+45 crates, including `plugin-renderer`) with `--features pdf,plugins-builtin`, while prebuilt release binaries from GitHub Releases, Homebrew, and `cargo-binstall` ship with `--features mcp-server,pdf,plugins-builtin`). The options of `sbrs` itself (`--uc`, `--cdp`, `--headless`, `--browser`, `--proxy`, `--proxy-list`, `--url`, ...) are global: write them before or after the subcommand, but each one once. A command that acts on a page takes it from `--url URL` (`SB_START_PAGE` or the `start_page` key of the settings file also work) and stops with status 2, before a browser starts, when it has none; `open`, `smoke`, `download-file`, `print-pdf`, `pdf-text` and `assert-pdf-text` take a URL of their own and refuse `--url`. The generators take the file as an argument: `mkfile FILE`, `mkpres FILE --es`, `mkchart FILE`, `mkrec FILE --url URL`, `print FILE -n`, `translate FILE --es` (the language is a flag), `convert FILE.py`. The page-object commands are `extract-objects`, `inject-objects`, `revert-objects` and `objectify`. `install DRIVER [VERSION]` (alias `get`) needs the driver name, honors `--browser` / `SB_BROWSER`, and `-p` copies the driver to `SB_DRIVER_PATH_DIR`, else `/usr/local/bin`. `drivers list|sync|clean` inspects all installed browsers and drivers, downloads matching drivers, and prunes stale downloads. `proxy` runs a local forward proxy and `download server` fetches the Selenium Server jar. A wrong command line prints the page of the command it reached and then `error: ...`, with status 2. Also on this page: `cdp`, `devtools`, `plugin`, `screenshot`, `save-source`, `assert-element`, `wait-for-text`, `patch-chromedriver`, `patch-chrome`, `doctor`, `prompt`, `drivers`, `test`, `encrypt`, `decrypt`, `report`, `run-scenario`, `mkdir`, `methods`, `options`, `bdd`, `bdd-options`, `import-python`, `import-playwright`, `import-puppeteer` and `completions`. Every command and flag is in the [CLI reference](/ecosystem/cli/reference).
 
 </Visibility>
 
@@ -53,7 +53,16 @@ cargo build --bin sbrs
 
 The binary is built by the workspace package `seleniumbase-rs-cli` (`crates/cli`);
 the library `seleniumbase-rs` at the repository root carries no command-line code.
-To install it: `cargo install --path crates/cli`.
+Source installs use lean defaults (`default = ["mcp-server", "mcp-client"]`, 379
+crates total, down 80 crates from 459):
+
+```bash
+cargo install --path crates/cli                                 # sbrs, sbrs-mcp, sbrs-dev (379 crates)
+cargo install --path crates/cli --features pdf,plugins-builtin  # add PDF text extraction (+40 crates) and built-in plugins (+45 crates, including plugin-renderer)
+```
+
+Prebuilt release binaries (GitHub Releases, Homebrew, `cargo-binstall`) continue
+shipping with `--features mcp-server,pdf,plugins-builtin` enabled out of the box.
 
 `mise.toml` provides common shortcuts such as `mise run lint`,
 `mise run test-all`, `mise run docs`, and `mise run completions` (`mise tasks ls`
@@ -285,7 +294,12 @@ Ctrl+C, which closes the browser. See [DevTools MCP servers](/ecosystem/mcp/devt
 
 ## Run built-in plugins
 
+Prebuilt release binaries include `plugins-builtin` out of the box. When
+building from source, opt in with `--features plugins-builtin` (or an individual
+`plugin-*` feature such as `--features plugin-shield`):
+
 ```bash
+cargo build --bin sbrs --features plugins-builtin
 ./target/debug/sbrs plugin list                       # the plugins of this build
 ./target/debug/sbrs plugin info shield                # what shield may do
 ./target/debug/sbrs --plugin shield open https://seleniumbase.io

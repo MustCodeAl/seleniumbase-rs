@@ -541,8 +541,14 @@ mod tests {
 
     #[test]
     fn a_run_number_parses_only_when_it_is_positive() {
-        assert_eq!("12".parse::<RunId>().unwrap().to_string(), "12");
-        assert_eq!(" 7 ".parse::<RunId>().unwrap().to_string(), "7");
+        assert_eq!(
+            "12".parse::<RunId>().expect("parse value").to_string(),
+            "12"
+        );
+        assert_eq!(
+            " 7 ".parse::<RunId>().expect("parse value").to_string(),
+            "7"
+        );
         for bad in ["0", "-3", "abc", "", "1.5"] {
             assert!(bad.parse::<RunId>().is_err(), "{bad:?}");
         }
@@ -550,7 +556,7 @@ mod tests {
 
     #[test]
     fn a_stored_time_is_read_back_to_the_millisecond() {
-        let time = from_ms(1_700_000_000_123).unwrap();
+        let time = from_ms(1_700_000_000_123).expect("from ms should succeed");
         assert_eq!(time.to_string(), "2023-11-14T22:13:20.123Z");
         assert_eq!(time.as_millisecond(), 1_700_000_000_123);
         assert!(now_ms() > 1_700_000_000_000);
@@ -558,7 +564,7 @@ mod tests {
 
     #[test]
     fn a_time_no_calendar_holds_is_a_database_error() {
-        let error = from_ms(i64::MAX).unwrap_err();
+        let error = from_ms(i64::MAX).expect_err("from ms should fail");
         assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error:?}");
         assert!(error.to_string().contains("is not a valid time"), "{error}");
     }
@@ -580,12 +586,23 @@ mod tests {
 
     #[tokio::test]
     async fn results_come_back_as_they_were_recorded() {
-        let store = ResultStore::in_memory().await.unwrap();
-        let run = store.start_run(&RunInfo::new("ci")).await.unwrap();
-        store.record(run, &result("first", true)).await.unwrap();
-        store.record(run, &result("second", false)).await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
+        let run = store
+            .start_run(&RunInfo::new("ci"))
+            .await
+            .expect("start run should succeed");
+        store
+            .record(run, &result("first", true))
+            .await
+            .expect("record entry");
+        store
+            .record(run, &result("second", false))
+            .await
+            .expect("record entry");
 
-        let back = store.results(run).await.unwrap();
+        let back = store.results(run).await.expect("results should succeed");
 
         assert_eq!(
             back.iter()
@@ -599,32 +616,63 @@ mod tests {
 
     #[tokio::test]
     async fn a_run_summary_counts_passes_and_failures() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         let run = store
             .start_run(&RunInfo::new("nightly").environment("staging"))
             .await
-            .unwrap();
-        assert_eq!(store.run(run).await.unwrap().unwrap().total(), 0);
+            .expect("start run should succeed");
+        assert_eq!(
+            store
+                .run(run)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .total(),
+            0
+        );
         for (name, passed) in [("a", true), ("b", true), ("c", false)] {
-            store.record(run, &result(name, passed)).await.unwrap();
+            store
+                .record(run, &result(name, passed))
+                .await
+                .expect("record entry");
         }
 
-        let summary = store.run(run).await.unwrap().unwrap();
+        let summary = store
+            .run(run)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present");
 
         assert_eq!((summary.passed, summary.failed), (2, 1));
         assert_eq!(summary.total(), 3);
         assert!(!summary.all_passed());
         assert_eq!(summary.label, "nightly");
         assert_eq!(summary.environment, "staging");
-        assert!(summary.last_result_at.unwrap() >= summary.started_at);
+        assert!(
+            summary
+                .last_result_at
+                .expect("last result at should succeed")
+                >= summary.started_at
+        );
     }
 
     #[tokio::test]
     async fn an_empty_run_has_no_last_result_and_is_not_green() {
-        let store = ResultStore::in_memory().await.unwrap();
-        let run = store.start_run(&RunInfo::new("empty")).await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
+        let run = store
+            .start_run(&RunInfo::new("empty"))
+            .await
+            .expect("start run should succeed");
 
-        let summary = store.run(run).await.unwrap().unwrap();
+        let summary = store
+            .run(run)
+            .await
+            .expect("run operation")
+            .expect("inner value should be present");
 
         assert_eq!(summary.last_result_at, None);
         assert!(!summary.all_passed(), "nothing ran, so nothing passed");
@@ -632,51 +680,97 @@ mod tests {
 
     #[tokio::test]
     async fn runs_are_listed_newest_first_and_limited() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         let mut ids = Vec::new();
         for label in ["one", "two", "three"] {
-            ids.push(store.start_run(&RunInfo::new(label)).await.unwrap());
+            ids.push(
+                store
+                    .start_run(&RunInfo::new(label))
+                    .await
+                    .expect("start run should succeed"),
+            );
         }
 
-        let latest = store.runs(2).await.unwrap();
+        let latest = store.runs(2).await.expect("runs should succeed");
 
         assert_eq!(
             latest.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(),
             ["three", "two"]
         );
         assert_eq!(latest[0].id, ids[2]);
-        assert_eq!(store.runs(0).await.unwrap().len(), 0);
-        assert_eq!(store.runs(usize::MAX).await.unwrap().len(), 3);
+        assert_eq!(store.runs(0).await.expect("runs should succeed").len(), 0);
+        assert_eq!(
+            store
+                .runs(usize::MAX)
+                .await
+                .expect("runs should succeed")
+                .len(),
+            3
+        );
     }
 
     #[tokio::test]
     async fn results_stay_with_their_own_run() {
-        let store = ResultStore::in_memory().await.unwrap();
-        let run_a = store.start_run(&RunInfo::new("a")).await.unwrap();
-        let run_b = store.start_run(&RunInfo::new("b")).await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
+        let run_a = store
+            .start_run(&RunInfo::new("a"))
+            .await
+            .expect("start run should succeed");
+        let run_b = store
+            .start_run(&RunInfo::new("b"))
+            .await
+            .expect("start run should succeed");
         store
             .record(run_a, &result("only_in_a", true))
             .await
-            .unwrap();
+            .expect("record entry");
         store
             .record(run_b, &result("only_in_b", false))
             .await
-            .unwrap();
+            .expect("record entry");
 
-        assert_eq!(store.results(run_a).await.unwrap()[0].name, "only_in_a");
-        assert_eq!(store.results(run_b).await.unwrap()[0].name, "only_in_b");
-        assert_eq!(store.run(run_a).await.unwrap().unwrap().failed, 0);
-        assert_eq!(store.run(run_b).await.unwrap().unwrap().passed, 0);
+        assert_eq!(
+            store.results(run_a).await.expect("results should succeed")[0].name,
+            "only_in_a"
+        );
+        assert_eq!(
+            store.results(run_b).await.expect("results should succeed")[0].name,
+            "only_in_b"
+        );
+        assert_eq!(
+            store
+                .run(run_a)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .failed,
+            0
+        );
+        assert_eq!(
+            store
+                .run(run_b)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .passed,
+            0
+        );
     }
 
     #[tokio::test]
     async fn recording_into_a_run_that_does_not_exist_is_refused() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
 
         let error = store
-            .record("99".parse().unwrap(), &result("orphan", true))
+            .record("99".parse().expect("parse value"), &result("orphan", true))
             .await
-            .unwrap_err();
+            .expect_err("record should fail");
 
         assert!(matches!(error.kind(), ErrorKind::Database(_)), "{error}");
         assert!(error.to_string().contains("no run 99"), "{error}");
@@ -684,7 +778,9 @@ mod tests {
 
     #[tokio::test]
     async fn only_tests_that_both_pass_and_fail_are_flaky() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         // `flaky` fails once in three, `broken` always fails, `steady` always
         // passes, `flaky_more` fails twice in three.
         let plan = [
@@ -708,13 +804,22 @@ mod tests {
             ],
         ];
         for results in plan {
-            let run = store.start_run(&RunInfo::new("r")).await.unwrap();
+            let run = store
+                .start_run(&RunInfo::new("r"))
+                .await
+                .expect("start run should succeed");
             for (name, passed) in results {
-                store.record(run, &result(name, passed)).await.unwrap();
+                store
+                    .record(run, &result(name, passed))
+                    .await
+                    .expect("record entry");
             }
         }
 
-        let flaky = store.flaky_tests(10).await.unwrap();
+        let flaky = store
+            .flaky_tests(10)
+            .await
+            .expect("flaky tests should succeed");
 
         assert_eq!(
             flaky
@@ -728,39 +833,75 @@ mod tests {
 
     #[tokio::test]
     async fn flakiness_only_looks_at_the_latest_runs() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         // The failure is in the oldest run; the two newest runs both pass.
         for passed in [false, true, true] {
-            let run = store.start_run(&RunInfo::new("r")).await.unwrap();
-            store.record(run, &result("t", passed)).await.unwrap();
+            let run = store
+                .start_run(&RunInfo::new("r"))
+                .await
+                .expect("start run should succeed");
+            store
+                .record(run, &result("t", passed))
+                .await
+                .expect("record entry");
         }
 
-        assert_eq!(store.flaky_tests(3).await.unwrap().len(), 1);
-        assert!(store.flaky_tests(2).await.unwrap().is_empty());
+        assert_eq!(
+            store
+                .flaky_tests(3)
+                .await
+                .expect("flaky tests should succeed")
+                .len(),
+            1
+        );
+        assert!(
+            store
+                .flaky_tests(2)
+                .await
+                .expect("flaky tests should succeed")
+                .is_empty()
+        );
     }
 
     #[tokio::test]
     async fn a_skipped_test_is_stored_as_a_pass_that_says_it_was_skipped() {
-        let store = ResultStore::in_memory().await.unwrap();
-        let run = store.start_run(&RunInfo::new("skips")).await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
+        let run = store
+            .start_run(&RunInfo::new("skips"))
+            .await
+            .expect("start run should succeed");
         let skipped = TestResult::new("later", TestStatus::Skipped, 0.0, "no browser");
-        store.record(run, &skipped).await.unwrap();
+        store.record(run, &skipped).await.expect("record entry");
 
-        let back = store.results(run).await.unwrap();
+        let back = store.results(run).await.expect("results should succeed");
 
         assert_eq!(back[0].message, "skipped: no browser");
         assert_eq!(back[0].status, TestStatus::Skipped);
         assert!(back[0].passed());
-        assert_eq!(store.run(run).await.unwrap().unwrap().passed, 1);
+        assert_eq!(
+            store
+                .run(run)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .passed,
+            1
+        );
     }
 
     #[tokio::test]
     async fn a_message_with_quotes_and_unicode_survives() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         let run = store
             .start_run(&RunInfo::new("it's \"quoted\" ✓"))
             .await
-            .unwrap();
+            .expect("start run should succeed");
         let tricky = TestResult {
             name: "naïve; DROP TABLE results;--".to_owned(),
             status: TestStatus::Failed,
@@ -769,76 +910,133 @@ mod tests {
             failure: None,
             log_dir: None,
         };
-        store.record(run, &tricky).await.unwrap();
+        store.record(run, &tricky).await.expect("record entry");
 
-        let back = store.results(run).await.unwrap();
+        let back = store.results(run).await.expect("results should succeed");
 
         assert_eq!(back[0].name, tricky.name);
         assert_eq!(back[0].message, tricky.message);
         assert_eq!(
-            store.run(run).await.unwrap().unwrap().label,
+            store
+                .run(run)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .label,
             "it's \"quoted\" ✓"
         );
     }
 
     #[tokio::test]
     async fn a_duration_that_is_not_a_number_is_stored_as_zero() {
-        let store = ResultStore::in_memory().await.unwrap();
-        let run = store.start_run(&RunInfo::new("r")).await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
+        let run = store
+            .start_run(&RunInfo::new("r"))
+            .await
+            .expect("start run should succeed");
         for duration_secs in [f64::NAN, f64::INFINITY] {
             let mut bad = result("t", true);
             bad.duration_secs = duration_secs;
-            store.record(run, &bad).await.unwrap();
+            store.record(run, &bad).await.expect("record entry");
         }
 
-        let back = store.results(run).await.unwrap();
+        let back = store.results(run).await.expect("results should succeed");
 
         assert!(back.iter().all(|r| r.duration_secs == 0.0));
     }
 
     #[tokio::test]
     async fn a_database_on_disk_keeps_its_runs_across_reopening() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("nested").join("results.db");
         let run = {
-            let store = ResultStore::open(&path).await.unwrap();
-            let run = store.start_run(&RunInfo::new("kept")).await.unwrap();
-            store.record(run, &result("t", true)).await.unwrap();
+            let store = ResultStore::open(&path)
+                .await
+                .expect("open file or resource");
+            let run = store
+                .start_run(&RunInfo::new("kept"))
+                .await
+                .expect("start run should succeed");
+            store
+                .record(run, &result("t", true))
+                .await
+                .expect("record entry");
             run
         };
 
-        let reopened = ResultStore::open(&path).await.unwrap();
+        let reopened = ResultStore::open(&path)
+            .await
+            .expect("open file or resource");
 
-        assert_eq!(reopened.run(run).await.unwrap().unwrap().label, "kept");
-        assert_eq!(reopened.results(run).await.unwrap().len(), 1);
-        let next = reopened.start_run(&RunInfo::new("later")).await.unwrap();
+        assert_eq!(
+            reopened
+                .run(run)
+                .await
+                .expect("run operation")
+                .expect("inner value should be present")
+                .label,
+            "kept"
+        );
+        assert_eq!(
+            reopened
+                .results(run)
+                .await
+                .expect("results should succeed")
+                .len(),
+            1
+        );
+        let next = reopened
+            .start_run(&RunInfo::new("later"))
+            .await
+            .expect("start run should succeed");
         assert!(next > run, "run numbers keep counting up");
     }
 
     #[tokio::test]
     async fn clones_share_one_database() {
-        let store = ResultStore::in_memory().await.unwrap();
+        let store = ResultStore::in_memory()
+            .await
+            .expect("ResultStore::in_memory should succeed");
         let clone = store.clone();
-        let run = store.start_run(&RunInfo::new("shared")).await.unwrap();
+        let run = store
+            .start_run(&RunInfo::new("shared"))
+            .await
+            .expect("start run should succeed");
 
-        clone.record(run, &result("t", true)).await.unwrap();
+        clone
+            .record(run, &result("t", true))
+            .await
+            .expect("record entry");
 
-        assert_eq!(store.results(run).await.unwrap().len(), 1);
+        assert_eq!(
+            store
+                .results(run)
+                .await
+                .expect("results should succeed")
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn a_file_that_is_not_a_results_database_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("other.db");
         {
-            let db = db::open_file(&path).await.unwrap();
-            let conn = db.connect().unwrap();
+            let db = db::open_file(&path)
+                .await
+                .expect("db::open_file should succeed");
+            let conn = db.connect().expect("connect to endpoint");
             db::prepare(&conn, "something-else", 1, "CREATE TABLE t (x INTEGER)")
                 .await
-                .unwrap();
+                .expect("db::prepare should succeed");
         }
 
-        let error = ResultStore::open(&path).await.unwrap_err();
+        let error = ResultStore::open(&path)
+            .await
+            .expect_err("ResultStore::open should fail");
 
         assert!(
             error
@@ -850,17 +1048,21 @@ mod tests {
 
     #[tokio::test]
     async fn a_database_from_a_newer_release_is_refused_not_misread() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("future.db");
         {
-            let db = db::open_file(&path).await.unwrap();
-            let conn = db.connect().unwrap();
+            let db = db::open_file(&path)
+                .await
+                .expect("db::open_file should succeed");
+            let conn = db.connect().expect("connect to endpoint");
             db::prepare(&conn, KIND, SCHEMA_VERSION + 1, SCHEMA)
                 .await
-                .unwrap();
+                .expect("db::prepare should succeed");
         }
 
-        let error = ResultStore::open(&path).await.unwrap_err();
+        let error = ResultStore::open(&path)
+            .await
+            .expect_err("ResultStore::open should fail");
 
         assert!(error.to_string().contains("upgrade"), "{error}");
     }

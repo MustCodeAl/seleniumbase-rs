@@ -385,17 +385,28 @@ mod tests {
 
     async fn call(arguments: Value) -> Result<Output, ToolError> {
         super::super::host(Settings::new("out"))
-            .call("cli_help", arguments.as_object().cloned().unwrap())
+            .call(
+                "cli_help",
+                arguments
+                    .as_object()
+                    .cloned()
+                    .expect("expected cloned option value"),
+            )
             .await
     }
 
     async fn text(arguments: Value) -> String {
-        call(arguments).await.unwrap().as_text().unwrap().to_owned()
+        call(arguments)
+            .await
+            .expect("invoke call")
+            .as_text()
+            .expect("as text should succeed")
+            .to_owned()
     }
 
     #[test]
     fn the_embedded_spec_reads_and_lists_the_commands_of_sbrs() {
-        let spec = spec().unwrap();
+        let spec = spec().expect("spec should succeed");
 
         assert_eq!(spec.bin, "sbrs");
         assert!(spec.commands().len() > 100, "{}", spec.commands().len());
@@ -427,7 +438,7 @@ mod tests {
             overview.contains("\n- plugin list (alias ls): "),
             "{overview}"
         );
-        let spec = spec().unwrap();
+        let spec = spec().expect("spec should succeed");
         assert!(
             overview.contains(&format!("Commands ({});", spec.commands().len())),
             "{overview}"
@@ -572,7 +583,7 @@ mod tests {
 
     #[tokio::test]
     async fn every_command_of_the_spec_can_be_asked_for() {
-        let spec = spec().unwrap();
+        let spec = spec().expect("spec should succeed");
         for command in spec.commands() {
             let help = text(json!({ "command": command.path })).await;
             assert!(
@@ -590,14 +601,18 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_command_is_an_error_with_the_nearest_name() {
-        let error = call(json!({ "command": "opn" })).await.unwrap_err();
+        let error = call(json!({ "command": "opn" }))
+            .await
+            .expect_err("call task should fail");
 
         assert!(
             matches!(&error, ToolError::InvalidArgument { name, reason }
                 if name == "command" && reason.contains("did you mean `open`?")),
             "{error}"
         );
-        let far = call(json!({ "command": "frobnicate" })).await.unwrap_err();
+        let far = call(json!({ "command": "frobnicate" }))
+            .await
+            .expect_err("call task should fail");
         assert!(!far.to_string().contains("did you mean"), "{far}");
     }
 
@@ -625,7 +640,7 @@ mod tests {
              \x20   arg \"[REST]...\" help=\"r\"\n\
              }\n",
         )
-        .unwrap();
+        .expect("parse value");
 
         let usage = usage_line(&spec, spec.commands()[0]);
 
@@ -651,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_spec_that_cannot_be_read_is_an_error_a_model_can_read() {
-        let error = Spec::parse("cmd open {\n").unwrap_err();
+        let error = Spec::parse("cmd open {\n").expect_err("Spec::parse should fail");
 
         assert_eq!(error.line, 2);
         assert!(error.to_string().contains("never closed"), "{error}");

@@ -817,10 +817,22 @@ mod tests {
 
     #[test]
     fn a_theme_is_read_in_any_case_and_a_bad_one_lists_the_choices() {
-        assert_eq!("Material".parse::<JqcTheme>().unwrap(), JqcTheme::Material);
-        assert_eq!("SUPERVAN".parse::<JqcTheme>().unwrap().as_str(), "supervan");
+        assert_eq!(
+            "Material".parse::<JqcTheme>().expect("parse value"),
+            JqcTheme::Material
+        );
+        assert_eq!(
+            "SUPERVAN"
+                .parse::<JqcTheme>()
+                .expect("parse value")
+                .as_str(),
+            "supervan"
+        );
         for theme in JqcTheme::ALL {
-            assert_eq!(theme.as_str().parse::<JqcTheme>().unwrap(), theme);
+            assert_eq!(
+                theme.as_str().parse::<JqcTheme>().expect("parse value"),
+                theme
+            );
         }
         assert_eq!(
             message_of("Neon".parse::<JqcTheme>()),
@@ -831,7 +843,10 @@ mod tests {
 
     #[test]
     fn a_border_colour_and_a_button_colour_have_their_own_messages() {
-        assert_eq!("Red".parse::<JqcColor>().unwrap(), JqcColor::Red);
+        assert_eq!(
+            "Red".parse::<JqcColor>().expect("parse value"),
+            JqcColor::Red
+        );
         let list = "['blue', 'default', 'green', 'red', 'purple', 'orange', 'dark']";
         assert_eq!(
             message_of("pink".parse::<JqcColor>()),
@@ -846,12 +861,12 @@ mod tests {
 
     #[test]
     fn a_width_follows_pythons_rules() {
-        assert_eq!(width("52").unwrap(), "52%");
-        assert_eq!(width("100").unwrap(), "100%");
-        assert_eq!(width("101").unwrap(), "101px");
-        assert_eq!(width("450").unwrap(), "450px");
-        assert_eq!(width("36.0%").unwrap(), "36.0%");
-        assert_eq!(width("450px").unwrap(), "450px");
+        assert_eq!(width("52").expect("width should succeed"), "52%");
+        assert_eq!(width("100").expect("width should succeed"), "100%");
+        assert_eq!(width("101").expect("width should succeed"), "101px");
+        assert_eq!(width("450").expect("width should succeed"), "450px");
+        assert_eq!(width("36.0%").expect("width should succeed"), "36.0%");
+        assert_eq!(width("450px").expect("width should succeed"), "450px");
         assert_eq!(JqcWidth::default().as_str(), "38%");
 
         assert_eq!(
@@ -881,17 +896,21 @@ mod tests {
             (JqcTheme::Bootstrap, JqcColor::Blue, "38%")
         );
 
-        let changed = defaults.changed("Modern", None, None).unwrap();
+        let changed = defaults
+            .changed("Modern", None, None)
+            .expect("changed should succeed");
         assert_eq!(changed.theme, JqcTheme::Modern);
         assert_eq!(changed.color, JqcColor::Blue);
         assert_eq!(changed.width, JqcWidth::default());
 
-        let kept = changed.changed("light", Some(""), Some("")).unwrap();
+        let kept = changed
+            .changed("light", Some(""), Some(""))
+            .expect("changed should succeed");
         assert_eq!(kept.color, JqcColor::Blue);
 
         let all = defaults
             .changed("material", Some("red"), Some("52"))
-            .unwrap();
+            .expect("changed should succeed");
         assert_eq!(
             (all.theme, all.color, all.width.as_str()),
             (JqcTheme::Material, JqcColor::Red, "52%")
@@ -913,7 +932,7 @@ mod tests {
                 JqcOption::Theme(JqcTheme::Dark),
             ],
         )
-        .unwrap();
+        .expect("resolve style should succeed");
         assert_eq!(style.theme, JqcTheme::Dark);
         assert_eq!(style.color, JqcColor::Green);
         assert_eq!(style.width.as_str(), "450px");
@@ -962,7 +981,7 @@ mod tests {
         let style = JqcDefaults {
             theme: JqcTheme::Material,
             color: JqcColor::Red,
-            width: "52%".parse().unwrap(),
+            width: "52%".parse().expect("parse value"),
         };
         let buttons = [
             resolved("Yes", JqcColor::Green),
@@ -1065,9 +1084,11 @@ mod tests {
 
     #[test]
     fn an_answer_is_read_from_what_the_page_stored() {
-        let answer = Answer::from_value(&json!({ "button": "OK", "input": "x" })).unwrap();
+        let answer = Answer::from_value(&json!({ "button": "OK", "input": "x" }))
+            .expect("deserialize JSON value");
         assert_eq!((answer.button.as_str(), answer.input.as_str()), ("OK", "x"));
-        let button_only = Answer::from_value(&json!({ "button": "OK" })).unwrap();
+        let button_only =
+            Answer::from_value(&json!({ "button": "OK" })).expect("deserialize JSON value");
         assert_eq!(button_only.input, "");
         assert!(Answer::from_value(&Value::Null).is_err());
         assert!(Answer::from_value(&json!("OK")).is_err());

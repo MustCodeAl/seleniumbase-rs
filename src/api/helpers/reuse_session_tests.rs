@@ -73,11 +73,11 @@ where
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .unwrap()
+            .expect("build instance")
             .block_on(work())
     })
     .join()
-    .unwrap()
+    .expect("join worker thread")
 }
 
 #[tokio::test]
@@ -87,16 +87,18 @@ async fn a_second_case_on_another_runtime_attaches_to_the_first_browser() {
 
     let first_config = config.clone();
     let first_id = on_another_runtime(move || async move {
-        let mut first = BaseCase::new(first_config).await.unwrap();
+        let mut first = BaseCase::new(first_config)
+            .await
+            .expect("construct instance");
         let id = first.session_id();
-        first.quit().await.unwrap();
+        first.quit().await.expect("quit session");
         id
     });
     let before = driver.all_requests().len();
 
-    let mut second = BaseCase::new(config).await.unwrap();
+    let mut second = BaseCase::new(config).await.expect("construct instance");
     assert_eq!(second.session_id(), first_id);
-    second.quit().await.unwrap();
+    second.quit().await.expect("quit session");
 
     assert_eq!(
         new_session_requests(&driver),
@@ -140,14 +142,14 @@ async fn every_window_but_the_first_is_closed() {
     let config = reusing(&driver);
     BaseCase::new(config.clone())
         .await
-        .unwrap()
+        .expect("construct instance")
         .quit()
         .await
-        .unwrap();
+        .expect("quit session");
     let before = driver.all_requests().len();
 
-    let mut second = BaseCase::new(config).await.unwrap();
-    second.quit().await.unwrap();
+    let mut second = BaseCase::new(config).await.expect("construct instance");
+    second.quit().await.expect("quit session");
 
     let windows: Vec<String> = driver.all_requests()[before..]
         .iter()
@@ -166,8 +168,8 @@ async fn reset_by_hand(driver: &MockWebDriver, config: &BrowserConfig, crumbs: b
     let url = server_url_for_joins(driver.url());
     let web = thirtyfour::WebDriver::new(url, thirtyfour::DesiredCapabilities::chrome())
         .await
-        .unwrap();
-    reset(&web, config, crumbs).await.unwrap();
+        .expect("construct instance");
+    reset(&web, config, crumbs).await.expect("reset state");
 }
 
 #[tokio::test]
@@ -187,12 +189,18 @@ async fn cookies_are_kept_unless_crumbs_are_on() {
             .all(|r| r.method != "DELETE")
     );
     for on in ["1", "true", "Yes", "ON"] {
-        assert!(parse_crumbs(Some(on)).unwrap(), "{on}");
+        assert!(
+            parse_crumbs(Some(on)).expect("parse crumbs should succeed"),
+            "{on}"
+        );
     }
     for off in ["0", "false", "No", "off"] {
-        assert!(!parse_crumbs(Some(off)).unwrap(), "{off}");
+        assert!(
+            !parse_crumbs(Some(off)).expect("parse crumbs should succeed"),
+            "{off}"
+        );
     }
-    let error = parse_crumbs(Some("maybe")).unwrap_err();
+    let error = parse_crumbs(Some("maybe")).expect_err("parse crumbs should fail");
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(m)
         if m.contains("SB_CRUMBS") && m.contains("maybe")),
@@ -219,11 +227,16 @@ async fn a_firefox_session_deletes_cookies_through_webdriver() {
         .expect("a valid config");
     BaseCase::new(config.clone())
         .await
-        .unwrap()
+        .expect("construct instance")
         .quit()
         .await
-        .unwrap();
-    BaseCase::new(config).await.unwrap().quit().await.unwrap();
+        .expect("quit session");
+    BaseCase::new(config)
+        .await
+        .expect("construct instance")
+        .quit()
+        .await
+        .expect("quit session");
 
     assert_eq!(new_session_requests(&driver), 1);
     assert!(
@@ -240,21 +253,27 @@ async fn two_cases_at_once_get_two_browsers_which_are_both_kept() {
     let driver = mock_with_windows(&["w1"]);
     let config = reusing(&driver);
 
-    let mut first = BaseCase::new(config.clone()).await.unwrap();
-    let mut second = BaseCase::new(config.clone()).await.unwrap();
+    let mut first = BaseCase::new(config.clone())
+        .await
+        .expect("construct instance");
+    let mut second = BaseCase::new(config.clone())
+        .await
+        .expect("construct instance");
     assert_eq!(
         new_session_requests(&driver),
         2,
         "the first browser is held"
     );
-    first.quit().await.unwrap();
-    second.quit().await.unwrap();
+    first.quit().await.expect("quit session");
+    second.quit().await.expect("quit session");
 
-    let mut third = BaseCase::new(config.clone()).await.unwrap();
-    let mut fourth = BaseCase::new(config).await.unwrap();
+    let mut third = BaseCase::new(config.clone())
+        .await
+        .expect("construct instance");
+    let mut fourth = BaseCase::new(config).await.expect("construct instance");
     assert_eq!(new_session_requests(&driver), 2, "both browsers are reused");
-    third.quit().await.unwrap();
-    fourth.quit().await.unwrap();
+    third.quit().await.expect("quit session");
+    fourth.quit().await.expect("quit session");
     assert_eq!(ended_sessions(&driver), 0);
 }
 
@@ -270,7 +289,7 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
         }
         ("GET", "/window/handles") => Reply::Value(json!(["w1"])),
         ("DELETE", _) => {
-            closed_hook.notify_waiters();
+            closed_hook.notify_one();
             Reply::Value(Value::Null)
         }
         _ => Reply::Value(Value::Null),
@@ -278,13 +297,13 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
     let config = reusing(&driver);
     BaseCase::new(config.clone())
         .await
-        .unwrap()
+        .expect("construct instance")
         .quit()
         .await
-        .unwrap();
+        .expect("quit session");
     gone.store(true, Ordering::SeqCst);
 
-    let mut second = BaseCase::new(config).await.unwrap();
+    let mut second = BaseCase::new(config).await.expect("construct instance");
     assert_eq!(
         new_session_requests(&driver),
         2,
@@ -297,15 +316,24 @@ async fn a_browser_that_no_longer_answers_is_closed_and_replaced() {
             .expect("broken session closed in background");
     }
     assert_eq!(ended_sessions(&driver), 1);
-    second.quit().await.unwrap();
+    second.quit().await.expect("quit session");
 }
 
 #[tokio::test]
 async fn a_case_that_is_dropped_gives_its_browser_back() {
     let driver = mock_with_windows(&["w1"]);
     let config = reusing(&driver);
-    drop(BaseCase::new(config.clone()).await.unwrap());
-    BaseCase::new(config).await.unwrap().quit().await.unwrap();
+    drop(
+        BaseCase::new(config.clone())
+            .await
+            .expect("construct instance"),
+    );
+    BaseCase::new(config)
+        .await
+        .expect("construct instance")
+        .quit()
+        .await
+        .expect("quit session");
     assert_eq!(new_session_requests(&driver), 1);
     assert_eq!(ended_sessions(&driver), 0);
 }
@@ -320,11 +348,16 @@ async fn without_reuse_every_case_starts_and_ends_its_own_session() {
         .expect("a valid config");
     BaseCase::new(config.clone())
         .await
-        .unwrap()
+        .expect("construct instance")
         .quit()
         .await
-        .unwrap();
-    BaseCase::new(config).await.unwrap().quit().await.unwrap();
+        .expect("quit session");
+    BaseCase::new(config)
+        .await
+        .expect("construct instance")
+        .quit()
+        .await
+        .expect("quit session");
     assert_eq!(new_session_requests(&driver), 2);
     assert_eq!(ended_sessions(&driver), 2);
 }
@@ -333,9 +366,11 @@ async fn without_reuse_every_case_starts_and_ends_its_own_session() {
 async fn an_extra_driver_is_never_shared() {
     let driver = mock_with_windows(&["w1"]);
     let config = reusing(&driver);
-    let mut sb = BaseCase::new(config.clone()).await.unwrap();
-    sb.new_driver().await.unwrap();
-    sb.quit().await.unwrap();
+    let mut sb = BaseCase::new(config.clone())
+        .await
+        .expect("construct instance");
+    sb.new_driver().await.expect("new driver should succeed");
+    sb.quit().await.expect("quit session");
     assert_eq!(
         ended_sessions(&driver),
         1,
@@ -344,6 +379,11 @@ async fn an_extra_driver_is_never_shared() {
     drop(sb);
     // The first browser was parked, held, and is given back when the case
     // is dropped; it is reused next.
-    BaseCase::new(config).await.unwrap().quit().await.unwrap();
+    BaseCase::new(config)
+        .await
+        .expect("construct instance")
+        .quit()
+        .await
+        .expect("quit session");
     assert_eq!(new_session_requests(&driver), 2);
 }

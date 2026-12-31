@@ -274,7 +274,7 @@ async fn element_is_enabled(element: &Element, selector: &Selector) -> bool {
 }
 
 impl BrowserSession {
-    /// Waits up to `timeout_secs` seconds for `selector` to match an element,
+    /// Waits up to `timeout` for `selector` to match an element,
     /// and returns it.
     ///
     /// # Errors
@@ -285,29 +285,25 @@ impl BrowserSession {
     pub async fn wait_for_element(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                match self.find(selector.clone()).await {
-                    Ok(element) => Some(element),
-                    Err(error) => {
-                        tracing::trace!(%error, %selector, "element not ready yet during wait");
-                        None
-                    }
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            match self.find(selector.clone()).await {
+                Ok(element) => Some(element),
+                Err(error) => {
+                    tracing::trace!(%error, %selector, "element not ready yet during wait");
+                    None
                 }
-            },
-        )
+            }
+        })
         .await
-        .ok_or_else(|| timed_out(format!("element {selector}"), timeout_secs))
+        .ok_or_else(|| timed_out(format!("element {selector}"), timeout))
     }
 
-    /// Waits up to `timeout_secs` seconds for `selector` to become visible, and
+    /// Waits up to `timeout` for `selector` to become visible, and
     /// returns the element.
     ///
     /// # Errors
@@ -318,7 +314,7 @@ impl BrowserSession {
     pub async fn wait_for_element_visible(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
@@ -329,35 +325,31 @@ impl BrowserSession {
                 None
             };
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
-                    && self.js_probe_supported.load(Ordering::Relaxed)
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
+                && self.js_probe_supported.load(Ordering::Relaxed)
+            {
+                match probe_webdriver_ready(driver, &selector, kind, query, ProbeMode::Visible)
+                    .await
                 {
-                    match probe_webdriver_ready(driver, &selector, kind, query, ProbeMode::Visible)
-                        .await
-                    {
-                        JsReadyProbe::Ready(element, _) => return Some(element),
-                        JsReadyProbe::NotYet => return None,
-                        JsReadyProbe::Unsupported => {
-                            self.js_probe_supported.store(false, Ordering::Relaxed);
-                        }
+                    JsReadyProbe::Ready(element, _) => return Some(element),
+                    JsReadyProbe::NotYet => return None,
+                    JsReadyProbe::Unsupported => {
+                        self.js_probe_supported.store(false, Ordering::Relaxed);
                     }
                 }
-                match self.find(selector.clone()).await {
-                    Ok(element) if element_is_visible(&element, &selector).await => Some(element),
-                    Ok(_) => None,
-                    Err(error) => {
-                        tracing::trace!(%error, %selector, "element not ready yet during visibility wait");
-                        None
-                    }
+            }
+            match self.find(selector.clone()).await {
+                Ok(element) if element_is_visible(&element, &selector).await => Some(element),
+                Ok(_) => None,
+                Err(error) => {
+                    tracing::trace!(%error, %selector, "element not ready yet during visibility wait");
+                    None
                 }
-            },
-        )
+            }
+        })
         .await
-        .ok_or_else(|| timed_out(format!("element {selector} to be visible"), timeout_secs))
+        .ok_or_else(|| timed_out(format!("element {selector} to be visible"), timeout))
     }
 
     /// Waits for `selector` to become visible and, on WebDriver sessions with
@@ -368,7 +360,7 @@ impl BrowserSession {
     pub(crate) async fn wait_for_visible_and_clear_input(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(Element, bool), SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
@@ -379,51 +371,47 @@ impl BrowserSession {
                 None
             };
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
-                    && self.js_probe_supported.load(Ordering::Relaxed)
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
+                && self.js_probe_supported.load(Ordering::Relaxed)
+            {
+                match probe_webdriver_ready(
+                    driver,
+                    &selector,
+                    kind,
+                    query,
+                    ProbeMode::VisibleAndClear,
+                )
+                .await
                 {
-                    match probe_webdriver_ready(
-                        driver,
-                        &selector,
-                        kind,
-                        query,
-                        ProbeMode::VisibleAndClear,
-                    )
-                    .await
-                    {
-                        JsReadyProbe::Ready(element, cleared) => return Some((element, cleared)),
-                        JsReadyProbe::NotYet => return None,
-                        JsReadyProbe::Unsupported => {
-                            self.js_probe_supported.store(false, Ordering::Relaxed);
-                        }
+                    JsReadyProbe::Ready(element, cleared) => return Some((element, cleared)),
+                    JsReadyProbe::NotYet => return None,
+                    JsReadyProbe::Unsupported => {
+                        self.js_probe_supported.store(false, Ordering::Relaxed);
                     }
                 }
-                match self.find(selector.clone()).await {
-                    Ok(element) if element_is_visible(&element, &selector).await => {
-                        Some((element, false))
-                    }
-                    Ok(_) => None,
-                    Err(error) => {
-                        tracing::trace!(%error, %selector, "element not ready yet during visibility wait");
-                        None
-                    }
+            }
+            match self.find(selector.clone()).await {
+                Ok(element) if element_is_visible(&element, &selector).await => {
+                    Some((element, false))
                 }
-            },
-        )
+                Ok(_) => None,
+                Err(error) => {
+                    tracing::trace!(%error, %selector, "element not ready yet during visibility wait");
+                    None
+                }
+            }
+        })
         .await
-        .ok_or_else(|| timed_out(format!("element {selector} to be visible"), timeout_secs))
+        .ok_or_else(|| timed_out(format!("element {selector} to be visible"), timeout))
     }
 
-    /// Waits up to `timeout_secs` seconds for `selector` to appear and returns
+    /// Waits up to `timeout` for `selector` to appear and returns
     /// its shown text in a single WebDriver round trip when JS probing is active.
     pub(crate) async fn wait_for_element_text(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<String, SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
@@ -435,36 +423,30 @@ impl BrowserSession {
             };
 
         if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver()) {
-            let polled = poll_until(
-                Duration::from_secs(timeout_secs),
-                WAIT_POLL_POLICY,
-                || async {
-                    if !self.js_probe_supported.load(Ordering::Relaxed) {
-                        return Some(None);
+            let polled = poll_until(timeout, WAIT_POLL_POLICY, || async {
+                if !self.js_probe_supported.load(Ordering::Relaxed) {
+                    return Some(None);
+                }
+                match probe_webdriver_text(driver, &selector, kind, query).await {
+                    JsTextProbe::Found(text) => Some(Some(text)),
+                    JsTextProbe::NotYet => None,
+                    JsTextProbe::Unsupported => {
+                        self.js_probe_supported.store(false, Ordering::Relaxed);
+                        Some(None)
                     }
-                    match probe_webdriver_text(driver, &selector, kind, query).await {
-                        JsTextProbe::Found(text) => Some(Some(text)),
-                        JsTextProbe::NotYet => None,
-                        JsTextProbe::Unsupported => {
-                            self.js_probe_supported.store(false, Ordering::Relaxed);
-                            Some(None)
-                        }
-                    }
-                },
-            )
+                }
+            })
             .await;
             match polled {
                 Some(Some(text)) => return Ok(text),
                 Some(None) => {}
                 None => {
-                    return Err(timed_out(format!("element {selector}"), timeout_secs));
+                    return Err(timed_out(format!("element {selector}"), timeout));
                 }
             }
         }
 
-        let element = self
-            .wait_for_element(selector.clone(), timeout_secs)
-            .await?;
+        let element = self.wait_for_element(selector.clone(), timeout).await?;
         match element.text().await {
             Ok(text) => Ok(text),
             Err(error) if matches!(error.kind(), crate::error::ErrorKind::StaleElement { .. }) => {
@@ -474,7 +456,7 @@ impl BrowserSession {
         }
     }
 
-    /// Waits up to `timeout_secs` seconds for `selector` to become clickable
+    /// Waits up to `timeout` for `selector` to become clickable
     /// (visible and enabled), and returns the element.
     ///
     /// # Errors
@@ -485,7 +467,7 @@ impl BrowserSession {
     pub async fn wait_for_element_clickable(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<Element, SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
@@ -496,49 +478,39 @@ impl BrowserSession {
                 None
             };
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
-                    && self.js_probe_supported.load(Ordering::Relaxed)
-                {
-                    match probe_webdriver_ready(
-                        driver,
-                        &selector,
-                        kind,
-                        query,
-                        ProbeMode::Clickable,
-                    )
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            if let (Some((kind, query)), Ok(driver)) = (&js_query, self.webdriver())
+                && self.js_probe_supported.load(Ordering::Relaxed)
+            {
+                match probe_webdriver_ready(driver, &selector, kind, query, ProbeMode::Clickable)
                     .await
-                    {
-                        JsReadyProbe::Ready(element, _) => return Some(element),
-                        JsReadyProbe::NotYet => return None,
-                        JsReadyProbe::Unsupported => {
-                            self.js_probe_supported.store(false, Ordering::Relaxed);
-                        }
+                {
+                    JsReadyProbe::Ready(element, _) => return Some(element),
+                    JsReadyProbe::NotYet => return None,
+                    JsReadyProbe::Unsupported => {
+                        self.js_probe_supported.store(false, Ordering::Relaxed);
                     }
                 }
-                match self.find(selector.clone()).await {
-                    Ok(element)
-                        if element_is_visible(&element, &selector).await
-                            && element_is_enabled(&element, &selector).await =>
-                    {
-                        Some(element)
-                    }
-                    Ok(_) => None,
-                    Err(error) => {
-                        tracing::trace!(%error, %selector, "element not ready yet during clickable wait");
-                        None
-                    }
+            }
+            match self.find(selector.clone()).await {
+                Ok(element)
+                    if element_is_visible(&element, &selector).await
+                        && element_is_enabled(&element, &selector).await =>
+                {
+                    Some(element)
                 }
-            },
-        )
+                Ok(_) => None,
+                Err(error) => {
+                    tracing::trace!(%error, %selector, "element not ready yet during clickable wait");
+                    None
+                }
+            }
+        })
         .await
-        .ok_or_else(|| timed_out(format!("element {selector} to be clickable"), timeout_secs))
+        .ok_or_else(|| timed_out(format!("element {selector} to be clickable"), timeout))
     }
 
-    /// Waits up to `timeout_secs` seconds for `selector` to be removed.
+    /// Waits up to `timeout` for `selector` to be removed.
     ///
     /// # Errors
     ///
@@ -548,27 +520,23 @@ impl BrowserSession {
     pub async fn wait_for_element_absent(
         &self,
         selector: impl Into<Selector>,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                match self.find_all(selector.clone()).await {
-                    Ok(elements) if elements.is_empty() => Some(()),
-                    Err(_) => Some(()),
-                    _ => None,
-                }
-            },
-        )
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            match self.find_all(selector.clone()).await {
+                Ok(elements) if elements.is_empty() => Some(()),
+                Err(_) => Some(()),
+                _ => None,
+            }
+        })
         .await
-        .ok_or_else(|| timed_out(format!("element {selector} to be absent"), timeout_secs))
+        .ok_or_else(|| timed_out(format!("element {selector} to be absent"), timeout))
     }
 
-    /// Waits up to `timeout_secs` seconds for the element at `selector` to
+    /// Waits up to `timeout` for the element at `selector` to
     /// contain `expected_substring`.
     ///
     /// # Errors
@@ -580,36 +548,32 @@ impl BrowserSession {
         &self,
         selector: impl Into<Selector>,
         expected_substring: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         self.ensure_started()?;
         let selector = shadow_find::checked(selector)?;
 
-        poll_until(
-            Duration::from_secs(timeout_secs),
-            WAIT_POLL_POLICY,
-            || async {
-                match self.find(selector.clone()).await {
-                    Ok(element) => match element.text().await {
-                        Ok(text) if text.contains(expected_substring) => Some(()),
-                        Ok(_) => None,
-                        Err(error) => {
-                            tracing::trace!(%error, %selector, "text probe failed while waiting for text");
-                            None
-                        }
-                    },
+        poll_until(timeout, WAIT_POLL_POLICY, || async {
+            match self.find(selector.clone()).await {
+                Ok(element) => match element.text().await {
+                    Ok(text) if text.contains(expected_substring) => Some(()),
+                    Ok(_) => None,
                     Err(error) => {
-                        tracing::trace!(%error, %selector, "element not ready while waiting for text");
+                        tracing::trace!(%error, %selector, "text probe failed while waiting for text");
                         None
                     }
+                },
+                Err(error) => {
+                    tracing::trace!(%error, %selector, "element not ready while waiting for text");
+                    None
                 }
-            },
-        )
+            }
+        })
         .await
         .ok_or_else(|| {
             timed_out(
                 format!("text '{expected_substring}' in element {selector}"),
-                timeout_secs,
+                timeout,
             )
         })
     }
@@ -630,7 +594,7 @@ impl BrowserSession {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.wait_for_element_clickable(selector, 10)
+        self.wait_for_element_clickable(selector, Duration::from_secs(10))
             .await?
             .double_click()
             .await
@@ -652,7 +616,7 @@ impl BrowserSession {
         &self,
         selector: impl Into<Selector>,
     ) -> Result<(), SeleniumBaseError> {
-        self.wait_for_element_clickable(selector, 10)
+        self.wait_for_element_clickable(selector, Duration::from_secs(10))
             .await?
             .right_click()
             .await
@@ -661,11 +625,8 @@ impl BrowserSession {
 
 /// The error of a wait that ran out of time: a [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout)
 /// that names what was waited for and for how long.
-fn timed_out(what: String, timeout_secs: u64) -> SeleniumBaseError {
-    SeleniumBaseError::wait_timeout(
-        format!("timed out waiting for {what}"),
-        Some(Duration::from_secs(timeout_secs)),
-    )
+fn timed_out(what: String, timeout: Duration) -> SeleniumBaseError {
+    SeleniumBaseError::wait_timeout(format!("timed out waiting for {what}"), Some(timeout))
 }
 
 #[cfg(test)]
@@ -706,14 +667,14 @@ mod fast_probe_tests {
             .expect("session connects");
 
         let text = session
-            .wait_for_element_text("#para", 2)
+            .wait_for_element_text("#para", std::time::Duration::from_secs(2))
             .await
             .expect("single-trip text succeeds");
         assert_eq!(text, "hello");
         assert!(driver.requests("/element").is_empty());
 
         let (_el, cleared) = session
-            .wait_for_visible_and_clear_input("#field", 2)
+            .wait_for_visible_and_clear_input("#field", std::time::Duration::from_secs(2))
             .await
             .expect("single-trip visible+clear succeeds");
         assert!(cleared);

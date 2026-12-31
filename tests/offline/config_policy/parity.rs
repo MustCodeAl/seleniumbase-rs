@@ -419,13 +419,20 @@ fn the_pinned_upstream_matches_the_extracted_api_and_the_crate_constant() {
 fn the_rendered_parity_table_is_up_to_date() {
     let dir = tempfile::tempdir().expect("temp dir");
     let fresh = dir.path().join("parity.md");
-    let ran = std::process::Command::new("python3")
-        .args(["-I", "tools/parity/render_docs.py", "--out"])
+    let ran = std::process::Command::new("uv")
+        .args(["run", "--script", "tools/parity/render_docs.py", "--out"])
         .arg(&fresh)
         .current_dir(root())
-        .status();
+        .status()
+        .or_else(|_| {
+            std::process::Command::new("python3")
+                .args(["-I", "tools/parity/render_docs.py", "--out"])
+                .arg(&fresh)
+                .current_dir(root())
+                .status()
+        });
     let Ok(status) = ran else {
-        eprintln!("python3 is not installed; skipping the docs freshness check");
+        eprintln!("neither uv nor python3 is installed; skipping the docs freshness check");
         return;
     };
     assert!(status.success(), "tools/parity/render_docs.py failed");

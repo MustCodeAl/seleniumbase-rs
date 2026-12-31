@@ -947,6 +947,31 @@ pub fn list_downloaded_drivers(root: &Path) -> Result<Vec<DownloadedDriver>, Sel
     Ok(found)
 }
 
+/// Execution mode for [`clean_downloaded_drivers`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CleanMode {
+    /// Remove pruned driver directories and files on disk.
+    #[default]
+    Execute,
+    /// Preview which entries would be removed without deleting anything.
+    DryRun,
+}
+
+impl CleanMode {
+    /// Converts a boolean `--dry-run` flag into a [`CleanMode`].
+    #[must_use]
+    pub const fn from_dry_run(dry_run: bool) -> Self {
+        if dry_run { Self::DryRun } else { Self::Execute }
+    }
+
+    /// Returns `true` when cleanup runs in preview-only mode.
+    #[must_use]
+    pub const fn is_dry_run(self) -> bool {
+        matches!(self, Self::DryRun)
+    }
+}
+
 /// Removes stale downloaded driver versions from `root`, keeping at most
 /// `keep_per_driver` newest versioned directories for each driver family.
 ///
@@ -955,7 +980,7 @@ pub fn list_downloaded_drivers(root: &Path) -> Result<Vec<DownloadedDriver>, Sel
 /// - When `keep_per_driver >= 1`, the newest `keep_per_driver` versioned
 ///   directories per driver family and any flat driver executable are kept, and
 ///   older versioned directories are removed.
-/// - When `dry_run` is `true`, nothing is deleted and the returned
+/// - When `mode` is [`CleanMode::DryRun`], nothing is deleted and the returned
 ///   [`CleanReport`] shows what would be removed and kept.
 /// - Downloaded browsers (`cft/`, `chs/`, `chromium/`) and Selenium Server jars
 ///   are never deleted. Symbolic links are refused rather than followed.
@@ -967,7 +992,7 @@ pub fn list_downloaded_drivers(root: &Path) -> Result<Vec<DownloadedDriver>, Sel
 pub fn clean_downloaded_drivers(
     root: &Path,
     keep_per_driver: usize,
-    dry_run: bool,
+    mode: CleanMode,
 ) -> Result<CleanReport, SeleniumBaseError> {
     let listed = list_downloaded_drivers(root)?;
     let mut by_family: BTreeMap<u8, Vec<DownloadedDriver>> = BTreeMap::new();
@@ -997,7 +1022,7 @@ pub fn clean_downloaded_drivers(
         }
     }
 
-    if !dry_run {
+    if !mode.is_dry_run() {
         for entry in &report.removed {
             let meta = fs::symlink_metadata(&entry.entry_path)?;
             if meta.file_type().is_symlink() {
@@ -1041,17 +1066,27 @@ mod tests {
             ("chs", DriverName::Chs),
             ("Chromium", DriverName::Chromium),
         ] {
-            assert_eq!(text.parse::<DriverName>().unwrap(), name, "{text}");
+            assert_eq!(
+                text.parse::<DriverName>().expect("parse value"),
+                name,
+                "{text}"
+            );
         }
         for name in EVERY_NAME {
-            assert_eq!(name.to_string().parse::<DriverName>().unwrap(), name);
+            assert_eq!(
+                name.to_string().parse::<DriverName>().expect("parse value"),
+                name
+            );
         }
         let browsers: Vec<_> = EVERY_NAME.into_iter().filter(|n| n.is_browser()).collect();
         assert_eq!(
             browsers,
             [DriverName::Cft, DriverName::Chs, DriverName::Chromium]
         );
-        let error = "operadriver".parse::<DriverName>().unwrap_err().to_string();
+        let error = "operadriver"
+            .parse::<DriverName>()
+            .expect_err("parse should fail")
+            .to_string();
         for word in ["uc_driver", "cft", "chs", "chromium"] {
             assert!(error.contains(word), "{word} missing from {error}");
         }
@@ -1070,7 +1105,7 @@ mod tests {
             .filter(|n| *n != DriverName::Chromium)
         {
             let error = InstallRequest::new(name).revision(1).validate();
-            let error = error.unwrap_err().to_string();
+            let error = error.expect_err("error should fail").to_string();
             assert!(
                 error.contains("--revision applies to chromium only"),
                 "{name}: {error}"
@@ -1091,7 +1126,10 @@ mod tests {
     #[tokio::test]
     async fn a_contradiction_is_refused_before_anything_is_downloaded() {
         let request = InstallRequest::new(DriverName::Cft).copy_to_path(true);
-        let error = install(&request).await.unwrap_err().to_string();
+        let error = install(&request)
+            .await
+            .expect_err("install should fail")
+            .to_string();
         assert!(error.contains("--path copies drivers"), "{error}");
         let request = InstallRequest::new(DriverName::Chromedriver).revision(5);
         assert!(install(&request).await.is_err());
@@ -1100,7 +1138,9 @@ mod tests {
     #[test]
     fn mlatest_needs_an_installed_browser_and_nothing_else_does() {
         for text in ["mlatest", " MLatest "] {
-            let error = needs_browser(Some(text), None).unwrap_err().to_string();
+            let error = needs_browser(Some(text), None)
+                .expect_err("needs browser should fail")
+                .to_string();
             assert!(error.contains("no browser was found"), "{error}");
             assert!(needs_browser(Some(text), Some(150)).is_ok());
         }
@@ -1161,10 +1201,16 @@ mod tests {
             (Some("stable"), false),
             (Some(" KEEP "), true),
         ] {
-            assert_eq!(chromium_keeps(text).unwrap(), keeps, "{text:?}");
+            assert_eq!(
+                chromium_keeps(text).expect("chromium keeps should succeed"),
+                keeps,
+                "{text:?}"
+            );
         }
         for text in ["150", "beta", "mlatest"] {
-            let error = chromium_keeps(Some(text)).unwrap_err().to_string();
+            let error = chromium_keeps(Some(text))
+                .expect_err("chromium keeps should fail")
+                .to_string();
             assert!(error.contains("--revision"), "{error}");
         }
     }
@@ -1198,13 +1244,15 @@ mod tests {
 
     #[tokio::test]
     async fn keep_uses_the_newest_geckodriver_already_downloaded() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         for tag in ["v0.36.0", "v0.37.1"] {
             let folder = root.path().join(format!("geckodriver-{tag}"));
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("geckodriver"), b"x").unwrap();
+            fs::create_dir_all(&folder).expect("create directory");
+            fs::write(folder.join("geckodriver"), b"x").expect("write test file");
         }
-        let found = geckodriver(root.path(), Some(" KEEP ")).await.unwrap();
+        let found = geckodriver(root.path(), Some(" KEEP "))
+            .await
+            .expect("geckodriver should succeed");
         assert_eq!(
             found,
             root.path().join("geckodriver-v0.37.1").join("geckodriver")
@@ -1217,24 +1265,24 @@ mod tests {
         let blank = |name: &str| (name == PATH_DIR_VARIABLE).then(|| "  ".to_owned());
         let unset = |_: &str| None::<String>;
         assert_eq!(
-            path_target_dir(&set, Some(Platform::Linux)).unwrap(),
+            path_target_dir(&set, Some(Platform::Linux)).expect("path target dir should succeed"),
             PathBuf::from("/opt/drivers")
         );
         assert_eq!(
-            path_target_dir(&set, Some(Platform::Windows)).unwrap(),
+            path_target_dir(&set, Some(Platform::Windows)).expect("path target dir should succeed"),
             PathBuf::from("/opt/drivers")
         );
         assert_eq!(
-            path_target_dir(&unset, Some(Platform::MacOs)).unwrap(),
+            path_target_dir(&unset, Some(Platform::MacOs)).expect("path target dir should succeed"),
             PathBuf::from("/usr/local/bin")
         );
         assert_eq!(
-            path_target_dir(&blank, None).unwrap(),
+            path_target_dir(&blank, None).expect("path target dir should succeed"),
             PathBuf::from("/usr/local/bin")
         );
         for env in [&unset as &dyn Fn(&str) -> Option<String>, &blank] {
             let error = path_target_dir(env, Some(Platform::Windows))
-                .unwrap_err()
+                .expect_err("path target dir should fail")
                 .to_string();
             assert!(
                 error.contains("--path needs SB_DRIVER_PATH_DIR on Windows"),
@@ -1245,28 +1293,32 @@ mod tests {
 
     #[test]
     fn a_driver_is_copied_whole_and_an_older_copy_is_replaced() {
-        let source = tempfile::tempdir().unwrap();
-        let dest = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().expect("create temp directory");
+        let dest = tempfile::tempdir().expect("create temp directory");
         let driver = source.path().join("chromedriver");
-        fs::write(&driver, b"first").unwrap();
+        fs::write(&driver, b"first").expect("write test file");
 
-        let copied = copy_to_path_dir(&driver, dest.path()).unwrap();
+        let copied =
+            copy_to_path_dir(&driver, dest.path()).expect("copy to path dir should succeed");
         assert_eq!(copied, dest.path().join("chromedriver"));
-        assert_eq!(fs::read(&copied).unwrap(), b"first");
+        assert_eq!(fs::read(&copied).expect("read file bytes"), b"first");
 
-        fs::write(&driver, b"second").unwrap();
-        copy_to_path_dir(&driver, dest.path()).unwrap();
-        assert_eq!(fs::read(&copied).unwrap(), b"second");
+        fs::write(&driver, b"second").expect("write test file");
+        copy_to_path_dir(&driver, dest.path()).expect("copy to path dir should succeed");
+        assert_eq!(fs::read(&copied).expect("read file bytes"), b"second");
         // No leftover of the copying remains beside it.
         let names: Vec<_> = fs::read_dir(dest.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry should succeed").file_name())
             .collect();
         assert_eq!(names, ["chromedriver"]);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&copied).unwrap().permissions().mode();
+            let mode = fs::metadata(&copied)
+                .expect("read file metadata")
+                .permissions()
+                .mode();
             assert_ne!(mode & 0o111, 0, "the copy can run: {mode:o}");
         }
     }
@@ -1274,35 +1326,36 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_symbolic_link_at_the_target_is_never_written_through() {
-        let source = tempfile::tempdir().unwrap();
-        let dest = tempfile::tempdir().unwrap();
-        let elsewhere = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().expect("create temp directory");
+        let dest = tempfile::tempdir().expect("create temp directory");
+        let elsewhere = tempfile::tempdir().expect("create temp directory");
         let driver = source.path().join("chromedriver");
-        fs::write(&driver, b"new").unwrap();
+        fs::write(&driver, b"new").expect("write test file");
         let precious = elsewhere.path().join("precious");
-        fs::write(&precious, b"keep me").unwrap();
+        fs::write(&precious, b"keep me").expect("write test file");
         let link = dest.path().join("chromedriver");
 
-        std::os::unix::fs::symlink(&precious, &link).unwrap();
+        std::os::unix::fs::symlink(&precious, &link).expect("fs::symlink should succeed");
         let error = copy_to_path_dir(&driver, dest.path())
-            .unwrap_err()
+            .expect_err("copy to path dir should fail")
             .to_string();
         assert!(error.contains("symbolic link"), "{error}");
-        assert_eq!(fs::read(&precious).unwrap(), b"keep me");
+        assert_eq!(fs::read(&precious).expect("read file bytes"), b"keep me");
         assert!(
             fs::symlink_metadata(&link)
-                .unwrap()
+                .expect("fs::symlink_metadata should succeed")
                 .file_type()
                 .is_symlink()
         );
 
         // A link that points nowhere is refused as well, not replaced.
-        fs::remove_file(&link).unwrap();
-        std::os::unix::fs::symlink(elsewhere.path().join("gone"), &link).unwrap();
+        fs::remove_file(&link).expect("remove file");
+        std::os::unix::fs::symlink(elsewhere.path().join("gone"), &link)
+            .expect("fs::symlink should succeed");
         assert!(copy_to_path_dir(&driver, dest.path()).is_err());
         assert!(
             fs::symlink_metadata(&link)
-                .unwrap()
+                .expect("fs::symlink_metadata should succeed")
                 .file_type()
                 .is_symlink()
         );
@@ -1311,18 +1364,20 @@ mod tests {
 
     #[test]
     fn a_folder_that_is_missing_or_a_target_that_is_a_folder_is_refused() {
-        let source = tempfile::tempdir().unwrap();
-        let dest = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().expect("create temp directory");
+        let dest = tempfile::tempdir().expect("create temp directory");
         let driver = source.path().join("chromedriver");
-        fs::write(&driver, b"x").unwrap();
+        fs::write(&driver, b"x").expect("write test file");
 
-        let error = copy_to_path_dir(&driver, &dest.path().join("nope")).unwrap_err();
+        let error = copy_to_path_dir(&driver, &dest.path().join("nope"))
+            .expect_err("copy to path dir should fail");
         assert!(error.to_string().contains("is not a folder"), "{error}");
-        let error = copy_to_path_dir(&driver, &driver).unwrap_err();
+        let error = copy_to_path_dir(&driver, &driver).expect_err("copy to path dir should fail");
         assert!(error.to_string().contains("is not a folder"), "{error}");
 
-        fs::create_dir(dest.path().join("chromedriver")).unwrap();
-        let error = copy_to_path_dir(&driver, dest.path()).unwrap_err();
+        fs::create_dir(dest.path().join("chromedriver")).expect("create directory");
+        let error =
+            copy_to_path_dir(&driver, dest.path()).expect_err("copy to path dir should fail");
         assert!(error.to_string().contains("not a regular file"), "{error}");
         assert!(dest.path().join("chromedriver").is_dir());
     }
@@ -1337,11 +1392,11 @@ mod tests {
 
     #[test]
     fn the_uc_driver_is_a_patched_copy_made_once() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let source = root.path().join("chromedriver-150.0.1.2");
-        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(&source).expect("create directory");
         let source = source.join("chromedriver");
-        fs::write(&source, b"driver cdc_").unwrap();
+        fs::write(&source, b"driver cdc_").expect("write test file");
         let calls = AtomicUsize::new(0);
         let patch = |path: &Path| -> Result<(), SeleniumBaseError> {
             calls.fetch_add(1, Ordering::SeqCst);
@@ -1351,47 +1406,54 @@ mod tests {
             Ok(())
         };
 
-        let made = make_uc_driver(root.path(), &source, Some("150.0.1.2"), &patch).unwrap();
+        let made = make_uc_driver(root.path(), &source, Some("150.0.1.2"), &patch)
+            .expect("make uc driver should succeed");
         assert_eq!(
             made,
             root.path().join("uc_driver-150.0.1.2").join(uc_name())
         );
-        assert_eq!(fs::read(&made).unwrap(), b"driver cdc_+patched");
         assert_eq!(
-            fs::read(&source).unwrap(),
+            fs::read(&made).expect("read file bytes"),
+            b"driver cdc_+patched"
+        );
+        assert_eq!(
+            fs::read(&source).expect("read file bytes"),
             b"driver cdc_",
             "the original is untouched"
         );
 
-        let again = make_uc_driver(root.path(), &source, Some("150.0.1.2"), &patch).unwrap();
+        let again = make_uc_driver(root.path(), &source, Some("150.0.1.2"), &patch)
+            .expect("make uc driver should succeed");
         assert_eq!(again, made);
         assert_eq!(
             calls.load(Ordering::SeqCst),
             1,
             "a driver that is there is kept"
         );
-        let names: Vec<_> = fs::read_dir(made.parent().unwrap())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
+        let names: Vec<_> = fs::read_dir(made.parent().expect("path should have parent directory"))
+            .expect("read directory")
+            .map(|entry| entry.expect("entry should succeed").file_name())
             .collect();
         assert_eq!(names, [uc_name()]);
 
-        let local = make_uc_driver(root.path(), &source, None, &patch).unwrap();
+        let local = make_uc_driver(root.path(), &source, None, &patch)
+            .expect("make uc driver should succeed");
         assert_eq!(local, root.path().join("uc_driver-local").join(uc_name()));
     }
 
     #[test]
     fn a_patch_that_fails_leaves_no_driver_behind() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let source = root.path().join("chromedriver");
-        fs::write(&source, b"not a driver").unwrap();
+        fs::write(&source, b"not a driver").expect("write test file");
         let patch = |_: &Path| -> Result<(), SeleniumBaseError> {
             Err(SeleniumBaseError::invalid_config("no marker to patch"))
         };
-        let error = make_uc_driver(root.path(), &source, Some("1.2.3.4"), &patch).unwrap_err();
+        let error = make_uc_driver(root.path(), &source, Some("1.2.3.4"), &patch)
+            .expect_err("make uc driver should fail");
         assert!(error.to_string().contains("no marker to patch"), "{error}");
         let folder = root.path().join("uc_driver-1.2.3.4");
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(&folder).expect("read directory").count(), 0);
     }
 
     #[test]
@@ -1403,9 +1465,15 @@ mod tests {
             ("edgedriver", DriverName::Msedgedriver),
             (" msedgedriver ", DriverName::Msedgedriver),
         ] {
-            assert_eq!(text.parse::<DriverName>().unwrap(), name, "{text}");
+            assert_eq!(
+                text.parse::<DriverName>().expect("parse value"),
+                name,
+                "{text}"
+            );
         }
-        let error = "operadriver".parse::<DriverName>().unwrap_err();
+        let error = "operadriver"
+            .parse::<DriverName>()
+            .expect_err("parse should fail");
         let text = error.to_string();
         assert!(
             text.contains("geckodriver") && text.contains("edgedriver"),
@@ -1421,7 +1489,9 @@ mod tests {
             (DriverName::Msedgedriver, "v155"),
             (DriverName::Chromedriver, "1.2.3"),
         ] {
-            let error = install_driver(name, Some(version)).await.unwrap_err();
+            let error = install_driver(name, Some(version))
+                .await
+                .expect_err("install driver should fail");
             assert!(error.to_string().contains(version), "{name}: {error}");
         }
     }
@@ -1457,11 +1527,13 @@ mod tests {
         assert_eq!(DriverName::for_browser(Browser::Remote), None);
 
         assert_eq!(
-            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Edge)).unwrap(),
+            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Edge))
+                .expect("resolve driver for browser should succeed"),
             DriverName::Msedgedriver
         );
         assert_eq!(
-            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Firefox)).unwrap(),
+            resolve_driver_for_browser(DriverName::Chromedriver, Some(Browser::Firefox))
+                .expect("resolve driver for browser should succeed"),
             DriverName::Geckodriver
         );
         for chromium in [
@@ -1472,11 +1544,13 @@ mod tests {
             Browser::Vivaldi,
         ] {
             assert_eq!(
-                resolve_driver_for_browser(DriverName::Chromedriver, Some(chromium)).unwrap(),
+                resolve_driver_for_browser(DriverName::Chromedriver, Some(chromium))
+                    .expect("resolve driver for browser should succeed"),
                 DriverName::Chromedriver
             );
             assert_eq!(
-                resolve_driver_for_browser(DriverName::UcDriver, Some(chromium)).unwrap(),
+                resolve_driver_for_browser(DriverName::UcDriver, Some(chromium))
+                    .expect("resolve driver for browser should succeed"),
                 DriverName::UcDriver
             );
         }
@@ -1493,7 +1567,7 @@ mod tests {
             Some(Browser::Safari),
         )
         .await
-        .unwrap_err();
+        .expect_err("install for browser should fail");
         assert!(safari.to_string().contains("safaridriver"), "{safari}");
 
         let ff_uc = install_for_browser(
@@ -1501,23 +1575,24 @@ mod tests {
             Some(Browser::Firefox),
         )
         .await
-        .unwrap_err();
+        .expect_err("install for browser should fail");
         assert!(ff_uc.to_string().contains("Chromium"), "{ff_uc}");
     }
 
     #[test]
     fn list_and_clean_downloaded_drivers_keep_newest_and_preserve_browsers() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         assert!(
             list_downloaded_drivers(&root.path().join("missing"))
-                .unwrap()
+                .expect("list downloaded drivers should succeed")
                 .is_empty()
         );
 
         let touch_in = |rel: &str| {
             let path = root.path().join(rel);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, b"bin").unwrap();
+            fs::create_dir_all(path.parent().expect("path should have parent directory"))
+                .expect("create directory");
+            fs::write(&path, b"bin").expect("write test file");
             path
         };
 
@@ -1535,7 +1610,8 @@ mod tests {
         let cft = touch_in("cft/chrome");
         let jar = touch_in("selenium-server-4.51.0.jar");
 
-        let listed = list_downloaded_drivers(root.path()).unwrap();
+        let listed =
+            list_downloaded_drivers(root.path()).expect("list downloaded drivers should succeed");
         let summary: Vec<(DriverName, Option<&str>)> = listed
             .iter()
             .map(|entry| (entry.name, entry.version.as_deref()))
@@ -1557,13 +1633,15 @@ mod tests {
         );
 
         // Dry run predicts pruning without deleting anything.
-        let dry = clean_downloaded_drivers(root.path(), 1, true).unwrap();
+        let dry = clean_downloaded_drivers(root.path(), 1, CleanMode::DryRun)
+            .expect("clean downloaded drivers should succeed");
         assert_eq!(dry.removed.len(), 5);
         assert_eq!(dry.kept.len(), 5);
         assert!(root.path().join("chromedriver-157.0.7000.1").is_dir());
 
         // Real clean keeps newest 1 version per family plus flat chromedriver.
-        let cleaned = clean_downloaded_drivers(root.path(), 1, false).unwrap();
+        let cleaned = clean_downloaded_drivers(root.path(), 1, CleanMode::Execute)
+            .expect("clean downloaded drivers should succeed");
         assert_eq!(cleaned.removed.len(), 5);
         assert!(!root.path().join("chromedriver-157.0.7000.1").exists());
         assert!(!root.path().join("chromedriver-158.0.8000.10").exists());
@@ -1576,10 +1654,15 @@ mod tests {
 
         // keep_per_driver = 0 removes all remaining drivers (including flat binary),
         // still leaving browsers and jars intact.
-        let wiped = clean_downloaded_drivers(root.path(), 0, false).unwrap();
+        let wiped = clean_downloaded_drivers(root.path(), 0, CleanMode::Execute)
+            .expect("clean downloaded drivers should succeed");
         assert_eq!(wiped.removed.len(), 5);
         assert!(wiped.kept.is_empty());
-        assert!(list_downloaded_drivers(root.path()).unwrap().is_empty());
+        assert!(
+            list_downloaded_drivers(root.path())
+                .expect("list downloaded drivers should succeed")
+                .is_empty()
+        );
         assert!(cft.is_file());
         assert!(jar.is_file());
     }

@@ -252,7 +252,7 @@ async fn call_text_inputs(
     })
 }
 
-const REPLAY_WAIT_TIMEOUT_SECS: u64 = 10;
+const REPLAY_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 async fn call_select_and_attributes(
     sb: &mut BaseCase,
@@ -307,27 +307,27 @@ async fn call_waits(sb: &mut BaseCase, command: &RecordedCommand) -> Option<Resu
     Some(match command {
         Cmd::WaitForElementVisible { selector } => {
             ran(sb
-                .wait_for_element_visible(selector, REPLAY_WAIT_TIMEOUT_SECS)
+                .wait_for_element_visible(selector, REPLAY_WAIT_TIMEOUT)
                 .await)
         }
         Cmd::WaitForElementAbsent { selector } => {
             ran(sb
-                .wait_for_element_absent(selector, REPLAY_WAIT_TIMEOUT_SECS)
+                .wait_for_element_absent(selector, REPLAY_WAIT_TIMEOUT)
                 .await)
         }
         Cmd::WaitForElementNotVisible { selector } => {
             ran(sb
-                .wait_for_element_not_visible(selector, REPLAY_WAIT_TIMEOUT_SECS)
+                .wait_for_element_not_visible(selector, REPLAY_WAIT_TIMEOUT)
                 .await)
         }
         Cmd::WaitForElementPresent { selector } => {
             ran(sb
-                .wait_for_element_present(selector, REPLAY_WAIT_TIMEOUT_SECS)
+                .wait_for_element_present(selector, REPLAY_WAIT_TIMEOUT)
                 .await)
         }
         Cmd::WaitForElementClickable { selector } => {
             ran(sb
-                .wait_for_element_clickable(selector, REPLAY_WAIT_TIMEOUT_SECS)
+                .wait_for_element_clickable(selector, REPLAY_WAIT_TIMEOUT)
                 .await)
         }
         Cmd::WaitForReadyStateComplete => ran(sb.wait_for_ready_state_complete().await),
@@ -422,12 +422,10 @@ async fn call_storage_alerts_and_misc(
             Err(err) => Err(err),
         },
         Cmd::WaitForAndAcceptAlert => {
-            ran(sb.wait_for_and_accept_alert(REPLAY_WAIT_TIMEOUT_SECS).await)
+            ran(sb.wait_for_and_accept_alert(REPLAY_WAIT_TIMEOUT).await)
         }
         Cmd::WaitForAndDismissAlert => {
-            ran(sb
-                .wait_for_and_dismiss_alert(REPLAY_WAIT_TIMEOUT_SECS)
-                .await)
+            ran(sb.wait_for_and_dismiss_alert(REPLAY_WAIT_TIMEOUT).await)
         }
         Cmd::AcceptAlert => ran(sb.accept_alert().await),
         Cmd::DismissAlert => ran(sb.dismiss_alert().await),
@@ -440,7 +438,8 @@ async fn call_storage_alerts_and_misc(
         },
         Cmd::ClearSessionStorage => ran(sb.clear_session_storage().await),
         Cmd::Sleep { seconds } => {
-            sb.sleep(*seconds).await;
+            let duration = Duration::try_from_secs_f64(*seconds).unwrap_or(Duration::ZERO);
+            sb.sleep(duration).await;
             Ok(())
         }
         Cmd::SaveScreenshot { name, .. } => ran(sb.save_screenshot(name).await),

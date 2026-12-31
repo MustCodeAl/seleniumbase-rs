@@ -99,7 +99,7 @@ impl BaseCase {
         Ok(!links.is_empty())
     }
 
-    /// Waits up to `timeout_secs` for a link with exact `text` to be present.
+    /// Waits up to `timeout` for a link with exact `text` to be present.
     ///
     /// # Errors
     ///
@@ -107,17 +107,17 @@ impl BaseCase {
     pub async fn wait_for_link_text_present(
         &self,
         text: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         poll_until_true(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Link text '{text}' was not present"),
             || self.is_link_text_present(text),
         )
         .await
     }
 
-    /// Waits up to `timeout_secs` for a link containing `text` to be present.
+    /// Waits up to `timeout` for a link containing `text` to be present.
     ///
     /// # Errors
     ///
@@ -125,17 +125,17 @@ impl BaseCase {
     pub async fn wait_for_partial_link_text_present(
         &self,
         text: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         poll_until_true(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Partial link text '{text}' was not present"),
             || self.is_partial_link_text_present(text),
         )
         .await
     }
 
-    /// Waits up to `timeout_secs` for a link with exact `text` to be visible.
+    /// Waits up to `timeout` for a link with exact `text` to be visible.
     ///
     /// # Errors
     ///
@@ -144,10 +144,10 @@ impl BaseCase {
     pub async fn wait_for_link_text_visible(
         &self,
         text: &str,
-        timeout_secs: u64,
+        timeout: Duration,
     ) -> Result<(), SeleniumBaseError> {
         poll_until_true(
-            self.effective_timeout(timeout_secs),
+            self.effective_timeout(timeout),
             format!("Link text '{text}' was not visible"),
             || self.is_link_text_visible(text),
         )
@@ -164,7 +164,7 @@ impl BaseCase {
     /// [`ErrorKind::WebDriver`], or
     /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn link_attribute(
-        &mut self,
+        &self,
         text: &str,
         attribute: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -178,7 +178,7 @@ impl BaseCase {
     ///
     /// Returns the errors of [`link_attribute`](Self::link_attribute).
     pub async fn link_text_attribute(
-        &mut self,
+        &self,
         text: &str,
         attribute: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -195,7 +195,7 @@ impl BaseCase {
     /// [`ErrorKind::WebDriver`], or
     /// [`ErrorKind::CdpDriver`] if reading the attribute fails.
     pub async fn partial_link_text_attribute(
-        &mut self,
+        &self,
         text: &str,
         attribute: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {
@@ -209,7 +209,7 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::AssertionFailed`] if the link has no
     /// `href` attribute, or the errors of [`link_attribute`](Self::link_attribute).
-    pub async fn href_from_link_text(&mut self, text: &str) -> Result<String, SeleniumBaseError> {
+    pub async fn href_from_link_text(&self, text: &str) -> Result<String, SeleniumBaseError> {
         self.link_attribute(text, "href").await?.ok_or_else(|| {
             SeleniumBaseError::assertion_failed(format!("Link '{}' has no href", text))
         })
@@ -233,7 +233,7 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::AssertionFailed`] if no matching
     /// link is present, or the errors of [`is_link_text_present`](Self::is_link_text_present).
-    pub async fn assert_link(&mut self, text: &str) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_link(&self, text: &str) -> Result<(), SeleniumBaseError> {
         if !self.is_link_text_present(text).await? {
             return Err(SeleniumBaseError::assertion_failed(format!(
                 "Link '{}' was not found",

@@ -750,7 +750,9 @@ mod tests {
 
     #[test]
     fn a_node_registers_with_the_hubs_origin_not_its_path() {
-        let hub: GridUrl = "http://hub.example.com:4444/wd/hub".parse().unwrap();
+        let hub: GridUrl = "http://hub.example.com:4444/wd/hub"
+            .parse()
+            .expect("parse value");
         let args = strings(&GridLaunch::node("s.jar", hub).args());
         assert_eq!(
             args,
@@ -841,33 +843,33 @@ mod tests {
 
     #[test]
     fn the_log_tail_keeps_the_last_lines() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("log");
-        fs::write(&path, "one\ntwo\nthree\nfour\n").unwrap();
+        fs::write(&path, "one\ntwo\nthree\nfour\n").expect("write test file");
         assert_eq!(log_tail(&path, 2), "three\nfour");
         assert_eq!(log_tail(&path, 10), "one\ntwo\nthree\nfour");
-        fs::write(&path, "").unwrap();
+        fs::write(&path, "").expect("write test file");
         assert_eq!(log_tail(&path, 3), "(the log is empty)");
         assert!(log_tail(&dir.path().join("none"), 3).contains("could not be read"));
     }
 
     #[test]
     fn a_launch_for_the_other_role_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let jar = dir.path().join("s.jar");
-        fs::write(&jar, b"jar").unwrap();
+        fs::write(&jar, b"jar").expect("write test file");
         let process = GridProcess::new(dir.path().join("state"), GridRole::Node);
 
         let error = process
             .start(&GridLaunch::hub(&jar), Duration::from_millis(10))
-            .unwrap_err();
+            .expect_err("start should fail");
 
         assert!(error.to_string().contains("different Grid role"), "{error}");
     }
 
     #[test]
     fn a_missing_jar_is_refused_with_a_note_that_nothing_is_downloaded() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let process = GridProcess::new(dir.path(), GridRole::Hub);
 
         let error = process
@@ -875,16 +877,16 @@ mod tests {
                 &GridLaunch::hub(dir.path().join("none.jar")),
                 Duration::from_millis(10),
             )
-            .unwrap_err();
+            .expect_err("start should fail");
 
         assert!(error.to_string().contains("not downloaded"), "{error}");
     }
 
     #[test]
     fn port_zero_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let jar = dir.path().join("s.jar");
-        fs::write(&jar, b"jar").unwrap();
+        fs::write(&jar, b"jar").expect("write test file");
         let process = GridProcess::new(dir.path(), GridRole::Hub);
 
         assert!(
@@ -896,9 +898,9 @@ mod tests {
 
     #[test]
     fn a_missing_java_is_a_launch_error_that_says_so() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let jar = dir.path().join("s.jar");
-        fs::write(&jar, b"jar").unwrap();
+        fs::write(&jar, b"jar").expect("write test file");
         let process = GridProcess::new(dir.path(), GridRole::Hub);
 
         let error = process
@@ -906,29 +908,37 @@ mod tests {
                 &GridLaunch::hub(&jar).java(dir.path().join("no-such-java")),
                 Duration::from_millis(10),
             )
-            .unwrap_err();
+            .expect_err("start should fail");
 
         assert!(error.to_string().contains("Java"), "{error}");
-        assert_eq!(process.state().unwrap(), RunState::NotRunning);
+        assert_eq!(
+            process.state().expect("state should succeed"),
+            RunState::NotRunning
+        );
     }
 
     #[test]
     fn with_no_record_nothing_is_running_and_stopping_does_nothing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let process = GridProcess::new(dir.path(), GridRole::Hub);
-        assert_eq!(process.state().unwrap(), RunState::NotRunning);
         assert_eq!(
-            process.stop(Duration::from_millis(10)).unwrap(),
+            process.state().expect("state should succeed"),
+            RunState::NotRunning
+        );
+        assert_eq!(
+            process
+                .stop(Duration::from_millis(10))
+                .expect("stop session or service"),
             StopOutcome::NotRunning
         );
     }
 
     #[test]
     fn a_damaged_record_is_an_error_not_a_guess() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let process = GridProcess::new(dir.path(), GridRole::Hub);
-        fs::write(process.record_path(), "{ not json").unwrap();
-        let error = process.state().unwrap_err();
+        fs::write(process.record_path(), "{ not json").expect("write test file");
+        let error = process.state().expect_err("state should fail");
         assert!(error.to_string().contains("damaged"), "{error}");
     }
 
@@ -945,13 +955,17 @@ mod tests {
                 &path,
                 format!("#!/bin/sh\n[ \"$1\" = --warm ] && exit 0\n{body}\n"),
             )
-            .unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            .expect("write test file");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                .expect("set file permissions");
             // The first run of a program that was just written can be held up
             // for seconds while the system checks it, which on a busy machine
             // outlasts the start-up watch the tests depend on. Run it once here,
             // where waiting costs nothing.
-            let warmed = Command::new(&path).arg("--warm").status().unwrap();
+            let warmed = Command::new(&path)
+                .arg("--warm")
+                .status()
+                .expect("wait for child process");
             assert!(warmed.success(), "the stand-in Java did not run: {warmed}");
             path
         }
@@ -994,9 +1008,9 @@ mod tests {
         }
 
         fn fixture(role: GridRole, java_body: &str) -> Fixture {
-            let dir = tempfile::tempdir().unwrap();
+            let dir = tempfile::tempdir().expect("create temp directory");
             let jar = dir.path().join("selenium-server-test.jar");
-            fs::write(&jar, b"not a real jar").unwrap();
+            fs::write(&jar, b"not a real jar").expect("write test file");
             let java = fake_java(dir.path(), java_body);
             let process = GridProcess::new(dir.path().join("state"), role);
             Fixture {
@@ -1011,7 +1025,7 @@ mod tests {
         async fn a_grid_can_be_started_found_and_stopped() {
             use tokio::io::AsyncReadExt as _;
 
-            let signal_dir = tempfile::tempdir().unwrap();
+            let signal_dir = tempfile::tempdir().expect("create temp directory");
             let (fifo, mut ready, _keepalive) = ready_fifo(signal_dir.path());
             let body = format!(
                 "echo \"fake java: $*\"\n\
@@ -1028,12 +1042,12 @@ mod tests {
             let record = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
 
             assert_eq!(record.role, GridRole::Hub);
             assert_eq!(record.port, 4999);
             assert_eq!(
-                fix.process.state().unwrap(),
+                fix.process.state().expect("state should succeed"),
                 RunState::Running(record.clone())
             );
             let mut signal = [0_u8; 2];
@@ -1041,14 +1055,20 @@ mod tests {
                 .await
                 .expect("stand-in java wrote its args within 10 s")
                 .expect("read ready fifo");
-            let log = fs::read_to_string(fix.process.log_path()).unwrap();
+            let log = fs::read_to_string(fix.process.log_path()).expect("read file to string");
             assert!(log.contains("fake java: -jar"), "{log}");
             assert!(log.contains("hub --port 4999"), "{log}");
 
-            let outcome = fix.process.stop(Duration::from_secs(10)).unwrap();
+            let outcome = fix
+                .process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
 
             assert_eq!(outcome, StopOutcome::Stopped(record));
-            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::NotRunning
+            );
             assert!(!fix.process.record_path().exists());
         }
 
@@ -1059,16 +1079,21 @@ mod tests {
             let first = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
 
             let error = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap_err();
+                .expect_err("start should fail");
 
             assert!(error.to_string().contains("already running"), "{error}");
-            assert_eq!(fix.process.state().unwrap(), RunState::Running(first));
-            fix.process.stop(Duration::from_secs(10)).unwrap();
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::Running(first)
+            );
+            fix.process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
         }
 
         #[test]
@@ -1082,18 +1107,27 @@ mod tests {
             let error = fix
                 .process
                 .start(&launch, Duration::from_secs(20))
-                .unwrap_err();
+                .expect_err("start should fail");
 
             let shown = error.to_string();
             assert!(shown.contains("exited at once"), "{shown}");
             assert!(shown.contains("Address already in use"), "{shown}");
-            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::NotRunning
+            );
         }
 
         #[test]
         fn a_record_whose_process_id_belongs_to_someone_else_is_never_killed() {
             let fix = fixture(GridRole::Hub, WAITS);
-            fs::create_dir_all(fix.process.record_path().parent().unwrap()).unwrap();
+            fs::create_dir_all(
+                fix.process
+                    .record_path()
+                    .parent()
+                    .expect("path should have parent directory"),
+            )
+            .expect("create directory");
             let impostor = GridRecord {
                 role: GridRole::Hub,
                 pid: std::process::id(),
@@ -1104,15 +1138,18 @@ mod tests {
             };
             fs::write(
                 fix.process.record_path(),
-                serde_json::to_vec(&impostor).unwrap(),
+                serde_json::to_vec(&impostor).expect("serialize JSON to bytes"),
             )
-            .unwrap();
+            .expect("serialize JSON to bytes");
 
             assert_eq!(
-                fix.process.state().unwrap(),
+                fix.process.state().expect("state should succeed"),
                 RunState::Stale(impostor.clone())
             );
-            let outcome = fix.process.stop(Duration::from_millis(100)).unwrap();
+            let outcome = fix
+                .process
+                .stop(Duration::from_millis(100))
+                .expect("stop session or service");
 
             assert_eq!(outcome, StopOutcome::StaleRemoved(impostor));
             assert!(!fix.process.record_path().exists());
@@ -1121,50 +1158,85 @@ mod tests {
         #[test]
         fn a_record_of_a_dead_process_is_stale_and_a_new_start_replaces_it() {
             let fix = fixture(GridRole::Hub, WAITS);
-            fs::create_dir_all(fix.process.record_path().parent().unwrap()).unwrap();
+            fs::create_dir_all(
+                fix.process
+                    .record_path()
+                    .parent()
+                    .expect("path should have parent directory"),
+            )
+            .expect("create directory");
             let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
             let old = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap();
-            fix.process.stop(Duration::from_secs(10)).unwrap();
-            fs::write(fix.process.record_path(), serde_json::to_vec(&old).unwrap()).unwrap();
-            assert_eq!(fix.process.state().unwrap(), RunState::Stale(old.clone()));
+                .expect("start session or service");
+            fix.process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
+            fs::write(
+                fix.process.record_path(),
+                serde_json::to_vec(&old).expect("serialize JSON to bytes"),
+            )
+            .expect("serialize JSON to bytes");
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::Stale(old.clone())
+            );
 
             let fresh = fix
                 .process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
 
             assert_ne!(fresh.pid, old.pid);
-            assert_eq!(fix.process.state().unwrap(), RunState::Running(fresh));
-            fix.process.stop(Duration::from_secs(10)).unwrap();
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::Running(fresh)
+            );
+            fix.process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
         }
 
         #[test]
         fn a_hub_and_a_node_are_independent() {
             let hub = fixture(GridRole::Hub, WAITS);
-            let node_process =
-                GridProcess::new(hub.process.record_path().parent().unwrap(), GridRole::Node);
+            let node_process = GridProcess::new(
+                hub.process
+                    .record_path()
+                    .parent()
+                    .expect("path should have parent directory"),
+                GridRole::Node,
+            );
             let hub_launch = GridLaunch::hub(&hub.jar).java(&hub.java);
-            let node_launch =
-                GridLaunch::node(&hub.jar, "127.0.0.1".parse().unwrap()).java(&hub.java);
+            let node_launch = GridLaunch::node(&hub.jar, "127.0.0.1".parse().expect("parse value"))
+                .java(&hub.java);
 
             hub.process
                 .start(&hub_launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
             node_process
                 .start(&node_launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
 
-            assert!(matches!(hub.process.state().unwrap(), RunState::Running(_)));
             assert!(matches!(
-                node_process.state().unwrap(),
+                hub.process.state().expect("state should succeed"),
                 RunState::Running(_)
             ));
-            node_process.stop(Duration::from_secs(10)).unwrap();
-            assert!(matches!(hub.process.state().unwrap(), RunState::Running(_)));
-            hub.process.stop(Duration::from_secs(10)).unwrap();
+            assert!(matches!(
+                node_process.state().expect("state should succeed"),
+                RunState::Running(_)
+            ));
+            node_process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
+            assert!(matches!(
+                hub.process.state().expect("state should succeed"),
+                RunState::Running(_)
+            ));
+            hub.process
+                .stop(Duration::from_secs(10))
+                .expect("stop session or service");
         }
 
         #[test]
@@ -1173,12 +1245,18 @@ mod tests {
             let launch = GridLaunch::hub(&fix.jar).java(&fix.java);
             fix.process
                 .start(&launch, Duration::from_millis(200))
-                .unwrap();
+                .expect("start session or service");
 
-            let outcome = fix.process.stop(Duration::from_millis(300)).unwrap();
+            let outcome = fix
+                .process
+                .stop(Duration::from_millis(300))
+                .expect("stop session or service");
 
             assert!(matches!(outcome, StopOutcome::Stopped(_)));
-            assert_eq!(fix.process.state().unwrap(), RunState::NotRunning);
+            assert_eq!(
+                fix.process.state().expect("state should succeed"),
+                RunState::NotRunning
+            );
         }
     }
 }

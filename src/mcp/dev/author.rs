@@ -405,7 +405,13 @@ mod tests {
 
     async fn call(tool: &str, arguments: Value) -> Result<Output, ToolError> {
         host()
-            .call(tool, arguments.as_object().cloned().unwrap())
+            .call(
+                tool,
+                arguments
+                    .as_object()
+                    .cloned()
+                    .expect("expected cloned option value"),
+            )
             .await
     }
 
@@ -421,9 +427,9 @@ mod tests {
             json!({ "code": python, "test_name": "example" }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(
             text.starts_with("Detected API: seleniumbase. The conversion is complete"),
             "{text}"
@@ -444,9 +450,9 @@ mod tests {
 
         let answer = call("python_to_rust", json!({ "code": python }))
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.contains("Diagnostics (1):"), "{text}");
         assert!(
             text.contains("- line 5, warning: SeleniumBase method 'some_helper_nobody_has'"),
@@ -465,9 +471,9 @@ mod tests {
             json!({ "code": python, "source": "selenium" }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.starts_with("Detected API: selenium. "), "{text}");
         assert!(text.contains("https://example.com"), "{text}");
     }
@@ -484,7 +490,9 @@ mod tests {
             (json!({ "code": "x".repeat(MAX_CODE_BYTES + 1) }), "code"),
             (json!({}), "code"),
         ] {
-            let error = call("python_to_rust", arguments).await.unwrap_err();
+            let error = call("python_to_rust", arguments)
+                .await
+                .expect_err("call task should fail");
             assert!(
                 matches!(&error, ToolError::InvalidArgument { name: given, .. } if given == name),
                 "{name}: {error}"
@@ -496,10 +504,12 @@ mod tests {
     async fn a_test_scaffold_is_what_sbrs_mkfile_writes() {
         let answer = call("scaffold", json!({ "kind": "test", "name": "tests/login" }))
             .await
-            .unwrap();
+            .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
-        let expected = TestFile::try_new("tests/login").unwrap().render();
+        let text = answer.as_text().expect("as text should succeed");
+        let expected = TestFile::try_new("tests/login")
+            .expect("construct instance")
+            .render();
         assert!(text.contains("=== tests/login.rs ==="), "{text}");
         assert!(text.contains(&expected), "{text}");
         assert!(text.contains("Nothing was written"), "{text}");
@@ -510,16 +520,19 @@ mod tests {
     async fn a_suite_scaffold_is_what_sbrs_mkdir_writes_and_basic_leaves_out_the_examples() {
         let full = call("scaffold", json!({ "kind": "suite", "name": "tests/ui" }))
             .await
-            .unwrap();
+            .expect("invoke call");
         let basic = call(
             "scaffold",
             json!({ "kind": "suite", "name": "tests/ui", "basic": true }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let full = full.as_text().unwrap();
-        for file in Suite::try_new("tests/ui").unwrap().files() {
+        let full = full.as_text().expect("as text should succeed");
+        for file in Suite::try_new("tests/ui")
+            .expect("construct instance")
+            .files()
+        {
             let (path, content) = (file.name(), file.contents());
             assert!(full.contains(&format!("=== {path} ===")), "{path}");
             assert!(full.contains(content), "{path}");
@@ -528,13 +541,13 @@ mod tests {
         assert!(
             !basic
                 .as_text()
-                .unwrap()
+                .expect("as text should succeed")
                 .contains("=== tests/ui/my_first_test.rs")
         );
         assert!(
             basic
                 .as_text()
-                .unwrap()
+                .expect("as text should succeed")
                 .contains("=== tests/ui/main.rs ===")
         );
     }
@@ -546,14 +559,19 @@ mod tests {
             json!({ "kind": "test", "name": "shop", "url": "https://shop.test/cart" }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        assert!(answer.as_text().unwrap().contains("https://shop.test/cart"));
+        assert!(
+            answer
+                .as_text()
+                .expect("as text should succeed")
+                .contains("https://shop.test/cart")
+        );
     }
 
     #[tokio::test]
     async fn names_that_could_leave_the_folder_are_refused_and_nothing_is_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let host = super::super::host(Settings::new(dir.path()));
         for name in [
             "../escape",
@@ -570,16 +588,21 @@ mod tests {
                     json!({ "kind": "test", "name": name })
                         .as_object()
                         .cloned()
-                        .unwrap(),
+                        .expect("expected cloned option value"),
                 )
                 .await
-                .unwrap_err();
+                .expect_err("call task should fail");
             assert!(
                 matches!(&error, ToolError::InvalidArgument { name: given, .. } if given == "name"),
                 "{name:?}: {error}"
             );
         }
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            0
+        );
     }
 
     #[tokio::test]
@@ -589,7 +612,7 @@ mod tests {
             json!({ "kind": "test", "name": "a", "url": "javascript:alert(1)" }),
         )
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
         assert!(
             matches!(&bad_url, ToolError::InvalidArgument { name, .. } if name == "url"),
             "{bad_url}"
@@ -599,7 +622,7 @@ mod tests {
             json!({ "kind": "suite", "name": "a", "url": "https://example.com" }),
         )
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
         assert!(
             matches!(&suite_url, ToolError::InvalidArgument { name, .. } if name == "url"),
             "{suite_url}"
@@ -617,9 +640,9 @@ mod tests {
             }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.contains("Scaffold for plugin sample-plugin"), "{text}");
         assert!(text.contains("Nothing was written"), "{text}");
         assert!(text.contains("=== sample-plugin/Cargo.toml ==="), "{text}");
@@ -645,9 +668,9 @@ mod tests {
             }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.contains("=== my-cli-plugin/src/main.rs ==="), "{text}");
     }
 
@@ -663,9 +686,9 @@ mod tests {
             }),
         )
         .await
-        .unwrap();
+        .expect("invoke call");
 
-        let text = answer.as_text().unwrap();
+        let text = answer.as_text().expect("as text should succeed");
         assert!(text.contains("=== docker-plugin/Dockerfile ==="), "{text}");
         assert!(
             text.contains("=== docker-plugin/docker-compose.yml ==="),
@@ -682,7 +705,7 @@ mod tests {
         for bad_name in ["", "../escaped", "/etc/bad", "-flag", ".dotfile"] {
             let error = call("scaffold_plugin", json!({ "name": bad_name }))
                 .await
-                .unwrap_err();
+                .expect_err("call task should fail");
             assert!(
                 matches!(&error, ToolError::InvalidArgument { name, .. } if name == "name"),
                 "{bad_name}: {error}"

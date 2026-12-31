@@ -1,9 +1,9 @@
 [package]
 name = "sbrs-desktop"
-version = "0.19.0"
+version = "0.20.0"
 edition = "2024"
 rust-version = "1.101"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 description = "Tauri Desktop GUI for running seleniumbase-rs tests, Behave scenarios, Case Plans, and Recorder workflows."
 repository = "https://github.com/MustCodeAl/seleniumbase-rs"
 
@@ -18,14 +18,29 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "=3.0.0-alpha.4", features = [] }
 
+[features]
+default = []
+stealth = []
+
 [dependencies]
 tauri = { version = "=3.0.0-alpha.6", features = ["unstable"] }
 tauri-runtime-wry = "=3.0.0-alpha.6"
 tauri-plugin-opener = "=3.0.0-alpha.3"
+seleniumbase-rs = { path = "../../..", default-features = false }
+seleniumbase-rs-converter = { path = "../../../crates/converter" }
+rquickjs = { version = "0.15", features = ["futures", "classes", "loader", "parallel"] }
+oxc_allocator = "0.165"
+oxc_parser = "0.165"
+oxc_span = "0.165"
+oxc_semantic = "0.165"
+oxc_transformer = "0.165"
+oxc_codegen = "0.165"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
-tokio = { version = "1.53", features = ["rt-multi-thread", "process", "io-util", "sync", "fs", "macros"] }
-base64 = "0.22"
+tokio = { version = "1.55", features = ["rt-multi-thread", "process", "io-util", "sync", "fs", "macros", "time"] }
+tokio-util = "0.7"
+base64 = "0.23"
 
 [profile.release]
 opt-level = 3

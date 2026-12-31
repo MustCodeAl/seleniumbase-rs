@@ -78,7 +78,7 @@ impl BaseCase {
     /// `timeout`.
     async fn visible_element(&self, css: &Selector, timeout: Duration,) -> Result<Element, SeleniumBaseError> { let selector = shadow_find::checked(demo::highlight_target(css))?;
     self.session
-        .wait_for_element_visible(selector, demo::whole_seconds_up(timeout))
+        .wait_for_element_visible(selector, timeout)
         .await }
 
     /// Runs `script` with `element` as `arguments[0]`. A script that returns a

@@ -270,7 +270,7 @@ mod tests {
             .disable_rule("region")
             .frame_wait(Duration::from_millis(2500))
             .build()
-            .unwrap();
+            .expect("build instance");
 
         let expr = build_axe_run_expression(&opts);
         assert!(expr.contains(r##""include":["#main"]"##));
@@ -283,7 +283,8 @@ mod tests {
 
     #[test]
     fn parse_outcome_maps_errors_and_minimum_impact_filtering() {
-        let err = parse_axe_outcome(json!({ "ok": false, "error": "boom" })).unwrap_err();
+        let err = parse_axe_outcome(json!({ "ok": false, "error": "boom" }))
+            .expect_err("parse axe outcome should fail");
         assert!(matches!(err.kind(), ErrorKind::CdpDriver(_)));
 
         let report: AccessibilityReport = serde_json::from_value(json!({
@@ -295,16 +296,17 @@ mod tests {
                 "nodes": [{ "target": ["a"], "html": "<a href='/'>x</a>" }]
             }]
         }))
-        .unwrap();
+        .expect("deserialize JSON value");
 
         let strict_minor = AccessibilityOptions::builder()
             .minimum_impact(AccessibilityImpact::Serious)
             .build()
-            .unwrap();
+            .expect("build instance");
         assert!(ensure_accessibility_passes(&report, &strict_minor).is_ok());
 
         let default_opts = AccessibilityOptions::default();
-        let failed = ensure_accessibility_passes(&report, &default_opts).unwrap_err();
+        let failed = ensure_accessibility_passes(&report, &default_opts)
+            .expect_err("ensure accessibility passes should fail");
         assert!(matches!(failed.kind(), ErrorKind::AssertionFailed(_)));
     }
 }

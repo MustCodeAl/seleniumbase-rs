@@ -15,8 +15,8 @@ Add both crates from GitHub (tag `v0.18.3`):
 
 ```toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
-seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
+seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 Attach a sidecar to a stealthy Pure CDP page:
@@ -49,4 +49,9 @@ async fn demo() -> seleniumbase_rs::Result<()> {
 
 ## License
 
-MIT. See [LICENSE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE).
+Licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option.

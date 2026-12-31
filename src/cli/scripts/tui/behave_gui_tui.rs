@@ -1218,12 +1218,12 @@ mod tests {
 
     /// A folder with `features/cart.feature`, and the environment reading it.
     fn on_disk() -> (tempfile::TempDir, Env, Vec<FeatureData>) {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("features")).unwrap();
-        std::fs::write(dir.path().join("features/cart.feature"), CART).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::create_dir_all(dir.path().join("features")).expect("create directory");
+        std::fs::write(dir.path().join("features/cart.feature"), CART).expect("write test file");
         let target = dir.path().join("features");
         let mut loaded = Vec::new();
-        let listed = load(&target, &mut loaded).unwrap();
+        let listed = load(&target, &mut loaded).expect("load state or data");
         (dir, Env { target, loaded }, listed)
     }
 
@@ -1333,7 +1333,7 @@ mod tests {
             dir.path().join("features/new.feature"),
             "Feature: New\nScenario: x\nGiven I do nothing\n",
         )
-        .unwrap();
+        .expect("write test file");
 
         let Some(Msg::Reloaded(listed)) = env.perform(Effect::Reload) else {
             panic!("a reload lists the files");

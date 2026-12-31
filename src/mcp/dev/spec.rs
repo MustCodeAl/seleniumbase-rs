@@ -784,7 +784,7 @@ mod tests {
     use super::*;
 
     fn one(source: &str) -> Node {
-        let mut nodes = parse_document(source).unwrap();
+        let mut nodes = parse_document(source).expect("parse document should succeed");
         assert_eq!(nodes.len(), 1, "{nodes:?}");
         nodes.remove(0)
     }
@@ -868,7 +868,7 @@ mod tests {
     fn comments_and_slashdash_hide_what_they_cover() {
         let source = "// a comment\nkeep a /* inline */ b // trailing\n/- gone x\n/- also gone {\n}\nnext /- 1 2 /- k=v /- {\n  inner\n}\n/* block\n   comment */\nlast\n";
 
-        let nodes = parse_document(source).unwrap();
+        let nodes = parse_document(source).expect("parse document should succeed");
 
         let names: Vec<&str> = nodes.iter().map(|node| node.name.as_str()).collect();
         assert_eq!(names, ["keep", "next", "last"]);
@@ -879,7 +879,8 @@ mod tests {
 
     #[test]
     fn nodes_end_at_a_semicolon_and_children_may_share_a_line() {
-        let nodes = parse_document("a 1; b 2 { c; d 3 }\ne\n").unwrap();
+        let nodes =
+            parse_document("a 1; b 2 { c; d 3 }\ne\n").expect("parse document should succeed");
 
         let names: Vec<&str> = nodes.iter().map(|node| node.name.as_str()).collect();
         assert_eq!(names, ["a", "b", "e"]);
@@ -909,7 +910,7 @@ mod tests {
             ("a /* open\n", 2, "never closed"),
             ("a (u8\n", 1, "never closed"),
         ] {
-            let error = parse_document(source).unwrap_err();
+            let error = parse_document(source).expect_err("parse document should fail");
             assert!(
                 error.reason.contains(reason),
                 "{source:?}: expected {reason:?}, got {error}"
@@ -920,7 +921,8 @@ mod tests {
 
     #[test]
     fn block_comments_nest_and_a_type_annotation_is_skipped() {
-        let nodes = parse_document("a /* outer /* inner */ still outer */ 1 (u8)2\nb\n").unwrap();
+        let nodes = parse_document("a /* outer /* inner */ still outer */ 1 (u8)2\nb\n")
+            .expect("parse document should succeed");
 
         assert_eq!(nodes[0].args, [text("1"), text("2")]);
         assert_eq!(nodes[1].name, "b");
@@ -950,7 +952,7 @@ mod tests {
             ("#true 1\n", 1, "cannot be a keyword"),
             ("a #true=1\n", 1, "must be a string"),
         ] {
-            let error = parse_document(source).unwrap_err();
+            let error = parse_document(source).expect_err("parse document should fail");
             assert!(
                 error.reason.contains(reason),
                 "{source:?}: expected {reason:?}, got {error}"
@@ -965,7 +967,7 @@ mod tests {
             "bin demo\nflag --mode help=\"m\" {\n    arg <MODE>\n    choices a b\n}\n\
              flag --other help=\"o\" {\n    conflicts --mode --third\n}\n",
         )
-        .unwrap();
+        .expect("parse value");
         let flags = &spec.root.flags;
 
         let names: Vec<&str> = flags[0].choices.iter().map(|c| c.name.as_str()).collect();
@@ -1020,7 +1022,7 @@ cmd plugin help="Plugins." subcommand_required=#true {
 
     #[test]
     fn a_spec_has_its_program_flags_and_commands() {
-        let spec = Spec::parse(SMALL).unwrap();
+        let spec = Spec::parse(SMALL).expect("parse value");
 
         assert_eq!(spec.bin, "demo");
         assert_eq!(spec.version.as_deref(), Some("1.2 (demo)"));
@@ -1036,7 +1038,7 @@ cmd plugin help="Plugins." subcommand_required=#true {
 
     #[test]
     fn a_flag_has_its_spellings_value_default_and_attributes() {
-        let spec = Spec::parse(SMALL).unwrap();
+        let spec = Spec::parse(SMALL).expect("parse value");
         let flags = &spec.root.flags;
 
         assert_eq!(flags[0].names, ["--webdriver"]);
@@ -1068,7 +1070,7 @@ cmd plugin help="Plugins." subcommand_required=#true {
 
     #[test]
     fn a_command_has_its_aliases_long_help_arguments_and_subcommands() {
-        let spec = Spec::parse(SMALL).unwrap();
+        let spec = Spec::parse(SMALL).expect("parse value");
         let commands = spec.commands();
 
         assert_eq!(commands[0].help, "Open a URL.");
@@ -1089,7 +1091,7 @@ cmd plugin help="Plugins." subcommand_required=#true {
     fn the_embedded_spec_of_sbrs_reads_and_agrees_with_its_text() {
         let source = include_str!("../../../completions/sbrs.usage.kdl");
 
-        let spec = Spec::parse(source).unwrap();
+        let spec = Spec::parse(source).expect("parse value");
 
         assert_eq!(spec.bin, "sbrs");
         // Every `cmd` and every `flag` line of the text became one.
@@ -1112,19 +1114,19 @@ cmd plugin help="Plugins." subcommand_required=#true {
             .commands()
             .into_iter()
             .find(|c| c.path == "wait-for-text")
-            .unwrap();
+            .expect("matching item should exist");
         let timeout = wait
             .flags
             .iter()
             .find(|f| f.names == ["--timeout"])
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(timeout.default.as_deref(), Some("10"));
         assert_eq!(timeout.value.as_deref(), Some("<TIMEOUT>"));
         let encrypt = spec
             .commands()
             .into_iter()
             .find(|c| c.path == "encrypt")
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(encrypt.aliases, ["obfuscate"]);
     }
 }

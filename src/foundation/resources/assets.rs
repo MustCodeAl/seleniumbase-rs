@@ -388,11 +388,12 @@ mod tests {
 
     fn touch(dir: &Path, name: &str) -> PathBuf {
         let path = dir.join(name);
-        std::fs::write(&path, b"#!/bin/sh\n").unwrap();
+        std::fs::write(&path, b"#!/bin/sh\n").expect("write test file");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("set file permissions");
         }
         path
     }
@@ -417,7 +418,7 @@ mod tests {
 
     #[test]
     fn nothing_anywhere_is_not_found() {
-        let empty = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().expect("create temp directory");
         let found = lookup_chromedriver_in(
             None,
             empty.path(),
@@ -430,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_downloaded_driver_is_found() {
-        let drivers = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
         let driver = touch(drivers.path(), chromedriver_file_name());
 
         let found = lookup_chromedriver_in(None, drivers.path(), None, drivers.path());
@@ -442,8 +443,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_driver_on_the_path_is_found_when_none_was_downloaded() {
-        let drivers = tempfile::tempdir().unwrap();
-        let bin = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
+        let bin = tempfile::tempdir().expect("create temp directory");
         let driver = touch(bin.path(), "chromedriver");
 
         let found = lookup_chromedriver_in(
@@ -459,8 +460,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_downloaded_driver_beats_one_on_the_path() {
-        let drivers = tempfile::tempdir().unwrap();
-        let bin = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
+        let bin = tempfile::tempdir().expect("create temp directory");
         let downloaded = touch(drivers.path(), "chromedriver");
         touch(bin.path(), "chromedriver");
 
@@ -476,9 +477,9 @@ mod tests {
 
     #[test]
     fn the_configured_path_beats_everything_else() {
-        let drivers = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
         touch(drivers.path(), chromedriver_file_name());
-        let elsewhere = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().expect("create temp directory");
         let chosen = touch(elsewhere.path(), "my-chromedriver");
 
         let found = lookup_chromedriver_in(
@@ -493,7 +494,7 @@ mod tests {
 
     #[test]
     fn a_configured_path_that_names_nothing_is_reported_not_skipped() {
-        let drivers = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
         touch(drivers.path(), chromedriver_file_name());
         let missing = drivers.path().join("no-such-driver");
 
@@ -509,7 +510,7 @@ mod tests {
 
     #[test]
     fn an_empty_configured_path_counts_as_unset() {
-        let drivers = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
         let driver = touch(drivers.path(), chromedriver_file_name());
 
         let found =
@@ -520,11 +521,11 @@ mod tests {
 
     #[test]
     fn lookup_driver_for_finds_versioned_geckodriver_and_msedgedriver() {
-        let drivers = tempfile::tempdir().unwrap();
+        let drivers = tempfile::tempdir().expect("create temp directory");
         let old_gecko = drivers.path().join("geckodriver-v0.35.0");
         let new_gecko = drivers.path().join("geckodriver-v0.37.1");
-        std::fs::create_dir_all(&old_gecko).unwrap();
-        std::fs::create_dir_all(&new_gecko).unwrap();
+        std::fs::create_dir_all(&old_gecko).expect("create directory");
+        std::fs::create_dir_all(&new_gecko).expect("create directory");
         touch(&old_gecko, "geckodriver");
         let newest_gecko = touch(&new_gecko, "geckodriver");
 
@@ -533,14 +534,14 @@ mod tests {
         assert_eq!(found_firefox, DriverLookup::Found(newest_gecko));
 
         let edge_dir = drivers.path().join("msedgedriver-159.0.3500.12");
-        std::fs::create_dir_all(&edge_dir).unwrap();
+        std::fs::create_dir_all(&edge_dir).expect("create directory");
         let edge_driver = touch(&edge_dir, "msedgedriver");
         let found_edge =
             lookup_driver_for_in(Browser::Edge, None, drivers.path(), None, drivers.path());
         assert_eq!(found_edge, DriverLookup::Found(edge_driver));
 
         let chrome_dir = drivers.path().join("chromedriver-159.0.8154.59");
-        std::fs::create_dir_all(&chrome_dir).unwrap();
+        std::fs::create_dir_all(&chrome_dir).expect("create directory");
         let chrome_driver = touch(&chrome_dir, "chromedriver");
         let found_vivaldi =
             lookup_driver_for_in(Browser::Vivaldi, None, drivers.path(), None, drivers.path());

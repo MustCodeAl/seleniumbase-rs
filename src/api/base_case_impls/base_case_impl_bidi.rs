@@ -145,21 +145,22 @@ impl BaseCase {
     /// # Examples
     ///
     /// ```no_run
-    /// use seleniumbase_rs::BaseCase;
-    /// use thirtyfour::bidi::modules::network::InterceptPhase;
+    /// use seleniumbase_rs::{BaseCase, BidiUrlPattern, InterceptPhase};
     ///
     /// # async fn demo(sb: BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
-    /// let intercept = sb.bidi_add_intercept(
-    ///     vec![InterceptPhase::BeforeRequestSent],
-    ///     None,
-    /// ).await?;
+    /// let intercept = sb
+    ///     .bidi_add_intercept(
+    ///         [InterceptPhase::BeforeRequestSent],
+    ///         Some(vec![BidiUrlPattern::pattern().with_hostname("api.example.com")]),
+    ///     )
+    ///     .await?;
     /// # Ok(())
     /// # }
     /// ```
     pub async fn bidi_add_intercept(
         &self,
-        phases: Vec<InterceptPhase>,
-        url_patterns: Option<Vec<serde_json::Value>>,
+        phases: impl IntoIterator<Item = InterceptPhase>,
+        url_patterns: Option<Vec<crate::browser::session::BidiUrlPattern>>,
     ) -> Result<InterceptGuard, SeleniumBaseError> {
         self.session.bidi_add_intercept(phases, url_patterns).await
     }

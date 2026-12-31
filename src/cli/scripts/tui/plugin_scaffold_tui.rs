@@ -561,7 +561,9 @@ mod tests {
 
         let wizard = PluginWizard::new(PluginScaffoldOptions::new("demo-plugin"));
         let backend = TestBackend::new(90, 28);
-        let mut terminal = Terminal::new(backend).unwrap();
-        terminal.draw(|f| wizard.view(f)).unwrap();
+        let mut terminal = Terminal::new(backend).expect("construct instance");
+        terminal
+            .draw(|f| wizard.view(f))
+            .expect("draw should succeed");
     }
 }

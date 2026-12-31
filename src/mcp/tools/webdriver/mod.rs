@@ -150,11 +150,6 @@ impl DevSession for BaseCase {
     }
 }
 
-/// `BaseCase` waits in whole seconds; round up so half a second still waits.
-fn whole_seconds(timeout: Duration) -> u64 {
-    timeout.as_secs() + u64::from(timeout.subsec_nanos() > 0)
-}
-
 /// Waits up to `timeout` for `selector` to be visible.
 async fn ready(case: &BaseCase, selector: &str, timeout: Duration) -> Result<(), ToolError> {
     case.wait_for_element(selector).timeout(timeout).await?;

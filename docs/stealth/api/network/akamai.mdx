@@ -6,7 +6,7 @@ description: "Akamai HTTP/2 fingerprint strings in seleniumbase-rs-stealth (`net
 
 <Visibility for="agents">
 
-Summary for AI exports (network::spec::akamai): Akamai HTTP/2 fingerprint strings in seleniumbase-rs-stealth (`network::spec`): Akamai, PriorityFrame, PseudoHeader, AkamaiError and the bounds of the parser. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `Akamai`; `PriorityFrame`; `PseudoHeader`; `AkamaiError`; Constants; Related. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::akamai`, `WINDOW_UPDATE`, `stream:exclusive:depends_on:weight`, `H2Spec`, `Akamai`, `Akamai::parse`, `H2Spec::with_akamai`, `Display`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::spec::akamai): Akamai HTTP/2 fingerprint strings in seleniumbase-rs-stealth (`network::spec`): Akamai, PriorityFrame, PseudoHeader, AkamaiError and the bounds of the parser. Badges/requirements: Experimental, Layer: network::spec. Topics covered: `Akamai`; `PriorityFrame`; `PseudoHeader`; `AkamaiError`; Constants; Related. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::akamai`, `WINDOW_UPDATE`, `stream:exclusive:depends_on:weight`, `H2Spec`, `Akamai`, `Akamai::parse`, `H2Spec::with_akamai`, `Display`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -345,7 +345,7 @@ entries in one string.
 
 <Card color="#d5a910" title="H2Spec" icon="server" href="/stealth/api/network/h2-spec">
 
-`H2Spec::from_akamai` and what the wreq stack can send.
+`H2Spec::from_akamai` and what the underlying HTTP/2 stack can send.
 
 </Card>
 

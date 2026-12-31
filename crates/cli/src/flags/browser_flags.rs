@@ -14,7 +14,9 @@
 //! file are checked by the same code. A switch is `--flag`, which is true, or
 //! `--flag=false`, so a flag the settings file turned on can be turned off.
 
-use seleniumbase_rs::config::browser_options::{render_options, render_options_markdown};
+use seleniumbase_rs::config::browser_options::{
+    OptionsScope, render_options, render_options_markdown,
+};
 use seleniumbase_rs::config::env_vars::{render_variables, render_variables_markdown};
 
 use crate::test_args::shorthand_conflict;
@@ -285,8 +287,8 @@ pub(crate) fn options_listing(args: &OptionsArgs) -> String {
     match (args.env, args.markdown) {
         (true, true) => render_variables_markdown(),
         (true, false) => render_variables(),
-        (false, true) => render_options_markdown(args.all),
-        (false, false) => render_options(args.all),
+        (false, true) => render_options_markdown(OptionsScope::from_all(args.all)),
+        (false, false) => render_options(OptionsScope::from_all(args.all)),
     }
 }
 
@@ -514,7 +516,12 @@ mod tests {
 
     #[test]
     fn no_flag_is_given_no_variable_is_exported() {
-        assert_eq!(BrowserFlags::default().options().unwrap(), []);
+        assert_eq!(
+            BrowserFlags::default()
+                .options()
+                .expect("parse plugin options"),
+            []
+        );
     }
 
     #[test]
@@ -548,7 +555,10 @@ mod tests {
             all: false,
             env: false,
         });
-        assert_eq!(text.lines().count(), listed_options(false).count() + 1);
+        assert_eq!(
+            text.lines().count(),
+            listed_options(OptionsScope::Common).count() + 1
+        );
         let markdown = options_listing(&OptionsArgs {
             markdown: true,
             all: true,

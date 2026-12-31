@@ -183,15 +183,24 @@ async fn the_page_is_read_the_same_on_every_engine<S: Send + 'static>(host: &Hos
     assert!(
         same["links"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
-            .all(
-                |link| link["href"].as_str().unwrap().starts_with(base) || link["kind"] == "script"
-            ),
+            .all(|link| link["href"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .starts_with(base)
+                || link["kind"] == "script"),
         "{same}"
     );
     let (_, blog) = both(host, "extract_links", json!({ "contains": "BLOG" })).await;
-    assert_eq!(blog["links"].as_array().unwrap().len(), 1, "{blog}");
+    assert_eq!(
+        blog["links"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        1,
+        "{blog}"
+    );
 
     // Tables with the spans expanded.
     let (table_text, tables) = both(host, "extract_tables", json!({})).await;
@@ -210,7 +219,9 @@ async fn the_page_is_read_the_same_on_every_engine<S: Send + 'static>(host: &Hos
     let form = &forms["forms"][0];
     assert_eq!(form["action"], format!("{base}/login"));
     assert_eq!(form["method"], "post");
-    let fields = form["fields"].as_array().unwrap();
+    let fields = form["fields"]
+        .as_array()
+        .expect("JSON value should be an array");
     let field = |name: &str| {
         fields
             .iter()
@@ -231,7 +242,7 @@ async fn the_page_is_read_the_same_on_every_engine<S: Send + 'static>(host: &Hos
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn the_page_tools_read_a_real_page_on_the_pure_cdp_engine() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let host = cdp::host(Settings::new(dir.path()));
     call(
@@ -282,7 +293,7 @@ async fn the_page_tools_read_a_real_page_on_the_pure_cdp_engine() {
         json!({ "selector": "ref=e999", "timeout": 0.1 }),
     )
     .await
-    .unwrap_err()
+    .expect_err("call task should fail")
     .to_string();
     assert!(stale.contains("unknown ref e999"), "{stale}");
     call(&host, "close_browser", json!({}))
@@ -294,7 +305,7 @@ async fn the_page_tools_read_a_real_page_on_the_pure_cdp_engine() {
 #[ignore = "launches a real Chrome through chromedriver"]
 #[serial_test::serial(chrome)]
 async fn the_page_tools_read_a_real_page_on_the_webdriver_engine() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let base = serve();
     let host = sb::host(Settings::new(dir.path()));
     call(

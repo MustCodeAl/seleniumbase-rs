@@ -446,8 +446,10 @@ mod tests {
 
     /// The bytes behind a token of the current format: its header and its ciphertext.
     fn body_of(token: &str) -> Vec<u8> {
-        let encoded = token.strip_prefix(TOKEN_PREFIX).unwrap();
-        URL_SAFE_NO_PAD.decode(encoded).unwrap()
+        let encoded = token
+            .strip_prefix(TOKEN_PREFIX)
+            .expect("expected prefix should match");
+        URL_SAFE_NO_PAD.decode(encoded).expect("decode payload")
     }
 
     /// A token of the current format with the body `body`.
@@ -459,8 +461,8 @@ mod tests {
     /// PBKDF2-HMAC-SHA256 over a salt, then AES-256-GCM with a random nonce.
     fn legacy_token(plaintext: &str, passphrase: &str, iterations: u32) -> String {
         let salt = [7_u8; SALT_LEN];
-        let key = derive_key(passphrase, &salt, iterations).unwrap();
-        let sealed = aes_encrypt(plaintext, &key[..]).unwrap();
+        let key = derive_key(passphrase, &salt, iterations).expect("derive key should succeed");
+        let sealed = aes_encrypt(plaintext, &key[..]).expect("aes encrypt should succeed");
         let salt = base64::engine::general_purpose::STANDARD.encode(salt);
         format!("{LEGACY_PREFIX}{iterations}:{salt}:{sealed}")
     }
@@ -471,7 +473,7 @@ mod tests {
         let text = "hello world";
         let encoded = xor_obfuscate(text, key);
         assert_ne!(encoded, text);
-        let decoded = xor_deobfuscate(&encoded, key).unwrap();
+        let decoded = xor_deobfuscate(&encoded, key).expect("xor deobfuscate should succeed");
         assert_eq!(decoded, text);
     }
 
@@ -485,9 +487,9 @@ mod tests {
     fn aes_round_trip() {
         let key = b"0123456789abcdef0123456789abcdef";
         let text = "selenium base secret";
-        let encrypted = aes_encrypt(text, key).unwrap();
+        let encrypted = aes_encrypt(text, key).expect("aes encrypt should succeed");
         assert_ne!(encrypted, text);
-        let decrypted = aes_decrypt(&encrypted, key).unwrap();
+        let decrypted = aes_decrypt(&encrypted, key).expect("aes decrypt should succeed");
         assert_eq!(decrypted, text);
     }
 
@@ -503,24 +505,28 @@ mod tests {
     #[test]
     fn aes_decrypt_rejects_tampered_data() {
         let key = b"0123456789abcdef0123456789abcdef";
-        let encrypted = aes_encrypt("message", key).unwrap();
+        let encrypted = aes_encrypt("message", key).expect("aes encrypt should succeed");
         let mut tampered = encrypted.into_bytes();
         tampered[15] = tampered[15].wrapping_add(1);
-        let result = aes_decrypt(std::str::from_utf8(&tampered).unwrap(), key);
+        let result = aes_decrypt(std::str::from_utf8(&tampered).expect("decode UTF-8"), key);
         assert!(result.is_err());
     }
 
     #[test]
     fn a_token_round_trips_and_two_encryptions_of_one_text_differ() {
-        let a = encrypt_with_cost("s3cret pa55word", "correct horse", CHEAP).unwrap();
-        let b = encrypt_with_cost("s3cret pa55word", "correct horse", CHEAP).unwrap();
+        let a = encrypt_with_cost("s3cret pa55word", "correct horse", CHEAP)
+            .expect("encrypt with cost should succeed");
+        let b = encrypt_with_cost("s3cret pa55word", "correct horse", CHEAP)
+            .expect("encrypt with cost should succeed");
         assert_ne!(a, b, "a fresh salt and nonce make every token different");
         assert_eq!(
-            decrypt_with_passphrase(&a, "correct horse").unwrap(),
+            decrypt_with_passphrase(&a, "correct horse")
+                .expect("decrypt with passphrase should succeed"),
             "s3cret pa55word"
         );
         assert_eq!(
-            decrypt_with_passphrase(&b, "correct horse").unwrap(),
+            decrypt_with_passphrase(&b, "correct horse")
+                .expect("decrypt with passphrase should succeed"),
             "s3cret pa55word"
         );
     }
@@ -528,7 +534,8 @@ mod tests {
     #[test]
     fn a_token_is_the_magic_the_version_and_url_safe_base64() {
         let text = "h\u{e9}llo";
-        let token = encrypt_with_cost(text, "pass", CHEAP).unwrap();
+        let token =
+            encrypt_with_cost(text, "pass", CHEAP).expect("encrypt with cost should succeed");
         let encoded = token
             .strip_prefix("sbenc2:")
             .expect("the magic and the version");
@@ -539,11 +546,16 @@ mod tests {
     #[test]
     fn a_token_carries_owasps_argon2id_cost_by_default() {
         // The one real 19 MiB derivation of these tests.
-        let token = encrypt_with_passphrase("x", "pass").unwrap();
+        let token =
+            encrypt_with_passphrase("x", "pass").expect("encrypt with passphrase should succeed");
         let body = body_of(&token);
         assert_eq!(body[..4], 19_456_u32.to_be_bytes());
         assert_eq!(body[4..8], 2_u32.to_be_bytes());
-        assert_eq!(decrypt_with_passphrase(&token, "pass").unwrap(), "x");
+        assert_eq!(
+            decrypt_with_passphrase(&token, "pass")
+                .expect("decrypt with passphrase should succeed"),
+            "x"
+        );
     }
 
     #[test]
@@ -558,7 +570,8 @@ mod tests {
 
     #[test]
     fn the_wrong_passphrase_is_an_authentication_error() {
-        let token = encrypt_with_cost("hello", "right", CHEAP).unwrap();
+        let token =
+            encrypt_with_cost("hello", "right", CHEAP).expect("encrypt with cost should succeed");
         assert!(matches!(
             decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
             Err(ErrorKind::Authentication(_))
@@ -567,7 +580,8 @@ mod tests {
 
     #[test]
     fn a_change_anywhere_in_the_token_is_refused() {
-        let token = encrypt_with_cost("message", "pass", CHEAP).unwrap();
+        let token =
+            encrypt_with_cost("message", "pass", CHEAP).expect("encrypt with cost should succeed");
         let body = body_of(&token);
         let refused = |changed: &[u8]| {
             matches!(
@@ -598,11 +612,13 @@ mod tests {
         let token = legacy_token("old secret", "correct horse", 1_000);
         assert!(token.starts_with("sbenc1:1000:"));
         assert_eq!(
-            decrypt_with_passphrase(&token, "correct horse").unwrap(),
+            decrypt_with_passphrase(&token, "correct horse")
+                .expect("decrypt with passphrase should succeed"),
             "old secret"
         );
         assert_eq!(
-            decrypt_with_passphrase(&format!("  {token}\n"), "correct horse").unwrap(),
+            decrypt_with_passphrase(&format!("  {token}\n"), "correct horse")
+                .expect("decrypt with passphrase should succeed"),
             "old secret",
             "the whitespace around a pasted token is ignored"
         );
@@ -615,10 +631,12 @@ mod tests {
             decrypt_with_passphrase(&token, "wrong").map_err(SeleniumBaseError::into_kind),
             Err(ErrorKind::Authentication(_))
         ));
-        let (head, sealed) = token.rsplit_once(':').unwrap();
+        let (head, sealed) = token
+            .rsplit_once(':')
+            .expect("expected delimiter should be present");
         let mut bytes = sealed.as_bytes().to_vec();
         bytes[10] = if bytes[10] == b'A' { b'B' } else { b'A' };
-        let tampered = format!("{head}:{}", String::from_utf8(bytes).unwrap());
+        let tampered = format!("{head}:{}", String::from_utf8(bytes).expect("decode UTF-8"));
         assert!(matches!(
             decrypt_with_passphrase(&tampered, "right").map_err(SeleniumBaseError::into_kind),
             Err(ErrorKind::Authentication(_))
@@ -632,7 +650,8 @@ mod tests {
         const KEPT: &str =
             "sbenc1:1000:BwcHBwcHBwcHBwcHBwcHBw==:llYNJRdwC3uS4ciQmL77K2zlUrjP4URT8iB/NqXsptcn5ZU=";
         assert_eq!(
-            decrypt_with_passphrase(KEPT, "correct horse").unwrap(),
+            decrypt_with_passphrase(KEPT, "correct horse")
+                .expect("decrypt with passphrase should succeed"),
             "hunter2"
         );
         assert!(matches!(
@@ -643,7 +662,8 @@ mod tests {
 
     #[test]
     fn a_token_of_a_newer_format_is_refused() {
-        let error = decrypt_with_passphrase("sbenc3:AAAA", "x").unwrap_err();
+        let error = decrypt_with_passphrase("sbenc3:AAAA", "x")
+            .expect_err("decrypt with passphrase should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("newer")),
             "{error:?}"

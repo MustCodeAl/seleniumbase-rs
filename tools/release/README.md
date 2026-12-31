@@ -28,8 +28,8 @@ The macOS arm64 and Windows archives are not built here.
    one at a time. Before each build it refuses (exit 75) when another cargo build is running or the
    disk has less than `RELEASE_MIN_FREE_GB` (10) free.
 3. Generates the completions with the Linux arm64 binary, as the release workflow does with its own.
-4. Packs each target: `sbrs`, `sbrs-mcp`, `completions/`, `warp/workflows/`, `README.md` and
-   `LICENSE`, with the binaries at the archive's root.
+4. Packs each target: `sbrs`, `sbrs-mcp`, `completions/`, `warp/workflows/`, `README.md`,
+   `LICENSE-MIT`, and `LICENSE-APACHE`, with the binaries at the archive's root.
 5. Writes `SHA256SUMS` in the same format as `sha256sum`.
 6. Checks each archive: the sums, that `sbrs` is built for the right CPU (`file`), and that
    `sbrs --version` and `sbrs-mcp --help` run on the target's platform. The result is in

@@ -49,8 +49,8 @@ The crate root exposes the following modules:
 Fingerprinting, JS evasion providers, wire-level TLS/HTTP/2/HTTP/3 impersonation,
 loopback MitM proxying, and hybrid stealth sessions live in the companion crate
 [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth),
-organized into four layers (`identity`, `client`, `network`, `session`, plus
-standalone `h3d/` for HTTP/3) alongside the full `seleniumbase-rs` public API.
+organized into four layers (`identity`, `client`, `network` with unified in-process
+`phantom-http` HTTP/1.1/2/3, and `session`) alongside the full `seleniumbase-rs` public API.
 See the [single-dependency setup](/stealth/session/overview#which-crate-to-depend-on).
 
 </Note>

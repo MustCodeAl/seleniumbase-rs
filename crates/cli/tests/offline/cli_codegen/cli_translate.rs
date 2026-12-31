@@ -37,14 +37,14 @@ fn text(bytes: &[u8]) -> String {
 }
 
 fn with_scenario() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("login.json"), SCENARIO).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    fs::write(dir.path().join("login.json"), SCENARIO).expect("write test file");
     dir
 }
 
 #[test]
 fn the_command_is_listed_and_describes_its_options() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(dir.path(), &["translate", "--help"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let help = text(&out.stdout);
@@ -69,10 +69,10 @@ fn by_default_it_prints_the_translation_and_changes_no_file() {
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert_eq!(text(&out.stdout), SPANISH);
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 1);
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn n_puts_the_line_number_in_front_of_every_printed_line() {
     let copy = sbrs(dir.path(), &["translate", "login.json", "--es", "-c", "-n"]);
     assert!(copy.status.success(), "{}", text(&copy.stderr));
     assert_eq!(
-        fs::read_to_string(dir.path().join("login_es.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login_es.json")).expect("read file to string"),
         SPANISH
     );
 }
@@ -138,7 +138,7 @@ fn overwrite_replaces_the_file_and_translating_back_restores_it() {
         "{}",
         text(&out.stdout)
     );
-    let japanese = fs::read_to_string(dir.path().join("login.json")).unwrap();
+    let japanese = fs::read_to_string(dir.path().join("login.json")).expect("read file to string");
     assert!(
         japanese.contains("\"開く\"") && japanese.contains("\"クリック\""),
         "{japanese}"
@@ -148,7 +148,7 @@ fn overwrite_replaces_the_file_and_translating_back_restores_it() {
     let back = sbrs(dir.path(), &["translate", "login.json", "--en", "-o"]);
     assert!(back.status.success(), "{}", text(&back.stderr));
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
 }
@@ -163,13 +163,13 @@ fn copy_writes_a_new_file_named_with_the_language_code_and_refuses_to_replace_on
         "{}",
         text(&out.stdout)
     );
-    let copy = fs::read_to_string(dir.path().join("login_fr.json")).unwrap();
+    let copy = fs::read_to_string(dir.path().join("login_fr.json")).expect("read file to string");
     assert!(
         copy.contains("\"ouvrir\"") && copy.contains("\"cliquer\""),
         "{copy}"
     );
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
 
@@ -181,7 +181,7 @@ fn copy_writes_a_new_file_named_with_the_language_code_and_refuses_to_replace_on
         text(&again.stderr)
     );
     assert_eq!(
-        fs::read_to_string(dir.path().join("login_fr.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login_fr.json")).expect("read file to string"),
         copy
     );
 
@@ -206,11 +206,11 @@ fn print_may_go_with_one_of_the_other_actions() {
     );
     assert!(printed.contains("Wrote login_es.json"), "{printed}");
     assert_eq!(
-        fs::read_to_string(dir.path().join("login_es.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login_es.json")).expect("read file to string"),
         SPANISH
     );
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
 
@@ -218,7 +218,7 @@ fn print_may_go_with_one_of_the_other_actions() {
     assert!(overwrite.status.success(), "{}", text(&overwrite.stderr));
     assert!(text(&overwrite.stdout).starts_with(SPANISH));
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SPANISH
     );
 }
@@ -261,9 +261,9 @@ fn a_missing_a_second_a_positional_or_an_unknown_language_is_refused_with_status
         text(&no_language.stderr)
     );
     // Nothing was written or changed.
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 1);
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
 }
@@ -282,21 +282,21 @@ fn a_missing_file_and_clashing_actions_are_refused() {
 
     let clash = sbrs(dir.path(), &["translate", "login.json", "--es", "-o", "-c"]);
     assert_eq!(clash.status.code(), Some(2), "{}", text(&clash.stderr));
-    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(dir.path()).expect("read directory").count(), 1);
     assert_eq!(
-        fs::read_to_string(dir.path().join("login.json")).unwrap(),
+        fs::read_to_string(dir.path().join("login.json")).expect("read file to string"),
         SCENARIO
     );
 }
 
 #[test]
 fn an_action_the_dictionary_does_not_know_is_kept_and_reported() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     fs::write(
         dir.path().join("odd.json"),
         r#"{"name": "n", "steps": [{"action": "teleport"}, {"action": "open", "url": "u"}]}"#,
     )
-    .unwrap();
+    .expect("write test file");
     let out = sbrs(dir.path(), &["translate", "odd.json", "--ru"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let printed = text(&out.stdout);
@@ -313,7 +313,7 @@ fn an_action_the_dictionary_does_not_know_is_kept_and_reported() {
 
 #[test]
 fn the_extra_browsers_can_be_chosen() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(dir.path(), &["--help"]);
     assert!(out.status.success());
     let help = text(&out.stdout);

@@ -5,7 +5,7 @@ description: "Use seleniumbase-rs inside a Tauri app: a Tauri command starts a b
 keywords: ["tauri", "command", "invoke", "sb_cdp", "browser", "automation", "desktop app", "profile manager"]
 ---
 
-<Badge color="orange" shape="pill">Early</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">Profile manager: tested on macOS</Badge>
+<Badge color="blue" shape="pill">v0.4.0</Badge> <Badge color="purple" shape="pill">Tauri 3 alpha</Badge> <Badge color="green" icon="apple" shape="pill">Profile manager: tested on macOS</Badge>
 
 At the end of this guide your Tauri app has a command that starts a browser
 with seleniumbase-rs, loads a page, and returns the page title to the window's
@@ -52,7 +52,7 @@ shows the WebDriver form.
 
 ```toml src-tauri/Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 Tauri runs `async` commands on its Tokio runtime, so the app needs no runtime
@@ -60,10 +60,10 @@ of its own for the library.
 
 <Note>
 
-If the app also uses the plugin's `stealth` feature, name the same git tag as the
-plugin's `Cargo.toml` does, so the app and the plugin share one copy of the
-library and its types (`Fingerprint`, `StealthPlan`). The profile manager
-example does this.
+If the app also uses the plugin's `stealth` feature, pin the same release tags as
+`tauri-plugin-sbrs-automation` `v0.4.0` (`seleniumbase-rs` `v0.19.1` and
+`seleniumbase-rs-stealth` `v0.19.0`) so Cargo resolves one shared copy of every
+type (`Fingerprint`, `StealthPlan`). The profile manager example does this.
 
 </Note>
 
@@ -230,15 +230,9 @@ left out here to keep the example short.
 
 ## A complete app
 
-The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager)
-is an example app built this way. Each profile is its own browser identity,
-driven through a WebDriver container, or through a Chrome the app launches
-itself over pure CDP. A pure CDP launch applies, in order, the profile's proxy,
-fingerprint, locale, geolocation and screen size, its saved cookies, and the
-start URL, and it fails with the step named if one fails. The same app opens a
-profile in a window of its own: that is the
-[stealth feature](/ecosystem/integrations/tauri/browser#give-your-shipped-webview-a-fingerprint)
-of the plugin.
+The [Tauri profile manager](https://github.com/MustCodeAl/tauri-plugin-sbrs-automation/tree/main/examples/tauri-profile-manager) (`v0.4.0`)
+is an example app built this way, backed by an `axum 0.8` + `tower-http` local API server, an encrypted Turso vault, and a unified `thiserror` `AppError`. Its UI and session runner support all 8 browsers (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Chromium`, `Firefox`, `Safari`) with per-profile `browser_core_id` and `executable_path` overrides, driving Chromium engines over pure CDP, Firefox over WebDriver BiDi, and Safari over WebDriver. A pure CDP launch registers profile stealth and `localStorage` init scripts once via `browser.add_init_script`, applies the profile's proxy, fingerprint, locale, geolocation, screen size, saved cookies, and start URL in order, and fails with the step named if one fails. The same app opens a profile in an app-owned CEF window using the plugin's
+[stealth feature](/ecosystem/integrations/tauri/browser#give-your-shipped-webview-a-fingerprint).
 
 ## Troubleshooting
 

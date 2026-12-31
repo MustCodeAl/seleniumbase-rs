@@ -184,7 +184,7 @@ pub(crate) use accessibility::{
 #[doc(inline)]
 pub use api_client::{ApiClient, ApiRequestBuilder, ApiResponse};
 #[doc(inline)]
-pub use browser::Browser;
+pub use browser::{Browser, NewTabInterception};
 #[doc(inline)]
 pub use captcha::{Captcha, Evidence, SolveOptions, Solved};
 #[cfg(feature = "webdriver")]
@@ -236,7 +236,7 @@ pub use intercept::{
 #[doc(inline)]
 pub use launch::{LaunchOptions, LaunchOptionsBuilder, Proxy, WorkerOverrides};
 #[doc(inline)]
-pub use locator::Locator;
+pub use locator::{CheckState, Locator};
 #[doc(inline)]
 pub use messenger::{
     MessageOptions, MessageStyle, MessengerLocation, MessengerSettings, MessengerTheme,
@@ -283,8 +283,8 @@ pub use video::{
 pub use web_vitals::{WebVitals, WebVitalsBudget, WebVitalsReport, WebVitalsViolation};
 #[doc(inline)]
 pub use webauthn::{
-    AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, VirtualAuthenticator,
-    VirtualAuthenticatorOptions, WebAuthnCredential,
+    AuthenticatorProtocol, AuthenticatorTransport, Ctap2Version, PresenceSimulation,
+    UserVerification, VirtualAuthenticator, VirtualAuthenticatorOptions, WebAuthnCredential,
 };
 #[doc(inline)]
 pub use webrtc::{AddressKind, CandidateKind, IceCandidate, WebRtcReport};

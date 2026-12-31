@@ -30,6 +30,12 @@ use super::{UseColor, palette};
 /// ```
 #[must_use]
 pub fn strip_ansi(text: &str) -> String {
+    if !text.as_bytes().contains(&0x1b) {
+        return text.to_owned();
+    }
+    if let Some(stripped) = strip_ansi_fast(text) {
+        return stripped;
+    }
     let mut out =
         anstream::AutoStream::new(Vec::with_capacity(text.len()), anstream::ColorChoice::Never);
     if out.write_all(text.as_bytes()).is_err() {
@@ -37,6 +43,58 @@ pub fn strip_ansi(text: &str) -> String {
     }
     let bytes = out.into_inner();
     String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
+}
+
+fn strip_ansi_fast(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut clean_start = 0;
+    let mut idx = 0;
+
+    while idx < bytes.len() {
+        if bytes[idx] != 0x1b {
+            idx += 1;
+            continue;
+        }
+        out.push_str(&text[clean_start..idx]);
+        let next = *bytes.get(idx + 1)?;
+        if next == b'[' {
+            let mut end = idx + 2;
+            while end < bytes.len() && matches!(bytes[end], 0x20..=0x3f) {
+                end += 1;
+            }
+            if end < bytes.len() && matches!(bytes[end], 0x40..=0x7e) {
+                idx = end + 1;
+                clean_start = idx;
+                continue;
+            }
+            return None;
+        }
+        if next == b']' {
+            let mut end = idx + 2;
+            while end < bytes.len() {
+                if bytes[end] == 0x07 {
+                    idx = end + 1;
+                    clean_start = idx;
+                    break;
+                }
+                if bytes[end] == 0x1b && bytes.get(end + 1) == Some(&b'\\') {
+                    idx = end + 2;
+                    clean_start = idx;
+                    break;
+                }
+                end += 1;
+            }
+            if clean_start == idx {
+                continue;
+            }
+            return None;
+        }
+        return None;
+    }
+
+    out.push_str(&text[clean_start..]);
+    Some(out)
 }
 
 /// Writes `text` through [`anstream::AutoStream`] using `choice`, stripping

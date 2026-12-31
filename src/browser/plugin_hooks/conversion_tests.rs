@@ -8,7 +8,7 @@ use super::*;
 use crate::base::options::CapabilityOverrides;
 
 fn caps(text: &str) -> CapabilityOverrides {
-    CapabilityOverrides::from_text(text).unwrap()
+    CapabilityOverrides::from_text(text).expect("CapabilityOverrides::from_text should succeed")
 }
 
 #[test]
@@ -25,13 +25,19 @@ fn every_browser_has_a_family_but_internet_explorer() {
         Browser::ChromeHeadlessShell,
     ] {
         assert_eq!(
-            family_of(browser).unwrap(),
+            family_of(browser).expect("family of should succeed"),
             BrowserFamily::Chromium,
             "{browser}"
         );
     }
-    assert_eq!(family_of(Browser::Firefox).unwrap(), BrowserFamily::Firefox);
-    assert_eq!(family_of(Browser::Safari).unwrap(), BrowserFamily::Safari);
+    assert_eq!(
+        family_of(Browser::Firefox).expect("family of should succeed"),
+        BrowserFamily::Firefox
+    );
+    assert_eq!(
+        family_of(Browser::Safari).expect("family of should succeed"),
+        BrowserFamily::Safari
+    );
     assert!(matches!(
         family_of(Browser::InternetExplorer).map_err(SeleniumBaseError::into_kind),
         Err(ErrorKind::Plugin { .. })
@@ -102,12 +108,16 @@ fn settings_left_alone_change_nothing() {
             .browser(Browser::Firefox)
             .build()
             .expect("a valid config");
-        config.session.firefox.add_args("width=800").unwrap();
+        config
+            .session
+            .firefox
+            .add_args("width=800")
+            .expect("add args should succeed");
         config
             .session
             .firefox
             .add_preferences("a.b:1,c.d:true")
-            .unwrap();
+            .expect("add preferences should succeed");
         config
     };
     for (config, family) in [
@@ -146,14 +156,15 @@ fn chromium_settings_a_plugin_changed_reach_the_config() {
     settings.proxy = Some("socks5://10.0.0.1:1080".to_owned());
     settings.headless = false;
 
-    apply_settings(&mut config, BrowserFamily::Chromium, settings).unwrap();
+    apply_settings(&mut config, BrowserFamily::Chromium, settings)
+        .expect("apply settings should succeed");
 
     assert_eq!(config.browser.chromium.args, ["--mute-audio", "--lang=de"]);
     let prefs = &config
         .session
         .capabilities
         .get("goog:chromeOptions")
-        .unwrap()["prefs"];
+        .expect("entry should be present")["prefs"];
     assert_eq!(prefs["intl.accept_languages"], "de-DE");
     assert_eq!(prefs["webkit.webprefs.default_font_size"], 22);
     assert_eq!(
@@ -175,7 +186,8 @@ fn chromium_settings_a_plugin_removed_leave_the_config() {
     settings.extensions.clear();
     settings.proxy = None;
 
-    apply_settings(&mut config, BrowserFamily::Chromium, settings).unwrap();
+    apply_settings(&mut config, BrowserFamily::Chromium, settings)
+        .expect("apply settings should succeed");
 
     assert!(
         config
@@ -201,10 +213,15 @@ fn edge_preferences_go_to_its_own_options() {
         .prefs
         .insert("intl.accept_languages".to_owned(), json!("fr"));
 
-    apply_settings(&mut config, BrowserFamily::Chromium, settings).unwrap();
+    apply_settings(&mut config, BrowserFamily::Chromium, settings)
+        .expect("apply settings should succeed");
 
     assert_eq!(
-        config.session.capabilities.get("ms:edgeOptions").unwrap()["prefs"]["intl.accept_languages"],
+        config
+            .session
+            .capabilities
+            .get("ms:edgeOptions")
+            .expect("entry should be present")["prefs"]["intl.accept_languages"],
         "fr"
     );
     assert!(
@@ -227,7 +244,8 @@ fn an_extension_folder_chrome_cannot_be_given_is_refused() {
     let mut settings = settings_of(&config, BrowserFamily::Chromium);
     settings.extensions.push(PathBuf::from("/opt/a,b"));
 
-    let error = apply_settings(&mut config, BrowserFamily::Chromium, settings).unwrap_err();
+    let error = apply_settings(&mut config, BrowserFamily::Chromium, settings)
+        .expect_err("apply settings should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("/opt/a,b")),
@@ -241,7 +259,11 @@ fn firefox_takes_arguments_and_preferences_as_its_own_options() {
         .browser(Browser::Firefox)
         .build()
         .expect("a valid config");
-    config.session.firefox.add_preferences("a.b:1").unwrap();
+    config
+        .session
+        .firefox
+        .add_preferences("a.b:1")
+        .expect("add preferences should succeed");
     let mut settings = settings_of(&config, BrowserFamily::Firefox);
     assert_eq!(settings.prefs["a.b"], 1);
     settings.args.push("--width=800".to_owned());
@@ -252,7 +274,8 @@ fn firefox_takes_arguments_and_preferences_as_its_own_options() {
         .prefs
         .insert("dom.webdriver.enabled".to_owned(), json!(false));
 
-    apply_settings(&mut config, BrowserFamily::Firefox, settings).unwrap();
+    apply_settings(&mut config, BrowserFamily::Firefox, settings)
+        .expect("apply settings should succeed");
 
     assert_eq!(config.session.firefox.args(), ["--width=800"]);
     let prefs = config.session.firefox.preferences();
@@ -278,7 +301,8 @@ fn a_firefox_preference_that_is_not_a_flag_number_or_text_is_refused() {
         .prefs
         .insert("layout.css.devPixelsPerPx".to_owned(), json!(1.5));
 
-    let error = apply_settings(&mut config, BrowserFamily::Firefox, settings).unwrap_err();
+    let error = apply_settings(&mut config, BrowserFamily::Firefox, settings)
+        .expect_err("apply settings should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(message) if message.contains("layout.css.devPixelsPerPx")),
@@ -297,7 +321,8 @@ fn firefox_takes_unauthenticated_proxy_and_clears_it() {
     assert_eq!(settings.proxy.as_deref(), Some("http://initial.proxy:3128"));
 
     settings.proxy = Some("socks5://127.0.0.1:1080".to_owned());
-    apply_settings(&mut config, BrowserFamily::Firefox, settings).unwrap();
+    apply_settings(&mut config, BrowserFamily::Firefox, settings)
+        .expect("apply settings should succeed");
     assert_eq!(
         config.browser.proxy.server.as_deref(),
         Some("socks5://127.0.0.1:1080")
@@ -305,7 +330,8 @@ fn firefox_takes_unauthenticated_proxy_and_clears_it() {
 
     let mut clear = settings_of(&config, BrowserFamily::Firefox);
     clear.proxy = None;
-    apply_settings(&mut config, BrowserFamily::Firefox, clear).unwrap();
+    apply_settings(&mut config, BrowserFamily::Firefox, clear)
+        .expect("apply settings should succeed");
     assert_eq!(config.browser.proxy.server, None);
 }
 
@@ -318,7 +344,8 @@ fn what_firefox_and_safari_cannot_take_at_launch_is_refused() {
             .expect("a valid config");
         let mut settings = settings_of(&config, family);
         change(&mut settings);
-        let error = apply_settings(&mut config, family, settings).unwrap_err();
+        let error =
+            apply_settings(&mut config, family, settings).expect_err("apply settings should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Plugin { .. }),
             "{error:?}"
@@ -359,7 +386,10 @@ impl Plugin for Recorder {
     }
 
     async fn before_launch(&self, launch: &mut LaunchSettings) -> Result<()> {
-        self.log.lock().unwrap().push("before_launch".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("before_launch".to_owned());
         launch.args.push("--lang=de".to_owned());
         if self.headful {
             launch.headless = false;
@@ -375,7 +405,12 @@ fn recorder(requirements: Requirements, headful: bool) -> (PluginSet, Arc<Mutex<
         requirements,
         headful,
     };
-    (PluginSet::new().with(plugin).unwrap(), log)
+    (
+        PluginSet::new()
+            .with(plugin)
+            .expect("register plugin in PluginSet"),
+        log,
+    )
 }
 
 #[tokio::test]
@@ -386,9 +421,11 @@ async fn before_launch_changes_the_config_the_session_starts_with() {
         .build()
         .expect("a valid config");
 
-    let config = before_launch(config).await.unwrap();
+    let config = before_launch(config)
+        .await
+        .expect("before_launch hook should succeed");
 
-    assert_eq!(*log.lock().unwrap(), ["before_launch"]);
+    assert_eq!(*log.lock().expect("acquire mutex lock"), ["before_launch"]);
     assert_eq!(config.browser.chromium.args, ["--lang=de"]);
     assert!(!config.browser.headless);
     assert_eq!(config.plugins().names(), ["recorder"], "the plugins stay");
@@ -402,13 +439,15 @@ async fn a_refused_plugin_runs_no_hook() {
         .build()
         .expect("a valid config");
 
-    let error = before_launch(config).await.unwrap_err();
+    let error = before_launch(config)
+        .await
+        .expect_err("before launch should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "recorder"),
         "{error:?}"
     );
-    assert!(log.lock().unwrap().is_empty());
+    assert!(log.lock().expect("acquire mutex lock").is_empty());
 }
 
 #[tokio::test]
@@ -420,7 +459,9 @@ async fn a_remote_server_is_refused_to_a_launch_only_plugin() {
         .build()
         .expect("a valid config");
 
-    let error = before_launch(config).await.unwrap_err();
+    let error = before_launch(config)
+        .await
+        .expect_err("before launch should fail");
 
     assert!(error.to_string().contains("attaches"), "{error}");
 }
@@ -434,12 +475,14 @@ async fn plugins_and_reuse_session_are_allowed_together() {
         .build()
         .expect("a valid config");
 
-    let prepared = before_launch(config).await.unwrap();
+    let prepared = before_launch(config)
+        .await
+        .expect("before_launch hook should succeed");
 
     assert!(prepared.session.reuse);
     assert_eq!(prepared.browser.chromium.args, ["--lang=de"]);
     assert_eq!(prepared.plugins().names(), ["recorder"]);
-    assert_eq!(*log.lock().unwrap(), ["before_launch"]);
+    assert_eq!(*log.lock().expect("acquire mutex lock"), ["before_launch"]);
 }
 
 #[tokio::test]
@@ -450,7 +493,12 @@ async fn a_config_without_plugins_is_returned_as_it_is() {
         .build()
         .expect("a valid config");
 
-    assert_eq!(before_launch(config.clone()).await.unwrap(), config);
+    assert_eq!(
+        before_launch(config.clone())
+            .await
+            .expect("before_launch hook should succeed"),
+        config
+    );
 }
 
 /// The `--name` switches of `args`, whatever their value.
@@ -472,7 +520,8 @@ fn quic_switches(args: &[String]) -> usize {
 fn applied(config: &mut BrowserConfig, change: impl FnOnce(&mut LaunchSettings)) {
     let mut settings = settings_of(config, BrowserFamily::Chromium);
     change(&mut settings);
-    apply_settings(config, BrowserFamily::Chromium, settings).unwrap();
+    apply_settings(config, BrowserFamily::Chromium, settings)
+        .expect("apply settings should succeed");
 }
 
 #[test]
@@ -585,7 +634,8 @@ fn firefox_and_safari_refuse_what_only_chromium_switches_do() {
             let mut settings = settings_of(&config, family);
             change(&mut settings);
 
-            let error = apply_settings(&mut config, family, settings).unwrap_err();
+            let error = apply_settings(&mut config, family, settings)
+                .expect_err("apply settings should fail");
 
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin { .. })
@@ -661,14 +711,16 @@ impl Plugin for NeedsDevTools {
 
 #[test]
 fn an_embedded_server_is_checked_against_what_a_webview_gives() {
-    let set = PluginSet::new().with(NeedsDevTools).unwrap();
+    let set = PluginSet::new()
+        .with(NeedsDevTools)
+        .expect("register plugin in PluginSet");
 
     let tauri = check_server(
         &set,
         BrowserFamily::Chromium,
         &json!({ "browserName": "tauri" }),
     )
-    .unwrap_err();
+    .expect_err("check server should fail");
     assert!(
         matches!(tauri.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-devtools"),
         "{tauri:?}"
@@ -680,8 +732,8 @@ fn an_embedded_server_is_checked_against_what_a_webview_gives() {
         BrowserFamily::Chromium,
         &json!({ "browserName": "chrome" }),
     )
-    .unwrap();
-    check_server(&set, BrowserFamily::Chromium, &Value::Null).unwrap();
+    .expect("check server should succeed");
+    check_server(&set, BrowserFamily::Chromium, &Value::Null).expect("check server should succeed");
 }
 
 /// Declares nothing, so it counts as holding the legacy capabilities.
@@ -696,9 +748,16 @@ impl Plugin for Undeclared {
 
 #[test]
 fn a_plugin_that_declares_nothing_keeps_running_on_firefox_safari_and_tauri() {
-    let legacy = PluginSet::new().with(Undeclared).unwrap();
-    let mixed = legacy.clone().with(NeedsDevTools).unwrap();
-    let declared = PluginSet::new().with(NeedsDevTools).unwrap();
+    let legacy = PluginSet::new()
+        .with(Undeclared)
+        .expect("register plugin in PluginSet");
+    let mixed = legacy
+        .clone()
+        .with(NeedsDevTools)
+        .expect("register plugin in PluginSet");
+    let declared = PluginSet::new()
+        .with(NeedsDevTools)
+        .expect("register plugin in PluginSet");
     let chromium = HostInfo::webdriver(BrowserFamily::Chromium);
 
     for family in [BrowserFamily::Firefox, BrowserFamily::Safari] {
@@ -730,7 +789,7 @@ fn a_plugin_that_declares_nothing_keeps_running_on_firefox_safari_and_tauri() {
     );
 
     let tauri = json!({ "browserName": "tauri" });
-    check_server(&legacy, BrowserFamily::Chromium, &tauri).unwrap();
+    check_server(&legacy, BrowserFamily::Chromium, &tauri).expect("check server should succeed");
     assert!(check_server(&declared, BrowserFamily::Chromium, &tauri).is_err());
 }
 
@@ -753,11 +812,17 @@ impl Plugin for ObservesNetwork {
 #[tokio::test]
 async fn a_capability_the_webdriver_engine_cannot_provide_stops_the_launch() {
     let config = BrowserConfig::builder()
-        .plugins(PluginSet::new().with(ObservesNetwork).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(ObservesNetwork)
+                .expect("register plugin in PluginSet"),
+        )
         .build()
         .expect("a valid config");
 
-    let error = before_launch(config).await.unwrap_err();
+    let error = before_launch(config)
+        .await
+        .expect_err("before launch should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "observes-network"),
@@ -783,7 +848,7 @@ impl Plugin for Numbered {
     }
 
     fn per_launch(&self) -> Option<Arc<dyn Plugin>> {
-        let mut issued = self.issued.lock().unwrap();
+        let mut issued = self.issued.lock().expect("acquire mutex lock");
         *issued += 1;
         Some(Arc::new(Self {
             number: *issued,
@@ -795,7 +860,7 @@ impl Plugin for Numbered {
     async fn before_launch(&self, _launch: &mut LaunchSettings) -> Result<()> {
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("before_launch #{}", self.number));
         Ok(())
     }
@@ -812,16 +877,20 @@ async fn each_launch_of_a_shared_configuration_gets_fresh_per_launch_plugins() {
                     issued: Arc::default(),
                     log: Arc::clone(&log),
                 })
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         )
         .build()
         .expect("a valid config");
 
-    let first = before_launch(shared.clone()).await.unwrap();
-    let second = before_launch(shared.clone()).await.unwrap();
+    let first = before_launch(shared.clone())
+        .await
+        .expect("before_launch hook should succeed");
+    let second = before_launch(shared.clone())
+        .await
+        .expect("before_launch hook should succeed");
 
     assert_eq!(
-        *log.lock().unwrap(),
+        *log.lock().expect("acquire mutex lock"),
         ["before_launch #1", "before_launch #2"]
     );
     assert_eq!(first.plugins().names(), ["numbered"]);

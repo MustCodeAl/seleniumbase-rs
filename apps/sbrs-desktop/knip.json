@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/main.js"],
-  "project": ["src/**/*.js"],
-  "ignoreBinaries": ["tauri"]
+  "entry": ["src/main.ts", "src/tauri_types.ts", "src/sbrs.d.ts"],
+  "project": ["src/**/*.ts"],
+  "ignore": ["public/**"],
+  "ignoreBinaries": ["tauri", "bun"]
 }

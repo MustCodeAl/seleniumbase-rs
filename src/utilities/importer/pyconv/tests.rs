@@ -35,8 +35,8 @@ struct Sig {
 }
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
+    for entry in std::fs::read_dir(dir).expect("read directory") {
+        let path = entry.expect("entry should succeed").path();
         if path.is_dir() {
             rust_files(&path, found);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
@@ -48,6 +48,20 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
 /// `impl Into<X>` as `impl Into<X>` for a frame or a window, `impl Into`
 /// otherwise.
 fn impl_name(implementation: &syn::TypeImplTrait) -> String {
+    let is_into_iterator = implementation.bounds.iter().any(|bound| {
+        matches!(
+            bound,
+            syn::TypeParamBound::Trait(trait_bound)
+                if trait_bound
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.ident == "IntoIterator")
+        )
+    });
+    if is_into_iterator {
+        return "impl IntoIterator".to_owned();
+    }
     let argument = implementation.bounds.iter().find_map(|bound| {
         let syn::TypeParamBound::Trait(bound) = bound else {
             return None;
@@ -63,7 +77,7 @@ fn impl_name(implementation: &syn::TypeImplTrait) -> String {
     });
     match argument.as_deref() {
         // A selector or a file name (`impl AsRef<Path>`) takes a string, as far as a Python call goes.
-        Some("MessengerSettings" | "Selector" | "Path") => "&str".to_owned(),
+        Some("MessengerSettings" | "Selector" | "Path" | "str") => "&str".to_owned(),
 
         Some(name @ ("FrameRef" | "WindowRef")) => format!("impl Into<{name}>"),
         _ => "impl Into".to_owned(),
@@ -112,7 +126,7 @@ fn basecase_signatures() -> HashMap<String, Sig> {
     );
     let mut methods = HashMap::new();
     for file in files {
-        let source = std::fs::read_to_string(&file).unwrap();
+        let source = std::fs::read_to_string(&file).expect("read file to string");
         let Ok(syntax) = syn::parse_file(&source) else {
             continue;
         };
@@ -209,7 +223,7 @@ fn builder_methods() -> &'static HashMap<String, std::collections::HashSet<Strin
         );
         let mut types: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
         for file in files {
-            let source = std::fs::read_to_string(&file).unwrap();
+            let source = std::fs::read_to_string(&file).expect("read file to string");
             let Ok(syntax) = syn::parse_file(&source) else {
                 continue;
             };
@@ -247,7 +261,8 @@ fn param_source(py: &str, rust_type: &str) -> Option<String> {
         "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize" => {
             format!("n({py:?})")
         }
-        "f64" => format!("f({py:?})"),
+        "f64" => format!("typed({py:?}, K::Float)"),
+        "Duration" => format!("d({py:?})"),
         "bool" => format!("b({py:?})"),
         "impl Into<FrameRef>" => format!("typed({py:?}, K::Frame)"),
         "impl Into<WindowRef>" => format!("typed({py:?}, K::Window)"),
@@ -295,20 +310,29 @@ fn generated_source() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let methods = basecase_signatures();
     let manifest = std::fs::read_to_string(root.join("parity/api.toml"))
-        .unwrap()
+        .expect("read file to string")
         .parse::<toml::Table>()
-        .unwrap();
-    let rows = manifest["basecase"].as_table().unwrap();
+        .expect("read file to string");
+    let rows = manifest["basecase"]
+        .as_table()
+        .expect("as table should succeed");
     let upstream: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(root.join("parity/upstream-api.json")).unwrap(),
+        &std::fs::read_to_string(root.join("parity/upstream-api.json"))
+            .expect("read file to string"),
     )
-    .unwrap();
+    .expect("parse JSON string");
     let mut python: HashMap<String, Vec<String>> = HashMap::new();
-    for method in upstream["basecase"].as_array().unwrap() {
-        let name = method["name"].as_str().unwrap().to_owned();
+    for method in upstream["basecase"]
+        .as_array()
+        .expect("JSON value should be an array")
+    {
+        let name = method["name"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .to_owned();
         let params = method["params"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .filter_map(|param| param.as_str().map(str::to_owned))
             .collect();
@@ -364,26 +388,26 @@ fn generated_source() -> String {
         let mut last_index: Option<usize> = None;
         let mut roles: HashMap<&str, String> = HashMap::new();
         for (name, rust_type) in sig.names.iter().zip(&sig.params) {
-            let (python_name, source) = if name.contains("timeout") && kind_fits(K::Int, rust_type)
-            {
-                if !py_params.iter().any(|param| param == "timeout") {
-                    continue 'rows;
-                }
-                ("timeout", "WAIT_TIMEOUT".to_owned())
-            } else {
-                let Some(&python_name) = main.get(next_main) else {
-                    continue 'rows;
+            let (python_name, source) =
+                if name.contains("timeout") && kind_fits(K::DurationSecs, rust_type) {
+                    if !py_params.iter().any(|param| param == "timeout") {
+                        continue 'rows;
+                    }
+                    ("timeout", "WAIT_TIMEOUT".to_owned())
+                } else {
+                    let Some(&python_name) = main.get(next_main) else {
+                        continue 'rows;
+                    };
+                    next_main += 1;
+                    let Some(source) = param_source(python_name, rust_type) else {
+                        continue 'rows;
+                    };
+                    (python_name, source)
                 };
-                next_main += 1;
-                let Some(source) = param_source(python_name, rust_type) else {
-                    continue 'rows;
-                };
-                (python_name, source)
-            };
             let index = py_params
                 .iter()
                 .position(|param| param == python_name)
-                .unwrap();
+                .expect("matching element position should exist");
             if last_index.is_some_and(|last| last >= index) {
                 continue 'rows;
             }
@@ -424,7 +448,7 @@ fn generated_source() -> String {
         "b",
         "by_named",
         "call",
-        "f",
+        "d",
         "n",
         "omit",
         "s",
@@ -466,11 +490,11 @@ fn the_generated_table_is_current() {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src/utilities/importer/pyconv/generated.rs");
     if std::env::var_os("SB_UPDATE_GENERATED").is_some() {
-        std::fs::write(&path, &text).unwrap();
+        std::fs::write(&path, &text).expect("write test file");
         return;
     }
     assert!(
-        std::fs::read_to_string(&path).unwrap() == text,
+        std::fs::read_to_string(&path).expect("read file to string") == text,
         "generated.rs is stale: write it again with SB_UPDATE_GENERATED=1"
     );
     assert!(
@@ -507,8 +531,9 @@ fn kind_fits(kind: K, rust: &str) -> bool {
             "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize"
         ),
         K::Float => rust == "f64" || rust == "impl Into",
+        K::DurationSecs | K::DurationFloat => rust == "Duration",
         K::Bool => rust == "bool",
-        K::Strs => rust == "&[&str]",
+        K::Strs => matches!(rust, "&[&str]" | "impl IntoIterator"),
         K::Frame => rust == "impl Into<FrameRef>",
         K::Window => rust == "impl Into<WindowRef>",
         K::By => false,
@@ -617,9 +642,11 @@ fn every_table_entry_is_a_basecase_method_taking_those_arguments() {
 fn every_python_name_is_an_implemented_row_of_the_parity_manifest() {
     let text =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("parity/api.toml"))
-            .unwrap();
-    let manifest = text.parse::<toml::Table>().unwrap();
-    let rows = manifest["basecase"].as_table().unwrap();
+            .expect("read file to string");
+    let manifest = text.parse::<toml::Table>().expect("parse value");
+    let rows = manifest["basecase"]
+        .as_table()
+        .expect("as table should succeed");
     let methods = basecase_signatures();
     let mut problems = Vec::new();
     for entry in TABLE.iter().chain(super::generated::GENERATED.iter()) {
@@ -758,12 +785,13 @@ fn every_call_the_goldens_make_on_sb_is_a_basecase_method_taking_those_arguments
         problems: Vec::new(),
         calls: 0,
     };
-    for entry in std::fs::read_dir(golden_dir()).unwrap() {
-        let path = entry.unwrap().path();
+    for entry in std::fs::read_dir(golden_dir()).expect("read directory") {
+        let path = entry.expect("entry should succeed").path();
         if !path.to_string_lossy().ends_with(".rs.golden") {
             continue;
         }
-        let file = syn::parse_file(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let file = syn::parse_file(&std::fs::read_to_string(&path).expect("read file to string"))
+            .expect("read file to string");
         visitor.visit_file(&file);
     }
     assert!(
@@ -784,9 +812,11 @@ fn every_call_the_goldens_make_on_sb_is_a_basecase_method_taking_those_arguments
 fn the_converter_findings_of_the_examples_manifest_say_what_was_fixed() {
     let text =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("parity/examples.toml"))
-            .unwrap();
-    let manifest = text.parse::<toml::Table>().unwrap();
-    let findings = manifest["converter"].as_array().unwrap();
+            .expect("read file to string");
+    let manifest = text.parse::<toml::Table>().expect("parse value");
+    let findings = manifest["converter"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(findings.len(), 6);
     for finding in findings {
         for key in ["gap", "seen_in", "fixed", "next"] {
@@ -797,11 +827,17 @@ fn the_converter_findings_of_the_examples_manifest_say_what_was_fixed() {
         }
     }
     // Every golden example has a line in the per-file counts.
-    let counts = findings[0]["before_after"].as_array().unwrap();
-    for entry in std::fs::read_dir(golden_dir()).unwrap() {
-        let path = entry.unwrap().path();
+    let counts = findings[0]["before_after"]
+        .as_array()
+        .expect("JSON value should be an array");
+    for entry in std::fs::read_dir(golden_dir()).expect("read directory") {
+        let path = entry.expect("entry should succeed").path();
         if path.extension().is_some_and(|ext| ext == "py") {
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let name = path
+                .file_name()
+                .expect("path should have file name")
+                .to_string_lossy()
+                .into_owned();
             assert!(
                 counts
                     .iter()
@@ -815,7 +851,9 @@ fn the_converter_findings_of_the_examples_manifest_say_what_was_fixed() {
 }
 
 fn parse(source: &str) -> Vec<super::ast::Stmt<'_>> {
-    parse_module(source).unwrap().stmts
+    parse_module(source)
+        .expect("parse module should succeed")
+        .stmts
 }
 
 #[test]
@@ -1220,7 +1258,7 @@ sb.save_page_source_to_logs()
         "page.bring_to_front().await?;",
         "page.add_init_script(\"window.x = 1;\").await?;",
         "page.emulation().color_scheme(ColorScheme::Light).await?;",
-        "page.emulation().offline(false).await?;",
+        "page.emulation().go_online().await?;",
         "page.browser().grant_permissions(&[Permission::Notifications]).await?;",
         "page.browser().reset_permissions().await?;",
         "page.pdf().await?;",

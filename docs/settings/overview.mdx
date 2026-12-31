@@ -549,6 +549,8 @@ assert!(proxies.pick_where_at(|entry| entry.name() == Some("de"), None, at(1_600
 The turn is a position in the list, so a proxy that starts to rest in the middle of a
 cycle leaves a gap and the others keep their order. A rest is held to a hundred years.
 
+For recurring async jobs that pair a shared `Arc<ProxyList>` with `tokio::time::interval`, bounded concurrency, undetected `DriverMode::Uc` launches, and regional stealth configuration, see [Scheduled proxy and stealth coordination](/stealth/network/proxies#scheduled-proxy-and-stealth-coordination).
+
 
 
 `AdBlockList` is a set of hosts to refuse, with their subdomains.

@@ -6,7 +6,7 @@ description: "Create and close a BaseCase session, open pages and move through h
 
 <Visibility for="agents">
 
-Summary for AI exports (Lifecycle and navigation): Create and close a BaseCase session, open pages and move through history. Topics covered: Lifecycle; Navigation; WebDriver BiDi. Key APIs/items on this page: `BaseCase`, `BrowserConfig`, `BrowserConfigBuilder::cdp_url`, `cdp_discovery`, `BrowserSession::pure_cdp_page()`, `sb_cdp::Page`, `chromedriver_version`, `cdp_events`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Lifecycle and navigation): Create and close a BaseCase session, open pages and move through history. Topics covered: Lifecycle; Navigation; WebDriver BiDi. Key APIs/items on this page: `BaseCase`, `BrowserConfig`, `BrowserConfigBuilder::cdp_url`, `cdp_discovery`, `BrowserSession::pure_cdp_page()`, `sb_cdp::Page`, `chromedriver_version`, `cdp_events`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -73,7 +73,7 @@ WebDriver BiDi provides bidirectional event streaming and network interception a
 | `bidi_listen_network_with_buffer(buffer)` | `Result<Receiver<BidiNetworkEvent>>` | Subscribes to BiDi network events with a custom channel buffer capacity. |
 | `bidi_listen_requests()` | `Result<Receiver<BeforeRequestSent>>` | Subscribes exclusively to outgoing request events (`network.beforeRequestSent`). |
 | `bidi_listen_responses()` | `Result<Receiver<ResponseCompleted>>` | Subscribes exclusively to completed response events (`network.responseCompleted`). |
-| `bidi_add_intercept(phases, patterns)` | `Result<InterceptGuard>` | Adds a BiDi interception rule pausing requests matching `phases` (e.g. `vec![InterceptPhase::BeforeRequestSent]`) and optional URL patterns. |
+| `bidi_add_intercept(phases, patterns)` | `Result<InterceptGuard>` | Adds a BiDi interception rule pausing requests matching `phases` (`impl IntoIterator<Item = InterceptPhase>`, e.g. `[InterceptPhase::BeforeRequestSent]`) and optional `Vec<BidiUrlPattern>`. |
 | `bidi_continue_request(request)` | `Result<()>` | Continues an intercepted network request unmodified via BiDi `network.continueRequest`. |
 | `bidi_continue_response(request)` | `Result<()>` | Continues an intercepted response unmodified via BiDi `network.continueResponse`. |
 | `bidi_fail_request(request)` | `Result<()>` | Fails an intercepted request with network error via BiDi `network.failRequest`. |

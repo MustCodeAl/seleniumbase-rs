@@ -279,7 +279,10 @@ mod tests {
     fn a_new_snapshot_replaces_the_refs_and_counts_up() {
         let mut table = table();
         assert_eq!(table.snapshot(), 1);
-        assert_eq!(table.get("e2").unwrap().name, "Email");
+        assert_eq!(
+            table.get("e2").expect("entry should be present").name,
+            "Email"
+        );
 
         let text = table.replace(
             "https://b.test/".to_owned(),
@@ -291,18 +294,21 @@ mod tests {
         assert_eq!(table.snapshot_text(), Some("snapshot 2"));
         assert_eq!(table.url(), "https://b.test/");
         assert!(table.get("e2").is_err(), "the old refs are gone");
-        assert_eq!(table.get("e1").unwrap().role, "link");
+        assert_eq!(
+            table.get("e1").expect("entry should be present").role,
+            "link"
+        );
     }
 
     #[test]
     fn an_unknown_ref_says_which_refs_exist() {
         let table = table();
         assert_eq!(
-            table.get("e9").unwrap_err(),
+            table.get("e9").expect_err("get should fail"),
             "unknown ref e9; the last snapshot (1) has e1..e2"
         );
         assert_eq!(
-            RefTable::default().get("e1").unwrap_err(),
+            RefTable::default().get("e1").expect_err("get should fail"),
             "unknown ref e1; no page_snapshot has been taken yet, call it first"
         );
     }
@@ -359,7 +365,8 @@ mod tests {
     fn a_ref_whose_element_changed_names_both() {
         let entry = entry("e5", "textbox", "Email");
         assert_eq!(
-            problem(&entry, &probe(1, "button", "Save"), "https://a.test/").unwrap(),
+            problem(&entry, &probe(1, "button", "Save"), "https://a.test/")
+                .expect("problem should succeed"),
             "ref e5 is stale: the element is now button \"Save\", it was textbox \"Email\"; call \
              page_snapshot again"
         );
@@ -370,12 +377,12 @@ mod tests {
         let entry = entry("e5", "button", "Save");
         let mut gone = probe(0, "", "");
         assert_eq!(
-            problem(&entry, &gone, "https://a.test/").unwrap(),
+            problem(&entry, &gone, "https://a.test/").expect("problem should succeed"),
             "ref e5 is stale: no element matches any more (it was button \"Save\"); call \
              page_snapshot again"
         );
         gone.url = "https://a.test/next".to_owned();
-        let message = problem(&entry, &gone, "https://a.test/").unwrap();
+        let message = problem(&entry, &gone, "https://a.test/").expect("problem should succeed");
         assert!(
             message.contains(
                 "the page is now https://a.test/next, the snapshot was of https://a.test/"
@@ -390,7 +397,7 @@ mod tests {
         let mut probe = probe(0, "", "");
         probe.unsupported = Some("it is inside a shadow root".to_owned());
         assert_eq!(
-            problem(&entry, &probe, "").unwrap(),
+            problem(&entry, &probe, "").expect("problem should succeed"),
             "ref e7 cannot be used: it is inside a shadow root"
         );
     }

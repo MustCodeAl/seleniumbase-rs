@@ -93,13 +93,13 @@ mod tests {
     #[cfg(feature = "webdriver")]
     fn caps_with(key: &str, options: &Value) -> Capabilities {
         let mut caps = Capabilities::new();
-        caps.set(key, options).unwrap();
+        caps.set(key, options).expect("set should succeed");
         caps
     }
 
     #[cfg(feature = "webdriver")]
     fn prefs(caps: &Capabilities, key: &str) -> Value {
-        serde_json::to_value(caps).unwrap()[key]["prefs"].clone()
+        serde_json::to_value(caps).expect("serialize to JSON value")[key]["prefs"].clone()
     }
 
     #[test]
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(prefs["profile.password_manager_leak_detection"], false);
         assert_eq!(prefs["profile.password_manager_enabled"], false);
         assert_eq!(prefs["credentials_enable_service"], false);
-        let kept = serde_json::to_value(&caps).unwrap();
+        let kept = serde_json::to_value(&caps).expect("serialize to JSON value");
         assert_eq!(kept["goog:chromeOptions"]["args"], json!(["--x"]));
     }
 
@@ -174,7 +174,7 @@ mod tests {
             let mut caps = Capabilities::new();
             ask_for_quiet_passwords_in(&mut caps, browser);
             assert_eq!(
-                serde_json::to_value(&caps).unwrap(),
+                serde_json::to_value(&caps).expect("serialize to JSON value"),
                 json!({}),
                 "{browser:?}"
             );

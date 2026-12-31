@@ -139,28 +139,36 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn css_selector_to_by() {
-        let by = SelectorRef::Css("#id").to_by().unwrap();
+        let by = SelectorRef::Css("#id")
+            .to_by()
+            .expect("to by should succeed");
         assert!(variant_name(by).contains("Css"));
     }
 
     #[cfg(feature = "webdriver")]
     #[test]
     fn xpath_selector_to_by() {
-        let by = SelectorRef::XPath("//div").to_by().unwrap();
+        let by = SelectorRef::XPath("//div")
+            .to_by()
+            .expect("to by should succeed");
         assert!(variant_name(by).contains("XPath"));
     }
 
     #[cfg(feature = "webdriver")]
     #[test]
     fn id_selector_to_by() {
-        let by = SelectorRef::Id("user").to_by().unwrap();
+        let by = SelectorRef::Id("user")
+            .to_by()
+            .expect("to by should succeed");
         assert!(variant_name(by).contains("Id"));
     }
 
     #[cfg(feature = "webdriver")]
     #[test]
     fn name_selector_to_by() {
-        let by = SelectorRef::Name("username").to_by().unwrap();
+        let by = SelectorRef::Name("username")
+            .to_by()
+            .expect("to by should succeed");
         assert_eq!(
             format!("{by:?}"),
             format!("{:?}", WebDriverBy::Name("username".to_owned()))
@@ -170,7 +178,9 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn tag_name_selector_to_by() {
-        let by = SelectorRef::TagName("input").to_by().unwrap();
+        let by = SelectorRef::TagName("input")
+            .to_by()
+            .expect("to by should succeed");
         assert_eq!(
             format!("{by:?}"),
             format!("{:?}", WebDriverBy::Tag("input".to_owned()))
@@ -180,7 +190,9 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn class_name_selector_to_by() {
-        let by = SelectorRef::ClassName("btn").to_by().unwrap();
+        let by = SelectorRef::ClassName("btn")
+            .to_by()
+            .expect("to by should succeed");
         assert_eq!(
             format!("{by:?}"),
             format!("{:?}", WebDriverBy::ClassName("btn".to_owned()))
@@ -207,17 +219,23 @@ mod selector_tests {
         assert_eq!(By::ClassName.as_str(), "class name");
         assert_eq!(By::Css.as_str(), "css selector");
 
-        assert_eq!("id".parse::<By>().unwrap(), By::Id);
-        assert_eq!("name".parse::<By>().unwrap(), By::Name);
-        assert_eq!("xpath".parse::<By>().unwrap(), By::XPath);
-        assert_eq!("link text".parse::<By>().unwrap(), By::LinkText);
+        assert_eq!("id".parse::<By>().expect("parse value"), By::Id);
+        assert_eq!("name".parse::<By>().expect("parse value"), By::Name);
+        assert_eq!("xpath".parse::<By>().expect("parse value"), By::XPath);
         assert_eq!(
-            "partial link text".parse::<By>().unwrap(),
+            "link text".parse::<By>().expect("parse value"),
+            By::LinkText
+        );
+        assert_eq!(
+            "partial link text".parse::<By>().expect("parse value"),
             By::PartialLinkText
         );
-        assert_eq!("tag name".parse::<By>().unwrap(), By::TagName);
-        assert_eq!("class name".parse::<By>().unwrap(), By::ClassName);
-        assert_eq!("css selector".parse::<By>().unwrap(), By::Css);
+        assert_eq!("tag name".parse::<By>().expect("parse value"), By::TagName);
+        assert_eq!(
+            "class name".parse::<By>().expect("parse value"),
+            By::ClassName
+        );
+        assert_eq!("css selector".parse::<By>().expect("parse value"), By::Css);
     }
 
     #[test]
@@ -300,14 +318,18 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn link_text_selector_to_by() {
-        let by = SelectorRef::LinkText("Home").to_by().unwrap();
+        let by = SelectorRef::LinkText("Home")
+            .to_by()
+            .expect("to by should succeed");
         assert!(variant_name(by).contains("LinkText"));
     }
 
     #[cfg(feature = "webdriver")]
     #[test]
     fn partial_link_text_selector_to_by() {
-        let by = SelectorRef::PartialLinkText("Hom").to_by().unwrap();
+        let by = SelectorRef::PartialLinkText("Hom")
+            .to_by()
+            .expect("to by should succeed");
         assert!(variant_name(by).contains("PartialLinkText"));
     }
 
@@ -322,7 +344,7 @@ mod selector_tests {
     fn css_with_contains_runs_as_xpath_for_the_driver() {
         let by = SelectorRef::auto("button:contains(\"Go on\")")
             .to_by()
-            .unwrap();
+            .expect("to by should succeed");
         assert_eq!(
             variant_name(by),
             variant_name(WebDriverBy::XPath(
@@ -336,7 +358,9 @@ mod selector_tests {
         // An unterminated string is not something it can turn into XPath.
         #[cfg(feature = "webdriver")]
         {
-            let by = SelectorRef::Css("a:contains(\"open").to_by().unwrap();
+            let by = SelectorRef::Css("a:contains(\"open")
+                .to_by()
+                .expect("to by should succeed");
             assert!(variant_name(by).contains("Css"));
         }
         assert_eq!(
@@ -359,7 +383,9 @@ mod selector_tests {
             assert_eq!(Selector::from(selector), Selector::css(selector));
             #[cfg(feature = "webdriver")]
             {
-                let by = SelectorRef::auto(selector).to_by().unwrap();
+                let by = SelectorRef::auto(selector)
+                    .to_by()
+                    .expect("to by should succeed");
                 assert_eq!(format!("{by}"), format!("CSS({selector})"));
             }
         }
@@ -373,7 +399,9 @@ mod selector_tests {
             "my-app::shadow",
             "a ::shadow b ::shadow  ",
         ] {
-            let error = SelectorRef::auto(selector).to_by().unwrap_err();
+            let error = SelectorRef::auto(selector)
+                .to_by()
+                .expect_err("to by should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(m)
                 if m.contains("cannot end on a shadow root")),
@@ -407,7 +435,7 @@ mod selector_tests {
             SelectorRef::LinkText(" "),
             SelectorRef::PartialLinkText(""),
         ] {
-            let error = selector.to_by().unwrap_err();
+            let error = selector.to_by().expect_err("to by should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{selector:?}"
@@ -433,7 +461,9 @@ mod selector_tests {
             );
             #[cfg(feature = "webdriver")]
             {
-                let by = SelectorRef::auto(selector).to_by().unwrap();
+                let by = SelectorRef::auto(selector)
+                    .to_by()
+                    .expect("to by should succeed");
                 assert_eq!(format!("{by}"), format!("CSS({selector})"), "{selector}");
             }
         }
@@ -456,12 +486,14 @@ mod selector_tests {
         );
         #[cfg(feature = "webdriver")]
         {
-            let by = SelectorRef::auto("p:contains('x')").to_by().unwrap();
+            let by = SelectorRef::auto("p:contains('x')")
+                .to_by()
+                .expect("to by should succeed");
             assert_eq!(format!("{by}"), "XPath(.//p[contains(., 'x')])");
         }
         // The converter that `BaseCase::convert_css_to_xpath` offers is unchanged.
         assert_eq!(
-            css_to_xpath("p:contains('x')").unwrap(),
+            css_to_xpath("p:contains('x')").expect("css to xpath should succeed"),
             "//p[contains(., 'x')]"
         );
     }
@@ -580,12 +612,33 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn auto_by_produces_matching_locators() {
-        assert!(variant_name(SelectorRef::auto_by("//div").unwrap()).contains("XPath"));
-        assert!(variant_name(SelectorRef::auto_by("parent::div").unwrap()).contains("XPath"));
-        assert!(variant_name(SelectorRef::auto_by("#id").unwrap()).contains("Css"));
-        assert!(variant_name(SelectorRef::auto_by("link=Home").unwrap()).contains("LinkText"));
         assert!(
-            variant_name(SelectorRef::auto_by("p_link=Hom").unwrap()).contains("PartialLinkText")
+            variant_name(
+                SelectorRef::auto_by("//div").expect("SelectorRef::auto_by should succeed")
+            )
+            .contains("XPath")
+        );
+        assert!(
+            variant_name(
+                SelectorRef::auto_by("parent::div").expect("SelectorRef::auto_by should succeed")
+            )
+            .contains("XPath")
+        );
+        assert!(
+            variant_name(SelectorRef::auto_by("#id").expect("SelectorRef::auto_by should succeed"))
+                .contains("Css")
+        );
+        assert!(
+            variant_name(
+                SelectorRef::auto_by("link=Home").expect("SelectorRef::auto_by should succeed")
+            )
+            .contains("LinkText")
+        );
+        assert!(
+            variant_name(
+                SelectorRef::auto_by("p_link=Hom").expect("SelectorRef::auto_by should succeed")
+            )
+            .contains("PartialLinkText")
         );
     }
 
@@ -644,7 +697,10 @@ mod selector_tests {
             ),
         ];
         for (buf, json) in cases {
-            assert_eq!(serde_json::to_string(&buf).unwrap(), json);
+            assert_eq!(
+                serde_json::to_string(&buf).expect("serialize JSON to string"),
+                json
+            );
         }
     }
 
@@ -663,8 +719,11 @@ mod selector_tests {
             Selector::class_name("btn"),
             Selector::css("p:contains('x')"),
         ] {
-            let json = serde_json::to_string(&buf).unwrap();
-            assert_eq!(serde_json::from_str::<Selector>(&json).unwrap(), buf);
+            let json = serde_json::to_string(&buf).expect("serialize JSON to string");
+            assert_eq!(
+                serde_json::from_str::<Selector>(&json).expect("parse JSON string"),
+                buf
+            );
         }
         assert!(serde_json::from_str::<Selector>(r#"{"kind":"unknown","value":"a"}"#).is_err());
         assert!(serde_json::from_str::<Selector>("\"#a\"").is_err());
@@ -673,7 +732,7 @@ mod selector_tests {
     #[test]
     fn from_str_refuses_a_blank_selector() {
         for text in ["", "   ", "\t\n", "link=", "p_text=  "] {
-            let error = text.parse::<Selector>().unwrap_err();
+            let error = text.parse::<Selector>().expect_err("parse should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{text:?}"
@@ -688,7 +747,7 @@ mod selector_tests {
             "my-app::shadow",
             "a ::shadow b ::shadow  ",
         ] {
-            let error = text.parse::<Selector>().unwrap_err();
+            let error = text.parse::<Selector>().expect_err("parse should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(m)
                 if m.contains("cannot end on a shadow root")),
@@ -708,7 +767,7 @@ mod selector_tests {
             "p:contains('x')",
         ] {
             assert_eq!(
-                text.parse::<Selector>().unwrap(),
+                text.parse::<Selector>().expect("parse value"),
                 Selector::from(text),
                 "{text:?}"
             );
@@ -800,7 +859,8 @@ mod selector_tests {
     #[cfg(feature = "webdriver")]
     #[test]
     fn a_selector_becomes_the_locator_of_its_lookup_form() {
-        let by = |selector: Selector| format!("{:?}", selector.to_by().unwrap());
+        let by =
+            |selector: Selector| format!("{:?}", selector.to_by().expect("to by should succeed"));
         assert_eq!(
             by(Selector::css("#a")),
             format!("{:?}", WebDriverBy::Css("#a".to_owned()))
@@ -940,7 +1000,11 @@ mod selector_tests {
             ),
         ];
         for (xpath, css) in table {
-            assert_eq!(xpath_to_css(xpath).unwrap(), css, "{xpath:?}");
+            assert_eq!(
+                xpath_to_css(xpath).expect("xpath to css should succeed"),
+                css,
+                "{xpath:?}"
+            );
         }
     }
 
@@ -987,7 +1051,7 @@ mod selector_tests {
             "//a[not(@href)]",
             "//a[@href!='x']",
         ] {
-            let error = xpath_to_css(xpath).unwrap_err();
+            let error = xpath_to_css(xpath).expect_err("xpath to css should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidSelector(_)),
                 "{xpath:?} -> {error:?}"
@@ -998,17 +1062,27 @@ mod selector_tests {
     #[test]
     fn xpath_to_css_refuses_an_or_that_fans_out_too_far() {
         let sixteen = format!("//a[{}]", vec!["@x"; 16].join(" or "));
-        assert_eq!(xpath_to_css(&sixteen).unwrap().matches(", ").count(), 15);
+        assert_eq!(
+            xpath_to_css(&sixteen)
+                .expect("xpath to css should succeed")
+                .matches(", ")
+                .count(),
+            15
+        );
         let seventeen = format!("//a[{}]", vec!["@x"; 17].join(" or "));
         assert!(xpath_to_css(&seventeen).is_err());
     }
 
     #[test]
     fn xpath_to_css_names_the_xpath_it_could_not_convert() {
-        let message = xpath_to_css("//a[text()='Home']").unwrap_err().to_string();
+        let message = xpath_to_css("//a[text()='Home']")
+            .expect_err("xpath to css should fail")
+            .to_string();
         assert!(message.contains("unsupported xpath"), "{message}");
         assert!(message.contains("//a[text()='Home']"), "{message}");
-        let empty = xpath_to_css("").unwrap_err().to_string();
+        let empty = xpath_to_css("")
+            .expect_err("xpath to css should fail")
+            .to_string();
         assert!(empty.contains("empty xpath"), "{empty}");
     }
 

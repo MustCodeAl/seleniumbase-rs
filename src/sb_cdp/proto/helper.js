@@ -16,13 +16,8 @@
   if (window.__sbcdp) return;
 
   function xpath(expression, scope, confine) {
-    // An absolute path such as "//a" or "(//a)[1]" ignores the context node and
-    // searches the whole document, so it must be confined to the scope.
-    // Relative ones ("./a", "..", "parent::div") start at the scope already and
-    // may legitimately lead out of it.
-    // `confine` is the Rust side saying that some branch of the path starts at
-    // the root ("a | //b", "(a | //b)[1]", "id('x')"), which the pattern below,
-    // that reads the start only, does not see.
+    // Absolute XPath (or union branches flagged via `confine`) searches the whole document
+    // and must be confined to `scope`; relative paths stay scoped naturally.
     const absolute = confine === true || /^\s*\(*\s*\//.test(expression);
     const out = [];
     const owner = scope.nodeType === 9 ? scope : scope.ownerDocument;
@@ -37,12 +32,7 @@
     return out;
   }
 
-  // Where to search for a step whose scope is `scope`. A frame is searched
-  // inside its own document, which lets `locator("#frame").locator("button")`
-  // reach into it. A frame whose document a script cannot read (another origin,
-  // a data: URL, a sandbox) has no matches here: it is noted in `blocked`, with
-  // the step that was to search it, for the Rust side to enter through the
-  // protocol (see `resolve`).
+  // Unreadable frames (cross-origin, sandboxed, data:) are recorded here for Rust CDP fallback.
   let blocked = [];
 
   function rootOf(scope, step) {
@@ -55,13 +45,7 @@
     return scope;
   }
 
-  // A CSS selector that crosses shadow roots, `host::shadow inner`, the way
-  // Python SeleniumBase reads it in the WebDriver engine: it is cut at each
-  // `::shadow` that is followed by white space or ends the text, the first
-  // piece is looked for in `root`, and each of the others in the open shadow
-  // root of every element the piece before it matched. A closed root cannot be
-  // entered from a page script. A selector without the combinator is one
-  // plain `querySelectorAll`.
+  // Splits `host::shadow inner` across open shadow roots; plain CSS stays a single querySelectorAll.
   const SHADOW = /::shadow(?=\s|$)/;
   function cssQuery(value, root) {
     if (!SHADOW.test(value)) return Array.from(root.querySelectorAll(value));
@@ -165,12 +149,7 @@
     return scopes;
   }
 
-    // Every element the chain currently matches, in document order per step. When
-    // it matches nothing and some frame on its way could not be entered, the
-    // answer is not "nothing" yet: the Rust side enters those frames through the
-    // protocol, so this throws `sbcdp:frames` for it to take over.
-    // A plain CSS string bypasses chain/Set/Array allocation and returns the
-    // `NodeList` directly (used by count, presence, and actionable checks).
+    // Plain CSS returns a NodeList directly; chains throw `sbcdp:frames` when only blocked frames exist.
     function resolve(chain) {
       if (typeof chain === "string") return document.querySelectorAll(chain);
       const found = search(chain);
@@ -205,10 +184,7 @@
   function textOf(el) {
       const own = el.innerText !== undefined ? el.innerText : (el.textContent || "");
       if (own !== "" || !el.querySelectorAll) return own;
-      // innerText stops at a slot, so a container that only slots its content
-      // has none of its own, though the page shows the slotted text in it (and
-      // WebDriver's element text reports it). Read it from the nodes that the
-      // slots show.
+      // innerText stops at `<slot>`, so fall back to flattened assigned nodes.
       let shown = "";
       for (const slot of el.querySelectorAll("slot")) {
         for (const node of slot.assignedNodes({ flatten: true })) {
@@ -270,9 +246,7 @@
     const localY = r.top + r.height / 2;
     const top = el.ownerDocument.elementFromPoint(localX, localY);
     const covered = !!top && top !== el && !el.contains(top);
-    // Mouse events use top-level viewport coordinates, so add the offset of
-    // every frame the element sits in. A frame this script cannot see out of
-    // (another origin) is added by the Rust side, with `frameOrigin`.
+    // Same-origin frame offsets are summed here; cross-origin offsets are added on the Rust side.
     const offset = windowOffset(el.ownerDocument.defaultView);
     return { x: localX + offset.x, y: localY + offset.y, covered };
   }
@@ -288,9 +262,7 @@
     };
   }
 
-  // How far the top-left corner of a window's viewport is from the top-level
-  // viewport: the sum over the frame elements it sits in, as far as they can be
-  // read (`frameElement` is null across origins).
+  // Sums visible frame offsets up to the cross-origin boundary (`frameElement === null`).
   function windowOffset(view) {
     let x = 0;
     let y = 0;

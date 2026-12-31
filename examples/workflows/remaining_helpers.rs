@@ -42,8 +42,11 @@ async fn demo(sb: &mut BaseCase, url: String, landing: String) -> Result<()> {
     sb.open(&url).await?;
 
     // Window introspection.
-    let (x, y, width, height) = sb.window_rect().await?;
-    println!("Window: x={x}, y={y}, width={width}, height={height}");
+    let rect = sb.window_rect().await?;
+    println!(
+        "Window: x={}, y={}, width={}, height={}",
+        rect.x, rect.y, rect.width, rect.height
+    );
 
     // Page artifacts land in `latest_logs/`; the names must be plain file names.
     let screenshot = sb.save_screenshot("remaining_helpers.png").await?;
@@ -54,7 +57,8 @@ async fn demo(sb: &mut BaseCase, url: String, landing: String) -> Result<()> {
     // On-page messaging: the toast is an element, so wait for it rather than
     // sleeping.
     sb.post_success_message("All good!").await?;
-    sb.wait_for_element_visible("#sb-toast-message", 5).await?;
+    sb.wait_for_element_visible("#sb-toast-message", std::time::Duration::from_secs(5))
+        .await?;
     sb.assert_exact_text("All good!", "#sb-toast-message")
         .await?;
 

@@ -108,7 +108,7 @@ fn the_starter_file_commands_do_not_replace_a_file_that_is_there() {
             stderr(&second)
         );
         assert_eq!(
-            std::fs::read_to_string(dir.path().join(file)).unwrap(),
+            std::fs::read_to_string(dir.path().join(file)).expect("read file to string"),
             "my own work",
             "{args:?} replaced the file"
         );
@@ -149,7 +149,8 @@ async fn bdd_writes_the_feature_it_is_told_about() {
         "{}",
         stderr(&output)
     );
-    let feature = std::fs::read_to_string(dir.path().join("features/login.feature")).unwrap();
+    let feature = std::fs::read_to_string(dir.path().join("features/login.feature"))
+        .expect("read file to string");
     assert!(feature.starts_with("Feature: Log in\n"), "{feature}");
     assert!(
         feature.contains("    Given I am on the login page\n"),
@@ -238,7 +239,7 @@ fn print_fails_for_a_file_that_is_not_there() {
 #[test]
 fn print_shows_a_file_that_is_not_valid_utf8() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("latin1.txt"), b"caf\xe9 au lait\n").unwrap();
+    std::fs::write(dir.path().join("latin1.txt"), b"caf\xe9 au lait\n").expect("write test file");
 
     let output = run(dir.path(), &["print", "latin1.txt"]);
 
@@ -504,8 +505,8 @@ fn the_help_of_the_content_commands_lists_their_options_and_examples() {
 fn print_shows_the_file_as_it_is() {
     let dir = tempfile::tempdir().expect("temp dir");
     let source = "fn main() {\n\tprintln!(\"héllo\");\n}\n";
-    std::fs::write(dir.path().join("a.rs"), source).unwrap();
-    std::fs::write(dir.path().join("bare"), "no newline at the end").unwrap();
+    std::fs::write(dir.path().join("a.rs"), source).expect("write test file");
+    std::fs::write(dir.path().join("bare"), "no newline at the end").expect("write test file");
 
     assert_eq!(succeeds(dir.path(), &["print", "a.rs"]), source);
     assert_eq!(
@@ -518,7 +519,7 @@ fn print_shows_the_file_as_it_is() {
 fn n_puts_the_line_number_in_front_of_every_line() {
     let dir = tempfile::tempdir().expect("temp dir");
     let text: String = (1..=12).map(|n| format!("line {n}\n")).collect();
-    std::fs::write(dir.path().join("a.txt"), &text).unwrap();
+    std::fs::write(dir.path().join("a.txt"), &text).expect("write test file");
     // Right-aligned to the width of the last number.
     let expected: String = (1..=12).map(|n| format!("{n:>2} line {n}\n")).collect();
 
@@ -535,7 +536,7 @@ fn n_puts_the_line_number_in_front_of_every_line() {
 #[test]
 fn print_takes_the_file_as_an_argument_and_not_as_an_option() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("a.txt"), "x\n").unwrap();
+    std::fs::write(dir.path().join("a.txt"), "x\n").expect("write test file");
 
     for args in [&["print", "--file", "a.txt"][..], &["print"][..]] {
         let output = run(dir.path(), args);
@@ -560,7 +561,7 @@ driver.quit()\n";
 #[test]
 fn convert_writes_the_rust_test_next_to_the_export_and_keeps_the_export() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("login.py"), EXPORT).unwrap();
+    std::fs::write(dir.path().join("login.py"), EXPORT).expect("write test file");
 
     let printed = succeeds(dir.path(), &["convert", "login.py"]);
 
@@ -579,8 +580,8 @@ fn convert_writes_the_rust_test_next_to_the_export_and_keeps_the_export() {
 #[test]
 fn convert_writes_into_the_folder_of_the_export() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::create_dir(dir.path().join("exports")).unwrap();
-    std::fs::write(dir.path().join("exports/checkout.py"), EXPORT).unwrap();
+    std::fs::create_dir(dir.path().join("exports")).expect("create directory");
+    std::fs::write(dir.path().join("exports/checkout.py"), EXPORT).expect("write test file");
 
     let printed = succeeds(dir.path(), &["convert", "exports/checkout.py"]);
 
@@ -594,8 +595,8 @@ fn convert_writes_into_the_folder_of_the_export() {
 #[test]
 fn convert_does_not_replace_an_output_unless_forced() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("login.py"), EXPORT).unwrap();
-    std::fs::write(dir.path().join("login_SB.rs"), "my own work").unwrap();
+    std::fs::write(dir.path().join("login.py"), EXPORT).expect("write test file");
+    std::fs::write(dir.path().join("login_SB.rs"), "my own work").expect("write test file");
 
     let refused = run(dir.path(), &["convert", "login.py"]);
 
@@ -616,7 +617,7 @@ fn convert_does_not_replace_an_output_unless_forced() {
 #[test]
 fn convert_refuses_a_file_that_is_not_python_and_one_that_is_not_there() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("notes.txt"), EXPORT).unwrap();
+    std::fs::write(dir.path().join("notes.txt"), EXPORT).expect("write test file");
 
     let text = run(dir.path(), &["convert", "notes.txt"]);
     assert_eq!(text.status.code(), Some(2), "{}", stderr(&text));
@@ -641,7 +642,7 @@ fn convert_leaves_what_it_cannot_convert_as_a_todo_and_says_so() {
         dir.path().join("odd.py"),
         "driver.get(\"https://a.test\")\ndriver.frobnicate(1)\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let output = run(dir.path(), &["convert", "odd.py"]);
 
@@ -654,7 +655,8 @@ fn convert_leaves_what_it_cannot_convert_as_a_todo_and_says_so() {
 #[test]
 fn convert_exits_1_when_a_statement_could_not_be_read_but_still_writes_the_file() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("dynamic.py"), "driver.get(base_url)\n").unwrap();
+    std::fs::write(dir.path().join("dynamic.py"), "driver.get(base_url)\n")
+        .expect("write test file");
 
     let output = run(dir.path(), &["convert", "dynamic.py"]);
 

@@ -27,7 +27,7 @@ const PNG: &[u8] = b"\x89PNG-from-the-mock";
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 /// What a [`Judge`] makes of a test that ended.
@@ -62,7 +62,7 @@ impl Judge {
     }
 
     fn note(&self, entry: String) {
-        self.log.lock().unwrap().push(entry);
+        self.log.lock().expect("acquire mutex lock").push(entry);
     }
 }
 
@@ -164,7 +164,13 @@ fn names(folder: &Path) -> Vec<String> {
     std::fs::read_dir(folder)
         .map(|entries| {
             entries
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .map(|entry| {
+                    entry
+                        .expect("entry should succeed")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -173,7 +179,7 @@ fn names(folder: &Path) -> Vec<String> {
 #[tokio::test]
 async fn plugins_hear_the_test_start_and_end_and_see_the_open_page() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![Judge::new("judge", Says::Keep, &log)]);
 
     let result = fixture(logs.path(), |_| {})
@@ -191,7 +197,7 @@ async fn plugins_hear_the_test_start_and_end_and_see_the_open_page() {
 #[tokio::test]
 async fn a_plugin_that_fails_a_passed_test_fails_it_with_its_message_and_leaves_evidence() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![
         Judge::new("links", Says::Fail("2 broken links"), &log),
         Judge::new("speed", Says::Fail("the page took 9 s"), &log),
@@ -201,7 +207,7 @@ async fn a_plugin_that_fails_a_passed_test_fails_it_with_its_message_and_leaves_
         .run_with_browser(async || browsers.launch().await, async |_page| Ok(()))
         .await;
 
-    let error = result.unwrap_err();
+    let error = result.expect_err("result should fail");
     let text = error.to_string();
     assert!(
         matches!(error.kind(), ErrorKind::AssertionFailed(_)),
@@ -222,7 +228,7 @@ async fn a_plugin_that_fails_a_passed_test_fails_it_with_its_message_and_leaves_
 #[tokio::test]
 async fn a_test_that_failed_keeps_its_own_error_and_the_plugins_still_hear_it() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![Judge::new("judge", Says::Fail("also bad"), &log)]);
 
     let result = fixture(logs.path(), |_| {})
@@ -234,7 +240,7 @@ async fn a_test_that_failed_keeps_its_own_error_and_the_plugins_still_hear_it() 
         )
         .await;
 
-    let text = result.unwrap_err().to_string();
+    let text = result.expect_err("result should fail").to_string();
     assert!(text.contains("the cart is empty"), "{text}");
     assert!(!text.contains("a plugin failed"), "{text}");
     let heard = entries(&log);
@@ -248,7 +254,7 @@ async fn a_test_that_failed_keeps_its_own_error_and_the_plugins_still_hear_it() 
 #[tokio::test]
 async fn a_skipped_test_is_reported_to_the_plugins_as_skipped_and_stays_a_skip() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![Judge::new("judge", Says::Fail("no"), &log)]);
 
     let result = fixture(logs.path(), |_| {})
@@ -269,7 +275,7 @@ async fn a_skipped_test_is_reported_to_the_plugins_as_skipped_and_stays_a_skip()
 #[tokio::test]
 async fn a_plugin_whose_hook_fails_does_not_change_the_result() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![Judge::new("judge", Says::Breaks, &log)]);
 
     let result = fixture(logs.path(), |_| {})
@@ -283,7 +289,7 @@ async fn a_plugin_whose_hook_fails_does_not_change_the_result() {
 #[tokio::test]
 async fn every_attempt_of_a_rerun_test_is_told_and_a_later_pass_wins() {
     let log = Log::default();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(vec![Judge::new("judge", Says::FailOnce("flaky"), &log)]);
 
     let result = fixture(logs.path(), |test| test.reruns = 1)
@@ -310,7 +316,7 @@ async fn every_attempt_of_a_rerun_test_is_told_and_a_later_pass_wins() {
 
 #[tokio::test]
 async fn a_test_without_plugins_runs_as_before() {
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     let browsers = Browsers::new(Vec::new());
 
     let result = fixture(logs.path(), |_| {})

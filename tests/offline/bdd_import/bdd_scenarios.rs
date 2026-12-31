@@ -43,7 +43,9 @@ async fn page() -> SbCdpCase {
                 "Page.captureScreenshot",
                 json!({ "data": BASE64_STANDARD.encode(PNG) }),
             );
-            MADE.lock().unwrap().push((owner, browser.clone()));
+            MADE.lock()
+                .expect("acquire mutex lock")
+                .push((owner, browser.clone()));
             Ok(browser)
         }
     })
@@ -65,12 +67,15 @@ fn world() -> World {
 
 #[given("the shop page is open")]
 async fn shop_page_is_open(page: &SbCdpCase) {
-    assert_eq!(page.page().url().await.unwrap(), "https://shop.test/cart");
+    assert_eq!(
+        page.page().url().await.expect("read page URL"),
+        "https://shop.test/cart"
+    );
 }
 
 #[when("I read the address of the page")]
 async fn read_the_address(page: &SbCdpCase, world: &mut World) {
-    world.address = page.page().url().await.unwrap();
+    world.address = page.page().url().await.expect("read page URL");
 }
 
 #[then("the address is {address:string}")]
@@ -81,7 +86,7 @@ async fn the_address_is(world: &World, address: String) {
 #[given("these items are in the cart:")]
 async fn items_in_the_cart(#[datatable] table: Vec<Vec<String>>, world: &mut World) {
     assert_eq!(table[0], ["name", "price"]);
-    world.count = u32::try_from(table.len() - 1).unwrap();
+    world.count = u32::try_from(table.len() - 1).expect("convert value");
 }
 
 #[then("the cart holds {n:u32} items")]
@@ -136,7 +141,13 @@ fn names(folder: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .map(|entries| {
             entries
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .map(|entry| {
+                    entry
+                        .expect("entry should succeed")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -148,14 +159,14 @@ fn names(folder: &std::path::Path) -> Vec<String> {
 fn closed_browsers(owner: &str) -> (usize, usize) {
     let browsers: Vec<Browser> = MADE
         .lock()
-        .unwrap()
+        .expect("acquire mutex lock")
         .iter()
         .filter(|(who, _)| who == owner)
         .map(|(_, browser)| browser.clone())
         .collect();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
-        .unwrap();
+        .expect("build instance");
     let closed = runtime.block_on(async {
         let mut closed = 0;
         for browser in &browsers {
@@ -191,8 +202,12 @@ fn a_failing_step_leaves_the_evidence_and_closes_the_browser() {
         names(&folder),
         ["basic_test_info.txt", "page_source.html", "screenshot.png"]
     );
-    assert_eq!(std::fs::read(folder.join("screenshot.png")).unwrap(), PNG);
-    let info = std::fs::read_to_string(folder.join("basic_test_info.txt")).unwrap();
+    assert_eq!(
+        std::fs::read(folder.join("screenshot.png")).expect("read file bytes"),
+        PNG
+    );
+    let info =
+        std::fs::read_to_string(folder.join("basic_test_info.txt")).expect("read file to string");
     assert!(info.contains("Last Page: https://shop.test/cart"), "{info}");
     assert!(
         info.contains("https://nowhere.test"),

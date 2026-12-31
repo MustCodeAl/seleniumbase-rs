@@ -265,18 +265,22 @@ impl Gui {
     /// Press a chord of keys. Modifier keys (`ctrl`, `alt`, `shift`, `meta`,
     /// `command`) are held down while non-modifier keys are clicked.
     ///
-    /// Example: `gui.press_keys(&["ctrl", "a"])` selects all.
+    /// Example: `gui.press_keys(["ctrl", "a"])` selects all.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) for an unknown key name (before any
     /// key is pressed) or if the system rejects the input. Modifiers already
     /// pressed are released before an input error is returned.
-    pub fn press_keys(&mut self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
+    pub fn press_keys(
+        &mut self,
+        keys: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<(), SeleniumBaseError> {
         let mut modifiers = Vec::new();
         let mut normal = Vec::new();
 
         for key in keys {
+            let key = key.as_ref();
             let k = Self::key_from_str(key)
                 .ok_or_else(|| SeleniumBaseError::gui(format!("unknown key: {key}")))?;
             if Self::is_modifier(k) {
@@ -313,14 +317,15 @@ impl Gui {
         drag_between(&mut self.enigo, from, to)
     }
 
-    /// Return the size of the main display in pixels as `(width, height)`.
+    /// Return the size of the main display in pixels.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::Gui`](crate::ErrorKind::Gui) if querying the OS
     /// display dimensions fails.
-    pub fn screen_size(&self) -> Result<(i32, i32), SeleniumBaseError> {
-        Ok(self.enigo.main_display()?)
+    pub fn screen_size(&self) -> Result<crate::base::options::ScreenSize, SeleniumBaseError> {
+        let (width, height) = self.enigo.main_display()?;
+        Ok(crate::base::options::ScreenSize::new(width, height))
     }
 
     /// Press the left mouse button without releasing it.
@@ -496,7 +501,7 @@ mod tests {
             &[Key::Control, Key::Shift],
             &[Key::Unicode('a')],
         )
-        .unwrap();
+        .expect("press chord should succeed");
         assert_eq!(
             device.log,
             [
@@ -574,7 +579,7 @@ mod tests {
     #[test]
     fn a_drag_presses_moves_and_releases_in_order() {
         let mut device = Recorder::default();
-        drag_between(&mut device, (0, 0), (60, 0)).unwrap();
+        drag_between(&mut device, (0, 0), (60, 0)).expect("drag between should succeed");
         assert_eq!(device.log.first().map(String::as_str), Some("move 0,0"));
         assert_eq!(device.log[1], "button Press");
         assert_eq!(device.log[device.log.len() - 2], "move 60,0");

@@ -205,13 +205,17 @@ async fn emulate_media(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
 
 async fn set_network_state(ctx: Ctx<Cdp>, args: Args) -> Result<Output, ToolError> {
     let state = args.choice("state", &["online", "offline"], "online")?;
-    let offline = state == "offline";
+    let network_state = if state == "offline" {
+        crate::NetworkState::Offline
+    } else {
+        crate::NetworkState::Online
+    };
     ctx.session()
         .await?
         .inner()
         .page
         .emulation()
-        .offline(offline)
+        .set_network_state(network_state)
         .await?;
     Ok(json!({ "state": state }).into())
 }

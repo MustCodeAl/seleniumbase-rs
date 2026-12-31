@@ -236,8 +236,8 @@ mod tests {
 
     #[test]
     fn json_capabilities_are_read_as_they_are() {
-        let caps =
-            CapabilityOverrides::from_text(r#"{"browserName":"chrome","name":"test1"}"#).unwrap();
+        let caps = CapabilityOverrides::from_text(r#"{"browserName":"chrome","name":"test1"}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         assert_eq!(caps.get("browserName"), Some(&json!("chrome")));
         assert_eq!(caps.get("name"), Some(&json!("test1")));
     }
@@ -259,7 +259,8 @@ capabilities = {
     'tags': ['a', \"b\",],
 }
 ";
-        let caps = CapabilityOverrides::from_text(file).unwrap();
+        let caps = CapabilityOverrides::from_text(file)
+            .expect("CapabilityOverrides::from_text should succeed");
         assert_eq!(caps.get("browserName"), Some(&json!("chrome")));
         assert_eq!(caps.get("platformName"), Some(&json!("WINDOWS")));
         assert_eq!(
@@ -277,7 +278,8 @@ capabilities = {
 
     #[test]
     fn a_double_quote_inside_a_single_quoted_string_is_escaped() {
-        let caps = CapabilityOverrides::from_text(r#"{'note': 'say "hi"'}"#).unwrap();
+        let caps = CapabilityOverrides::from_text(r#"{'note': 'say "hi"'}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         assert_eq!(caps.get("note"), Some(&json!("say \"hi\"")));
     }
 
@@ -290,21 +292,24 @@ capabilities = {
 
     #[test]
     fn a_file_is_read_and_a_missing_one_is_named() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("caps.py");
-        std::fs::write(&path, "capabilities = {'name': 'x'}").unwrap();
+        std::fs::write(&path, "capabilities = {'name': 'x'}").expect("write test file");
         assert_eq!(
-            CapabilityOverrides::from_file(&path).unwrap().get("name"),
+            CapabilityOverrides::from_file(&path)
+                .expect("load from file")
+                .get("name"),
             Some(&json!("x"))
         );
         let missing = dir.path().join("missing.json");
-        let error = CapabilityOverrides::from_file(&missing).unwrap_err();
+        let error = CapabilityOverrides::from_file(&missing)
+            .expect_err("CapabilityOverrides::from_file should fail");
         assert!(error.to_string().contains("missing.json"), "{error}");
         let broken = dir.path().join("broken.json");
-        std::fs::write(&broken, "nothing here").unwrap();
+        std::fs::write(&broken, "nothing here").expect("write test file");
         assert!(
             CapabilityOverrides::from_file(&broken)
-                .unwrap_err()
+                .expect_err("CapabilityOverrides::from_file should fail")
                 .to_string()
                 .contains("broken.json")
         );
@@ -312,13 +317,17 @@ capabilities = {
 
     #[test]
     fn later_capabilities_win_when_merged() {
-        let mut caps = CapabilityOverrides::from_text(r#"{"a": 1, "b": {"x": 1}}"#).unwrap();
-        caps.merge(&CapabilityOverrides::from_text(r#"{"a": 2, "b": {"y": 2}, "c": 3}"#).unwrap());
+        let mut caps = CapabilityOverrides::from_text(r#"{"a": 1, "b": {"x": 1}}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
+        caps.merge(
+            &CapabilityOverrides::from_text(r#"{"a": 2, "b": {"y": 2}, "c": 3}"#)
+                .expect("CapabilityOverrides::from_text should succeed"),
+        );
         assert_eq!(
             caps.0,
             *json!({"a": 2, "b": {"x": 1, "y": 2}, "c": 3})
                 .as_object()
-                .unwrap()
+                .expect("JSON value should be an object")
         );
     }
 
@@ -326,12 +335,13 @@ capabilities = {
     #[test]
     fn applying_merges_into_what_the_other_settings_set() {
         let mut caps = Capabilities::new();
-        caps.set("browserName", "chrome").unwrap();
+        caps.set("browserName", "chrome")
+            .expect("set should succeed");
         caps.set(
             "goog:chromeOptions",
             json!({ "args": ["--headless=new"], "binary": "/usr/bin/chrome" }),
         )
-        .unwrap();
+        .expect("set should succeed");
 
         CapabilityOverrides::from_text(
             r#"{
@@ -340,7 +350,7 @@ capabilities = {
                 "goog:chromeOptions": { "args": ["--headless=new", "--mute-audio"], "w3c": true }
             }"#,
         )
-        .unwrap()
+        .expect("CapabilityOverrides::from_text should succeed")
         .apply_to(&mut caps);
 
         assert_eq!(caps.get("browserName"), Some(&json!("chromium")));
@@ -357,7 +367,8 @@ capabilities = {
 
     #[test]
     fn debug_shows_the_keys_and_never_the_values() {
-        let caps = CapabilityOverrides::from_text(r#"{"browserstack.key": "hunter2"}"#).unwrap();
+        let caps = CapabilityOverrides::from_text(r#"{"browserstack.key": "hunter2"}"#)
+            .expect("CapabilityOverrides::from_text should succeed");
         let shown = format!("{caps:?}");
         assert!(shown.contains("browserstack.key"), "{shown}");
         assert!(!shown.contains("hunter2"), "{shown}");

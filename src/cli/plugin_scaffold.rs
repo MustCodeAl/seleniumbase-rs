@@ -722,7 +722,8 @@ mod tests {
     #[test]
     fn render_default_plugin_files() {
         let opts = PluginScaffoldOptions::new("my-custom-plugin");
-        let (files, instructions) = render_plugin_files(&opts).unwrap();
+        let (files, instructions) =
+            render_plugin_files(&opts).expect("render plugin files should succeed");
         assert!(files.iter().any(|(p, _)| p.ends_with("Cargo.toml")));
         assert!(files.iter().any(|(p, _)| p.ends_with("src/lib.rs")));
         assert!(
@@ -738,7 +739,7 @@ mod tests {
     fn render_cli_focus_includes_main_rs() {
         let mut opts = PluginScaffoldOptions::new("cli-tool");
         opts.focus = "cli".to_string();
-        let (files, _) = render_plugin_files(&opts).unwrap();
+        let (files, _) = render_plugin_files(&opts).expect("render plugin files should succeed");
         assert!(files.iter().any(|(p, _)| p.ends_with("src/main.rs")));
     }
 
@@ -747,7 +748,8 @@ mod tests {
         let mut opts = PluginScaffoldOptions::new("mise-plugin");
         opts.dev_env = "mise".to_string();
         opts.headless = true;
-        let (files, instructions) = render_plugin_files(&opts).unwrap();
+        let (files, instructions) =
+            render_plugin_files(&opts).expect("render plugin files should succeed");
         let (_, content) = files
             .iter()
             .find(|(p, _)| p.ends_with(".mise.toml"))

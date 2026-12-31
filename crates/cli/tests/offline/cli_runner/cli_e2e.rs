@@ -64,7 +64,7 @@ fn subcommands(dir: &Path) -> Vec<String> {
 
 #[test]
 fn get_is_install_and_names_the_firefox_and_edge_drivers() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let help = run(dir.path(), &["get", "--help"]);
     assert!(help.status.success(), "{}", stderr(&help));
     let text = stdout(&help);
@@ -91,7 +91,7 @@ fn get_is_install_and_names_the_firefox_and_edge_drivers() {
 
 #[test]
 fn every_subcommand_prints_its_help_and_exits_0() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let names = subcommands(dir.path());
 
     // A parser that found nothing would make the loop below pass for nothing.
@@ -138,7 +138,7 @@ fn every_subcommand_prints_its_help_and_exits_0() {
 
 #[test]
 fn completions_are_written_for_every_shell_and_an_unknown_shell_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for shell in [
         "bash",
         "zsh",
@@ -200,8 +200,8 @@ class LoginTest(BaseCase):
 
 #[test]
 fn import_python_writes_a_rust_test_that_parses() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("login_test.py"), SELENIUMBASE_TEST).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    std::fs::write(dir.path().join("login_test.py"), SELENIUMBASE_TEST).expect("write test file");
 
     let output = run(dir.path(), &["import-python", "login_test.py"]);
 
@@ -233,14 +233,14 @@ fn import_python_writes_a_rust_test_that_parses() {
     );
     assert!(written.status.success(), "{}", stderr(&written));
     assert!(stdout(&written).is_empty(), "{}", stdout(&written));
-    let saved = std::fs::read_to_string(dir.path().join("out.rs")).unwrap();
+    let saved = std::fs::read_to_string(dir.path().join("out.rs")).expect("read file to string");
     assert!(saved.contains("async fn renamed(sb: Sb)"), "{saved}");
-    syn::parse_file(&saved).unwrap();
+    syn::parse_file(&saved).expect("syn::parse_file should succeed");
 }
 
 #[test]
 fn import_python_says_what_it_could_not_convert_and_leaves_a_todo_in_its_place() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     std::fs::write(
         dir.path().join("odd.py"),
         "from seleniumbase import BaseCase\n\
@@ -249,7 +249,7 @@ fn import_python_says_what_it_could_not_convert_and_leaves_a_todo_in_its_place()
          \x20       self.open(\"https://example.test\")\n\
          \x20       self.frobnicate_the_widget(\"a\")\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let output = run(dir.path(), &["import-python", "odd.py"]);
 
@@ -268,7 +268,7 @@ fn import_python_says_what_it_could_not_convert_and_leaves_a_todo_in_its_place()
 
 #[test]
 fn import_python_names_a_file_it_cannot_read() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let output = run(dir.path(), &["import-python", "no_such_test.py"]);
 
@@ -302,8 +302,8 @@ const PLAYWRIGHT_SCRIPT: &str = r#"const { chromium } = require('playwright');
 
 #[test]
 fn import_playwright_writes_rust_tests_that_parse() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("login.spec.ts"), PLAYWRIGHT_TEST).unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    std::fs::write(dir.path().join("login.spec.ts"), PLAYWRIGHT_TEST).expect("write test file");
 
     let output = run(dir.path(), &["import-playwright", "login.spec.ts"]);
 
@@ -329,7 +329,7 @@ fn import_playwright_writes_rust_tests_that_parse() {
     );
 
     // The alias, `-o`, and `--test-name` for a script without test titles.
-    std::fs::write(dir.path().join("script.js"), PLAYWRIGHT_SCRIPT).unwrap();
+    std::fs::write(dir.path().join("script.js"), PLAYWRIGHT_SCRIPT).expect("write test file");
     let written = run(
         dir.path(),
         &[
@@ -343,12 +343,12 @@ fn import_playwright_writes_rust_tests_that_parse() {
     );
     assert!(written.status.success(), "{}", stderr(&written));
     assert!(stdout(&written).is_empty(), "{}", stdout(&written));
-    let saved = std::fs::read_to_string(dir.path().join("out.rs")).unwrap();
+    let saved = std::fs::read_to_string(dir.path().join("out.rs")).expect("read file to string");
     assert!(saved.contains("async fn home_page()"), "{saved}");
-    syn::parse_file(&saved).unwrap();
+    syn::parse_file(&saved).expect("syn::parse_file should succeed");
 
     // `--language` reads a file whose extension says nothing.
-    std::fs::write(dir.path().join("login.txt"), PLAYWRIGHT_TEST).unwrap();
+    std::fs::write(dir.path().join("login.txt"), PLAYWRIGHT_TEST).expect("write test file");
     let typed = run(
         dir.path(),
         &["import-playwright", "login.txt", "--language", "ts"],
@@ -359,12 +359,12 @@ fn import_playwright_writes_rust_tests_that_parse() {
 
 #[test]
 fn import_playwright_leaves_a_todo_and_names_it_on_stderr() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     std::fs::write(
         dir.path().join("mocked.spec.js"),
         "test('mocks', async ({ page }) => {\n  await page.route('**/api', r => { if (r.request().method() === 'POST') r.continue(); });\n  await page.goto('https://example.test/');\n});\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let output = run(dir.path(), &["import-playwright", "mocked.spec.js"]);
 
@@ -385,7 +385,7 @@ fn import_playwright_leaves_a_todo_and_names_it_on_stderr() {
 
 #[test]
 fn import_playwright_exit_statuses() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let missing = run(dir.path(), &["import-playwright", "no_such_test.spec.ts"]);
     assert_eq!(missing.status.code(), Some(6), "a local file failed");
@@ -401,7 +401,7 @@ fn import_playwright_exit_statuses() {
         dir.path().join("broken.spec.js"),
         "test('t', async ({ page }) => {\n  await page.goto(;\n});\n",
     )
-    .unwrap();
+    .expect("write test file");
     let broken = run(dir.path(), &["import-playwright", "broken.spec.js"]);
     assert_eq!(broken.status.code(), Some(1), "{}", stderr(&broken));
     assert!(
@@ -416,7 +416,7 @@ fn import_playwright_exit_statuses() {
         dir.path().join("rec.json"),
         "{\"title\": \"r\", \"steps\": []}",
     )
-    .unwrap();
+    .expect("write test file");
     let wrong = run(dir.path(), &["import-playwright", "rec.json"]);
     assert_eq!(wrong.status.code(), Some(2), "{}", stderr(&wrong));
     assert!(
@@ -428,12 +428,12 @@ fn import_playwright_exit_statuses() {
 
 #[test]
 fn import_puppeteer_reads_scripts_and_recorder_exports() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     std::fs::write(
         dir.path().join("visit.js"),
         "const puppeteer = require('puppeteer');\n(async () => {\n  const browser = await puppeteer.launch();\n  const page = await browser.newPage();\n  await page.goto('https://example.test/');\n  await page.type('#q', 'rust');\n  await page.click('button[type=submit]');\n  await browser.close();\n})();\n",
     )
-    .unwrap();
+    .expect("write test file");
     let output = run(dir.path(), &["import-puppeteer", "visit.js"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let rust = stdout(&output);
@@ -448,7 +448,7 @@ fn import_puppeteer_reads_scripts_and_recorder_exports() {
         dir.path().join("recording.json"),
         "{\n  \"title\": \"Search\",\n  \"steps\": [\n    {\"type\": \"navigate\", \"url\": \"https://example.test/\"},\n    {\"type\": \"click\", \"selectors\": [[\"#go\"]]},\n    {\"type\": \"customStep\", \"name\": \"x\"}\n  ]\n}\n",
     )
-    .unwrap();
+    .expect("write test file");
     let recorded = run(dir.path(), &["import-pptr", "recording.json"]);
     assert!(recorded.status.success(), "{}", stderr(&recorded));
     assert!(stdout(&recorded).contains("async fn search()"));
@@ -471,7 +471,7 @@ fn import_puppeteer_reads_scripts_and_recorder_exports() {
 
 #[test]
 fn mkfile_then_print_shows_the_file_that_was_written() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let made = run(
         dir.path(),
@@ -489,25 +489,30 @@ fn mkfile_then_print_shows_the_file_that_was_written() {
 
     let printed = run(dir.path(), &["print", "tests/login.rs"]);
     assert!(printed.status.success(), "{}", stderr(&printed));
-    let on_disk = std::fs::read_to_string(dir.path().join("tests/login.rs")).unwrap();
+    let on_disk =
+        std::fs::read_to_string(dir.path().join("tests/login.rs")).expect("read file to string");
     assert_eq!(stdout(&printed).trim_end(), on_disk.trim_end());
     syn::parse_file(&on_disk).expect("the scaffolded test is Rust");
 }
 
 #[test]
 fn patch_chromedriver_patches_in_place_and_says_so_for_a_file_that_is_not_there() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let driver = dir.path().join("chromedriver");
     let marker = b"window.cdc_abcdef1234567890abcdef_Array = window.Array;";
-    std::fs::write(&driver, marker).unwrap();
+    std::fs::write(&driver, marker).expect("write test file");
 
     let output = run(
         dir.path(),
-        &["patch-chromedriver", "--path", driver.to_str().unwrap()],
+        &[
+            "patch-chromedriver",
+            "--path",
+            driver.to_str().expect("convert to UTF-8 string"),
+        ],
     );
 
     assert!(output.status.success(), "{}", stderr(&output));
-    let patched = std::fs::read(&driver).unwrap();
+    let patched = std::fs::read(&driver).expect("read file bytes");
     assert_eq!(
         patched.len(),
         marker.len(),
@@ -518,7 +523,7 @@ fn patch_chromedriver_patches_in_place_and_says_so_for_a_file_that_is_not_there(
         "the marker is gone"
     );
     assert_eq!(
-        std::fs::read(dir.path().join("chromedriver.orig")).unwrap(),
+        std::fs::read(dir.path().join("chromedriver.orig")).expect("read file bytes"),
         marker,
         "the original is kept beside it"
     );
@@ -531,18 +536,18 @@ fn patch_chromedriver_patches_in_place_and_says_so_for_a_file_that_is_not_there(
 
 #[test]
 fn decrypting_with_the_wrong_passphrase_says_the_passphrase_is_wrong() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let encrypted = command(dir.path(), &["encrypt", "my secret"])
         .env("SB_ENCRYPTION_KEY", "right")
         .output()
-        .unwrap();
+        .expect("run child process");
     let token = stdout(&encrypted).trim().to_owned();
     assert!(token.starts_with("sbenc2:"), "{token}");
 
     let output = command(dir.path(), &["decrypt", &token])
         .env("SB_ENCRYPTION_KEY", "wrong")
         .output()
-        .unwrap();
+        .expect("run child process");
 
     assert_eq!(output.status.code(), Some(2));
     assert!(stdout(&output).is_empty());
@@ -559,7 +564,7 @@ fn decrypting_with_the_wrong_passphrase_says_the_passphrase_is_wrong() {
 
 #[test]
 fn a_grid_command_without_java_or_a_jar_fails_with_a_clear_message() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
 
     let output = run(
         dir.path(),
@@ -743,7 +748,7 @@ fn without_a_browser(dir: &Path, args: &[&str]) -> Output {
 
 #[test]
 fn a_page_command_without_a_page_says_so_and_starts_no_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for (args, name) in [
         (&["text", "--css", "h1"][..], "text"),
         (&["title"], "title"),
@@ -779,7 +784,7 @@ fn a_page_command_without_a_page_says_so_and_starts_no_browser() {
 
 #[test]
 fn a_command_that_changes_the_profile_needs_a_user_data_dir_before_a_browser_starts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for name in ["clear-cookies", "clear-local-storage", "cache-clear"] {
         let output = without_a_browser(dir.path(), &["--url", "https://example.test/", name]);
         assert_eq!(output.status.code(), Some(2), "{name}: {}", stderr(&output));
@@ -796,7 +801,7 @@ fn a_command_that_changes_the_profile_needs_a_user_data_dir_before_a_browser_sta
 
 #[test]
 fn a_command_with_a_url_of_its_own_refuses_a_start_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for args in [
         &[
             "open",
@@ -828,7 +833,7 @@ fn a_command_with_a_url_of_its_own_refuses_a_start_page() {
 
 #[test]
 fn a_global_option_is_refused_on_both_sides_of_the_command() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let output = without_a_browser(dir.path(), &["--headless", "title", "--headless"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(
@@ -850,7 +855,7 @@ fn a_global_option_is_refused_on_both_sides_of_the_command() {
 
 #[test]
 fn the_commands_that_do_nothing_in_a_fresh_browser_are_gone() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for name in [
         "go-back",
         "go-forward",
@@ -884,7 +889,7 @@ fn the_commands_that_do_nothing_in_a_fresh_browser_are_gone() {
 
 #[test]
 fn run_scenario_is_the_way_to_do_several_steps_in_one_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let output = run(dir.path(), &["run-scenario", "--help"]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(

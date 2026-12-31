@@ -73,11 +73,11 @@ fn module_names(objects: &str) -> Vec<String> {
 }
 
 fn inject(source: &str, objects: &str, comments: bool) -> Rewrite {
-    inject_text(source, objects, comments).expect("inject")
+    inject_text(source, objects, SelectorComments::from_flag(comments)).expect("inject")
 }
 
 fn revert(source: &str, objects: &str, comments: bool) -> Rewrite {
-    revert_text(source, objects, comments).expect("revert")
+    revert_text(source, objects, SelectorComments::from_flag(comments)).expect("revert")
 }
 
 // What counts as a selector.
@@ -97,7 +97,7 @@ async fn t(sb: &mut BaseCase) -> Result<(), E> {
 }
 "##;
 
-    let extraction = extract_text(source, None).unwrap();
+    let extraction = extract_text(source, None).expect("extract text should succeed");
 
     assert_eq!(extraction.found, 3);
     assert_eq!(
@@ -149,7 +149,7 @@ fn takes<'a>(text: &'a str) {}
 sb.click("#real").await?;
 "####;
 
-    let extraction = extract_text(source, None).unwrap();
+    let extraction = extract_text(source, None).expect("extract text should succeed");
 
     assert_eq!(extraction.found, 1);
     assert_eq!(constant_names(&extraction.page_objects), ["REAL"]);
@@ -173,7 +173,7 @@ fn a_raw_string_keeps_the_way_it_was_written() {
 fn a_string_that_spans_lines_is_left_alone() {
     let source = "sb.click(\"a\nb\");\n";
 
-    let extraction = extract_text(source, None).unwrap();
+    let extraction = extract_text(source, None).expect("extract text should succeed");
 
     assert_eq!(extraction.found, 0);
     assert_eq!(extraction.added, 0);
@@ -318,7 +318,7 @@ sb.click("#go");
 
 #[test]
 fn extract_writes_the_golden_page_objects_file() {
-    let extraction = extract_text(FORM_ORIGINAL, None).unwrap();
+    let extraction = extract_text(FORM_ORIGINAL, None).expect("extract text should succeed");
 
     assert_eq!(extraction.page_objects, FORM_OBJECTS);
     assert_eq!(extraction.found, 10);
@@ -327,7 +327,8 @@ fn extract_writes_the_golden_page_objects_file() {
 
 #[test]
 fn extract_on_a_file_that_has_the_objects_changes_nothing() {
-    let extraction = extract_text(FORM_ORIGINAL, Some(FORM_OBJECTS)).unwrap();
+    let extraction =
+        extract_text(FORM_ORIGINAL, Some(FORM_OBJECTS)).expect("extract text should succeed");
 
     assert_eq!(extraction.page_objects, FORM_OBJECTS);
     assert_eq!(extraction.found, 10);
@@ -340,7 +341,7 @@ fn extract_adds_to_what_the_file_has() {
     let second = "sb.open(\"https://example.com/a\");\nsb.click(\"#a\");\nsb.click(\"#b\");\n\
                   sb.open(\"https://example.com/c\");\nsb.click(\"#c\");\n";
 
-    let extraction = extract_text(second, Some(&first)).unwrap();
+    let extraction = extract_text(second, Some(&first)).expect("extract text should succeed");
 
     assert_eq!(extraction.found, 3);
     assert_eq!(extraction.added, 2);
@@ -365,7 +366,8 @@ fn extract_adds_to_what_the_file_has() {
 fn notes_and_blank_lines_of_the_page_objects_file_are_read_over() {
     let edited = format!("// my note\n\n{FORM_OBJECTS}\n\n// more\n");
 
-    let extraction = extract_text(FORM_ORIGINAL, Some(&edited)).unwrap();
+    let extraction =
+        extract_text(FORM_ORIGINAL, Some(&edited)).expect("extract text should succeed");
 
     assert_eq!(extraction.added, 0);
     assert_eq!(extraction.page_objects, FORM_OBJECTS);
@@ -380,7 +382,8 @@ fn a_page_objects_file_this_command_did_not_write_is_refused() {
         "pub mod a {\n    pub const B: i32 = 1;\n}\n",
         "pub mod a {\n    pub const B: &str = \"x\";\n",
     ] {
-        let error = extract_text("sb.click(\"#a\");", Some(text)).unwrap_err();
+        let error =
+            extract_text("sb.click(\"#a\");", Some(text)).expect_err("extract text should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
@@ -730,7 +733,7 @@ fn the_lists_have_no_name_twice() {
 
 fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
     let path = dir.join(name);
-    fs::write(&path, text).unwrap();
+    fs::write(&path, text).expect("write test file");
     path
 }
 
@@ -748,33 +751,39 @@ fn the_page_objects_file_sits_next_to_the_test_file() {
 
 #[test]
 fn extract_objects_writes_page_objects_rs_and_only_when_something_is_new() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let test = write(dir.path(), "login.rs", FORM_ORIGINAL);
 
-    let first = extract_objects(&test).unwrap();
+    let first = extract_objects(&test).expect("extract objects should succeed");
 
     assert_eq!(first.objects_file, dir.path().join("page_objects.rs"));
     assert_eq!((first.found, first.added), (10, 10));
     assert_eq!(
-        fs::read_to_string(&first.objects_file).unwrap(),
+        fs::read_to_string(&first.objects_file).expect("read file to string"),
         FORM_OBJECTS
     );
-    assert_eq!(fs::read_to_string(&test).unwrap(), FORM_ORIGINAL);
+    assert_eq!(
+        fs::read_to_string(&test).expect("read file to string"),
+        FORM_ORIGINAL
+    );
 
     let edited = format!("{FORM_OBJECTS}// my note\n");
-    fs::write(&first.objects_file, &edited).unwrap();
-    let second = extract_objects(&test).unwrap();
+    fs::write(&first.objects_file, &edited).expect("write test file");
+    let second = extract_objects(&test).expect("extract objects should succeed");
 
     assert_eq!((second.found, second.added), (10, 0));
-    assert_eq!(fs::read_to_string(&second.objects_file).unwrap(), edited);
+    assert_eq!(
+        fs::read_to_string(&second.objects_file).expect("read file to string"),
+        edited
+    );
 }
 
 #[test]
 fn extract_objects_writes_nothing_for_a_file_without_selectors() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let test = write(dir.path(), "empty.rs", "fn main() {}\n");
 
-    let report = extract_objects(&test).unwrap();
+    let report = extract_objects(&test).expect("extract objects should succeed");
 
     assert_eq!((report.found, report.added), (0, 0));
     assert!(!dir.path().join("page_objects.rs").exists());
@@ -782,66 +791,79 @@ fn extract_objects_writes_nothing_for_a_file_without_selectors() {
 
 #[test]
 fn objectify_leaves_a_file_without_selectors_alone() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let test = write(dir.path(), "empty.rs", "fn main() {}\n");
 
-    let (extract_report, rewrite_report) = objectify(&test, true).unwrap();
+    let report = objectify(&test, SelectorComments::Keep).expect("objectify should succeed");
 
-    assert_eq!((extract_report.found, extract_report.added), (0, 0));
-    assert_eq!(rewrite_report.changed, 0);
+    assert_eq!((report.extract.found, report.extract.added), (0, 0));
+    assert_eq!(report.rewrite.changed, 0);
     assert!(!dir.path().join("page_objects.rs").exists());
-    assert_eq!(fs::read_to_string(&test).unwrap(), "fn main() {}\n");
+    assert_eq!(
+        fs::read_to_string(&test).expect("read file to string"),
+        "fn main() {}\n"
+    );
 }
 
 #[test]
 
 fn objectify_then_revert_objects_gives_the_file_back() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let test = write(dir.path(), "login.rs", FORM_ORIGINAL);
 
-    let (extract_report, rewrite_report) = objectify(&test, false).unwrap();
+    let report = objectify(&test, SelectorComments::Omit).expect("objectify should succeed");
 
-    assert_eq!(extract_report.added, 10);
-    assert_eq!(rewrite_report.changed, 10);
-    assert_eq!(fs::read_to_string(&test).unwrap(), FORM_INJECTED);
+    assert_eq!(report.extract.added, 10);
+    assert_eq!(report.rewrite.changed, 10);
+    assert_eq!(
+        fs::read_to_string(&test).expect("read file to string"),
+        FORM_INJECTED
+    );
 
-    let reverted = revert_objects(&test, false).unwrap();
+    let reverted =
+        revert_objects(&test, SelectorComments::Omit).expect("revert objects should succeed");
 
     assert_eq!(reverted.changed, 10);
-    assert_eq!(fs::read_to_string(&test).unwrap(), FORM_ORIGINAL);
     assert_eq!(
-        fs::read_to_string(dir.path().join("page_objects.rs")).unwrap(),
+        fs::read_to_string(&test).expect("read file to string"),
+        FORM_ORIGINAL
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("page_objects.rs")).expect("read file to string"),
         FORM_OBJECTS
     );
 }
 
 #[test]
 fn inject_objects_without_page_objects_rs_says_to_extract_first() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let test = write(dir.path(), "login.rs", FORM_ORIGINAL);
 
     for error in [
-        inject_objects(&test, false).unwrap_err(),
-        revert_objects(&test, false).unwrap_err(),
+        inject_objects(&test, SelectorComments::Omit).expect_err("inject objects should fail"),
+        revert_objects(&test, SelectorComments::Omit).expect_err("revert objects should fail"),
     ] {
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)));
         assert!(error.to_string().contains("extract-objects"), "{error}");
     }
-    assert_eq!(fs::read_to_string(&test).unwrap(), FORM_ORIGINAL);
+    assert_eq!(
+        fs::read_to_string(&test).expect("read file to string"),
+        FORM_ORIGINAL
+    );
 }
 
 #[test]
 fn files_that_cannot_be_used_are_refused_before_anything_is_written() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let python = write(dir.path(), "login.py", "self.click('#a')\n");
     let objects = write(dir.path(), "page_objects.rs", FORM_OBJECTS);
 
     for file in [&python, &objects] {
         for error in [
-            extract_objects(file).unwrap_err(),
-            inject_objects(file, false).unwrap_err(),
-            revert_objects(file, false).unwrap_err(),
-            objectify(file, false).unwrap_err(),
+            extract_objects(file).expect_err("extract objects should fail"),
+            inject_objects(file, SelectorComments::Omit).expect_err("inject objects should fail"),
+            revert_objects(file, SelectorComments::Omit).expect_err("revert objects should fail"),
+            objectify(file, SelectorComments::Omit).expect_err("objectify should fail"),
         ] {
             assert!(
                 matches!(error.kind(), ErrorKind::InvalidConfig(_)),
@@ -850,8 +872,11 @@ fn files_that_cannot_be_used_are_refused_before_anything_is_written() {
         }
     }
     let missing = dir.path().join("missing.rs");
-    let error = extract_objects(&missing).unwrap_err();
+    let error = extract_objects(&missing).expect_err("extract objects should fail");
     assert!(matches!(error.kind(), ErrorKind::Io(_)), "{error}");
     assert!(error.to_string().contains("missing.rs"), "{error}");
-    assert_eq!(fs::read_to_string(&objects).unwrap(), FORM_OBJECTS);
+    assert_eq!(
+        fs::read_to_string(&objects).expect("read file to string"),
+        FORM_OBJECTS
+    );
 }

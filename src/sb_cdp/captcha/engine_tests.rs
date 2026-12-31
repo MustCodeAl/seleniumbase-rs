@@ -43,7 +43,7 @@ impl Scripted {
     }
 
     fn events(&self) -> Vec<Event> {
-        self.events.lock().unwrap().clone()
+        self.events.lock().expect("acquire mutex lock").clone()
     }
 
     fn presses(&self) -> usize {
@@ -54,7 +54,7 @@ impl Scripted {
     }
 
     fn push(&self, event: Event) {
-        self.events.lock().unwrap().push(event);
+        self.events.lock().expect("acquire mutex lock").push(event);
     }
 }
 
@@ -97,7 +97,7 @@ impl Surface for Scripted {
             Ask::Marker
         };
         let events = self.events();
-        let answer = (self.answer.lock().unwrap())(&ask, &events);
+        let answer = (self.answer.lock().expect("acquire mutex lock"))(&ask, &events);
         match answer.get("__error").and_then(Value::as_str) {
             Some(message) => Err(SeleniumBaseError::cdp_driver(message.to_owned())),
             None => Ok(answer),
@@ -105,7 +105,7 @@ impl Surface for Scripted {
     }
 
     async fn cookie_names(&self) -> Result<Vec<String>, SeleniumBaseError> {
-        Ok(self.cookies.lock().unwrap().clone())
+        Ok(self.cookies.lock().expect("acquire mutex lock").clone())
     }
 }
 
@@ -131,7 +131,7 @@ fn quick() -> SolveOptions {
                 .overshoot(0.0)
                 .seed(11)
                 .build()
-                .unwrap(),
+                .expect("build instance"),
         )
 }
 
@@ -173,7 +173,7 @@ fn plain(ask: &Ask) -> Option<Value> {
 #[tokio::test(start_paused = true)]
 async fn a_page_with_no_widget_and_no_challenge_is_left_alone() {
     let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(|| probe_of(Value::Null, false)));
-    let result = solve(&tab, &quick()).await.unwrap();
+    let result = solve(&tab, &quick()).await.expect("solve should succeed");
     assert_eq!(result, None);
     assert!(tab.events().is_empty(), "nothing is pressed or moved");
 }
@@ -192,9 +192,12 @@ async fn a_challenge_that_is_on_its_way_is_waited_for() {
             }
         }
         Ask::Check => reading(!events.is_empty() && events.len() > 3, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.captcha, Captcha::Turnstile);
     assert_eq!(solved.evidence, Some(Evidence::Token));
     assert_eq!(solved.attempts, 1);
@@ -203,7 +206,7 @@ async fn a_challenge_that_is_on_its_way_is_waited_for() {
 #[tokio::test(start_paused = true)]
 async fn a_challenge_that_never_draws_is_given_up_after_the_locate_timeout() {
     let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(|| probe_of(Value::Null, true)));
-    let result = solve(&tab, &quick()).await.unwrap();
+    let result = solve(&tab, &quick()).await.expect("solve should succeed");
     assert_eq!(result, None);
 }
 
@@ -220,10 +223,10 @@ async fn a_challenge_page_with_no_widget_is_waited_out_beyond_the_locate_timeout
                 probe_of(Value::Null, false)
             }
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let started = Instant::now();
-    let result = solve(&tab, &quick()).await.unwrap();
+    let result = solve(&tab, &quick()).await.expect("solve should succeed");
     assert_eq!(result, None, "what is left of the page shows no widget");
     assert!(
         started.elapsed() >= Duration::from_secs(4),
@@ -247,9 +250,12 @@ async fn an_interstitial_that_replaces_itself_with_a_widget_page_is_read_through
             }
         }
         Ask::Check => reading(presses_in(events) >= 1, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.captcha, Captcha::Turnstile);
     assert_eq!(solved.evidence, Some(Evidence::Token));
 }
@@ -266,9 +272,9 @@ async fn an_interstitial_that_replaces_itself_with_the_real_page_is_not_an_error
                 _ => probe_of(Value::Null, false),
             }
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let result = solve(&tab, &quick()).await.unwrap();
+    let result = solve(&tab, &quick()).await.expect("solve should succeed");
     assert_eq!(result, None, "the real page shows no widget");
 }
 
@@ -279,7 +285,7 @@ async fn an_interstitial_that_never_ends_is_an_error_after_the_interstitial_time
     let started = Instant::now();
     // Not `Ok(None)`, which would tell the caller that the page shows no captcha while the
     // browser is still on the challenge page.
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(
         matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
@@ -298,7 +304,7 @@ async fn a_zero_interstitial_timeout_gives_a_challenge_page_only_the_locate_time
     let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(interstitial));
     let options = quick().interstitial_timeout(Duration::ZERO);
     let started = Instant::now();
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(
         matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "{error:?}"
@@ -326,9 +332,12 @@ async fn a_widget_on_its_way_after_the_interstitial_gets_the_locate_timeout_agai
             }
         }
         Ask::Check => reading(presses_in(events) >= 1, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.evidence, Some(Evidence::Token));
 }
 
@@ -336,7 +345,7 @@ async fn a_widget_on_its_way_after_the_interstitial_gets_the_locate_timeout_agai
 async fn a_failing_reading_of_a_page_that_is_no_interstitial_is_an_error_at_once() {
     let tab = Scripted::new(|ask, _| plain(ask).unwrap_or_else(navigating));
     let started = Instant::now();
-    let error = solve(&tab, &quick()).await.unwrap_err();
+    let error = solve(&tab, &quick()).await.expect_err("solve should fail");
     assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     assert!(started.elapsed() < Duration::from_millis(100));
 }
@@ -353,11 +362,11 @@ async fn a_page_that_keeps_failing_after_an_interstitial_is_an_error_at_the_time
                 navigating()
             }
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick().interstitial_timeout(Duration::from_secs(3));
     let started = Instant::now();
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     assert!(started.elapsed() >= Duration::from_secs(3));
 }
@@ -375,11 +384,11 @@ async fn a_tab_that_dies_during_an_interstitial_is_an_error_at_once() {
                 json!({ "__error": "WebSocket connection closed" })
             }
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick().interstitial_timeout(Duration::from_secs(3));
     let started = Instant::now();
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(matches!(error.kind(), ErrorKind::CdpDriver(_)), "{error:?}");
     assert!(
         started.elapsed() < Duration::from_secs(1),
@@ -404,11 +413,11 @@ async fn a_page_that_goes_back_and_forth_between_a_challenge_and_a_pending_page_
                 _ => probe_of(Value::Null, false),
             }
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick().interstitial_timeout(Duration::from_secs(3));
     let started = Instant::now();
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(
         matches!(error.kind(), ErrorKind::WaitTimeout(_)),
         "the page is still a challenge page: {error:?}"
@@ -425,9 +434,12 @@ async fn a_widget_that_is_already_clear_is_not_pressed() {
     let tab = Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(true, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.attempts, 0);
     assert_eq!(solved.evidence, Some(Evidence::Token));
     assert!(
@@ -441,9 +453,12 @@ async fn the_widget_is_pressed_on_its_checkbox_after_a_curved_path() {
     let tab = Scripted::new(|ask, events| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(events.iter().any(|e| matches!(e, Event::Up(_))), true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    solve(&tab, &quick()).await.unwrap().expect("a widget");
+    solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
 
     let events = tab.events();
     let down = events
@@ -495,9 +510,12 @@ async fn a_widget_that_is_still_moving_is_read_again_until_it_stands_still() {
             )
         }
         Ask::Check => reading(events.iter().any(|e| matches!(e, Event::Up(_))), true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    solve(&tab, &quick()).await.unwrap().expect("a widget");
+    solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     let down = tab
         .events()
         .iter()
@@ -528,9 +546,12 @@ async fn a_widget_that_needs_a_second_check_is_pressed_again_after_a_wait() {
                 1,
             )
         }
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.attempts, 2);
     assert_eq!(solved.evidence, Some(Evidence::Token));
     assert_eq!(tab.presses(), 2);
@@ -541,9 +562,9 @@ async fn a_widget_that_never_clears_ends_in_a_typed_error_after_the_attempts() {
     let tab = Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let error = solve(&tab, &quick()).await.unwrap_err();
+    let error = solve(&tab, &quick()).await.expect_err("solve should fail");
     match error.kind() {
         ErrorKind::Captcha {
             captcha,
@@ -566,9 +587,11 @@ async fn the_attempts_allowed_bound_the_presses() {
     let tab = Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
+    let error = solve(&tab, &quick().attempts(1))
+        .await
+        .expect_err("solve should fail");
     assert!(matches!(
         error.kind(),
         ErrorKind::Captcha { attempts: 1, .. }
@@ -582,9 +605,12 @@ async fn a_page_that_cannot_show_a_result_is_pressed_once_and_reported_unverifie
         Ask::Probe => probe_of(widget(), false),
         // No response field on the page, and the widget stays: nothing to read.
         Ask::Check => reading(false, true, 0),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.attempts, 1);
     assert_eq!(solved.evidence, None);
     assert_eq!(
@@ -600,11 +626,11 @@ async fn a_success_marker_makes_a_page_with_no_field_verifiable() {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 0),
         Ask::Marker => json!(events.iter().any(|e| matches!(e, Event::Up(_)))),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let solved = solve(&tab, &quick().success_marker("window.done"))
         .await
-        .unwrap()
+        .expect("solve should succeed")
         .expect("a widget");
     assert_eq!(solved.evidence, Some(Evidence::Marker));
 }
@@ -614,7 +640,7 @@ async fn a_clearance_cookie_that_arrives_is_a_result() {
     let tab = std::sync::Arc::new(Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 0),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     }));
     let setter = std::sync::Arc::clone(&tab);
     let watcher = tokio::spawn(async move {
@@ -624,15 +650,18 @@ async fn a_clearance_cookie_that_arrives_is_a_result() {
                 setter
                     .cookies
                     .lock()
-                    .unwrap()
+                    .expect("acquire mutex lock")
                     .push("cf_clearance".to_owned());
                 return;
             }
             sleep(Duration::from_millis(5)).await;
         }
     });
-    let solved = solve(&*tab, &quick()).await.unwrap().expect("a widget");
-    watcher.await.unwrap();
+    let solved = solve(&*tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
+    watcher.await.expect("watcher should succeed");
     assert_eq!(solved.evidence, Some(Evidence::Cookie));
 }
 
@@ -642,14 +671,17 @@ async fn a_round_that_ends_without_a_result_is_followed_by_another_after_the_coo
     let tab = Scripted::new(|ask, events| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(presses_in(events) >= 3, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick()
         .attempts(2)
         .rounds(2)
         .cooldown(Duration::from_secs(30));
     let started = Instant::now();
-    let solved = solve(&tab, &options).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &options)
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.rounds, 2);
     assert_eq!(solved.attempts, 3, "the presses of all rounds are counted");
     assert_eq!(solved.evidence, Some(Evidence::Token));
@@ -666,7 +698,7 @@ async fn one_round_is_the_default_and_a_cooldown_is_not_waited_for_after_the_las
     let tab = Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let started = Instant::now();
     let error = solve(
@@ -674,7 +706,7 @@ async fn one_round_is_the_default_and_a_cooldown_is_not_waited_for_after_the_las
         &quick().attempts(1).cooldown(Duration::from_secs(600)),
     )
     .await
-    .unwrap_err();
+    .expect_err("solve should fail");
     assert!(matches!(
         error.kind(),
         ErrorKind::Captcha { attempts: 1, .. }
@@ -691,14 +723,14 @@ async fn the_rounds_allowed_bound_the_presses_and_the_error_counts_them_all() {
     let tab = Scripted::new(|ask, _| match ask {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick()
         .attempts(2)
         .rounds(3)
         .cooldown(Duration::from_secs(10));
     let started = Instant::now();
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     match error.kind() {
         ErrorKind::Captcha { attempts, .. } => assert_eq!(*attempts, 6),
         other => panic!("expected a CAPTCHA error, got {other:?}"),
@@ -718,10 +750,13 @@ async fn a_widget_gone_when_the_next_round_begins_is_a_result() {
         Ask::Probe if events.is_empty() => probe_of(widget(), false),
         Ask::Probe => probe_of(Value::Null, false),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     let options = quick().attempts(1).rounds(2);
-    let solved = solve(&tab, &options).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &options)
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.evidence, Some(Evidence::WidgetGone));
     assert_eq!(solved.attempts, 1);
     assert_eq!(solved.rounds, 2);
@@ -737,7 +772,11 @@ fn set_cookie_after_the_press(
     tokio::spawn(async move {
         loop {
             if setter.presses() > 0 {
-                setter.cookies.lock().unwrap().push(name.to_owned());
+                setter
+                    .cookies
+                    .lock()
+                    .expect("acquire mutex lock")
+                    .push(name.to_owned());
                 return;
             }
             sleep(Duration::from_millis(5)).await;
@@ -757,7 +796,7 @@ fn tab_with_no_field() -> Scripted {
             "pending": false,
             "epoch": "doc-1"
         }),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     })
 }
 
@@ -766,8 +805,11 @@ async fn a_named_clearance_cookie_that_arrives_is_a_result() {
     let tab = std::sync::Arc::new(tab_with_no_field());
     let watcher = set_cookie_after_the_press(&tab, "site_ok");
     let options = quick().clearance_cookie("site_ok");
-    let solved = solve(&*tab, &options).await.unwrap().expect("a widget");
-    watcher.await.unwrap();
+    let solved = solve(&*tab, &options)
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
+    watcher.await.expect("watcher should succeed");
     assert_eq!(solved.evidence, Some(Evidence::Cookie));
     assert_eq!(solved.attempts, 1);
 }
@@ -777,8 +819,11 @@ async fn the_vendors_clearance_cookie_still_counts_beside_a_named_one() {
     let tab = std::sync::Arc::new(tab_with_no_field());
     let watcher = set_cookie_after_the_press(&tab, "cf_clearance");
     let options = quick().clearance_cookie("site_ok");
-    let solved = solve(&*tab, &options).await.unwrap().expect("a widget");
-    watcher.await.unwrap();
+    let solved = solve(&*tab, &options)
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
+    watcher.await.expect("watcher should succeed");
     assert_eq!(solved.evidence, Some(Evidence::Cookie));
 }
 
@@ -786,13 +831,16 @@ async fn the_vendors_clearance_cookie_still_counts_beside_a_named_one() {
 async fn a_named_clearance_cookie_lets_a_press_without_it_be_pressed_again_and_then_fail() {
     // Without the name this page cannot show a result: one press, "unverified".
     let tab = tab_with_no_field();
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.evidence, None);
     assert_eq!(tab.presses(), 1);
 
     let tab = tab_with_no_field();
     let options = quick().attempts(2).clearance_cookie("site_ok");
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     match error.kind() {
         ErrorKind::Captcha {
             attempts, reason, ..
@@ -808,9 +856,12 @@ async fn a_named_clearance_cookie_lets_a_press_without_it_be_pressed_again_and_t
 #[tokio::test(start_paused = true)]
 async fn a_named_clearance_cookie_that_was_there_before_the_press_is_not_a_result() {
     let tab = tab_with_no_field();
-    tab.cookies.lock().unwrap().push("site_ok".to_owned());
+    tab.cookies
+        .lock()
+        .expect("acquire mutex lock")
+        .push("site_ok".to_owned());
     let options = quick().attempts(1).clearance_cookie("site_ok");
-    let error = solve(&tab, &options).await.unwrap_err();
+    let error = solve(&tab, &options).await.expect_err("solve should fail");
     assert!(matches!(error.kind(), ErrorKind::Captcha { .. }));
 }
 
@@ -824,9 +875,12 @@ async fn a_page_replaced_by_one_with_no_widget_is_a_result() {
             "pending": false, "epoch": null,
         }),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.evidence, Some(Evidence::Navigated));
 }
 
@@ -845,9 +899,11 @@ async fn a_widget_gone_for_one_reading_only_is_not_yet_a_result() {
             }
         }
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let error = solve(&tab, &quick().attempts(1)).await.unwrap_err();
+    let error = solve(&tab, &quick().attempts(1))
+        .await
+        .expect_err("solve should fail");
     assert!(
         matches!(error.kind(), ErrorKind::Captcha { .. }),
         "{error:?}"
@@ -860,9 +916,12 @@ async fn a_widget_gone_for_two_readings_is_a_result() {
         Ask::Probe => probe_of(widget(), false),
         Ask::Check if events.iter().any(|e| matches!(e, Event::Up(_))) => reading(false, false, 1),
         Ask::Check => reading(false, true, 1),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
-    let solved = solve(&tab, &quick()).await.unwrap().expect("a widget");
+    let solved = solve(&tab, &quick())
+        .await
+        .expect("solve should succeed")
+        .expect("a widget");
     assert_eq!(solved.evidence, Some(Evidence::WidgetGone));
 }
 
@@ -876,11 +935,11 @@ async fn the_slider_is_dragged_with_the_button_held() {
         ),
         Ask::Check => reading(false, true, 0),
         Ask::Marker => json!(events.iter().any(|e| matches!(e, Event::Up(_)))),
-        other => plain(other).unwrap(),
+        other => plain(other).expect("plain should succeed"),
     });
     solve(&tab, &quick().success_marker("window.done"))
         .await
-        .unwrap()
+        .expect("solve should succeed")
         .expect("a widget");
     let events = tab.events();
     let held = events
@@ -989,7 +1048,7 @@ fn a_probe_reads_the_widget_whether_or_not_it_is_in_view() {
 
 #[test]
 fn evidence_is_read_from_a_check_in_order_of_strength() {
-    let mut check = Check::parse(&reading(true, true, 1)).unwrap();
+    let mut check = Check::parse(&reading(true, true, 1)).expect("parse value");
     assert_eq!(evidence_of(&check, Some("doc-1"), 0), Some(Evidence::Token));
     check.filled = false;
     check.success = true;

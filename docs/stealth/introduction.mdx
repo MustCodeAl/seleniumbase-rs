@@ -10,7 +10,7 @@ Websites distinguish automated browsers from people at two boundaries: what a pa
 
 <Visibility for="agents">
 
-Summary for AI exports: Practical guide and overview of bot-detection evasion using `seleniumbase-rs` (Core `sb_cdp`, `DriverMode::Uc`, `undetected::patcher`, `sb_cdp::human::behavior`) and `seleniumbase-rs-stealth` (`identity` fingerprints and specimens, `client` `StealthLayer` levels `minimal`/`balanced`/`strict`, 42-surface `StealthScriptBundle`, `network` `ProxyPool`/`WireFormat`/`MitmProxy`/`http3`, `session` `CdpSession`/`HttpSession`/`HybridSession`).
+Summary for AI exports: Practical guide and overview of bot-detection evasion using `seleniumbase-rs` (Core `sb_cdp`, `DriverMode::Uc`, `undetected::patcher`, `sb_cdp::human::behavior`) and `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`; Layer 1 `identity`: `Fingerprint` front door with `random()`/`generate()`/`from_capture()`/`builder()`, `BrowserBrand`, `Spoof<T>`, `StealthPolicy`, unified `Http3Policy`; Layer 2 `client`: `StealthLayer` with `Default`/`balanced`/`strict`/`minimal`/`From<...>`, unified `with_stealth(impl Into<StealthLayer>)` and `apply_stealth(impl Into<StealthLayer>)`, 42-surface `StealthScriptBundle`, 32-pass `EvasionRegistry`; Layer 3 `network`: `ProxyPool`, unified BoringSSL `WireFormat`/`WireClient` HTTP/1.1+2+3 transport, `MitmProxy` with `QuicMitmPolicy` and `NetworkAccess`, `EphemeralCa`, `StealthPreset`; Layer 4 `session`: progressive-disclosure `StealthSession` with `EscalationMode`, `CdpSession`, `HttpSession`, `HybridSession`).
 
 </Visibility>
 
@@ -76,7 +76,7 @@ Classic headless Chrome leaks `HeadlessChrome` in the User-Agent and reports zer
 
 ### 3. Generate coherent fingerprints and Client Hints
 
-Rotating `User-Agent` strings alone creates contradictions against `navigator.platform`, `Sec-CH-UA`, WebGL vendor/renderer strings, memory/CPU counts, and timezone. Generate a complete coherent persona from one seed — for Chromium, or for any `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`) via `Fingerprint::randomized_for_brand`, `randomized_for_brand_with_major`, or `randomized_opera`:
+Rotating `User-Agent` strings alone creates contradictions against `navigator.platform`, `Sec-CH-UA`, WebGL vendor/renderer strings, memory/CPU counts, and timezone. `Fingerprint` is the single front door for persona creation: call `Fingerprint::random()` for a quick host-OS identity, `Fingerprint::randomized(os, seed)` or `Fingerprint::randomized_for_brand(brand, os, seed)` (`BrowserBrand` also converts via `From<seleniumbase_rs::Browser>`) for seeded builds, `Fingerprint::generate(&options)` for structured constraints, `Fingerprint::from_capture(&probe)` for live browser captures, or `Fingerprint::builder()` for per-field `Spoof<T>` control:
 
 ```rust
 use seleniumbase_rs_stealth::identity::{
@@ -184,7 +184,7 @@ async fn human_search(page: &Page) -> Result<(), seleniumbase_rs_stealth::Seleni
 ### 7. Containerize persistent sessions and align wire TLS when required
 
 - Reuse authenticated state cleanly across isolated runs with the [`browser` plugin](/plugins/builtin/browser), `BrowserPool::acquire()`, or `browser.new_context_with(...)`.
-- When a target enforces JA3/JA4/peetprint, HTTP/2, or HTTP/3 fingerprinting, enable `features = ["network"]` (or `features = ["http3"]`) and combine a Chromium-family browser (or Firefox over WebDriver/`BiDi`) behind `MitmProxy` with `HybridSession` (`CdpSessionBuilder::browser` / `HybridSessionBuilder::browser`, backed by 14 measured profiles across Chrome, Edge, Brave, Opera, Firefox 157, and Safari 26 — see [Stealthy scraping](/stealth/session/overview)).
+- When a target enforces JA3/JA4/peetprint, HTTP/2, or HTTP/3 fingerprinting, enable `features = ["network"]` and start with `StealthSession::start().await?` (or editable `StealthSession::fast()` / `balanced()` / `strict()` presets). Behind the scenes, `StealthSession` coordinates unified HTTP/1.1+2+3 `WireClient` traffic and lazy Chromium or Firefox escalation behind `MitmProxy` (with optional QUIC/HTTP/3 MITM via `QuicMitmPolicy` and 14 measured browser profiles across Chrome, Edge, Brave, Opera, Firefox 157, and Safari 26; see [Stealthy scraping](/stealth/session/overview)).
 
 ---
 
@@ -193,10 +193,10 @@ async fn human_search(page: &Page) -> Result<(), seleniumbase_rs_stealth::Seleni
 | Stack component | Crate / Feature | BoringSSL? | What it provides | Reference |
 |---|---|---|---|---|
 | **Core undetected** | `seleniumbase-rs` (always on) | No | Binary patching (`undetected::patcher`), detached processes, UC mode, `sb_cdp::human`, `StealthOptions` | [Settings](/settings/overview#stealth-and-fingerprint-settings) |
-| **Identity & profiles** | `seleniumbase-rs-stealth` (`default-features = false`) | No | `Fingerprint`, `ProfileFingerprint`, `FingerprintGenerator`, `BayesianSampler`, `Spoof<T>`, `StealthPolicy`, `mimic` | [Stealth API: identity](/stealth/api/identity/overview) |
-| **Browser evasions & client** | `seleniumbase-rs-stealth` (`features = ["client"]`) | No | `StealthLayer`, 42-surface `StealthScriptBundle`, 32 JS providers, `StealthPlan`, engine extension traits | [Stealth API: client](/stealth/api/client/overview) |
-| **Proxies & network wire** | `network-spec` / `network` / `http3` | Only `network` / `http3` | `ProxyPool`, `GeoResolver`, TLS/H2/H3 specs, `WireFormat`, `MitmProxy`, `EphemeralCa` | [Stealth API: network](/stealth/api/network/overview) |
-| **Scraping sessions** | `session` (**default**) | Only with `network` | `CdpSession`, `HttpSession`, `HybridSession`, challenge mitigation, `CookieJar`, `Identity` | [Stealth API: session](/stealth/api/session/overview) |
+| **Identity & profiles** | `seleniumbase-rs-stealth` (`default-features = false`) | No | `Fingerprint` (`random`, `generate`, `from_capture`, `builder`), `BrowserBrand`, `ProfileFingerprint`, `UserAgentInfo::parse`, `Spoof<T>`, `StealthPolicy`, unified `Http3Policy`, `mimic` | [Stealth API: identity](/stealth/api/identity/overview) |
+| **Browser evasions & client** | `seleniumbase-rs-stealth` (`features = ["client"]`) | No | `StealthLayer` (`Default`/`balanced`/`strict`/`minimal`/`From<...>`), unified `with_stealth`/`apply_stealth`, 42-surface `StealthScriptBundle`, 32-pass `EvasionRegistry`, `StealthPlan` | [Stealth API: client](/stealth/api/client/overview) |
+| **Proxies & network wire** | `network-spec` / `network` | Only `network` | `ProxyPool`, `GeoResolver`, TLS/H2/H3 specs, unified BoringSSL `WireFormat`/`WireClient` (HTTP/1.1+2+3), `MitmProxy` (`QuicMitmPolicy`, `NetworkAccess`), `EphemeralCa`, `StealthPreset` | [Stealth API: network](/stealth/api/network/overview) |
+| **Scraping sessions** | `session` (**default**) | Only with `network` | `StealthSession` (`start`/`fast`/`balanced`/`strict`, `EscalationMode`), `CdpSession`, `HttpSession` (`NetworkAccess`), `HybridSession`, challenge detection, `CookieJar`, `Identity` | [Stealth API: session](/stealth/api/session/overview) |
 
 <CodeGroup>
 
@@ -220,22 +220,14 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth" }
 ```
 
-```toml 5. Full stack + TLS/HTTP2 impersonation (BoringSSL)
+```toml 5. Full stack: unified TLS/HTTP2/HTTP3 + QUIC MITM + StealthSession (BoringSSL)
 [dependencies]
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
-```
-
-```toml 6. Full stack + HTTP/3 via sbrs-h3d (BoringSSL)
-[dependencies]
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["http3"] }
+seleniumbase-rs-stealth = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
 ```
 
 </CodeGroup>
 
-`seleniumbase-rs-stealth` re-exports all of `seleniumbase_rs` alongside
-`prelude`, `identity`, `client`, `network`, and `session`. Add it as your single
-dependency (or match its git URL / use a `.cargo/config.toml` `[patch]` if you
-also depend on `seleniumbase-rs` directly so types align).
+`seleniumbase-rs-stealth` (`v0.20.0`) re-exports `seleniumbase_rs` alongside curated `prelude::*` (everyday types), `advanced::*` (low-level specs, MITM, providers, and session plumbing), and the four layers (`identity`, `client`, `network`, `session`). Add it as your single dependency, or align revisions with `.cargo/config.toml` `[patch]` if you also depend on `seleniumbase-rs` directly.
 
 ## Topic guide
 
@@ -254,7 +246,7 @@ also depend on `seleniumbase-rs` directly so types align).
 
 <Warning>
 
-* Identity and client masking alone do not alter the OS-level TLS or HTTP/2 handshake; enable `network` or `http3` for wire-level impersonation ([Stealthy scraping](/stealth/session/overview)).
+* Identity and client masking alone do not alter the OS-level TLS, HTTP/2, or HTTP/3 handshake; enable `features = ["network"]` for wire-level impersonation and `StealthSession` ([Stealthy scraping](/stealth/session/overview)).
 * Dimensions such as WebGL vendor/renderer, canvas/audio noise, media devices, fonts, and battery remain JavaScript-based even with `native_spoofing(true)`.
 * Chromium source patching is never performed; binary patchers (`undetected::patcher`) only replace equal-length byte markers inside existing binaries.
 

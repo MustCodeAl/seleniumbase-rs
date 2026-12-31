@@ -6,13 +6,13 @@ description: "How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHe
 
 <Visibility for="agents">
 
-Summary for AI exports (Network patching and wire-level impersonation): How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs. Topics covered: Why JavaScript spoofing is not enough; Ground truth from measured browsers; The three wire layers; Loopback MitM interception (`MitmProxy`); Browser vs direct wire handoff (`HybridSession`); Where to go next. Key APIs/items on this page: `ClientHello`, `CdpSession`, `HttpSession`, `HybridSession`, `network::spec`, `WINDOW_UPDATE`, `WireFormat`, `network::wire`. Conceptual reference for `seleniumbase-rs` v0.18.3 (explains underlying web/browser/network mechanics and maps them to `BaseCase` WebDriver, `sb_cdp` Pure CDP, `firefox_bidi`, `seleniumbase-rs-stealth`, and `seleniumbase-rs-plugins`). When turning these concepts into Rust code, import via `use seleniumbase_rs::prelude::*;`, drop `get_*` prefixes, keep builders/sub-handles sync, and await browser/network calls with `.await?`.
+Summary for AI exports (Network patching and wire-level impersonation): How seleniumbase-rs and seleniumbase-rs-stealth shape TLS ClientHello, HTTP/2 frames, HTTP/3/QUIC parameters, header ordering, and loopback MITM interception so network fingerprints agree with browser JavaScript APIs. Topics covered: Why JavaScript spoofing is not enough; Ground truth from measured browsers; Layered client transport pipeline; Loopback MITM interception (`MitmProxy`); Browser vs direct wire handoff (`StealthSession` and `HybridSession`); Where to go next. Key APIs/items on this page: `ClientHello`, `WireFormat`, `WireClient`, `MitmProxy`, `EphemeralCa`, `QuicMitmPolicy`, `NetworkAccess`, `Http3Policy`, `StealthSession`, `CdpSession`, `HttpSession`, `HybridSession`, `network::spec`, `WINDOW_UPDATE`, `network::wire`. Conceptual reference for `seleniumbase-rs` and `seleniumbase-rs-stealth` v0.20.0. When turning these concepts into Rust code, import via `use seleniumbase_rs_stealth::prelude::*;`, drop `get_*` prefixes, keep builders sync, and await browser/network calls with `.await?`.
 
 </Visibility>
 
 <Info>
 
-**In short:** JavaScript stealth (`navigator`, Canvas, WebGL) operates *after* the TLS handshake and HTTP headers have already been exchanged. Anti-bot gateways inspect **TCP/IP metadata, TLS `ClientHello` extensions, HTTP/2 SETTINGS/PRIORITY frames, HTTP/3 QUIC transport parameters, and header ordering** at the socket before HTML is ever sent. In the `seleniumbase-rs-stealth` companion crate, the `network` (`spec`, `wire`, `mitm`, `http3`) and `session` (`CdpSession`, `HttpSession`, `HybridSession`) layers close that gap at both the direct HTTP client layer and a loopback MitM proxy for Chromium.
+**In short:** JavaScript stealth (`navigator`, Canvas, WebGL) runs *after* the TLS handshake and HTTP headers have already crossed the wire. Anti-bot gateways inspect **TCP/IP metadata, TLS `ClientHello` extensions, HTTP/2 SETTINGS/PRIORITY frames, HTTP/3 QUIC transport parameters, and header ordering** at the socket before sending any HTML. In `seleniumbase-rs-stealth` (`v0.20.0`), the `network` (`spec`, `wire`, `mitm`, `policy`) and `session` (`StealthSession`, `CdpSession`, `HttpSession`, `HybridSession`) layers align those wire signals across both the direct `WireClient` transport and a loopback `MitmProxy` for Chromium and Firefox.
 
 </Info>
 
@@ -61,75 +61,83 @@ Wire impersonation starts from **empirical captures** rather than guessed defaul
 
 <Warning>
 
-**Fail-closed fidelity:** BoringSSL and `wreq` cannot emit arbitrary combinations of extensions or malformed SETTINGS (such as `trust_anchors`, ML-DSA signature algorithms not yet in the pinned BoringSSL, or omitted HTTP/2 initial window sizes). Rather than silently sending an approximate fingerprint, `WireFormatBuilder` refuses unrepresentable inputs upfront with a typed `WireFormatError` before any network connection opens.
+**Fail-closed fidelity:** BoringSSL and the HTTP/2 framing layer cannot emit arbitrary combinations of extensions or malformed SETTINGS (such as `trust_anchors`, unsupported signature algorithms, or standalone RFC 7540 `PRIORITY` frames). Rather than silently sending an approximate fingerprint, `WireFormatBuilder` and `convert::check_emittable` refuse unrepresentable inputs upfront with a typed `WireFormatError` before opening any socket.
 
 </Warning>
 
-## The three wire layers
+## Layered client transport pipeline (`WireClient`)
 
-### 1. TLS handshake shaping (`TlsSpec` & BoringSSL)
+`WireFormat::client_builder()` assembles a single layered transport pipeline inside `WireClient` so DNS policy enforcement, egress proxy dialing, TLS handshake shaping, HTTP/2 frame sequencing, and HTTP/3 QUIC transport selection run in one in-process path:
 
-On every TLS 1.2 / 1.3 handshake, the stack aligns:
+### 1. BoringSSL TLS handshake shaping (`TlsSpec`)
 
-- **Cipher suite list & order** including TLS 1.3 suites and GREASE values (RFC 8701).
-- **TLS extension table** including `server_name`, `extended_master_secret`, `renegotiation_info`, `supported_groups`, `ec_point_formats`, `session_ticket`, `application_layer_protocol_negotiation`, `status_request`, `signature_algorithms`, `signed_certificate_timestamp`, `key_share`, `psk_key_exchange_modes`, `supported_versions`, `compress_certificate` (Brotli), `application_settings` (ALPS), and extension shuffling when `permute_extensions(true)` is active.
-- **Fingerprints derived directly from bytes**: JA3, JA4 / `JA4_o` / `JA4_r` / `JA4_ro`, and `peetprint` can both be *parsed* (`Ja3::parse`, `str::parse::<Ja4>()`) and *verified* in local loopback tests (`tests/impersonate_wire.rs`).
+On every TLS 1.2 / 1.3 handshake, `WireClient` compiles the measured `TlsSpec` directly into BoringSSL:
 
-### 2. HTTP/2 frame & header shaping (`H2Spec` & `HeaderSpec`)
+- **Cipher suite list and order**, including TLS 1.3 suites and GREASE values (RFC 8701).
+- **TLS extension order and payload flags**: `server_name`, `extended_master_secret`, `renegotiation_info`, `supported_groups`, `ec_point_formats`, `session_ticket`, ALPN (`h2`, `http/1.1`, `h3`), `status_request`, `signature_algorithms`, `signed_certificate_timestamp`, `key_share`, `psk_key_exchange_modes`, `supported_versions`, `compress_certificate` (Brotli, Zlib, Zstd), `application_settings` (ALPS), ECH GREASE, delegated credentials, and extension permutation when `permute_extensions(true)` is active.
+- **Byte-verified fingerprints**: JA3, JA4 / `JA4_o` / `JA4_r` / `JA4_ro`, and `peetprint` can be parsed (`Ja3::parse`, `str::parse::<Ja4>()`) and verified against loopback captures.
 
-HTTP/2 fingerprinting (popularized by Akamai) checks frame metadata before inspecting cookies or body payloads:
+### 2. HTTP/2 early-frame sequencing and header shaping (`H2Spec` and `HeaderSpec`)
 
-- **`SETTINGS` frame IDs and emission order** (e.g., `HEADER_TABLE_SIZE`, `ENABLE_PUSH`, `MAX_CONCURRENT_STREAMS`, `INITIAL_WINDOW_SIZE`, `MAX_HEADER_LIST_SIZE`, `NO_RFC7540_PRIORITIES`).
-- **Connection-level `WINDOW_UPDATE` increment** and optional `PRIORITY` trees.
-- **Pseudo-header order** (`:method`, `:authority`, `:scheme`, `:path`) vs request headers sorted by request shape (`RequestShape::Document` vs `RequestShape::Fetch`), preserving header casing and `Sec-Fetch-*` semantics.
+HTTP/2 fingerprinting (popularized by Akamai) checks the initial connection preface and frame metadata before inspecting cookies or body payloads:
 
-### 3. HTTP/3 and QUIC (`H3Spec`)
+- **`SETTINGS` frame IDs and emission order** (`HEADER_TABLE_SIZE`, `ENABLE_PUSH`, `MAX_CONCURRENT_STREAMS`, `INITIAL_WINDOW_SIZE`, `MAX_HEADER_LIST_SIZE`, `NO_RFC7540_PRIORITIES`).
+- **Connection-level `WINDOW_UPDATE` increment** and stream `PRIORITY` metadata.
+- **Pseudo-header order** (`:method`, `:authority`, `:scheme`, `:path`) and request headers ordered by request shape (`RequestShape::Document` vs `RequestShape::Fetch`), preserving header casing and `Sec-Fetch-*` values.
 
-Modern CDNs negotiate HTTP/3 over UDP (`Alt-Svc: h3=":443"`), exposing two additional passive vectors:
+### 3. Unified HTTP/3 and QUIC transport selection (`Http3Policy` and `H3Spec`)
 
-- **QUIC transport parameters in wire order** (`max_idle_timeout`, `initial_max_data`, `initial_max_stream_data_*`, `active_connection_id_limit`, etc.).
-- **HTTP/3 `SETTINGS` frame entries** (`QPACK_MAX_TABLE_CAPACITY`, `MAX_FIELD_SECTION_SIZE`, `QPACK_BLOCKED_STREAMS`, `ENABLE_CONNECT_PROTOCOL`, `H3_DATAGRAM`) alongside pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), driven via `Http3Client` (`WireProtocol::Http3`).
+`WireClient` carries HTTP/1.1, HTTP/2, and HTTP/3 in one client controlled by `Http3Policy`:
 
-## Loopback MitM interception (`MitmProxy`)
+- **`Http3Policy::Auto` (default):** discovers HTTP/3 via `Alt-Svc` and DNS `HTTPS` records and falls back to HTTP/2 over TCP on transport failure.
+- **`Http3Policy::Prefer`:** tries HTTP/3 eagerly when eligible, falling back to HTTP/2 on UDP failure.
+- **`Http3Policy::Force`:** dials QUIC only and returns a typed error when HTTP/3 cannot be used.
+- **`Http3Policy::Disabled`:** stays strictly on TCP (HTTP/2 or HTTP/1.1).
 
-When driving a real Chromium instance whose system TLS or proxy headers need rewriting, or when bridging traffic across egress proxies, `network::mitm` runs an **in-process loopback proxy**:
+The `H3Spec` table records QUIC transport parameters (`max_idle_timeout`, `initial_max_data`, `initial_max_stream_data_*`, `active_connection_id_limit`), HTTP/3 control-stream `SETTINGS` (`QPACK_MAX_TABLE_CAPACITY`, `MAX_FIELD_SECTION_SIZE`, `QPACK_BLOCKED_STREAMS`, `ENABLE_CONNECT_PROTOCOL`, `H3_DATAGRAM`), and pseudo-header order (`:method`, `:authority`, `:scheme`, `:path`).
+
+## Loopback MITM proxy pipeline (`MitmProxy`)
+
+When driving a real Chromium or Firefox instance whose wire fingerprint must match the HTTP leg, `network::mitm` runs an **in-process loopback proxy** backed by a layered server pipeline:
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontSize": "13px", "actorBkg": "#FFFFFF", "actorBorder": "#C53A23", "actorTextColor": "#0F172A", "actorLineColor": "#64748B", "signalColor": "#334155", "signalTextColor": "#0F172A", "labelBoxBkgColor": "#FFF7ED", "labelBoxBorderColor": "#C53A23", "labelTextColor": "#7C2D12", "noteBkgColor": "#FFFBEB", "noteBorderColor": "#D97706", "noteTextColor": "#78350F", "sequenceNumberColor": "#FFFFFF"}}}%%
 sequenceDiagram
     autonumber
     box rgb(239, 246, 255) Browser
-        participant Chrome as Chromium Browser
+        participant Chrome as Chromium or Firefox
     end
     box rgb(255, 247, 237) Stealth Wire Proxy
-        participant MitM as Loopback MitM Proxy
+        participant MitM as Loopback MITM Proxy
     end
     box rgb(240, 253, 250) Remote Egress
         participant Upstream as Upstream Proxy or Target Origin
     end
     rect rgb(248, 250, 252)
-        Chrome->>MitM: HTTP CONNECT example.com:443
-        MitM-->>Chrome: 200 Connection Established
-        Note over Chrome,MitM: Local EphemeralCa mints short-lived leaf cert for example.com
-        Chrome->>MitM: TLS + HTTP request inside tunnel
-        Note over MitM: Re-frames headers and TLS ClientHello per WireFormat + Egress route
-        MitM->>Upstream: Shaped TLS ClientHello + HTTP/2 or HTTP/3 request
-        Upstream-->>MitM: HTTP Response + Set-Cookie
+        Chrome->>MitM: HTTP CONNECT example.com:443 (or QUIC Initial)
+        MitM-->>Chrome: 200 Connection Established (Proxy-Auth verified)
+        Note over Chrome,MitM: Peek-ahead ClientHello inspection + on-demand EphemeralCa leaf cert
+        Chrome->>MitM: TLS + HTTP/1.1, HTTP/2, WebSocket, or HTTP/3 request
+        Note over MitM: DNS-level NetworkAccess check + WireFormat TLS/H2/H3 shaping
+        MitM->>Upstream: Shaped ClientHello + HTTP/1.1, HTTP/2, WebSocket, or HTTP/3
+        Upstream-->>MitM: Response + Set-Cookie
         MitM-->>Chrome: Response forwarded, Set-Cookie synced to CookieJar
     end
 ```
 
-- **Zero persistent trust store mutation**: `EphemeralCa::generate()` holds the signing key strictly in memory for the run, and `MitmProxy::configure_launch(LaunchOptions)` attaches `--proxy-server` plus `--ignore-certificate-errors-spki-list` hashed strictly for the ephemeral root SPKI (never blanket certificate disabling).
-- **DNS leak safety**: hostnames travel through the proxy tunnel rather than resolving on the local OS DNS stack when combined with `ProxyRoute` SOCKS5/HTTP routing.
-- **Strict secret redaction**: `ProxyRoute` credentials (`username`/`password`) are masked via `RedactedUrl` and `Secret`, preventing accidental leaks in `EventSink` logs, `TracingEventSink`, or persisted `JsonLedger` state.
+- **Peek-ahead TLS inspection and on-demand leaf minting:** `MitmProxy` peeks the incoming `ClientHello` to read SNI and ALPN before completing the browser-side handshake, then mints a short-lived per-host leaf certificate from `EphemeralCa` in memory. The root key never touches disk; Chromium trusts it via `--ignore-certificate-errors-spki-list` pinned strictly to the ephemeral SPKI hash, and Firefox trusts it via a temporary `FirefoxMitmPolicy`.
+- **DNS-level SSRF enforcement (`NetworkAccess`):** Both TCP and QUIC upstream connectors run through a custom DNS resolver enforcing `NetworkAccess::PublicOnly` by default (blocking `localhost`, loopback, RFC 1918 private ranges, link-local, CGNAT, and cloud metadata IPs). Callers opt into `NetworkAccess::AllowPrivate` or `NetworkAccess::AllowList(hosts)` for local staging or test fixtures.
+- **Full protocol relay:** Forwards HTTP/1.1, HTTP/2, WebSocket (`ws://` and `wss://`, with `wss://` reusing the measured WebSocket TLS spec), and optional QUIC/HTTP/3 MITM interception controlled by `QuicMitmPolicy` (`Auto`, `Required`, `Disabled`). When QUIC MITM is inactive, `MitmProxy::launch_args()` adds `--disable-quic` so browser traffic stays inside the proxy.
+- **Graceful connection drain and hot-swap:** Active TCP, WebSocket, and QUIC tasks run inside a bounded drain scope (`MitmProxy::shutdown(grace)`). `swap_proxy` and `swap_wire_format` replace the upstream egress or wire profile atomically without dropping active browser connections.
+- **Strict secret redaction:** `ProxyRoute` credentials (`username` and `password`) are masked via `RedactedUrl` and `Secret`, keeping them out of `Debug`, `EventSink` logs, and persisted `JsonLedger` state.
 
-## Browser vs direct wire handoff (`HybridSession`)
+## Browser vs direct wire handoff (`StealthSession` and `HybridSession`)
 
-A single `Identity` binds a browser `Fingerprint` (JS/CDP persona) with its matching `WireMeasurementRef` / `WireFormat`:
+A single `Identity` binds a browser `Fingerprint` (JS/CDP persona) with its matching `WireMeasurementRef` and `WireFormat`. `StealthSession` exposes this architecture through three progressive tiers (`StealthSession::start()`, editable `fast()`/`balanced()`/`strict()` presets, and surgical component injection), backed internally by `HybridSession`:
 
-1. **`CdpSession`** solves initial JavaScript challenges or logins in headless/headed Chromium while recording `SiteRecord` outcomes and challenge classifications (`ChallengeKind`, `ProtectionVendor`) in an `InMemoryLedger` or `JsonLedger`.
-2. **`CookieJar` sync** extracts verified session cookies (`cf_clearance`, session tokens) into `HttpSession` / `HybridSession`.
-3. **Wire follow-ups** replay subsequent fetches through `HttpSession` using the exact TLS, ALPN, HTTP/2 / HTTP/3, `User-Agent`, and `Sec-CH-UA` headers of the same browser persona, with automatic `EscalationPolicy` fallback back to the browser if a route requires JS execution.
+1. **`HttpSession`** sends direct `WireClient` requests over HTTP/1.1, HTTP/2, or HTTP/3 using the exact measured TLS, framing, `User-Agent`, and `Sec-CH-UA` headers of the persona.
+2. **Automatic escalation (`EscalationMode::Auto`)** lazily launches `MitmProxy` and a real browser leg (`CdpSession` for Chromium or WebDriver BiDi for Firefox) only when a site serves a JavaScript challenge or requires clearance refresh.
+3. **`CookieJar` sync** copies earned clearance cookies (`cf_clearance`, session tokens) back into `Identity` and demotes subsequent fetches back to `HttpSession` through the same egress.
 
 ## Where to go next
 
@@ -144,11 +152,11 @@ A single `Identity` binds a browser `Fingerprint` (JS/CDP persona) with its matc
 </Card>
 
 <Card title="HTTP/3 and QUIC" icon="bolt" color="#199f43" href="/stealth/advanced/network/http3">
-  Configure `H3Spec`, `Http3Client`, and `WireProtocol::Http3` profiles.
+  Configure `Http3Policy`, `QuicMitmPolicy`, `H3Spec`, and `WireProtocol::Http3`.
 </Card>
 
 <Card title="Advanced stealthy scraping" icon="spider" color="#d47628" href="/stealth/advanced/session/overview">
-  Coordinate browser solves and direct HTTP fetches under `HybridSession`.
+  Coordinate browser solves and direct HTTP fetches under `StealthSession` and `HybridSession`.
 </Card>
 
 </Columns>

@@ -157,7 +157,9 @@ fn a_page_that_is_not_one_is_refused_with_pythons_words() {
 
     for url in ["", "   ", "/tmp/page.html", "ftp://example.com"] {
         assert_eq!(
-            form_with(url).record(dir.path()).unwrap_err(),
+            form_with(url)
+                .record(dir.path())
+                .expect_err("record should fail"),
             INVALID_URL,
             "{url:?}"
         );
@@ -177,14 +179,17 @@ fn a_file_name_mkrec_would_refuse_is_refused_first() {
         form.file = typed(name);
 
         assert_eq!(
-            form.record(dir.path()).unwrap_err(),
+            form.record(dir.path()).expect_err("record should fail"),
             format!("Invalid filename: {message}"),
             "{name}"
         );
     }
     let mut form = form_with("example.com");
     form.file = typed("  tests/login.rs  ");
-    assert_eq!(args(form.record(dir.path()).unwrap())[1], "tests/login.rs");
+    assert_eq!(
+        args(form.record(dir.path()).expect("record entry"))[1],
+        "tests/login.rs"
+    );
 }
 
 #[test]
@@ -195,7 +200,7 @@ fn an_existing_file_needs_overwrite() {
 
     assert!(form.record(dir.path()).is_ok(), "overwrite is ticked");
     form.overwrite = false;
-    let message = form.record(dir.path()).unwrap_err();
+    let message = form.record(dir.path()).expect_err("record should fail");
     assert!(message.contains("already exists"), "{message}");
     assert!(message.contains("Overwrite"), "{message}");
 }
@@ -207,7 +212,10 @@ fn edge_has_no_stealth_mode() {
     form.browser = BrowserChoice::Edge;
     form.uc = true;
 
-    assert_eq!(form.record(dir.path()).unwrap_err(), EDGE_WITH_UC);
+    assert_eq!(
+        form.record(dir.path()).expect_err("record should fail"),
+        EDGE_WITH_UC
+    );
     form.uc = false;
     assert!(form.record(dir.path()).is_ok());
 
@@ -235,13 +243,13 @@ fn run_starts_the_test_cargo_knows_by_its_file() {
         form.run(dir.path())
     };
 
-    let test = job(run("tests/login.rs", &|_| {}).unwrap());
+    let test = job(run("tests/login.rs", &|_| {}).expect("run operation"));
     assert_eq!(test.args, ["test", "--test", "login"]);
     assert_eq!(test.program, Program::Cargo);
     assert_eq!(test.env, [("SB_BROWSER", "chrome")]);
     assert_eq!(test.line(), "SB_BROWSER=chrome cargo test --test login");
 
-    let example = job(run("examples/tour.rs", &|_| {}).unwrap());
+    let example = job(run("examples/tour.rs", &|_| {}).expect("run operation"));
     assert_eq!(example.args, ["run", "--example", "tour"]);
 
     let all = job(run("./tests/login.rs", &|f| {
@@ -249,7 +257,7 @@ fn run_starts_the_test_cargo_knows_by_its_file() {
         f.demo = true;
         f.browser = BrowserChoice::Brave;
     })
-    .unwrap());
+    .expect("run operation"));
     assert_eq!(
         all.env,
         [
@@ -260,10 +268,10 @@ fn run_starts_the_test_cargo_knows_by_its_file() {
     );
 
     for file in ["tests/deep/more.rs", "new_recording.rs"] {
-        let message = run(file, &|_| {}).unwrap_err();
+        let message = run(file, &|_| {}).expect_err("run should fail");
         assert!(message.contains("tests/ or in examples/"), "{message}");
     }
-    let message = run("tests/missing.rs", &|_| {}).unwrap_err();
+    let message = run("tests/missing.rs", &|_| {}).expect_err("run should fail");
     assert!(message.contains("does not exist yet"), "{message}");
 }
 
@@ -275,12 +283,12 @@ fn replay_starts_the_recording_named_after_the_file() {
         ..RecorderForm::default()
     };
 
-    let message = form.replay(dir.path()).unwrap_err();
+    let message = form.replay(dir.path()).expect_err("replay should fail");
     assert!(message.contains("recordings/login_rec.json"), "{message}");
     assert!(message.contains("record first"), "{message}");
 
     write(dir.path(), "recordings/login_rec.json");
-    let plain = form.replay(dir.path()).unwrap();
+    let plain = form.replay(dir.path()).expect("replay entry");
     assert_eq!(
         job(plain.clone()).line(),
         "sbrs replay recordings/login_rec.json --headed --browser=chrome"
@@ -290,7 +298,7 @@ fn replay_starts_the_recording_named_after_the_file() {
     form.uc = true;
     form.demo = true;
     assert_eq!(
-        args(form.replay(dir.path()).unwrap()),
+        args(form.replay(dir.path()).expect("replay entry")),
         [
             "replay",
             "recordings/login_rec.json",
@@ -560,20 +568,41 @@ fn the_output_shows_its_end_and_pages_back_and_forward() {
     let rows = app.output_rows();
     assert_eq!(rows, 6, "an 80x24 screen leaves six rows");
 
-    assert_eq!(app.output.visible(rows).last().unwrap(), "line 20");
+    assert_eq!(
+        app.output
+            .visible(rows)
+            .last()
+            .expect("slice should be non-empty"),
+        "line 20"
+    );
     assert_eq!(app.output.visible(rows).len(), 6);
     press(&mut app, Input::PageUp);
-    assert_eq!(app.output.visible(rows).last().unwrap(), "line 15");
+    assert_eq!(
+        app.output
+            .visible(rows)
+            .last()
+            .expect("slice should be non-empty"),
+        "line 15"
+    );
     press(&mut app, Input::PageUp);
     press(&mut app, Input::PageUp);
     press(&mut app, Input::PageUp);
     assert_eq!(
-        app.output.visible(rows).first().unwrap(),
+        app.output
+            .visible(rows)
+            .first()
+            .expect("slice should be non-empty"),
         "line 1",
         "stops at the start"
     );
     press(&mut app, Input::PageDown);
-    assert_eq!(app.output.visible(rows).first().unwrap(), "line 6");
+    assert_eq!(
+        app.output
+            .visible(rows)
+            .first()
+            .expect("slice should be non-empty"),
+        "line 6"
+    );
     for _ in 0..5 {
         press(&mut app, Input::PageDown);
     }
@@ -714,7 +743,7 @@ fn the_cursor_is_in_the_box_with_the_focus_and_hidden_elsewhere() {
     // Inside the form's border (1), after the marker and the label.
     assert_eq!(
         render_cursor(&app, 80, 24),
-        Some((u16::try_from(1 + 2 + 16 + 16).unwrap(), 4))
+        Some((u16::try_from(1 + 2 + 16 + 16).expect("convert value"), 4))
     );
     press(&mut app, Input::Tab);
     type_text(&mut app, "abc");

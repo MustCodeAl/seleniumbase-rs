@@ -269,8 +269,9 @@ impl Translator<'_> {
             }
             "offline" => {
                 let offline = self.boolean(value)?;
+                let method = if offline { "go_offline" } else { "go_online" };
                 Ok(vec![Line::Code(format!(
-                    "page.emulation().offline({offline}).await?;"
+                    "page.emulation().{method}().await?;"
                 ))])
             }
             "permissions" => Ok(vec![Line::Code(self.grant_permissions_line(value, None)?)]),

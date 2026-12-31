@@ -68,7 +68,7 @@ impl Mock {
         let (method, path) = request.split_once(' ').expect("METHOD /path");
         self.seen
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .iter()
             .filter(|seen| seen.method == method && seen.path == path)
             .cloned()
@@ -105,10 +105,10 @@ fn reply(request: &Seen, page: &Mutex<String>) -> Reply {
     let value = match (request.method.as_str(), parts.as_slice()) {
         ("POST", ["url"]) => {
             let url = request.body["url"].as_str().unwrap_or_default();
-            *page.lock().unwrap() = url.to_owned();
+            *page.lock().expect("acquire mutex lock") = url.to_owned();
             Value::Null
         }
-        ("GET", ["url"]) => json!(page.lock().unwrap().clone()),
+        ("GET", ["url"]) => json!(page.lock().expect("acquire mutex lock").clone()),
         ("GET", ["title"]) => json!("Mock Shop"),
         ("GET", ["source"]) => json!("<html><body>Hello World</body></html>"),
         ("GET", ["screenshot"]) => json!(BASE64_STANDARD.encode(b"\x89PNG-from-the-mock")),
@@ -151,7 +151,7 @@ fn answer(mut stream: TcpStream, seen: &Mutex<Vec<Seen>>, page: &Mutex<String>) 
         ("POST", "/timeouts") | ("DELETE", "") => Reply::Value(Value::Null),
         _ => reply(&request, page),
     };
-    seen.lock().unwrap().push(request);
+    seen.lock().expect("acquire mutex lock").push(request);
     let (status, value) = match reply {
         Reply::Value(value) => (200, value),
         Reply::Error(status, code) => (
@@ -212,7 +212,7 @@ fn thread_name() -> String {
 
 fn mock() -> Arc<Mock> {
     let owner = thread_name();
-    let mocks = MOCKS.lock().unwrap();
+    let mocks = MOCKS.lock().expect("acquire mutex lock");
     let (_, mock) = mocks
         .iter()
         .rev()
@@ -228,7 +228,7 @@ async fn sb() -> SbCase {
     let mock = Arc::new(Mock::start());
     MOCKS
         .lock()
-        .unwrap()
+        .expect("acquire mutex lock")
         .push((thread_name(), Arc::clone(&mock)));
     let mut settings = Settings::default();
     settings.session.webdriver_url = Some(mock.url.clone());

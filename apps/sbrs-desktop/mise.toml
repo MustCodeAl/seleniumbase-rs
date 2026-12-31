@@ -3,7 +3,19 @@
 
 [tools]
 rust = "1.101"
+bun = "latest"
 # cargo-tauri (`cargo install tauri-cli --locked` or `cargo binstall tauri-cli`)
+
+[tasks.typecheck]
+description = "Type-check the Tauri Desktop GUI TypeScript frontend (strict)"
+sources = ["tsconfig.json", "src/**/*.ts"]
+run = "bunx tsc --noEmit -p tsconfig.json"
+
+[tasks.build-ui]
+description = "Bundle the Tauri Desktop GUI TypeScript frontend into public/app.js"
+sources = ["src/**/*.ts", "package.json"]
+outputs = ["public/app.js"]
+run = "bun run build-ui"
 
 [tasks.fmt]
 description = "Check Rust formatting for the Tauri Desktop GUI"
@@ -21,23 +33,25 @@ outputs = { auto = true }
 run = "cargo clippy --all-targets -- -D warnings"
 
 [tasks.test]
-description = "Run unit tests for discovery and runner"
+description = "Run unit tests for discovery, runner, step_runner, and ts_runner"
 dir = "src-tauri"
-env = { CARGO_INCREMENTAL = "0" }
+env = { CARGO_INCREMENTAL = "0", MBX_SCHEDULER_TESTS = "1" }
 sources = ["Cargo.toml", "Cargo.lock", "src/**/*.rs", "build.rs"]
 outputs = { auto = true }
-run = "cargo test"
+run = "cargo nextest run --no-fail-fast"
 
 [tasks.check]
-description = "Run formatting, clippy, and unit tests for the Desktop GUI"
-depends = ["fmt", "lint", "test"]
+description = "Run TypeScript typecheck, UI build, Rust formatting, clippy, and unit tests for the Desktop GUI"
+depends = ["typecheck", "build-ui", "fmt", "lint", "test"]
 
 [tasks.dev]
-description = "Launch SeleniumBase Commander Desktop in development mode (via cargo-tauri)"
+description = "Build frontend and launch SeleniumBase Commander Desktop in development mode"
+depends = ["build-ui"]
 run = "cargo tauri dev"
 
 [tasks.build]
-description = "Build SeleniumBase Commander Desktop release bundle (via cargo-tauri)"
-sources = ["src/**/*", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/tauri.conf.json", "src-tauri/src/**/*.rs", "src-tauri/build.rs"]
+description = "Bundle TypeScript frontend and build SeleniumBase Commander Desktop release bundle"
+depends = ["build-ui"]
+sources = ["public/**/*", "src/**/*.ts", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/tauri.conf.json", "src-tauri/src/**/*.rs", "src-tauri/build.rs"]
 outputs = { auto = true }
 run = "cargo tauri build"

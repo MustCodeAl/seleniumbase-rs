@@ -36,6 +36,7 @@ pub enum Output {
 }
 
 impl Output {
+    #[cfg(test)]
     pub(crate) fn render(&self) -> String {
         match self {
             Self::Text(text) | Self::Structured { text, .. } | Self::Json(Value::String(text)) => {
@@ -47,19 +48,21 @@ impl Output {
         }
     }
 
-    /// The structured content of the result: the value of a
-    /// [`Json`](Self::Json) output that is an object.
-    ///
-    /// MCP's `structuredContent` is a JSON object, so a list, a string or a
-    /// number has none and travels as text only.
-    pub(crate) fn structured(&self) -> Option<&Value> {
+    /// Consumes this output into its rendered text and optional structured JSON
+    /// object without cloning the underlying `Value` tree.
+    pub(crate) fn into_rendered_and_structured(self) -> (String, Option<Value>) {
         match self {
-            Self::Json(value @ Value::Object(_))
-            | Self::Structured {
-                data: value @ Value::Object(_),
-                ..
-            } => Some(value),
-            Self::Json(_) | Self::Text(_) | Self::Structured { .. } => None,
+            Self::Text(text) | Self::Json(Value::String(text)) => (text, None),
+            Self::Json(value) => {
+                let text =
+                    serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
+                let structured = value.is_object().then_some(value);
+                (text, structured)
+            }
+            Self::Structured { text, data } => {
+                let structured = data.is_object().then_some(data);
+                (text, structured)
+            }
         }
     }
 
@@ -521,25 +524,37 @@ mod tests {
             a.str("n"),
             Err(ToolError::InvalidArgument { name, .. }) if name == "n"
         ));
-        assert_eq!(args(json!({ "s": "x" })).str("s").unwrap(), "x");
+        assert_eq!(
+            args(json!({ "s": "x" }))
+                .str("s")
+                .expect("str should succeed"),
+            "x"
+        );
     }
 
     #[test]
     fn null_counts_as_absent_so_clients_may_send_it_for_unset_options() {
         let a = args(json!({ "s": null, "b": null }));
-        assert_eq!(a.opt_str("s").unwrap(), None);
-        assert_eq!(a.opt_bool("b").unwrap(), None);
-        assert_eq!(a.str_or("s", "fallback").unwrap(), "fallback");
+        assert_eq!(a.opt_str("s").expect("opt str should succeed"), None);
+        assert_eq!(a.opt_bool("b").expect("opt bool should succeed"), None);
+        assert_eq!(
+            a.str_or("s", "fallback").expect("str or should succeed"),
+            "fallback"
+        );
     }
 
     #[test]
     fn seconds_accept_fractions_and_reject_negative_huge_and_non_numbers() {
         assert_eq!(
-            args(json!({ "t": 0.5 })).seconds_or("t", 9.0).unwrap(),
+            args(json!({ "t": 0.5 }))
+                .seconds_or("t", 9.0)
+                .expect("seconds or should succeed"),
             Duration::from_millis(500)
         );
         assert_eq!(
-            args(json!({})).seconds_or("t", 2.0).unwrap(),
+            args(json!({}))
+                .seconds_or("t", 2.0)
+                .expect("seconds or should succeed"),
             Duration::from_secs(2)
         );
         for bad in [
@@ -565,8 +580,18 @@ mod tests {
 
     #[test]
     fn whole_numbers_come_from_numbers_or_numeric_strings() {
-        assert_eq!(args(json!({ "n": 4 })).opt_i64("n").unwrap(), Some(4));
-        assert_eq!(args(json!({ "n": " 7 " })).opt_i64("n").unwrap(), Some(7));
+        assert_eq!(
+            args(json!({ "n": 4 }))
+                .opt_i64("n")
+                .expect("opt i64 should succeed"),
+            Some(4)
+        );
+        assert_eq!(
+            args(json!({ "n": " 7 " }))
+                .opt_i64("n")
+                .expect("opt i64 should succeed"),
+            Some(7)
+        );
         assert!(args(json!({ "n": "seven" })).opt_i64("n").is_err());
         assert!(args(json!({ "n": 1.5 })).opt_i64("n").is_err());
         assert!(
@@ -577,8 +602,18 @@ mod tests {
 
     #[test]
     fn a_scalar_accepts_strings_and_numbers_but_not_structures() {
-        assert_eq!(args(json!({ "v": "2" })).scalar("v").unwrap(), "2");
-        assert_eq!(args(json!({ "v": 2 })).scalar("v").unwrap(), "2");
+        assert_eq!(
+            args(json!({ "v": "2" }))
+                .scalar("v")
+                .expect("scalar should succeed"),
+            "2"
+        );
+        assert_eq!(
+            args(json!({ "v": 2 }))
+                .scalar("v")
+                .expect("scalar should succeed"),
+            "2"
+        );
         assert!(args(json!({ "v": [1] })).scalar("v").is_err());
         assert!(args(json!({})).scalar("v").is_err());
     }
@@ -586,11 +621,19 @@ mod tests {
     #[test]
     fn a_choice_falls_back_to_its_default_and_lists_the_options_on_error() {
         let a = args(json!({ "mode": "b" }));
-        assert_eq!(a.choice("mode", &["a", "b"], "a").unwrap(), "b");
-        assert_eq!(a.choice("other", &["a", "b"], "a").unwrap(), "a");
+        assert_eq!(
+            a.choice("mode", &["a", "b"], "a")
+                .expect("choice should succeed"),
+            "b"
+        );
+        assert_eq!(
+            a.choice("other", &["a", "b"], "a")
+                .expect("choice should succeed"),
+            "a"
+        );
         let error = args(json!({ "mode": "z" }))
             .choice("mode", &["a", "b"], "a")
-            .unwrap_err();
+            .expect_err("choice should fail");
         let message = error.to_string();
         assert!(
             message.contains("mode") && message.contains("a, b") && message.contains('z'),
@@ -606,13 +649,13 @@ mod tests {
                 &["hover", "hover_and_click", "drag_and_drop"],
                 "hover",
             )
-            .unwrap_err()
+            .expect_err("choice should fail")
             .to_string();
         assert!(error.ends_with("did you mean \"hover\"?"), "{error}");
 
         let far = args(json!({ "action": "explode" }))
             .choice("action", &["hover", "drag_and_drop"], "hover")
-            .unwrap_err()
+            .expect_err("choice should fail")
             .to_string();
         assert!(!far.contains("did you mean"), "{far}");
     }
@@ -621,11 +664,19 @@ mod tests {
     fn renaming_moves_a_value_and_leaves_other_arguments_alone() {
         let mut a = args(json!({ "dropdown_selector": "#c", "option": "x" }));
         a.rename("dropdown_selector", "selector");
-        assert_eq!(a.str("selector").unwrap(), "#c");
-        assert!(a.opt_str("dropdown_selector").unwrap().is_none());
-        assert_eq!(a.str("option").unwrap(), "x");
+        assert_eq!(a.str("selector").expect("str should succeed"), "#c");
+        assert!(
+            a.opt_str("dropdown_selector")
+                .expect("opt str should succeed")
+                .is_none()
+        );
+        assert_eq!(a.str("option").expect("str should succeed"), "x");
         a.rename("absent", "anything");
-        assert!(a.opt_str("anything").unwrap().is_none());
+        assert!(
+            a.opt_str("anything")
+                .expect("opt str should succeed")
+                .is_none()
+        );
     }
 
     #[test]

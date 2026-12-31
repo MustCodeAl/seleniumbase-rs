@@ -1,38 +1,43 @@
 ---
 title: "network::mitm"
 sidebarTitle: "MITM proxy"
-description: "MitmProxy: a loopback proxy that replays Chromium or Firefox requests with the measured handshake."
+description: "MitmProxy: a loopback proxy that replays Chromium or Firefox HTTP/1.1, HTTP/2, WebSocket, and optional QUIC/HTTP/3 traffic with the measured handshake."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (network::mitm): MitmProxy: a loopback proxy that replays Chromium or Firefox requests with the measured handshake. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `MitmOptions`; `MitmError`; `MitmStats`; `MitmProxy`; Related. Key APIs/items on this page: `MitmProxy`, `configure_launch`, `BiDi`, `FirefoxMitmPolicy`, `MitmOptions::http3_mode`, `PROXY_USER`, `PRIME_HOST`, `MitmProxy::prime_url`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::mitm): MitmProxy: a loopback proxy that replays Chromium or Firefox HTTP/1.1, HTTP/2, WebSocket, and optional QUIC/HTTP/3 traffic with the measured handshake. Badges/requirements: Experimental, Feature: network. Topics covered: Constants; `MitmOptions`; `MitmError`; `MitmStats`; `MitmProxy`; Related. Key APIs/items on this page: `MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `configure_launch`, `BiDi`, `FirefoxMitmPolicy`, `MitmOptions::network_access`, `MitmOptions::http3`, `MitmOptions::quic_mitm`, `PROXY_USER`, `PRIME_HOST`, `MitmProxy::prime_url`, `MitmProxy::prime_page`, `MitmProxy::quic_addr`, `MitmProxy::is_quic_active`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`MitmProxy` binds on loopback, ends the browser's TLS with a leaf of an in-memory CA, and replays each request through the impersonating client (supporting Chromium-family launches via `configure_launch`, Firefox WebDriver/`BiDi` via `FirefoxMitmPolicy` + `network.continueWithAuth`, and optional upstream HTTP/3 via `MitmOptions::http3_mode`). It requires a random proxy token, refuses destinations it will not intercept, and never tunnels blind.
+`MitmProxy` binds on loopback (`127.0.0.1:0`), terminates the browser's TLS with on-demand per-host leaves from an in-memory `EphemeralCa`, enforces DNS-level `NetworkAccess` rules, and replays HTTP/1.1, HTTP/2, WebSocket (`ws://` and `wss://`), and optional QUIC/HTTP/3 traffic through the impersonating `WireClient`. It supports Chromium-family launches via `configure_launch`, Firefox WebDriver/`BiDi` via `FirefoxMitmPolicy` and `network.continueWithAuth`, upstream HTTP/3 via `MitmOptions::http3`, and loopback QUIC MITM via `MitmOptions::quic_mitm`. Every request requires a random 128-bit proxy token, refuses targets outside `NetworkAccess`, and never tunnels blind.
 
 The guide is [MITM proxy](/stealth/advanced/network/mitm-proxy). The CA is [TLS server](/stealth/api/network/tls-server).
 
-<Accordion title="Example: Options for the loopback proxy" icon="code">
+<Accordion title="Example: Configure MitmOptions with HTTP/3 and QUIC MITM" icon="code">
 
-```rust Options for the loopback proxy
-use seleniumbase_rs_stealth::network::MitmOptions;
+```rust Configure MitmOptions with HTTP/3 and QUIC MITM
+use seleniumbase_rs_stealth::network::{
+    Http3Policy, MitmOptions, NetworkAccess, QuicMitmPolicy,
+};
 
 fn main() {
-    let options = MitmOptions::default();
+    let options = MitmOptions::new()
+        .network_access(NetworkAccess::PublicOnly)
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto);
     let _ = options;
 }
 ```
 
 </Accordion>
 
-## Constants and type aliases
+## Constants
 
 ```rust
-// mitm/mod.rs
+// mitm/mod.rs and mitm/options.rs
 pub const PROXY_USER: &str = "sb";
 pub const PRIME_HOST: &str = "sb-mitm.invalid";
 pub const PROXY_EVERYTHING_ARG: &str = "--proxy-bypass-list=<-loopback>";
@@ -52,24 +57,16 @@ pub const DEFAULT_WEBSOCKET_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 pub const DEFAULT_MAX_WEBSOCKET_BYTES: u64 = 512 * 1024 * 1024;
 ```
 
-
-- `PROXY_USER`: The user name the browser gives the proxy; the proxy's token is the password.
-- `PRIME_HOST`: The host of the proxy's priming page ([`MitmProxy::prime_url`]). Under `.invalid` (RFC 6761), so it never names a real site.
-- `PROXY_EVERYTHING_ARG`: The Chrome switch that removes the implicit bypass of loopback hosts, so `localhost` and `127.0.0.1` go through the proxy as well.
-- `DISABLE_QUIC_ARG`: The Chrome switch that turns QUIC off, so every connection is TCP through the proxy.
-- `DEFAULT_MAX_CONNECTIONS`: How many browser connections are served at once by default.
-- `MAX_CONNECTIONS`: The most browser connections [`MitmOptions::max_connections`] accepts.
-- `DEFAULT_MAX_HEADER_BYTES`: The largest request head (request line and headers) by default, in bytes.
-- `MIN_HEADER_BYTES`: The smallest request-head limit accepted; the HTTP/1 parser needs this much buffer.
-- `MAX_HEADER_BYTES`: The largest request-head limit accepted.
-- `DEFAULT_MAX_HEADERS`: The most header fields in one request by default.
-- `MAX_HEADERS`: The most header fields [`MitmOptions::max_headers`] accepts.
-- `DEFAULT_MAX_BODY_BYTES`: The largest request or response body by default, in bytes. Bodies stream; this only cuts a body that grows past it.
-- `DEFAULT_IDLE_TIMEOUT`: How long a browser connection may wait for its next request by default.
-- `DEFAULT_CONNECT_TIMEOUT`: How long the upstream connection (TCP, egress tunnel and TLS) may take by default.
-- `DEFAULT_READ_TIMEOUT`: How long one upstream read may take by default.
-- `DEFAULT_WEBSOCKET_IDLE_TIMEOUT`: How long a relayed WebSocket may carry no byte in either direction by default.
-- `DEFAULT_MAX_WEBSOCKET_BYTES`: The most bytes a relayed WebSocket carries in each direction by default.
+- `PROXY_USER`: The username the browser sends to the proxy (`"sb"`); the proxy's random 128-bit token is the password.
+- `PRIME_HOST`: Reserved `.invalid` host (RFC 6761) serving the credential-priming page (`MitmProxy::prime_url`).
+- `PROXY_EVERYTHING_ARG`: Chromium switch removing the implicit loopback bypass so `localhost` and `127.0.0.1` traverse the proxy when allowed.
+- `DISABLE_QUIC_ARG`: Chromium switch disabling QUIC when loopback QUIC/HTTP/3 MITM is inactive (`!proxy.is_quic_active()`).
+- `DEFAULT_MAX_CONNECTIONS` / `MAX_CONNECTIONS`: Default (256) and maximum (4096) concurrent browser connections.
+- `DEFAULT_MAX_HEADER_BYTES` / `MIN_HEADER_BYTES` / `MAX_HEADER_BYTES`: Default (64 KiB) and bounds (8 KiB..=1 MiB) for request heads.
+- `DEFAULT_MAX_HEADERS` / `MAX_HEADERS`: Default (128) and maximum (1024) header fields per request.
+- `DEFAULT_MAX_BODY_BYTES`: Default 512 MiB cap for streamed request or response bodies.
+- `DEFAULT_IDLE_TIMEOUT` / `DEFAULT_CONNECT_TIMEOUT` / `DEFAULT_READ_TIMEOUT`: Default browser idle (60 s), upstream connect (30 s), and upstream read (60 s) timeouts.
+- `DEFAULT_WEBSOCKET_IDLE_TIMEOUT` / `DEFAULT_MAX_WEBSOCKET_BYTES`: Default relayed WebSocket idle timeout (300 s) and per-direction byte cap (512 MiB).
 
 ## `MitmOptions`
 
@@ -79,13 +76,14 @@ pub const DEFAULT_MAX_WEBSOCKET_BYTES: u64 = 512 * 1024 * 1024;
 pub struct MitmOptions
 ```
 
-Limits and custom inputs of a [`MitmProxy`].
+Limits, policies, and custom inputs for a `MitmProxy`. Defaults to `NetworkAccess::PublicOnly`, `Http3Policy::Auto`, and `QuicMitmPolicy::Auto`.
 
 ### `MitmOptions` methods
 
 <Badge color="yellow" shape="pill">method</Badge>
 
 ```rust
+pub fn new() -> Self
 pub fn max_connections(mut self, count: usize) -> Self
 pub fn max_header_bytes(mut self, bytes: usize) -> Self
 pub fn max_headers(mut self, count: usize) -> Self
@@ -96,75 +94,59 @@ pub fn connect_timeout(mut self, timeout: Duration) -> Self
 pub fn read_timeout(mut self, timeout: Duration) -> Self
 pub fn websocket_idle_timeout(mut self, timeout: Duration) -> Self
 pub fn max_websocket_bytes(mut self, bytes: u64) -> Self
+pub fn network_access(mut self, access: NetworkAccess) -> Self
+pub fn http3(mut self, policy: Http3Policy) -> Self
+pub fn quic_mitm(mut self, policy: QuicMitmPolicy) -> Self
+pub fn add_upstream_root(mut self, der: Vec<u8>) -> Self
 pub fn trust_upstream_root(mut self, der: impl Into<Vec<u8>>) -> Self
 pub fn resolve(mut self, host: impl Into<String>, addr: SocketAddr) -> Self
-pub fn allow_private_destinations(mut self, allow: bool) -> Self
 pub fn ca(mut self, ca: Arc<EphemeralCa>) -> Self
-#[cfg(feature = "http3")]
-pub fn http3_mode(mut self, mode: Http3Mode) -> Self
-#[cfg(feature = "http3")]
-pub fn http3_alt_svc(mut self, enabled: bool) -> Self
-#[cfg(feature = "http3")]
-pub fn http3_helper(mut self, path: impl Into<PathBuf>) -> Self
-#[cfg(feature = "http3")]
-pub fn http3_cooldown(mut self, cooldown: Duration) -> Self
 ```
 
-
-- `max_connections`: Browser connections served at once, from 1 to [`MAX_CONNECTIONS`]. Clients past it wait in the listen queue until a connection ends.
-- `max_header_bytes`: The largest request head in bytes, from [`MIN_HEADER_BYTES`] to [`MAX_HEADER_BYTES`]. A larger head is answered `431`.
-- `max_headers`: The most header fields in one request, from 1 to [`MAX_HEADERS`].
-- `max_body_bytes`: The largest body in either direction, in bytes, at least 1. A request that announces a larger body is answered `413`; a body that grows past it is cut and its connection closed.
-- `idle_timeout`: How long a browser connection may wait for its next request (and for the head of its first one) before it is closed. Not zero.
-- `handshake_timeout`: How long the browser's TLS handshake may take. Not zero.
-- `connect_timeout`: How long the upstream connection (TCP, egress tunnel, TLS) may take. Not zero.
-- `read_timeout`: How long one upstream read may take. Not zero.
-- `websocket_idle_timeout`: How long a relayed WebSocket may carry no byte in either direction before both of its sides are closed. Not zero. Chrome sends no keep-alive of its own on a WebSocket, so a site that pings less often than this loses its idle connections.
-- `max_websocket_bytes`: The most bytes a relayed WebSocket carries in each direction, at least 1. The read that crosses the limit is not passed on, and both sides are closed; frames are not read, so a single frame larger than the limit ends the connection.
-- `trust_upstream_root`: Trusts a DER root for upstream verification. Once one is added, the upstream client trusts the added roots only, not the built-in web roots: use it for a private site. Verification is never turned off.
-- `resolve`: Makes the upstream client resolve `host` to `addr`. The port of `addr` is ignored: the request's own port is used, as the browser asked for it.
-- `allow_private_destinations`: Lets requests go to loopback, private, link-local, shared (carrier-grade NAT), multicast and reserved addresses, the cloud metadata addresses, and to `localhost`. Off by default.
-- `ca`: Issues the leaves with `ca` instead of a CA made for this proxy alone. The CA's key stays in memory; sharing it shares the pin Chrome trusts.
-- `http3_mode` / `http3_alt_svc` / `http3_cooldown` / `http3_helper` *(`feature = "http3"`)*: Configures upstream HTTP/3 upgrades (`Http3Mode`, default `Disabled`, negative cooldown default `300s`, `sbrs-h3d` helper path) while keeping the browser-to-MITM leg over TCP (`--disable-quic`).
+- `new`: Returns `MitmOptions::default()` (`NetworkAccess::PublicOnly`, `Http3Policy::Auto`, `QuicMitmPolicy::Auto`).
+- `max_connections`: Concurrent browser connections (`1..=MAX_CONNECTIONS`).
+- `max_header_bytes`: Maximum request head size (`MIN_HEADER_BYTES..=MAX_HEADER_BYTES`). Oversize heads receive `431`.
+- `max_headers`: Maximum header fields per request (`1..=MAX_HEADERS`).
+- `max_body_bytes`: Maximum body bytes in either direction (at least 1). Oversize requests receive `413`; oversized streams terminate the connection.
+- `idle_timeout` / `handshake_timeout` / `connect_timeout` / `read_timeout`: Non-zero timeouts for browser keep-alive, browser TLS handshake, upstream dial/TLS, and upstream reads.
+- `websocket_idle_timeout` / `max_websocket_bytes`: Non-zero idle timeout and per-direction byte cap for relayed WebSockets.
+- `network_access`: DNS-level SSRF policy (`NetworkAccess::PublicOnly` default, `NetworkAccess::AllowPrivate`, or `NetworkAccess::AllowList(hosts)`). Blocks loopback, RFC 1918 private, link-local, CGNAT, cloud metadata, and reserved ranges before dialing upstream.
+- `http3`: Upstream HTTP/3 policy (`Http3Policy::Auto` default, `Prefer`, `Force`, or `Disabled`) applied to the upstream `WireClient`.
+- `quic_mitm`: Controls loopback UDP QUIC/HTTP/3 MITM interception (`QuicMitmPolicy::Auto` default, `Required`, or `Disabled`).
+- `add_upstream_root` / `trust_upstream_root`: Trusts a DER root certificate for upstream TLS verification (for local test servers or private origins). Certificate verification is never disabled.
+- `resolve`: Pins `host` to `addr` for upstream connections while keeping TLS SNI set to `host`.
+- `ca`: Reuses an existing `Arc<EphemeralCa>` instead of generating a fresh one per proxy instance.
 
 ## `MitmError`
 
 <Badge color="blue" shape="pill">enum</Badge>
 
 ```rust
+#[non_exhaustive]
 pub enum MitmError {
-    Bind(#[source] io::Error),
+    Bind(#[source] Box<dyn std::error::Error + Send + Sync>),
     Tls(#[from] TlsServerError),
     InvalidOptions(&'static str),
+    Upstream(#[source] Box<dyn std::error::Error + Send + Sync>),
     Random,
-    Upstream(#[from] WireFormatError),
-    Egress(&'static str),
-    Unauthorized,
     BadTarget(&'static str),
-    ForbiddenDestination(&'static str),
-    NotIntercepted(&'static str),
     HostMismatch,
-    MalformedUpgrade(&'static str),
     BodyTooLarge {
-            /// The limit in force.
-            limit: usize,
-        },
+        /// Configured maximum body bytes.
+        limit: usize,
+    },
     VersionMismatch {
-            /// The major version the user agent claims.
-            browser: u32,
-            /// The major version the profile was measured as.
-            measured: u32,
-        },
-    UpstreamRequest {
-            /// The URL, redacted.
-            url: RedactedUrl,
-            /// What failed, in words; never the upstream error's own text.
-            kind: &'static str,
-        },
+        /// Major version reported by the browser.
+        browser: u32,
+        /// Major version of the active wire profile.
+        measured: u32,
+    },
+    MalformedUpgrade(&'static str),
+    NotIntercepted(&'static str),
 }
 ```
 
-Why the proxy could not start, swap its upstream, or serve one request.
+Reports why `MitmProxy` failed to start, rotate its upstream state, or accept a browser request.
 
 ## `MitmStats`
 
@@ -183,17 +165,18 @@ pub struct MitmStats {
 }
 ```
 
-Counts of what the proxy did since it started.
+Traffic counters recorded since `MitmProxy::start`: accepted browser connections, intercepted TLS/WebSocket/QUIC tunnels, `407` rejections, policy refusals, forwarded requests, upstream `502` errors, switched WebSockets, and credential-priming responses.
 
 ## `MitmProxy`
 
 <Badge color="blue" shape="pill">struct</Badge>
 
 ```rust
+#[derive(Clone)]
 pub struct MitmProxy
 ```
 
-A loopback MITM proxy for one Chrome profile.
+Cloneable handle to a running loopback MITM forward proxy. Clones share one listener, upstream `ArcSwap` slot, and graceful-drain scope.
 
 ### `MitmProxy` methods
 
@@ -201,19 +184,25 @@ A loopback MITM proxy for one Chrome profile.
 
 ```rust
 pub async fn start(
-        profile: WireFormat,
-        egress: Option<ProxyRoute>,
-        options: MitmOptions,
-        sink: Arc<dyn EventSink>,
-    ) -> Result<Self, MitmError>
-pub fn prime_url(&self) -> String
-pub fn port(&self) -> u16
+    profile: WireFormat,
+    egress: Option<ProxyRoute>,
+    options: MitmOptions,
+    sink: Arc<dyn EventSink>,
+) -> Result<Self, MitmError>
+pub fn addr(&self) -> SocketAddr
 pub fn local_addr(&self) -> SocketAddr
+pub fn port(&self) -> u16
+pub fn quic_addr(&self) -> Option<SocketAddr>
+pub fn is_quic_active(&self) -> bool
+pub fn ca(&self) -> &EphemeralCa
+pub fn credentials(&self) -> (&str, &str)
 pub fn proxy_url(&self) -> Secret
 pub fn browser_proxy(&self) -> Proxy
+pub fn proxy_route(&self) -> Option<ProxyKey>
+pub fn prime_url(&self) -> String
+pub async fn prime_page(&self, page: &Page) -> Result<(), SeleniumBaseError>
 pub fn launch_args(&self) -> Vec<String>
 pub fn configure_launch(&self, options: LaunchOptions) -> Result<LaunchOptions, SeleniumBaseError>
-pub fn ca(&self) -> &EphemeralCa
 pub fn firefox_mitm_policy(&self) -> Result<FirefoxMitmPolicy, MitmError>
 pub fn configure_firefox_browser_config(&self, config: BrowserConfig) -> BrowserConfig
 #[cfg(feature = "webdriver")]
@@ -225,27 +214,26 @@ pub async fn register_firefox_bidi_auth_intercept(&self, session: &BrowserSessio
 #[cfg(feature = "webdriver")]
 pub async fn handle_bidi_auth_event(&self, session: &BrowserSession, event: &BidiNetworkEvent) -> Result<bool, SeleniumBaseError>
 pub fn stats(&self) -> MitmStats
-pub fn proxy_route(&self) -> Option<ProxyKey>
 pub fn swap_proxy(&self, egress: Option<ProxyRoute>) -> Result<(), MitmError>
 pub fn swap_wire_format(&self, profile: WireFormat) -> Result<(), MitmError>
 pub async fn shutdown(self, grace: Duration)
 ```
 
-
-- `start`: Binds `127.0.0.1` on a port the system picks and starts serving.
-- `prime_url`: The address of the proxy's priming page: `https://` [`PRIME_HOST`] and a path of 128 random bits drawn when the proxy started.
-- `port`: The loopback port the proxy listens on.
-- `local_addr`: The loopback address the proxy listens on; its IP is always `127.0.0.1`.
-- `proxy_url`: `http://sb:&lt;token&gt;@127.0.0.1:&lt;port&gt;`, for a launch or a client that sets its own proxy. It holds the token: pass it on, never print it.
-- `browser_proxy`: The proxy for a browser context (`ContextOptions::proxy`). Its `Debug` hides the token.
-- `launch_args`: The Chrome switches the proxy needs besides `--proxy-server`: the leaf pin (never the CA pin), [`PROXY_EVERYTHING_ARG`] and [`DISABLE_QUIC_ARG`].
-- `configure_launch`: Points a Chromium launch (built `LaunchOptions`) at this proxy: the proxy with its token (answered over `Fetch.authRequired`, never put on the command line), [`MitmProxy::launch_args`], and [`MitmProxy::prime_url`] as the start page, so that the browser holds the proxy's credentials before any WebSocket.
-- `ca` / `firefox_mitm_policy` / `configure_firefox_browser_config` / `register_firefox_bidi_auth_intercept` / `handle_bidi_auth_event` / `answer_bidi_auth` / `bidi_auth_action`: Builds Mozilla Enterprise `FirefoxMitmPolicy` (`policies.json` + PEM cert), configures Firefox `BrowserConfig` (`bidi = true`, `proxy.server`), and answers `BidiNetworkEvent::AuthRequired` via `network.continueWithAuth`.
-- `stats`: The counts so far.
-- `proxy_route`: The proxy requests leave through now, `None` for a direct connection.
-- `swap_proxy`: Sends the next requests through `egress` (or directly with `None`).
-- `swap_wire_format`: Sends the next requests with `profile`'s fingerprint, through the same egress.
-- `shutdown`: Stops accepting, lets requests under way finish for up to `grace`, then aborts what is left. Every clone stops with it.
+- `start`: Binds `127.0.0.1:0` for TCP (and loopback UDP when `QuicMitmPolicy` starts QUIC MITM) and spawns the listener inside a graceful-drain scope.
+- `addr` / `local_addr` / `port`: Bound loopback TCP address (`127.0.0.1:<port>`) and port.
+- `quic_addr` / `is_quic_active`: Bound loopback UDP address and active flag for optional QUIC/HTTP/3 MITM interception.
+- `ca`: Accessor for the backing `EphemeralCa`.
+- `credentials`: Returns `(PROXY_USER, token)` for CDP `Fetch.authRequired` or WebDriver BiDi auth callbacks.
+- `proxy_url`: Secret `http://sb:<token>@127.0.0.1:<port>` URL string; redacted in logs.
+- `browser_proxy`: Parsed CDP `Proxy` handle for `ContextOptions::proxy`.
+- `proxy_route`: Active upstream egress `ProxyKey`, or `None` when exiting directly.
+- `prime_url` / `prime_page`: URL on `PRIME_HOST` and async page navigation helper that caches the proxy credentials inside Chromium before any WebSocket opens.
+- `launch_args`: Returns the Chromium flags required alongside `--proxy-server`: the CA SPKI pin (`ca.spki_launch_arg()`), `PROXY_EVERYTHING_ARG`, and `DISABLE_QUIC_ARG` when `!is_quic_active()`.
+- `configure_launch`: Applies the proxy address, `launch_args()`, and `prime_url()` (preserving any explicit start URL) onto `LaunchOptions`.
+- `firefox_mitm_policy` / `configure_firefox_browser_config` / `bidi_auth_action` / `answer_bidi_auth` / `register_firefox_bidi_auth_intercept` / `handle_bidi_auth_event`: Builds Mozilla Enterprise `FirefoxMitmPolicy` (`policies.json` + PEM cert), configures Firefox `BrowserConfig` (`bidi = true`, `proxy.server`), and answers `BidiNetworkEvent::AuthRequired` via `network.continueWithAuth`.
+- `stats`: Returns a snapshot of `MitmStats`.
+- `swap_proxy` / `swap_wire_format`: Atomically swaps the upstream egress route or `WireFormat` for subsequent requests without restarting the browser.
+- `shutdown`: Stops accepting new connections, drains active connections for up to `grace`, and aborts remaining tasks across all clones.
 
 ## Related
 

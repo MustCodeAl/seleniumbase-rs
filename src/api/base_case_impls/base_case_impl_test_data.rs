@@ -112,7 +112,7 @@ mod test_data_tests {
             var1: Some("x".to_owned()),
             var2: Some("y".to_owned()),
             var3: Some("z".to_owned()),
-            variables: TestData::parse_variables("{'k': 1}").unwrap(),
+            variables: TestData::parse_variables("{'k': 1}").expect("TestData::parse_variables should succeed"),
         });
         assert_eq!(sb.env(), "qa");
         assert_eq!(sb.environment(), "qa");

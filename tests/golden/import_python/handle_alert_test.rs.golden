@@ -11,18 +11,18 @@ async fn handle_alert_test(sb: Sb) -> Result<()> {
     sb.run(async |sb| {
         sb.goto("about:blank").await?;
         sb.execute_script("window.alert(\"ALERT!!!\");").await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert pop up)
+        sb.sleep(std::time::Duration::from_secs_f64(1.0)).await; // Not needed (Lets you see the alert pop up)
         let alert_present = sb.is_alert_present().await?;
         sb.assert_true(alert_present)?;
         sb.accept_alert().await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert go away)
+        sb.sleep(std::time::Duration::from_secs_f64(1.0)).await; // Not needed (Lets you see the alert go away)
         sb.execute_script("window.prompt(\"My Prompt\",\"defaultText\");").await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert pop up)
+        sb.sleep(std::time::Duration::from_secs_f64(1.0)).await; // Not needed (Lets you see the alert pop up)
         let alert = sb.switch_to_alert().await?;
         let text = alert.text().await?;
         sb.assert_equal(text.as_str(), "My Prompt")?; // Not input field
         sb.dismiss_alert().await?;
-        sb.sleep(1.0).await; // Not needed (Lets you see the alert go away)
+        sb.sleep(std::time::Duration::from_secs_f64(1.0)).await; // Not needed (Lets you see the alert go away)
         let alert_present_2 = sb.is_alert_present().await?;
         sb.assert_false(alert_present_2)?;
         if (sb.browser_name() == "safari") && sb.is_reuse_session() {

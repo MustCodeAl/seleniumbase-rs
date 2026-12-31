@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn new_allows_omitted_name_for_default_tui() {
-        let cli = parse(&["sbrs-dev", "plugin", "new"]).unwrap();
+        let cli = parse(&["sbrs-dev", "plugin", "new"]).expect("parse value");
         let DevCommand::Plugin(DevPluginArgs {
             command: DevPluginCommand::New(args),
         }) = cli.command
@@ -273,7 +273,7 @@ mod tests {
             "--headless",
             "--no-tui",
         ])
-        .unwrap();
+        .expect("parse value");
         let DevCommand::Plugin(DevPluginArgs {
             command: DevPluginCommand::New(args),
         }) = cli.command

@@ -429,8 +429,10 @@ mod generator_basecase {
         sb.send_keys("body", "\u{e00c}").await?;
         sb.execute_script("window.scrollTo(0, 400)").await?;
         sb.set_window_size(800, 600).await?;
-        sb.wait_for_element_visible("#done", 10).await?;
-        sb.wait_for_element_present("#done", 10).await?;
+        sb.wait_for_element_visible("#done", std::time::Duration::from_secs(10))
+            .await?;
+        sb.wait_for_element_present("#done", std::time::Duration::from_secs(10))
+            .await?;
         sb.wait_for_ready_state_complete().await?;
         sb.quit().await?;
         Ok(())

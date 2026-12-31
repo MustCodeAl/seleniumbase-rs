@@ -29,12 +29,12 @@ mod tests_conditional_click {
     async fn click_if_visible_looks_once_like_pythons_default() {
         let driver = page(Duration::from_millis(300));
         let mut sb = driver.base_case().await;
-        sb.click_if_visible("#a").await.unwrap();
+        sb.click_if_visible("#a").await.expect("click if visible should succeed");
         assert!(driver.requests("/element/a/click").is_empty());
 
         // Later, when it is displayed, the same call clicks.
         tokio::time::sleep(Duration::from_millis(350)).await;
-        sb.click_if_visible("#a").await.unwrap();
+        sb.click_if_visible("#a").await.expect("click if visible should succeed");
         assert_eq!(driver.requests("/element/a/click").len(), 1);
     }
 
@@ -45,7 +45,7 @@ mod tests_conditional_click {
 
         sb.click_if_visible_with_timeout("#a", Duration::from_secs(3))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
 
         assert_eq!(driver.requests("/element/a/click").len(), 1);
     }
@@ -58,7 +58,7 @@ mod tests_conditional_click {
         let started = Instant::now();
         sb.click_if_visible_with_timeout("#a", Duration::from_millis(120))
             .await
-            .unwrap();
+            .expect("operation should complete before timeout");
 
         assert!(started.elapsed() >= Duration::from_millis(120));
         assert!(driver.requests("/element/a/click").is_empty());
@@ -69,10 +69,10 @@ mod tests_conditional_click {
         // A browser with no locale at all answers `undefined`, which is `null`.
         let driver = MockWebDriver::start(json!({}), |_| Reply::Value(Value::Null));
         let sb = driver.base_case().await;
-        assert_eq!(sb.locale_code().await.unwrap(), "");
-        let script = driver.requests("/execute/sync").last().unwrap().body["script"]
+        assert_eq!(sb.locale_code().await.expect("locale code should succeed"), "");
+        let script = driver.requests("/execute/sync").last().expect("slice should be non-empty").body["script"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .to_owned();
         assert!(
             script.contains("navigator.languages[0]") && !script.contains("en-US"),
@@ -81,7 +81,7 @@ mod tests_conditional_click {
 
         let driver = MockWebDriver::start(json!({}), |_| Reply::Value(json!("de-DE")));
         let sb = driver.base_case().await;
-        assert_eq!(sb.locale_code().await.unwrap(), "de-DE");
+        assert_eq!(sb.locale_code().await.expect("locale code should succeed"), "de-DE");
     }
 }
 
@@ -102,9 +102,9 @@ mod tests_messenger_theme {
     }
 
     fn last_script(driver: &MockWebDriver) -> String {
-        driver.requests("/execute/sync").last().unwrap().body["script"]
+        driver.requests("/execute/sync").last().expect("slice should be non-empty").body["script"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .to_owned()
     }
 
@@ -119,7 +119,7 @@ mod tests_messenger_theme {
             max_messages: 3,
         })
         .await
-        .unwrap();
+        .expect("set messenger theme should succeed");
 
         let script = last_script(&driver);
         assert!(script.starts_with("return "), "{script}");
@@ -144,7 +144,7 @@ mod tests_messenger_theme {
         let driver = page(true);
         let sb = driver.base_case().await;
 
-        sb.set_messenger_theme(MessengerTheme::Air).await.unwrap();
+        sb.set_messenger_theme(MessengerTheme::Air).await.expect("set messenger theme should succeed");
         let script = last_script(&driver);
         assert!(script.contains("\"theme\":\"air\""), "{script}");
         assert!(script.contains("messenger-on-bottom"), "{script}");
@@ -152,7 +152,7 @@ mod tests_messenger_theme {
 
         sb.set_messenger_theme(MessengerLocation::TopCenter)
             .await
-            .unwrap();
+            .expect("set messenger theme should succeed");
         let script = last_script(&driver);
         assert!(script.contains("\"theme\":\"future\""), "{script}");
         assert!(script.contains("messenger-on-top"), "{script}");
@@ -165,7 +165,7 @@ mod tests_messenger_theme {
         let error = sb
             .set_messenger_theme(MessengerSettings::default())
             .await
-            .unwrap_err();
+            .expect_err("set messenger theme should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
@@ -174,7 +174,7 @@ mod tests_messenger_theme {
         let driver = page(true);
         let sb = driver.base_case().await;
 
-        sb.set_messenger_color("#336699").await.unwrap();
+        sb.set_messenger_color("#336699").await.expect("set messenger color should succeed");
         assert!(
             last_script(&driver).contains(".messenger-message { background: #336699 !important; }"),
             "{}",
@@ -232,8 +232,8 @@ mod tests_offset_clicks {
             .iter()
             .map(|action| {
                 (
-                    action["x"].as_f64().unwrap() as i64,
-                    action["y"].as_f64().unwrap() as i64,
+                    action["x"].as_f64().expect("JSON value should be f64") as i64,
+                    action["y"].as_f64().expect("JSON value should be f64") as i64,
                 )
             })
             .collect()
@@ -256,8 +256,8 @@ mod tests_offset_clicks {
         let driver = page(100.0);
         let mut sb = driver.base_case().await;
 
-        sb.click_with_offset("#a", 10, 5).await.unwrap();
-        sb.click_with_offset("#a", 10, 5).center(true).await.unwrap();
+        sb.click_with_offset("#a", 10, 5).await.expect("click with offset should succeed");
+        sb.click_with_offset("#a", 10, 5).center(true).await.expect("center should succeed");
 
         assert_eq!(moved_to(&driver), [(-40, -15), (10, 5)]);
         assert_eq!(pointer_actions(&driver, "pointerDown").len(), 2);
@@ -270,7 +270,7 @@ mod tests_offset_clicks {
 
         sb.double_click_with_offset("#a", 10, 5)
             .await
-            .unwrap();
+            .expect("double click with offset should succeed");
 
         assert_eq!(moved_to(&driver), [(-40, -15)]);
         assert!(pointer_actions(&driver, "pointerDown").len() >= 2);
@@ -280,10 +280,10 @@ mod tests_offset_clicks {
     async fn the_recording_says_where_the_offset_counts_from() {
         let driver = page(100.0);
         let mut sb = driver.base_case().await;
-        sb.click_with_offset("#a", 10, -5).await.unwrap();
-        sb.double_click_with_offset("#a", 1, 2).center(true).await.unwrap();
+        sb.click_with_offset("#a", 10, -5).await.expect("click with offset should succeed");
+        sb.double_click_with_offset("#a", 1, 2).center(true).await.expect("center should succeed");
 
-        let recorded = sb.recorded_actions().unwrap();
+        let recorded = sb.recorded_actions().expect("recorded actions should succeed");
         let offsets: Vec<_> = recorded
             .iter()
             .filter(|action| action.command.name().ends_with("click_with_offset"))

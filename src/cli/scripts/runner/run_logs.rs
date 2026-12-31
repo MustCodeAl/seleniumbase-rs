@@ -213,42 +213,54 @@ mod tests {
 
     fn folder_with_a_file(root: &Path, name: &str) -> PathBuf {
         let folder = root.join(name);
-        std::fs::create_dir_all(folder.join("deep")).unwrap();
-        std::fs::write(folder.join("a.txt"), "a").unwrap();
-        std::fs::write(folder.join("deep/b.txt"), "b").unwrap();
+        std::fs::create_dir_all(folder.join("deep")).expect("create directory");
+        std::fs::write(folder.join("a.txt"), "a").expect("write test file");
+        std::fs::write(folder.join("deep/b.txt"), "b").expect("write test file");
         folder
     }
 
     #[test]
     fn without_archiving_the_contents_go_and_the_folder_stays() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let logs = folder_with_a_file(dir.path(), LATEST_LOGS);
-        let done = reset_logs(dir.path(), OldFiles::Clear, 5).unwrap();
+        let done = reset_logs(dir.path(), OldFiles::Clear, 5).expect("reset logs should succeed");
         assert_eq!(done, Reset::Cleared);
         assert!(logs.is_dir());
-        assert!(std::fs::read_dir(&logs).unwrap().next().is_none());
+        assert!(
+            std::fs::read_dir(&logs)
+                .expect("read directory")
+                .next()
+                .is_none()
+        );
         assert!(!dir.path().join(ARCHIVED_LOGS).exists());
     }
 
     #[test]
     fn archiving_moves_the_folder_and_leaves_an_empty_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let logs = folder_with_a_file(dir.path(), LATEST_LOGS);
-        let done = reset_logs(dir.path(), OldFiles::Archive, 42).unwrap();
+        let done =
+            reset_logs(dir.path(), OldFiles::Archive, 42).expect("reset logs should succeed");
         let archive = dir.path().join("archived_logs/logs_42");
         assert_eq!(done, Reset::Archived(archive.clone()));
         assert!(archive.join("a.txt").is_file());
         assert!(archive.join("deep/b.txt").is_file());
-        assert!(logs.is_dir() && std::fs::read_dir(&logs).unwrap().next().is_none());
+        assert!(
+            logs.is_dir()
+                && std::fs::read_dir(&logs)
+                    .expect("read directory")
+                    .next()
+                    .is_none()
+        );
     }
 
     #[test]
     fn a_second_archive_in_the_same_second_does_not_overwrite_the_first() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         folder_with_a_file(dir.path(), LATEST_LOGS);
-        reset_logs(dir.path(), OldFiles::Archive, 7).unwrap();
+        reset_logs(dir.path(), OldFiles::Archive, 7).expect("reset logs should succeed");
         folder_with_a_file(dir.path(), LATEST_LOGS);
-        let done = reset_logs(dir.path(), OldFiles::Archive, 7).unwrap();
+        let done = reset_logs(dir.path(), OldFiles::Archive, 7).expect("reset logs should succeed");
         assert_eq!(
             done,
             Reset::Archived(dir.path().join("archived_logs/logs_7-1"))
@@ -258,30 +270,34 @@ mod tests {
 
     #[test]
     fn a_missing_or_empty_folder_is_left_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let archive =
-            |dir: &tempfile::TempDir| reset_logs(dir.path(), OldFiles::Archive, 1).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let archive = |dir: &tempfile::TempDir| {
+            reset_logs(dir.path(), OldFiles::Archive, 1).expect("reset logs should succeed")
+        };
         assert_eq!(archive(&dir), Reset::Missing);
         assert!(!dir.path().join(ARCHIVED_LOGS).exists());
-        std::fs::create_dir(dir.path().join(LATEST_LOGS)).unwrap();
+        std::fs::create_dir(dir.path().join(LATEST_LOGS)).expect("create directory");
         assert_eq!(archive(&dir), Reset::Empty);
-        let cleared = reset_logs(dir.path(), OldFiles::Clear, 1).unwrap();
+        let cleared =
+            reset_logs(dir.path(), OldFiles::Clear, 1).expect("reset logs should succeed");
         assert_eq!(cleared, Reset::Empty);
         assert!(!dir.path().join(ARCHIVED_LOGS).exists());
     }
 
     #[test]
     fn downloads_have_their_own_folders() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         folder_with_a_file(dir.path(), DOWNLOADED_FILES);
-        let done = reset_downloads(dir.path(), OldFiles::Archive, 9).unwrap();
+        let done = reset_downloads(dir.path(), OldFiles::Archive, 9)
+            .expect("reset downloads should succeed");
         assert_eq!(
             done,
             Reset::Archived(dir.path().join("archived_files/downloads_9"))
         );
         folder_with_a_file(dir.path(), DOWNLOADED_FILES);
         assert_eq!(
-            reset_downloads(dir.path(), OldFiles::Clear, 9).unwrap(),
+            reset_downloads(dir.path(), OldFiles::Clear, 9)
+                .expect("reset downloads should succeed"),
             Reset::Cleared
         );
     }
@@ -289,23 +305,29 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_link_is_never_followed() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let elsewhere = folder_with_a_file(dir.path(), "elsewhere");
-        std::os::unix::fs::symlink(&elsewhere, dir.path().join(LATEST_LOGS)).unwrap();
-        let done = reset_logs(dir.path(), OldFiles::Clear, 1).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.path().join(LATEST_LOGS))
+            .expect("fs::symlink should succeed");
+        let done = reset_logs(dir.path(), OldFiles::Clear, 1).expect("reset logs should succeed");
         assert_eq!(done, Reset::Missing);
         assert!(elsewhere.join("a.txt").is_file());
 
         // A link inside the folder is removed, not what it names.
         let real = dir.path().join("real");
         let logs = dir.path().join("logs_dir");
-        std::fs::create_dir_all(&real).unwrap();
-        std::fs::write(real.join("keep.txt"), "k").unwrap();
-        std::fs::create_dir_all(&logs).unwrap();
-        std::os::unix::fs::symlink(&real, logs.join("link")).unwrap();
-        empty_folder(&logs).unwrap();
+        std::fs::create_dir_all(&real).expect("create directory");
+        std::fs::write(real.join("keep.txt"), "k").expect("write test file");
+        std::fs::create_dir_all(&logs).expect("create directory");
+        std::os::unix::fs::symlink(&real, logs.join("link")).expect("fs::symlink should succeed");
+        empty_folder(&logs).expect("empty folder should succeed");
         assert!(real.join("keep.txt").is_file());
-        assert!(std::fs::read_dir(&logs).unwrap().next().is_none());
+        assert!(
+            std::fs::read_dir(&logs)
+                .expect("read directory")
+                .next()
+                .is_none()
+        );
     }
 
     #[test]

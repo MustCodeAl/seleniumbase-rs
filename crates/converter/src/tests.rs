@@ -601,18 +601,12 @@ test('user\\'s checkout', async ({ page }) => {
             .text
             .contains(r##"sb.type_text("#email", "a@b.test").await?;"##)
     );
-    assert!(
-        bc_res
-            .output
-            .text
-            .contains(r##"sb.wait_for_element_visible("#done", 10).await?;"##)
-    );
-    assert!(
-        bc_res
-            .output
-            .text
-            .contains(r##"sb.wait_for_element_present("#dom", 10).await?;"##)
-    );
+    assert!(bc_res.output.text.contains(
+        r##"sb.wait_for_element_visible("#done", std::time::Duration::from_secs(10)).await?;"##
+    ));
+    assert!(bc_res.output.text.contains(
+        r##"sb.wait_for_element_present("#dom", std::time::Duration::from_secs(10)).await?;"##
+    ));
 
     let py_script = "\
 from seleniumbase import BaseCase

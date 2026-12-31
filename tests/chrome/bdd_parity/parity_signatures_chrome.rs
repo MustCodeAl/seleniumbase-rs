@@ -97,13 +97,15 @@ async fn js(sb: &BaseCase, script: &str) -> String {
 async fn a_drag_by_an_offset_moves_the_element() {
     let mut sb = case(DRAG_PAGE).await;
 
-    sb.drag_and_drop_with_offset("#box", 40, 20).await.unwrap();
+    sb.drag_and_drop_with_offset("#box", 40, 20)
+        .await
+        .expect("drag and drop with offset should succeed");
 
     assert_eq!(
         js(&sb, "return b.offsetLeft+','+b.offsetTop").await,
         "90,70"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -112,7 +114,10 @@ async fn a_drag_by_an_offset_moves_the_element() {
 async fn the_nth_visible_element_counts_from_one() {
     let mut sb = case(NTH_PAGE).await;
 
-    let error = sb.click_nth_visible_element("button", 0).await.unwrap_err();
+    let error = sb
+        .click_nth_visible_element("button", 0)
+        .await
+        .expect_err("click nth visible element should fail");
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}"
@@ -120,20 +125,25 @@ async fn the_nth_visible_element_counts_from_one() {
     assert_eq!(js(&sb, "return document.title").await, "none");
 
     // The hidden second button does not count.
-    sb.click_nth_visible_element("button", 2).await.unwrap();
+    sb.click_nth_visible_element("button", 2)
+        .await
+        .expect("click nth visible element should succeed");
     assert_eq!(js(&sb, "return document.title").await, "three");
     sb.click_nth_visible_element("button", 1)
         .scroll(false)
         .await
-        .unwrap();
+        .expect("scroll should succeed");
     assert_eq!(js(&sb, "return document.title").await, "one");
 
-    let error = sb.click_nth_visible_element("button", 3).await.unwrap_err();
+    let error = sb
+        .click_nth_visible_element("button", 3)
+        .await
+        .expect_err("click nth visible element should fail");
     assert!(
         matches!(error.kind(), ErrorKind::AssertionFailed(_)),
         "{error:?}"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -142,14 +152,22 @@ async fn the_nth_visible_element_counts_from_one() {
 async fn an_arrow_key_goes_to_an_element_as_often_as_asked() {
     let mut sb = case(KEYS_PAGE).await;
 
-    sb.press_down_arrow().times(3).await.unwrap();
-    sb.press_up_arrow().await.unwrap();
+    sb.press_down_arrow()
+        .times(3)
+        .await
+        .expect("times should succeed");
+    sb.press_up_arrow()
+        .await
+        .expect("press up arrow should succeed");
     sb.press_left_arrow()
         .selector("#field")
         .times(2)
         .await
-        .unwrap();
-    sb.press_right_arrow().times(0).await.unwrap();
+        .expect("times should succeed");
+    sb.press_right_arrow()
+        .times(0)
+        .await
+        .expect("times should succeed");
 
     let title = js(&sb, "return document.title.trim()").await;
     let keys: Vec<&str> = title.trim_end_matches('|').split('|').collect();
@@ -164,7 +182,7 @@ async fn an_arrow_key_goes_to_an_element_as_often_as_asked() {
             "field:ArrowLeft"
         ]
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -172,24 +190,40 @@ async fn an_arrow_key_goes_to_an_element_as_often_as_asked() {
 #[serial_test::serial(chrome)]
 async fn a_scroll_moves_a_percentage_of_the_window_height() {
     let mut sb = case(TALL_PAGE).await;
-    let (_, height) = sb.window_size().await.unwrap();
+    let height = sb
+        .window_size()
+        .await
+        .expect("window size should succeed")
+        .height;
     let height = f64::from(height);
 
-    sb.scroll_down().await.unwrap();
-    let y: f64 = js(&sb, "return window.scrollY").await.parse().unwrap();
+    sb.scroll_down().await.expect("scroll down should succeed");
+    let y: f64 = js(&sb, "return window.scrollY")
+        .await
+        .parse()
+        .expect("parse value");
     assert!(
         (y - height * 0.25).abs() <= 1.0,
         "{y} after 25 percent of {height}"
     );
 
-    sb.scroll_down().amount(50.0).await.unwrap();
-    sb.scroll_up().amount(25.0).await.unwrap();
-    let y: f64 = js(&sb, "return window.scrollY").await.parse().unwrap();
+    sb.scroll_down()
+        .amount(50.0)
+        .await
+        .expect("amount should succeed");
+    sb.scroll_up()
+        .amount(25.0)
+        .await
+        .expect("amount should succeed");
+    let y: f64 = js(&sb, "return window.scrollY")
+        .await
+        .parse()
+        .expect("parse value");
     assert!(
         (y - height * 0.5).abs() <= 1.5,
         "{y} after +25, +50, -25 percent of {height}"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -201,13 +235,15 @@ async fn the_hover_and_click_pair_takes_the_hover_and_the_click_selector() {
     sb.hover_and_double_click(".menu", ".item")
         .timeout(Duration::from_secs(5))
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert_eq!(js(&sb, "return document.title").await, "double");
 
-    sb.open(HOVER_PAGE).await.unwrap();
-    sb.hover_and_js_click(".menu", ".item").await.unwrap();
+    sb.open(HOVER_PAGE).await.expect("open file or resource");
+    sb.hover_and_js_click(".menu", ".item")
+        .await
+        .expect("hover and js click should succeed");
     assert_eq!(js(&sb, "return document.title").await, "clicked");
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -233,12 +269,12 @@ async fn waiting_for_an_attribute_can_ask_for_its_value() {
         .value("yes")
         .timeout(Duration::from_secs(5))
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
     sb.wait_for_attribute_not_present("#t", "data-state")
         .timeout(Duration::from_secs(5))
         .await
-        .unwrap();
-    sb.quit().await.unwrap();
+        .expect("operation should complete before timeout");
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -246,14 +282,32 @@ async fn waiting_for_an_attribute_can_ask_for_its_value() {
 #[serial_test::serial(chrome)]
 async fn a_new_tab_stays_in_the_background_when_switch_to_is_false() {
     let mut sb = case(TALL_PAGE).await;
-    let first = sb.current_window_handle().await.unwrap();
+    let first = sb
+        .current_window_handle()
+        .await
+        .expect("current window handle should succeed");
 
-    sb.open_new_tab().switch_to(false).await.unwrap();
-    assert_eq!(sb.current_window_handle().await.unwrap(), first);
+    sb.open_new_tab()
+        .switch_to(false)
+        .await
+        .expect("switch to should succeed");
+    assert_eq!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first
+    );
 
-    sb.open_new_window().await.unwrap();
-    assert_ne!(sb.current_window_handle().await.unwrap(), first);
-    sb.quit().await.unwrap();
+    sb.open_new_window()
+        .await
+        .expect("open new window should succeed");
+    assert_ne!(
+        sb.current_window_handle()
+            .await
+            .expect("current window handle should succeed"),
+        first
+    );
+    sb.quit().await.expect("quit session");
 }
 
 /// Serves a page at `/` and a small file at `/files/report.csv`, and keeps the
@@ -264,7 +318,7 @@ fn serve(heads: Arc<Mutex<Vec<String>>>) -> String {
         let read = stream.read(&mut buffer).unwrap_or(0);
         let head = String::from_utf8_lossy(&buffer[..read]).into_owned();
         let (kind, body) = if head.starts_with("GET /files/report.csv") {
-            heads.lock().unwrap().push(head);
+            heads.lock().expect("acquire mutex lock").push(head);
             ("text/csv", "id,name\n1,Ada\n")
         } else {
             ("text/html", "<html><body>cookies</body></html>")
@@ -300,17 +354,17 @@ async fn a_cookie_is_added_with_and_without_its_expiry() {
 
     sb.add_cookie(&Cookie::new("k", "v").path("/"))
         .await
-        .unwrap();
+        .expect("add cookie should succeed");
     sb.add_cookie(&Cookie::new("k2", "v2").path("/").expires(4_102_444_800.0))
         .expiry(true)
         .await
-        .unwrap();
+        .expect("expiry should succeed");
     let cookies = js(&sb, "return document.cookie").await;
     assert!(
         cookies.contains("k=v") && cookies.contains("k2=v2"),
         "{cookies}"
     );
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -325,19 +379,24 @@ async fn a_cookie_is_added_and_read_back_the_same_in_both_modes() {
         let mut sb = case_in_mode(mode, &format!("{base}/")).await;
         sb.add_cookie(&Cookie::new("k", "v").path("/").http_only(true))
             .await
-            .unwrap();
+            .expect("add cookie should succeed");
 
         let found = sb
             .cookie("k")
             .await
-            .unwrap()
+            .expect("cookie should succeed")
             .expect("the cookie that was added is found");
         assert_eq!((found.value.as_str(), found.http_only), ("v", true));
-        assert!(sb.cookie("nobody").await.unwrap().is_none());
-        let all = sb.cookies().await.unwrap();
+        assert!(
+            sb.cookie("nobody")
+                .await
+                .expect("cookie should succeed")
+                .is_none()
+        );
+        let all = sb.cookies().await.expect("read cookies");
         assert!(all.contains(&found), "{all:?}");
         seen.push(found);
-        sb.quit().await.unwrap();
+        sb.quit().await.expect("quit session");
     }
     // The fields both engines report read the same in both modes.
     assert_eq!(seen[0].name, seen[1].name);
@@ -361,28 +420,31 @@ async fn download_file_and_save_file_as_fetch_a_url_into_a_folder() {
         .download_file(&url)
         .destination_folder(folder.path())
         .await
-        .unwrap();
+        .expect("destination folder should succeed");
     assert_eq!(saved, folder.path().join("report.csv"));
-    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "id,name\n1,Ada\n");
+    assert_eq!(
+        std::fs::read_to_string(&saved).expect("read file to string"),
+        "id,name\n1,Ada\n"
+    );
 
     let renamed = sb
         .save_file_as(&url, "copy.csv")
         .destination_folder(folder.path().join("nested"))
         .await
-        .unwrap();
+        .expect("destination folder should succeed");
     assert_eq!(renamed, folder.path().join("nested").join("copy.csv"));
     assert_eq!(
-        std::fs::read_to_string(&renamed).unwrap(),
+        std::fs::read_to_string(&renamed).expect("read file to string"),
         "id,name\n1,Ada\n"
     );
 
     // The request carried the browser's own user agent.
-    let heads = heads.lock().unwrap().clone();
+    let heads = heads.lock().expect("acquire mutex lock").clone();
     assert_eq!(heads.len(), 2);
     assert!(
         heads.iter().all(|head| head.contains("Chrome")),
         "{heads:?}"
     );
 
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }

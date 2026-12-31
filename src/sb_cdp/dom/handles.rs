@@ -627,7 +627,21 @@ impl Page {
     /// # Errors
     ///
     /// Returns [`ErrorKind::WaitTimeout`](crate::ErrorKind::WaitTimeout) if none does in time.
-    pub async fn wait_for_any(
+    pub async fn wait_for_any<I, L>(
+        &self,
+        locators: I,
+        state: State,
+    ) -> Result<usize, SeleniumBaseError>
+    where
+        I: IntoIterator<Item = L>,
+        L: std::borrow::Borrow<Locator>,
+    {
+        let items: Vec<L> = locators.into_iter().collect();
+        let refs: Vec<&Locator> = items.iter().map(std::borrow::Borrow::borrow).collect();
+        self.wait_for_any_inner(&refs, state).await
+    }
+
+    async fn wait_for_any_inner(
         &self,
         locators: &[&Locator],
         state: State,
@@ -685,9 +699,9 @@ impl Page {
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if the browser refuses.
     pub async fn intercept(
         &self,
-        rules: Vec<super::intercept::Rule>,
+        rules: impl IntoIterator<Item = super::intercept::Rule>,
     ) -> Result<super::intercept::Interception, SeleniumBaseError> {
-        super::intercept::intercept_page(self.core().clone(), rules).await
+        super::intercept::intercept_page(self.core().clone(), rules.into_iter().collect()).await
     }
 
     /// Attaches a stateful per-URL [`NetworkMock`](super::network_mock::NetworkMock) to this tab.

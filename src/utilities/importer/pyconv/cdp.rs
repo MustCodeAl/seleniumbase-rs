@@ -266,7 +266,7 @@ static CDP_TABLE: &[CdpCall] = &[
     unit(
         &["assert_downloaded_file"],
         &[s("file"), WAIT_TIMEOUT, drop("browser")],
-        "page.assert_downloaded_file({0}, std::time::Duration::from_secs({1})).await?",
+        "page.assert_downloaded_file({0}, {1}).await?",
     ),
     unit(
         &["assert_no_js_errors"],
@@ -636,6 +636,23 @@ fn fill_template(template: &str, args: &[String]) -> String {
     out
 }
 
+fn lookup_cdp_entry(method: &str) -> Option<&'static CdpCall> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    static INDEX: OnceLock<HashMap<&'static str, usize>> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let mut map = HashMap::with_capacity(CDP_TABLE.len() * 2);
+        for (pos, entry) in CDP_TABLE.iter().enumerate() {
+            for &alias in entry.py {
+                map.entry(alias).or_insert(pos);
+            }
+        }
+        map
+    });
+    index.get(method).and_then(|&pos| CDP_TABLE.get(pos))
+}
+
 impl<'src, A: Allocator> Tr<'_, 'src, A> {
     /// A call of a CDP Mode method (`sb.cdp.click(..)` or a method of
     /// `sb_cdp.Chrome()`).
@@ -643,7 +660,7 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
         if let Some(rendered) = self.cdp_special_call(method, args)? {
             return Ok(rendered);
         }
-        let Some(entry) = CDP_TABLE.iter().find(|entry| entry.py.contains(&method)) else {
+        let Some(entry) = lookup_cdp_entry(method) else {
             return Err(Skip::warn(format!(
                 "SeleniumBase CDP method '{method}' needs manual migration"
             )));
@@ -793,11 +810,11 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                 )
             }
             "set_network_state" => {
-                let offline = match args.first() {
+                let method = match args.first() {
                     Some(Arg::Pos(Expr::Str(state))) => {
                         match state.trim().to_ascii_lowercase().as_str() {
-                            "offline" => "true",
-                            "online" => "false",
+                            "offline" => "go_offline",
+                            "online" => "go_online",
                             other => {
                                 return Err(Skip::warn(format!(
                                     "unknown network state {other:?} in set_network_state"
@@ -818,20 +835,21 @@ impl<'src, A: Allocator> Tr<'_, 'src, A> {
                     }
                     None => return Err(Skip::error("set_network_state expects a state")),
                 };
-                Rendered::awaiting(
-                    format!("page.emulation().offline({offline}).await?"),
-                    Ty::Unit,
-                )
+                Rendered::awaiting(format!("page.emulation().{method}().await?"), Ty::Unit)
             }
             "set_offline" | "set_offline_mode" => {
                 let offline = match args.first() {
                     Some(Arg::Pos(expr)) => self.argument(K::Bool, expr)?,
                     _ => return Err(Skip::error("set_offline expects a boolean argument")),
                 };
-                Rendered::awaiting(
-                    format!("page.emulation().offline({offline}).await?"),
-                    Ty::Unit,
-                )
+                let code = match offline.as_str() {
+                    "true" => "page.emulation().go_offline().await?".to_owned(),
+                    "false" => "page.emulation().go_online().await?".to_owned(),
+                    _ => format!(
+                        "page.emulation().set_network_state(if {offline} {{ seleniumbase_rs::NetworkState::Offline }} else {{ seleniumbase_rs::NetworkState::Online }}).await?"
+                    ),
+                };
+                Rendered::awaiting(code, Ty::Unit)
             }
             "grant_permissions" => {
                 let variants = self.permission_variants_from_args(args)?;

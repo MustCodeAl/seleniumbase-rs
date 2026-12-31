@@ -710,10 +710,13 @@ mod tests {
 
     impl Events {
         fn push(&self, event: impl Into<String>) {
-            self.0.lock().unwrap().push(event.into());
+            self.0
+                .lock()
+                .expect("acquire mutex lock")
+                .push(event.into());
         }
         fn all(&self) -> Vec<String> {
-            self.0.lock().unwrap().clone()
+            self.0.lock().expect("acquire mutex lock").clone()
         }
     }
 
@@ -796,9 +799,16 @@ mod tests {
             _page: &dyn PromptPage,
             scene: &Scene,
         ) -> Result<PromptOutcome> {
-            let first = !self.asked.lock().unwrap().contains(&kind);
-            self.asked.lock().unwrap().push(kind);
-            self.scenes.lock().unwrap().push((kind, scene.clone()));
+            let first = !self
+                .asked
+                .lock()
+                .expect("acquire mutex lock")
+                .contains(&kind);
+            self.asked.lock().expect("acquire mutex lock").push(kind);
+            self.scenes
+                .lock()
+                .expect("acquire mutex lock")
+                .push((kind, scene.clone()));
             // A person at the prompt takes five seconds on the paused test clock.
             tokio::time::advance(Duration::from_secs(5)).await;
             Ok(if self.quit_at == Some(kind) {
@@ -845,7 +855,7 @@ mod tests {
     impl Rig {
         fn new() -> Self {
             let events = Arc::new(Events::default());
-            let logs = tempfile::tempdir().unwrap();
+            let logs = tempfile::tempdir().expect("create temp directory");
             Self {
                 plan: Plan {
                     test_id: "fake.test".to_owned(),
@@ -886,7 +896,7 @@ mod tests {
         where
             B: AsyncFn(&mut FakeCase) -> Result<()>,
         {
-            let say = |text: &str| self.said.lock().unwrap().push_str(text);
+            let say = |text: &str| self.said.lock().expect("acquire mutex lock").push_str(text);
             let lifecycle = Lifecycle {
                 plan: &self.plan,
                 prompter: &self.prompter,
@@ -917,11 +927,15 @@ mod tests {
         }
 
         fn said(&self) -> String {
-            self.said.lock().unwrap().clone()
+            self.said.lock().expect("acquire mutex lock").clone()
         }
 
         fn prompts(&self) -> Vec<PromptKind> {
-            self.prompter.asked.lock().unwrap().clone()
+            self.prompter
+                .asked
+                .lock()
+                .expect("acquire mutex lock")
+                .clone()
         }
 
         fn folder(&self) -> std::path::PathBuf {
@@ -933,7 +947,13 @@ mod tests {
                 |_| HashSet::new(),
                 |entries| {
                     entries
-                        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                        .map(|entry| {
+                            entry
+                                .expect("entry should succeed")
+                                .file_name()
+                                .to_string_lossy()
+                                .into_owned()
+                        })
                         .collect()
                 },
             )
@@ -989,7 +1009,8 @@ mod tests {
             rig.files(),
             names(&[SCREENSHOT_FILE, PAGE_SOURCE_FILE, BASIC_INFO_FILE])
         );
-        let info = std::fs::read_to_string(rig.folder().join(BASIC_INFO_FILE)).unwrap();
+        let info = std::fs::read_to_string(rig.folder().join(BASIC_INFO_FILE))
+            .expect("read file to string");
         assert!(
             info.contains("Exception: assertion failed: the title is wrong"),
             "{info}"
@@ -1009,10 +1030,14 @@ mod tests {
     #[tokio::test]
     async fn a_screenshot_of_a_pass_is_taken_only_when_asked_for() {
         let mut rig = Rig::new();
-        rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
+        rig.run(async |_: &mut FakeCase| Ok(()))
+            .await
+            .expect("run operation");
         assert!(rig.files().is_empty());
         rig.plan.save_screenshot = true;
-        rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
+        rig.run(async |_: &mut FakeCase| Ok(()))
+            .await
+            .expect("run operation");
         assert_eq!(rig.files(), names(&[SCREENSHOT_FILE, PAGE_SOURCE_FILE]));
     }
 
@@ -1021,7 +1046,9 @@ mod tests {
         let mut rig = Rig::new();
         rig.plan.save_screenshot = true;
         rig.plan.no_screenshot = true;
-        rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
+        rig.run(async |_: &mut FakeCase| Ok(()))
+            .await
+            .expect("run operation");
         assert!(rig.files().is_empty());
     }
 
@@ -1127,7 +1154,7 @@ mod tests {
                 fails(&format!("run {}", runs.fetch_add(1, Ordering::SeqCst)))
             })
             .await;
-        let shown = result.unwrap_err().to_string();
+        let shown = result.expect_err("result should fail").to_string();
         assert_eq!(shown, "assertion failed: run 2");
         assert_eq!(rig.said().matches("RERUN").count(), 2);
     }
@@ -1216,7 +1243,12 @@ mod tests {
         let mut rig = Rig::new();
         rig.close_fails = true;
         let result = rig.run(async |_: &mut FakeCase| Ok(())).await;
-        assert!(result.unwrap_err().to_string().contains("would not quit"));
+        assert!(
+            result
+                .expect_err("result should fail")
+                .to_string()
+                .contains("would not quit")
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -1232,7 +1264,7 @@ mod tests {
             .await;
         assert!(
             result
-                .unwrap_err()
+                .expect_err("result should fail")
                 .to_string()
                 .ends_with("This test has exceeded the time limit of 1 second!")
         );
@@ -1279,7 +1311,7 @@ mod tests {
         let rig = Rig::new();
         let result = rig
             .run(async |case: &mut FakeCase| {
-                let deadline = case.deadline.clone().unwrap();
+                let deadline = case.deadline.clone().expect("clone result");
                 deadline.set_limit(Some(Duration::from_secs(2)));
                 tokio::time::sleep(Duration::from_secs(30)).await;
                 Ok(())
@@ -1287,7 +1319,7 @@ mod tests {
             .await;
         assert!(
             result
-                .unwrap_err()
+                .expect_err("result should fail")
                 .to_string()
                 .ends_with("This test has exceeded the time limit of 2 seconds!")
         );
@@ -1319,7 +1351,9 @@ mod tests {
         let mut rig = Rig::new();
         rig.plan.debug_on_fail = true;
         rig.plan.debug_on_exit = true;
-        rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
+        rig.run(async |_: &mut FakeCase| Ok(()))
+            .await
+            .expect("run operation");
         assert_eq!(rig.prompts(), [PromptKind::FinalTrace]);
     }
 
@@ -1345,7 +1379,7 @@ mod tests {
             .await;
         assert!(
             result
-                .unwrap_err()
+                .expect_err("result should fail")
                 .to_string()
                 .contains("stopped at the debug prompt")
         );
@@ -1357,7 +1391,9 @@ mod tests {
     async fn the_case_is_prepared_for_a_recorded_run() {
         let mut rig = Rig::new();
         rig.plan.recorder = true;
-        rig.run(async |_: &mut FakeCase| Ok(())).await.unwrap();
+        rig.run(async |_: &mut FakeCase| Ok(()))
+            .await
+            .expect("run operation");
         assert!(
             rig.events
                 .all()
@@ -1381,7 +1417,7 @@ mod tests {
             })
             .await;
 
-        let scenes = rig.prompter.scenes.lock().unwrap();
+        let scenes = rig.prompter.scenes.lock().expect("acquire mutex lock");
         assert_eq!(scenes.len(), 2, "the trace and the post-mortem");
         let (trace_kind, trace) = &scenes[0];
         assert_eq!(*trace_kind, PromptKind::Trace);
@@ -1403,7 +1439,7 @@ mod tests {
 
         let _ = rig.run(async |_: &mut FakeCase| fails("x")).await;
 
-        let scenes = rig.prompter.scenes.lock().unwrap();
+        let scenes = rig.prompter.scenes.lock().expect("acquire mutex lock");
         assert!(scenes[0].1.spot().is_none());
         assert!(scenes[0].1.failure().is_some());
     }
@@ -1432,7 +1468,7 @@ mod tests {
             [PromptKind::PostMortem],
             "the second run passed: no second post-mortem"
         );
-        let said = rig.said.lock().unwrap().clone();
+        let said = rig.said.lock().expect("acquire mutex lock").clone();
         assert!(
             said.starts_with("RERUN fake.test (attempt 2 of 2) after: "),
             "{said}"
@@ -1507,7 +1543,8 @@ mod tests {
             },
             ..Settings::default()
         };
-        let plan = Plan::from_settings(&settings, "a.b", "WebDriver").unwrap();
+        let plan = Plan::from_settings(&settings, "a.b", "WebDriver")
+            .expect("Plan::from_settings should succeed");
         assert_eq!(plan.test_id, "a.b");
         assert_eq!(plan.attempts(), 3);
         assert_eq!(plan.reruns_delay, Duration::from_millis(250));
@@ -1522,7 +1559,8 @@ mod tests {
 
     #[test]
     fn the_defaults_are_one_attempt_and_no_limit() {
-        let plan = Plan::from_settings(&Settings::default(), "t", "WebDriver").unwrap();
+        let plan = Plan::from_settings(&Settings::default(), "t", "WebDriver")
+            .expect("Plan::from_settings should succeed");
         assert_eq!(plan.attempts(), 1);
         assert_eq!(plan.time_limit, None);
         assert_eq!(plan.reruns_delay, Duration::ZERO);
@@ -1536,7 +1574,9 @@ mod tests {
             ..TestSettings::default()
         });
         assert_eq!(
-            Plan::from_settings(&zero, "t", "d").unwrap().time_limit,
+            Plan::from_settings(&zero, "t", "d")
+                .expect("Plan::from_settings should succeed")
+                .time_limit,
             None
         );
         for bad in [-1.0, f64::NAN, f64::INFINITY] {
@@ -1544,13 +1584,15 @@ mod tests {
                 time_limit: Some(bad),
                 ..TestSettings::default()
             });
-            let error = Plan::from_settings(&settings, "t", "d").unwrap_err();
+            let error = Plan::from_settings(&settings, "t", "d")
+                .expect_err("Plan::from_settings should fail");
             assert!(error.to_string().contains("time_limit"), "{bad}: {error}");
             let settings = settings_with(TestSettings {
                 reruns_delay: bad,
                 ..TestSettings::default()
             });
-            let error = Plan::from_settings(&settings, "t", "d").unwrap_err();
+            let error = Plan::from_settings(&settings, "t", "d")
+                .expect_err("Plan::from_settings should fail");
             assert!(error.to_string().contains("reruns_delay"), "{bad}: {error}");
         }
     }

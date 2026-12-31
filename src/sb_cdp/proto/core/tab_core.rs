@@ -192,17 +192,17 @@ impl TabCore {
             .await
     }
 
-    /// Sends multiple typed commands to this tab in order without intermediate
-    /// `serde_json::Map` allocation on the live WebSocket path.
-    pub(crate) async fn execute_ordered_typed<P: serde::Serialize + Sync>(
+    /// Sends multiple typed commands to this tab in order and discards result
+    /// payloads, avoiding result `Vec<Value>` allocation on input hot paths.
+    pub(crate) async fn execute_ordered_typed_unit<P: serde::Serialize + Sync>(
         &self,
         commands: &[(&str, P)],
-    ) -> Result<Vec<Value>, SeleniumBaseError> {
+    ) -> Result<(), SeleniumBaseError> {
         self.data
             .browser
             .inner()
             .client
-            .send_ordered_typed(commands, Some(&self.data.session))
+            .send_ordered_typed_unit(commands, Some(&self.data.session))
             .await
     }
 
@@ -249,7 +249,7 @@ impl TabCore {
     pub(crate) async fn evaluate(&self, expression: &str) -> Result<Value, SeleniumBaseError> {
         let stripped = without_final_return_cow(expression);
         self.eval_in_target_with(&self.data.session, None, String::new, || {
-            Ok(stripped.as_ref().to_owned())
+            Ok(std::borrow::Cow::Borrowed(stripped.as_ref()))
         })
         .await
     }
@@ -272,14 +272,16 @@ impl TabCore {
             .await
     }
 
-    /// Evaluates a lazily built script in the main document, building `label` only on error.
-    pub(crate) async fn eval_lazy_with(
+    /// Evaluates a prebuilt script in the main document, building `label` only on error.
+    pub(crate) async fn eval_labelled_lazy(
         &self,
         label: impl Fn() -> String,
-        build: impl Fn() -> Result<String, SeleniumBaseError>,
+        expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
-        self.eval_in_target_with(&self.data.session, None, label, build)
-            .await
+        self.eval_in_target_with(&self.data.session, None, label, || {
+            Ok(std::borrow::Cow::Borrowed(expression))
+        })
+        .await
     }
 
     /// Evaluates `expression` in `session` and optional isolated `context`, installing `__sbcdp` on demand.
@@ -294,21 +296,21 @@ impl TabCore {
             session,
             context,
             || label.to_owned(),
-            || Ok(expression.to_owned()),
+            || Ok(std::borrow::Cow::Borrowed(expression)),
         )
         .await
     }
 
-    async fn eval_in_target_with(
+    async fn eval_in_target_with<'a>(
         &self,
         session: &str,
         context: Option<i64>,
         label: impl Fn() -> String,
-        build: impl Fn() -> Result<String, SeleniumBaseError>,
+        build: impl Fn() -> Result<std::borrow::Cow<'a, str>, SeleniumBaseError>,
     ) -> Result<Value, SeleniumBaseError> {
         let expression = build()?;
         match self
-            .eval_once_in_owned(session, context, &label, expression)
+            .eval_once_in(session, context, &label, expression.as_ref())
             .await
         {
             Err(error)
@@ -323,22 +325,22 @@ impl TabCore {
                 self.send_typed_to(session, "Runtime.evaluate", &params)
                     .await?;
                 let retry_expression = build()?;
-                self.eval_once_in_owned(session, context, &label, retry_expression)
+                self.eval_once_in(session, context, &label, retry_expression.as_ref())
                     .await
             }
             other => other,
         }
     }
 
-    async fn eval_once_in_owned(
+    async fn eval_once_in(
         &self,
         session: &str,
         context: Option<i64>,
         label: &impl Fn() -> String,
-        expression: String,
+        expression: &str,
     ) -> Result<Value, SeleniumBaseError> {
         let params = RuntimeEvaluateParams {
-            expression: &expression,
+            expression,
             return_by_value: true,
             await_promise: true,
             user_gesture: true,
@@ -674,7 +676,17 @@ impl TabCore {
 
     /// Captures the viewport as PNG bytes.
     pub(crate) async fn screenshot(&self) -> Result<Vec<u8>, SeleniumBaseError> {
-        if let Some(png) = self.try_direct_ws_screenshot().await {
+        self.screenshot_raw(r#"{"format":"png","optimizeForSpeed":true}"#)
+            .await
+    }
+
+    /// Captures a screenshot with pre-serialized `Page.captureScreenshot` params via direct page
+    /// WebSocket + streaming base64 decoding.
+    pub(crate) async fn screenshot_raw(
+        &self,
+        raw_params_json: &str,
+    ) -> Result<Vec<u8>, SeleniumBaseError> {
+        if let Some(png) = self.try_direct_ws_screenshot_raw(raw_params_json).await {
             return Ok(png);
         }
         let payload = self
@@ -684,21 +696,17 @@ impl TabCore {
             .client
             .send_base64_data(
                 "Page.captureScreenshot",
-                r#"{"format":"png","optimizeForSpeed":true}"#,
+                raw_params_json,
                 Some(&self.data.session),
             )
             .await?;
         finish_capture_payload(payload, CaptureKind::Screenshot)
     }
 
-    async fn try_direct_ws_screenshot(&self) -> Option<Vec<u8>> {
+    async fn try_direct_ws_screenshot_raw(&self, raw_params_json: &str) -> Option<Vec<u8>> {
         let client = self.direct_page_ws_client().await?;
         match client
-            .send_base64_data(
-                "Page.captureScreenshot",
-                r#"{"format":"png","optimizeForSpeed":true}"#,
-                None,
-            )
+            .send_base64_data("Page.captureScreenshot", raw_params_json, None)
             .await
         {
             Ok(Base64Payload::Bytes(png)) => Some(png),
@@ -850,25 +858,34 @@ impl TabCore {
 
     /// Registers an active trace sink on this tab.
     pub(crate) fn register_trace(&self, sink: Arc<dyn TraceSink>) {
-        locked(&self.data.browser.inner().traces).insert(self.data.id.to_string(), sink);
+        let inner = self.data.browser.inner();
+        let mut traces = locked(&inner.traces);
+        traces.insert(self.data.id.to_string(), sink);
+        inner.has_active_traces.store(true, Ordering::Release);
     }
 
     /// Removes the trace sink from this tab if its `uid` matches.
     pub(crate) fn unregister_trace(&self, uid: u64) {
-        let mut traces = locked(&self.data.browser.inner().traces);
+        let inner = self.data.browser.inner();
+        let mut traces = locked(&inner.traces);
         if traces
             .get(&*self.data.id)
             .is_some_and(|sink| sink.uid() == uid)
         {
             traces.remove(&*self.data.id);
+            if traces.is_empty() {
+                inner.has_active_traces.store(false, Ordering::Release);
+            }
         }
     }
 
     /// Returns the running trace sink for this tab, if any.
     pub(crate) fn running_trace(&self) -> Option<Arc<dyn TraceSink>> {
-        locked(&self.data.browser.inner().traces)
-            .get(&*self.data.id)
-            .map(Arc::clone)
+        let inner = self.data.browser.inner();
+        if !inner.has_active_traces.load(Ordering::Acquire) {
+            return None;
+        }
+        locked(&inner.traces).get(&*self.data.id).map(Arc::clone)
     }
 
     /// Runs `body` as one traced action if a trace is active on this tab.
@@ -1115,7 +1132,7 @@ mod tests {
     #[test]
     fn capture_payloads_are_decoded_and_bad_ones_rejected() {
         assert_eq!(
-            decode_payload(&json!({ "data": "aGk=" }), CaptureKind::Screenshot).unwrap(),
+            decode_payload(&json!({ "data": "aGk=" }), CaptureKind::Screenshot).expect("decode payload should succeed"),
             b"hi"
         );
         assert!(decode_payload(&json!({}), CaptureKind::Screenshot).is_err());
@@ -1141,8 +1158,8 @@ mod tests {
         use tokio_tungstenite::tungstenite::Message;
         use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind test TCP listener");
+        let port = listener.local_addr().expect("read local socket address").port();
         let page_connects = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let browser_shots = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let invalid_page_req = Arc::new(AtomicBool::new(false));
@@ -1227,7 +1244,7 @@ mod tests {
 
     async fn mock_ws_tab(port: u16, target_id: &str) -> (BrowserCore, TabCore) {
         let ws_url = format!("ws://127.0.0.1:{port}/devtools/browser/test");
-        let client = Arc::new(Client::connect(&ws_url).await.unwrap());
+        let client = Arc::new(Client::connect(&ws_url).await.expect("connect to endpoint"));
         let browser = BrowserCore::from_parts(
             client,
             None,
@@ -1252,8 +1269,8 @@ mod tests {
             spawn_split_ws_mock(false, true).await;
         let (browser, tab) = mock_ws_tab(port, "T1").await;
 
-        let first = tab.screenshot().await.unwrap();
-        let second = tab.screenshot().await.unwrap();
+        let first = tab.screenshot().await.expect("capture screenshot");
+        let second = tab.screenshot().await.expect("capture screenshot");
         assert_eq!(first, b"\x89PNG\r\n\x1a\n");
         assert_eq!(second, b"\x89PNG\r\n\x1a\n");
         assert_eq!(page_connects.load(Ordering::SeqCst), 1);
@@ -1261,18 +1278,18 @@ mod tests {
 
         // Third call sees the closed/broken page socket and falls back to the
         // browser WebSocket without failing the screenshot.
-        let third = tab.screenshot().await.unwrap();
+        let third = tab.screenshot().await.expect("capture screenshot");
         assert_eq!(third, b"fallback");
         assert_eq!(browser_shots.load(Ordering::SeqCst), 1);
 
         // Re-acquiring populates a fresh page socket and `close()` clears it.
-        let fourth = tab.screenshot().await.unwrap();
+        let fourth = tab.screenshot().await.expect("capture screenshot");
         assert_eq!(fourth, b"\x89PNG\r\n\x1a\n");
         assert_eq!(page_connects.load(Ordering::SeqCst), 2);
         assert_eq!(locked(&browser.inner().page_clients).len(), 1);
         assert!(!invalid_page_req.load(Ordering::SeqCst));
 
-        tab.close().await.unwrap();
+        tab.close().await.expect("close handle");
         assert!(locked(&browser.inner().page_clients).is_empty());
         browser.inner().client.close().await;
     }
@@ -1283,8 +1300,8 @@ mod tests {
             spawn_split_ws_mock(true, false).await;
         let (browser, tab) = mock_ws_tab(port, "T2").await;
 
-        assert_eq!(tab.screenshot().await.unwrap(), b"fallback");
-        assert_eq!(tab.screenshot().await.unwrap(), b"fallback");
+        assert_eq!(tab.screenshot().await.expect("capture screenshot"), b"fallback");
+        assert_eq!(tab.screenshot().await.expect("capture screenshot"), b"fallback");
         assert_eq!(page_connects.load(Ordering::SeqCst), 1);
         assert_eq!(browser_shots.load(Ordering::SeqCst), 2);
         assert!(!invalid_page_req.load(Ordering::SeqCst));

@@ -84,8 +84,14 @@ impl ResilientLocator {
     ///
     /// The first candidate is treated as the primary selector.
     #[must_use]
-    pub fn new(page: impl ResilientPage, candidates: Vec<Selector>) -> Self {
-        Self::from_tab(page.tab_core(), candidates)
+    pub fn new(
+        page: impl ResilientPage,
+        candidates: impl IntoIterator<Item = impl Into<Selector>>,
+    ) -> Self {
+        Self::from_tab(
+            page.tab_core(),
+            candidates.into_iter().map(Into::into).collect(),
+        )
     }
 
     fn from_tab(tab: TabCore, candidates: Vec<Selector>) -> Self {

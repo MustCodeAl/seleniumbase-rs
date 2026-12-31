@@ -6,7 +6,7 @@ description: "Complete API reference for seleniumbase_rs_stealth::identity::fing
 
 <Visibility for="agents">
 
-Summary for AI exports (Fingerprint API (v2 Identity Model)): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint: Fingerprint, FingerprintBuilder, presets, accessors, setters, JSON/file I/O, validation, diffing, Dimension, and supporting types. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `Fingerprint`; `FingerprintBuilder`; Core enums, errors & supporting structs. Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `Fingerprint`, `FingerprintBuilder`, `compare_to()`, `from_json()`, `to_json_pretty()`, `to_builder()`, `Fingerprint::default()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Fingerprint API (v2 Identity Model)): Complete API reference for seleniumbase_rs_stealth::identity::fingerprint: Fingerprint, FingerprintBuilder, presets, accessors, setters, JSON/file I/O, validation, diffing, Dimension, and supporting types. Badges/requirements: Layer 1: identity, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `Fingerprint`; `FingerprintBuilder`; Core enums, errors & supporting structs. Key APIs/items on this page: `seleniumbase_rs_stealth::identity::fingerprint`, `Fingerprint`, `FingerprintBuilder`, `compare_to()`, `from_json()`, `to_json_pretty()`, `to_builder()`, `Fingerprint::default()`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified BoringSSL HTTP/1.1+2+3 and QUIC MITM), NOT core `seleniumbase-rs`. Use `Fingerprint` (`random()`, `generate(&options)`, `from_capture(&probe)`, `randomized(os, seed)`, `builder()`), `BrowserBrand` (`From<seleniumbase_rs::Browser>`), `Spoof<T>`, `Http3Policy`, `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -49,11 +49,14 @@ assert!(!diffs.is_empty());
 
 | Signature | Behavior |
 |---|---|
+| `pub fn random() -> Self` | Generates a random coherent desktop identity for the current host OS using OS entropy. |
+| `pub fn generate(options: &FingerprintOptions) -> Self` | Generates a coherent `Fingerprint` from structured `FingerprintOptions` (`FingerprintGenerator::generate_with`). |
+| `pub fn from_capture(probe: &serde_json::Value) -> Result<Self, SeleniumBaseError>` | Builds a `Fingerprint` from a JSON probe captured inside a live browser page. |
 | `pub fn builder() -> FingerprintBuilder` | Starts an empty builder with every `Spoof` setting set to `Spoof::Natural`. |
-| `pub fn randomized(os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for `os` from `seed` with `StealthPolicy::balanced()`. Claims a weighted Chromium major (`154..=157`) on Chromium or Safari `18.1..=26.0` on iOS. |
+| `pub fn randomized(os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for `os` from `seed` with `StealthPolicy::balanced()`. |
 | `pub fn randomized_with_major(os: OsType, seed: u64, major: u32) -> Self` | Same as `randomized`, pinning the Chromium major version to `major` (ignored on `OsType::Ios`). |
-| `pub fn randomized_for_brand(brand: BrowserBrand, os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for any `BrowserBrand` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
-| `pub fn randomized_for_brand_with_major(brand: BrowserBrand, os: OsType, seed: u64, major: u32) -> Self` | Same as `randomized_for_brand`, pinned to `major` (for `Opera`, sets `OPR/` major while keeping `PRESET_OPERA_CHROMIUM_MAJOR`). |
+| `pub fn randomized_for_brand(brand: impl Into<BrowserBrand>, os: OsType, seed: u64) -> Self` | Generates a deterministic, coherent persona for any `BrowserBrand` or `seleniumbase_rs::Browser` (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
+| `pub fn randomized_for_brand_with_major(brand: impl Into<BrowserBrand>, os: OsType, seed: u64, major: u32) -> Self` | Same as `randomized_for_brand`, pinned to `major` (for `Opera`, sets `OPR/` major while keeping `PRESET_OPERA_CHROMIUM_MAJOR`). |
 | `pub fn randomized_opera(os: OsType, seed: u64, chrome_major: u32, opera_major: u32) -> Self` | Synthesizes a randomized Opera persona pinned to explicit Chromium core and `OPR/` majors. |
 | `pub fn windows_desktop() -> Self` | Windows 10/11 desktop Chrome preset (`1920x1080`, 8 cores, `8.0` GiB, `America/New_York`, NVIDIA WebGL, `StealthPolicy::balanced()`). |
 | `pub fn edge_desktop() -> Self` / `edge_android() -> Self` | Windows desktop and Android Microsoft Edge presets using `edge_user_agent*` and `StealthPolicy::balanced()`. |
@@ -154,7 +157,7 @@ Start from `Fingerprint::builder()` or `fp.to_builder()`, chain setters, and cal
 | Signature | Behavior |
 |---|---|
 | `pub fn browser_type(mut self, v: BrowserType) -> Self` | Sets browser family (`Chromium`, `Firefox`, `MobileSafari`). |
-| `pub const fn browser_brand(mut self, browser_brand: BrowserBrand) -> Self` | Sets explicit browser brand (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`). |
+| `pub fn browser_brand(mut self, browser_brand: impl Into<BrowserBrand>) -> Self` | Sets explicit browser brand (`Chrome`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`; also accepts `seleniumbase_rs::Browser`). |
 | `pub fn os_type(mut self, v: OsType) -> Self` | Sets OS persona (defaults to UA-detected OS, else `OsType::Windows`). |
 | `pub fn core_version(mut self, v: u32) -> Self` | Sets Chromium major version claimed by random UA/Client Hints. |
 | `pub fn seed(mut self, v: u64) -> Self` | Sets deterministic RNG seed for `Spoof::Random` draws and canvas/audio noise. |
@@ -181,7 +184,7 @@ Start from `Fingerprint::builder()` or `fp.to_builder()`, chain setters, and cal
 | `pub fn blocked_trackers(self, hosts: Vec<String>) -> Self` | Shortcut setting custom blocked tracker hosts. |
 | `pub fn blocked_ports(self, ports: Vec<u16>) -> Self` | Shortcut setting loopback blocked ports. |
 | `pub fn disable_csp(self, on: bool) -> Self` | Shortcut modifying `policy.disable_csp`. |
-| `pub fn quic(self, mode: QuicMode) -> Self` | Shortcut modifying `policy.quic`. |
+| `pub fn quic(self, mode: Http3Policy) -> Self` | Shortcut modifying `policy.quic`. |
 | `pub fn build(self) -> Result<Fingerprint, FingerprintError>` | Validates `Off`/`Random` rules, resolves `Spoof::Random` and `Spoof::Mimic`, derives default `languages`/`platform`/`keyboard_layout`, applies `StealthPolicy`, and returns `Fingerprint`. |
 
 ### `FingerprintBuilder` setting setters (`setters!`)
@@ -201,16 +204,17 @@ Each macro-generated setter has signature `pub fn <name>(mut self, value: impl I
 
 ### `BrowserType`, `OsType`, `Dimension`, `FingerprintError`, `CoherenceReport`
 
-- **`BrowserType`** (`#[non_exhaustive]`): `Chromium` (`#[default]`, serde `"chromium"`), `Firefox` (`"firefox"`), `MobileSafari` (`"mobile_safari"`, alias `"safari"`).
+- **`BrowserType`** (`#[non_exhaustive]`): `Chromium` (`#[default]`, serde `"chromium"`), `Firefox` (`"firefox"`), `Safari` (`"safari"`), `MobileSafari` (`"mobile_safari"`).
+- **`BrowserBrand`** (`#[non_exhaustive]`, implements `From<seleniumbase_rs::Browser>`): `Chrome` (`#[default]`), `Edge`, `Brave`, `Opera`, `Vivaldi`, `Firefox`, `Safari`. Helpers: `is_chromium()`, `is_gecko()`, `is_webkit()`, `browser_type(os)`.
 - **`OsType`** (`#[non_exhaustive]`): `Windows` (`#[default]`), `Macos`, `Linux`, `Android`, `Ios` (serde `"ios"`, alias `"ipados"`).
   - `pub fn platform(&self) -> &'static str` (`"Win32"`, `"MacIntel"`, `"Linux x86_64"`, `"Linux armv8l"`, `"iPhone"`).
   - `pub fn default_screen(&self) -> (u32, u32)` (`(1920, 1080)` desktop, `(412, 732)` Android, `(390, 844)` iOS).
   - `pub fn is_mobile(&self) -> bool` (`true` for `Android | Ios`).
 - **`Dimension`** (`#[non_exhaustive]`): `Navigator`, `Localization`, `Timezone`, `Keyboard`, `Screen`, `MediaFeatures`, `Graphics`, `Fonts`, `MediaDevices`, `Geolocation`, `WebRtc`, `Canvas`, `Audio`, `Battery`, `Connection`, `Storage`, `Speech`, `ClientHints`, `Proxy`, `Ports`, `Trackers`, `Bluetooth`, `ChromeRuntime`, `Headless`, `NativeToString`.
 - **`FingerprintError`** (`#[non_exhaustive]`, converts into `SeleniumBaseError::Stealth`):
-  - `OffNotAvailable { setting: &'static str }` — only `geolocation`, `webrtc`, `media_devices`, `battery`, `bluetooth`, `speech_voices`, `connection`, and `client_hints` permit `Spoof::Off`.
-  - `NoRandomValue { setting: &'static str }` — `Spoof::Random` used where no table exists (e.g., `oscpu`, `build_id`, `proxy`).
-  - `Incoherent { setting: &'static str, reason: String }` — e.g., empty `proxy.host`, or unsolvable constraint combination.
+  - `OffNotAvailable { setting: &'static str }`: only `geolocation`, `webrtc`, `media_devices`, `battery`, `bluetooth`, `speech_voices`, `connection`, and `client_hints` permit `Spoof::Off`.
+  - `NoRandomValue { setting: &'static str }`: `Spoof::Random` used where no table exists (such as `oscpu`, `build_id`, or `proxy`).
+  - `Incoherent { setting: &'static str, reason: String }`: invalid field combination (such as an empty `proxy.host` or unsolvable constraint combination).
 - **`CoherenceReport`**: `{ pub errors: Vec<String>, pub warnings: Vec<String> }` with `pub fn is_coherent(&self) -> bool` (`errors.is_empty()`).
 
 ### Client Hints, media devices, proxy & humanize structs
@@ -225,4 +229,4 @@ Each macro-generated setter has signature `pub fn <name>(mut self, value: impl I
 | `BatteryProfile` | `pub charging: bool`, `pub level: f64`, `pub charging_time: f64` (`f64::INFINITY` serialized as `null`), `pub discharging_time: f64`. |
 | `ConnectionProfile` | `pub effective_type: String` (`"4g"`), `pub rtt: u32` (`50`), `pub downlink: f64` (`10.0`), `pub save_data: bool` (`false`). |
 | `SpeechVoice` | `pub name: String`, `pub lang: String`, `pub default: bool`, `pub local_service: bool`, `pub voice_uri: String`; methods `new(name, lang)`, `default_set() -> Vec<Self>`, `defaults_for(os: OsType) -> Vec<Self>`. |
-| `default_tracker_hosts` | `pub fn default_tracker_hosts() -> Vec<String>` — returns the 15 default tracker/fingerprinter domains. |
+| `default_tracker_hosts` | `pub fn default_tracker_hosts() -> Vec<String>`: returns the 15 default tracker/fingerprinter domains. |

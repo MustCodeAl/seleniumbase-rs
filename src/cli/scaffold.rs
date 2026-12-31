@@ -669,11 +669,17 @@ mod tests {
 
     #[test]
     fn error_messages_name_the_problem() {
-        let message = RelativeName::try_new("../x").unwrap_err().to_string();
+        let message = RelativeName::try_new("../x")
+            .expect_err("RelativeName::try_new should fail")
+            .to_string();
         assert!(message.contains("'..'"), "{message}");
-        let message = RelativeName::try_new("/x").unwrap_err().to_string();
+        let message = RelativeName::try_new("/x")
+            .expect_err("RelativeName::try_new should fail")
+            .to_string();
         assert!(message.contains("absolute"), "{message}");
-        let message = RelativeName::try_new("a b").unwrap_err().to_string();
+        let message = RelativeName::try_new("a b")
+            .expect_err("RelativeName::try_new should fail")
+            .to_string();
         assert!(message.contains("' '"), "{message}");
     }
 
@@ -682,21 +688,21 @@ mod tests {
         assert_eq!(
             name("t")
                 .with_extension_or_default("rs")
-                .unwrap()
+                .expect("with extension or default should succeed")
                 .to_string(),
             "t.rs"
         );
         assert_eq!(
             name("d/t")
                 .with_extension_or_default("rs")
-                .unwrap()
+                .expect("with extension or default should succeed")
                 .to_string(),
             "d/t.rs"
         );
         assert_eq!(
             name("t.RS")
                 .with_extension_or_default("rs")
-                .unwrap()
+                .expect("with extension or default should succeed")
                 .to_string(),
             "t.RS"
         );
@@ -716,42 +722,45 @@ mod tests {
 
     #[test]
     fn writes_nested_files_and_reports_them_relative() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let created = Scaffold::new(dir.path())
             .write_all(&[
                 GeneratedFile::new(name("a/b/one.txt"), "1"),
                 GeneratedFile::new(name("two.txt"), "2"),
             ])
-            .unwrap();
+            .expect("write bytes to stream");
         assert_eq!(
             created,
             [PathBuf::from("a/b/one.txt"), PathBuf::from("two.txt")]
         );
         assert_eq!(
-            fs::read_to_string(dir.path().join("a/b/one.txt")).unwrap(),
+            fs::read_to_string(dir.path().join("a/b/one.txt")).expect("read file to string"),
             "1"
         );
-        assert_eq!(fs::read_to_string(dir.path().join("two.txt")).unwrap(), "2");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("two.txt")).expect("read file to string"),
+            "2"
+        );
     }
 
     #[test]
     fn an_existing_file_is_kept_and_nothing_else_is_written() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("keep.txt"), "mine").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        fs::write(dir.path().join("keep.txt"), "mine").expect("write test file");
 
         let error = Scaffold::new(dir.path())
             .write_all(&[
                 GeneratedFile::new(name("new.txt"), "n"),
                 GeneratedFile::new(name("keep.txt"), "overwritten"),
             ])
-            .unwrap_err();
+            .expect_err("write all should fail");
 
         assert!(
             matches!(&error, ScaffoldError::AlreadyExists(p) if p == &[PathBuf::from("keep.txt")])
         );
         assert!(error.to_string().contains("--force"), "{error}");
         assert_eq!(
-            fs::read_to_string(dir.path().join("keep.txt")).unwrap(),
+            fs::read_to_string(dir.path().join("keep.txt")).expect("read file to string"),
             "mine"
         );
         assert!(!dir.path().join("new.txt").exists(), "all-or-nothing");
@@ -759,26 +768,29 @@ mod tests {
 
     #[test]
     fn replacing_overwrites_a_regular_file_only_when_asked() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("f.txt"), "old content that is longer").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        fs::write(dir.path().join("f.txt"), "old content that is longer").expect("write test file");
 
         Scaffold::new(dir.path())
             .replacing(true)
             .write_all(&[GeneratedFile::new(name("f.txt"), "new")])
-            .unwrap();
+            .expect("write bytes to stream");
 
-        assert_eq!(fs::read_to_string(dir.path().join("f.txt")).unwrap(), "new");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("f.txt")).expect("read file to string"),
+            "new"
+        );
     }
 
     #[test]
     fn a_directory_is_never_replaced() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("d")).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        fs::create_dir(dir.path().join("d")).expect("create directory");
 
         let error = Scaffold::new(dir.path())
             .replacing(true)
             .write_all(&[GeneratedFile::new(name("d"), "x")])
-            .unwrap_err();
+            .expect_err("write all should fail");
 
         assert!(
             matches!(error, ScaffoldError::NotARegularFile(_)),
@@ -788,10 +800,10 @@ mod tests {
 
     #[test]
     fn a_missing_root_is_an_error_not_a_panic() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = Scaffold::new(dir.path().join("missing"))
             .write_all(&[GeneratedFile::new(name("f"), String::new())])
-            .unwrap_err();
+            .expect_err("write all should fail");
         assert!(matches!(error, ScaffoldError::Io { .. }), "{error}");
     }
 
@@ -802,13 +814,13 @@ mod tests {
 
         #[test]
         fn a_folder_link_pointing_outside_is_refused() {
-            let outside = tempfile::tempdir().unwrap();
-            let dir = tempfile::tempdir().unwrap();
-            symlink(outside.path(), dir.path().join("escape")).unwrap();
+            let outside = tempfile::tempdir().expect("create temp directory");
+            let dir = tempfile::tempdir().expect("create temp directory");
+            symlink(outside.path(), dir.path().join("escape")).expect("symlink should succeed");
 
             let error = Scaffold::new(dir.path())
                 .write_all(&[GeneratedFile::new(name("escape/payload.txt"), "x")])
-                .unwrap_err();
+                .expect_err("write all should fail");
 
             assert!(matches!(error, ScaffoldError::EscapesRoot(_)), "{error}");
             assert!(!outside.path().join("payload.txt").exists());
@@ -816,28 +828,29 @@ mod tests {
 
         #[test]
         fn a_folder_link_pointing_inside_is_fine() {
-            let dir = tempfile::tempdir().unwrap();
-            fs::create_dir(dir.path().join("real")).unwrap();
-            symlink(dir.path().join("real"), dir.path().join("alias")).unwrap();
+            let dir = tempfile::tempdir().expect("create temp directory");
+            fs::create_dir(dir.path().join("real")).expect("create directory");
+            symlink(dir.path().join("real"), dir.path().join("alias"))
+                .expect("symlink should succeed");
 
             Scaffold::new(dir.path())
                 .write_all(&[GeneratedFile::new(name("alias/f.txt"), "x")])
-                .unwrap();
+                .expect("write bytes to stream");
 
             assert!(dir.path().join("real/f.txt").is_file());
         }
 
         #[test]
         fn a_planted_file_link_is_not_followed_even_when_replacing() {
-            let outside = tempfile::tempdir().unwrap();
+            let outside = tempfile::tempdir().expect("create temp directory");
             let victim = outside.path().join("victim.txt");
-            fs::write(&victim, "precious").unwrap();
-            let dir = tempfile::tempdir().unwrap();
-            symlink(&victim, dir.path().join("f.txt")).unwrap();
+            fs::write(&victim, "precious").expect("write test file");
+            let dir = tempfile::tempdir().expect("create temp directory");
+            symlink(&victim, dir.path().join("f.txt")).expect("symlink should succeed");
 
             let refused = Scaffold::new(dir.path())
                 .write_all(&[GeneratedFile::new(name("f.txt"), "x")])
-                .unwrap_err();
+                .expect_err("write all should fail");
             assert!(
                 matches!(refused, ScaffoldError::AlreadyExists(_)),
                 "{refused}"
@@ -846,25 +859,28 @@ mod tests {
             let refused = Scaffold::new(dir.path())
                 .replacing(true)
                 .write_all(&[GeneratedFile::new(name("f.txt"), "x")])
-                .unwrap_err();
+                .expect_err("write all should fail");
             assert!(
                 matches!(refused, ScaffoldError::NotARegularFile(_)),
                 "{refused}"
             );
 
-            assert_eq!(fs::read_to_string(&victim).unwrap(), "precious");
+            assert_eq!(
+                fs::read_to_string(&victim).expect("read file to string"),
+                "precious"
+            );
         }
 
         #[test]
         fn a_dangling_file_link_is_refused_too() {
-            let outside = tempfile::tempdir().unwrap();
-            let dir = tempfile::tempdir().unwrap();
+            let outside = tempfile::tempdir().expect("create temp directory");
+            let dir = tempfile::tempdir().expect("create temp directory");
             let target = outside.path().join("not-yet.txt");
-            symlink(&target, dir.path().join("f.txt")).unwrap();
+            symlink(&target, dir.path().join("f.txt")).expect("symlink should succeed");
 
             let error = Scaffold::new(dir.path())
                 .write_all(&[GeneratedFile::new(name("f.txt"), "x")])
-                .unwrap_err();
+                .expect_err("write all should fail");
 
             assert!(matches!(error, ScaffoldError::AlreadyExists(_)), "{error}");
             assert!(!target.exists());

@@ -85,7 +85,7 @@ event listeners onto existing DOM nodes. Between initial paint and hydration:
   listener is attached yet.
 - Similarly, a CSS transition (`transition: transform 250ms`) or slide-in modal
   can put an element at `(x, y)` on frame 1 and move it to `(x + 120, y)` on
-  frame 2—or place a backdrop overlay above it mid-fade.
+  frame 2, or place a backdrop overlay above it mid-fade.
 
 ## Why fixed `sleep()` calls fail vs auto-waiting
 
@@ -158,9 +158,9 @@ recent actions reuse the located `Element` with an automatic 1-shot
 
 ## Deterministic time control with `VirtualClock`
 
-Even with auto-waiting, tests that verify **real-time timers**—debounced search
+Even with auto-waiting, tests that verify **real-time timers**, debounced search
 inputs (`300 ms`), session idle timeouts (`15 min`), countdown banners, or JWT
-expiration—cannot wait 15 real minutes in CI.
+expiration, cannot wait 15 real minutes in CI.
 
 In Pure CDP, `page.clock()` returns a `VirtualClock` backed by Chromium's
 `Emulation.setVirtualTimePolicy`. Virtual time intercepts `Date.now()`,
@@ -212,7 +212,7 @@ taxonomy via `error.remediation()`:
 | `Retry` | Transient race, timeout, or network blip (`err.remediation().is_retryable()`) | Re-run the step with `RetryPolicy` backoff |
 | `RestartSession` | Browser crashed, WebSocket closed, or driver died | Dispose session and acquire a fresh browser/context |
 | `SolveChallenge` | Bot challenge or CAPTCHA encountered | Hand off to configured challenge hook or fail cleanly |
-| `FixInput` | Bad selector, invalid argument, malformed URL | Fail fast—do not retry |
+| `FixInput` | Bad selector, invalid argument, malformed URL | Fail fast, do not retry |
 | `Terminal` | Unrecoverable configuration or environment failure | Abort run and surface `err.pretty()` diagnostics |
 
 For genuinely transient operations (flaky staging endpoints, external webhook

@@ -335,7 +335,7 @@ mod tests {
     #[test]
     fn build_cli_args_handles_defaults_and_flags() {
         assert_eq!(
-            build_cli_args(&default_options()).unwrap(),
+            build_cli_args(&default_options()).expect("build cli args should succeed"),
             vec!["check", "--format", "json"]
         );
         let files = vec![String::from("src/lib.rs")];
@@ -349,7 +349,7 @@ mod tests {
             files: &files,
         };
         assert_eq!(
-            build_cli_args(&opts).unwrap(),
+            build_cli_args(&opts).expect("build cli args should succeed"),
             vec![
                 "check",
                 "--format",
@@ -373,7 +373,7 @@ mod tests {
         for tool in ALLOWED_TOOLS {
             let mut opts = default_options();
             opts.tool = Some(tool);
-            let args = build_cli_args(&opts).unwrap();
+            let args = build_cli_args(&opts).expect("build cli args should succeed");
             assert_eq!(args, vec!["check", "--format", "json", "--tool", tool]);
         }
     }
@@ -383,7 +383,7 @@ mod tests {
         for bad in ["unknown", "", "--exec=evil"] {
             let mut opts = default_options();
             opts.tool = Some(bad);
-            let err = build_cli_args(&opts).unwrap_err();
+            let err = build_cli_args(&opts).expect_err("build cli args should fail");
             assert!(
                 matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "tool"),
                 "{bad:?}: {err}"
@@ -392,7 +392,7 @@ mod tests {
         for bad_rule in ["", "--exec=evil", "RULE WITH SPACES", "../bad"] {
             let mut opts = default_options();
             opts.rule = Some(bad_rule);
-            let err = build_cli_args(&opts).unwrap_err();
+            let err = build_cli_args(&opts).expect_err("build cli args should fail");
             assert!(
                 matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "rule"),
                 "{bad_rule:?}: {err}"
@@ -402,7 +402,7 @@ mod tests {
         let mut opts = default_options();
         opts.format = OutputFormat::Agent;
         opts.files = &many;
-        let err = build_cli_args(&opts).unwrap_err();
+        let err = build_cli_args(&opts).expect_err("build cli args should fail");
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "files"),
             "{err}"
@@ -411,7 +411,8 @@ mod tests {
 
     #[test]
     fn parse_files_normalizes_and_rejects_unsafe_paths() {
-        let ok = parse_files(&args_from(json!({ "files": ["./src/a.rs", "src/b.rs"] }))).unwrap();
+        let ok = parse_files(&args_from(json!({ "files": ["./src/a.rs", "src/b.rs"] })))
+            .expect("parse files should succeed");
         assert_eq!(ok, vec!["src/a.rs", "src/b.rs"]);
 
         for bad in [
@@ -422,7 +423,7 @@ mod tests {
             json!({ "files": ["../escape.rs"] }),
             json!({ "files": ["/etc/passwd"] }),
         ] {
-            let err = parse_files(&args_from(bad.clone())).unwrap_err();
+            let err = parse_files(&args_from(bad.clone())).expect_err("parse files should fail");
             assert!(
                 matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "files"),
                 "{bad}: {err}"
@@ -432,11 +433,11 @@ mod tests {
 
     #[tokio::test]
     async fn resolve_confined_project_rejects_escape_outside_workspace() {
-        let base = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().expect("create temp directory");
+        let outside = tempfile::tempdir().expect("create temp directory");
         let err = resolve_confined_project(base.path(), outside.path().to_str())
             .await
-            .unwrap_err();
+            .expect_err("resolve confined project should fail");
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "project"),
             "{err}"
@@ -445,43 +446,59 @@ mod tests {
 
     #[tokio::test]
     async fn resolve_confined_project_accepts_cargo_crate_inside_workspace() {
-        let base = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().expect("create temp directory");
         let sub = base.path().join("crate_a");
-        tokio::fs::create_dir_all(&sub).await.unwrap();
+        tokio::fs::create_dir_all(&sub)
+            .await
+            .expect("create directory");
         tokio::fs::write(sub.join("Cargo.toml"), "[package]\nname = \"a\"\n")
             .await
-            .unwrap();
+            .expect("write test file");
 
         let resolved = resolve_confined_project(base.path(), Some("crate_a"))
             .await
-            .unwrap();
-        assert_eq!(resolved, tokio::fs::canonicalize(&sub).await.unwrap());
+            .expect("resolve confined project should succeed");
+        assert_eq!(
+            resolved,
+            tokio::fs::canonicalize(&sub)
+                .await
+                .expect("canonicalize path")
+        );
     }
 
     #[tokio::test]
     async fn resolve_confined_project_accepts_unsloppy_config_inside_workspace() {
-        let base = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().expect("create temp directory");
         let sub = base.path().join("ts_pkg");
-        tokio::fs::create_dir_all(&sub).await.unwrap();
+        tokio::fs::create_dir_all(&sub)
+            .await
+            .expect("create directory");
         tokio::fs::write(sub.join("unsloppy.toml"), "languages = [\"typescript\"]\n")
             .await
-            .unwrap();
+            .expect("write test file");
 
         let resolved = resolve_confined_project(base.path(), Some("ts_pkg"))
             .await
-            .unwrap();
-        assert_eq!(resolved, tokio::fs::canonicalize(&sub).await.unwrap());
+            .expect("resolve confined project should succeed");
+        assert_eq!(
+            resolved,
+            tokio::fs::canonicalize(&sub)
+                .await
+                .expect("canonicalize path")
+        );
     }
 
     #[tokio::test]
     async fn resolve_confined_project_rejects_directory_without_manifest() {
-        let base = tempfile::tempdir().unwrap();
+        let base = tempfile::tempdir().expect("create temp directory");
         let sub = base.path().join("empty_dir");
-        tokio::fs::create_dir_all(&sub).await.unwrap();
+        tokio::fs::create_dir_all(&sub)
+            .await
+            .expect("create directory");
 
         let err = resolve_confined_project(base.path(), Some("empty_dir"))
             .await
-            .unwrap_err();
+            .expect_err("resolve confined project should fail");
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "project"),
             "{err}"
@@ -495,8 +512,8 @@ mod tests {
             OutputFormat::Json,
             &[],
         )
-        .unwrap()
-        .unwrap();
+        .expect("parse unsloppy stdout should succeed")
+        .expect("inner value should be present");
         assert_eq!(
             out.as_json(),
             Some(&json!({ "summary": { "errors": 0, "warnings": 0 }, "findings": [] }))
@@ -507,8 +524,8 @@ mod tests {
             OutputFormat::Agent,
             &[],
         )
-        .unwrap()
-        .unwrap();
+        .expect("parse unsloppy stdout should succeed")
+        .expect("inner value should be present");
         assert_eq!(agent.as_text(), Some("UNSLOPPY_REPORT v1 | verdict=PASS"));
 
         let filtered = parse_unsloppy_stdout(
@@ -516,12 +533,18 @@ mod tests {
             OutputFormat::Json,
             &[String::from("src/a.rs"), String::from("src/c.rs")],
         )
-        .unwrap()
-        .unwrap();
-        let payload = filtered.as_json().unwrap();
+        .expect("parse unsloppy stdout should succeed")
+        .expect("inner value should be present");
+        let payload = filtered.as_json().expect("as json should succeed");
         assert_eq!(payload["summary"]["errors"], 1);
         assert_eq!(payload["summary"]["warnings"], 1);
-        assert_eq!(payload["findings"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            payload["findings"]
+                .as_array()
+                .expect("JSON value should be an array")
+                .len(),
+            2
+        );
         assert_eq!(payload["filtered_files"], json!(["src/a.rs", "src/c.rs"]));
 
         let boundary = parse_unsloppy_stdout(
@@ -547,14 +570,18 @@ mod tests {
     #[tokio::test]
     async fn unsloppy_check_rejects_invalid_tool_and_format_arguments() {
         let map = serde_json::Map::from_iter([(String::from("tool"), json!("bogus"))]);
-        let err = unsloppy_check(Args::new(map)).await.unwrap_err();
+        let err = unsloppy_check(Args::new(map))
+            .await
+            .expect_err("unsloppy check should fail");
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "tool"),
             "{err}"
         );
 
         let map = serde_json::Map::from_iter([(String::from("format"), json!("xml"))]);
-        let err = unsloppy_check(Args::new(map)).await.unwrap_err();
+        let err = unsloppy_check(Args::new(map))
+            .await
+            .expect_err("unsloppy check should fail");
         assert!(
             matches!(err, ToolError::InvalidArgument { ref name, .. } if name == "format"),
             "{err}"
@@ -564,7 +591,7 @@ mod tests {
     #[tokio::test]
     async fn run_unsloppy_reports_missing_binary_cleanly() {
         let missing = Path::new("/nonexistent/unsloppy-missing-bin");
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let args = vec![
             String::from("check"),
             String::from("--format"),
@@ -572,7 +599,7 @@ mod tests {
         ];
         let err = run_unsloppy(missing, dir.path(), &args, OutputFormat::Json, &[])
             .await
-            .unwrap_err();
+            .expect_err("run unsloppy should fail");
         assert!(err.to_string().contains("failed to run"), "{err}");
     }
 }

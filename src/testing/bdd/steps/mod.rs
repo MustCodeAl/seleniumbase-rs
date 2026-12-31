@@ -128,8 +128,8 @@ mod nav;
 /// Seconds a waiting step waits: Python's `LARGE_TIMEOUT`.
 pub const WAIT_SECONDS: u64 = 10;
 
-/// Seconds a download step waits for the file to appear.
-const DOWNLOAD_SECONDS: u64 = 30;
+/// How long a download step waits for the file to appear.
+const DOWNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Makes sure the built-in steps are part of the test binary.
 ///

@@ -157,7 +157,7 @@ const MODERN_CDP_TOOLS: [&str; 13] = [
 
 #[test_log::test(tokio::test)]
 async fn the_server_offers_every_tool_of_the_python_cdp_server_and_the_developer_tools() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let mut offered = host.tool_names();
@@ -175,7 +175,7 @@ async fn the_server_offers_every_tool_of_the_python_cdp_server_and_the_developer
 
 #[test_log::test(tokio::test)]
 async fn every_tool_describes_itself_with_an_object_schema_and_a_title() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     for tool in host.describe_tools() {
@@ -197,7 +197,7 @@ async fn every_tool_describes_itself_with_an_object_schema_and_a_title() {
             .and_then(Value::as_object);
         let required = tool.input_schema.get("required").and_then(Value::as_array);
         for required in required.into_iter().flatten() {
-            let required = required.as_str().unwrap();
+            let required = required.as_str().expect("JSON value should be a string");
             assert!(
                 properties.is_some_and(|p| p.contains_key(required)),
                 "{name} requires {required}, which it does not declare"
@@ -213,7 +213,7 @@ async fn every_tool_describes_itself_with_an_object_schema_and_a_title() {
 
 #[test_log::test(tokio::test)]
 async fn annotations_are_honest_about_what_each_tool_does() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
     let tools = host.describe_tools();
     let annotations = |name: &str| {
@@ -221,7 +221,7 @@ async fn annotations_are_honest_about_what_each_tool_does() {
             .iter()
             .find(|tool| tool.name == name)
             .and_then(|tool| tool.annotations.clone())
-            .unwrap()
+            .expect("and then should succeed")
     };
 
     // Reading never changes anything.
@@ -246,12 +246,12 @@ async fn annotations_are_honest_about_what_each_tool_does() {
 
 #[test_log::test(tokio::test)]
 async fn a_browser_tool_before_start_browser_says_to_start_one() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let error = call(&host, "open_url", json!({ "url": "example.com" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(matches!(error, ToolError::NoBrowser));
     assert!(error.to_string().contains("start_browser"), "{error}");
@@ -259,17 +259,19 @@ async fn a_browser_tool_before_start_browser_says_to_start_one() {
 
 #[test_log::test(tokio::test)]
 async fn an_unknown_tool_is_reported_by_name() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
-    let error = call(&host, "make_coffee", json!({})).await.unwrap_err();
+    let error = call(&host, "make_coffee", json!({}))
+        .await
+        .expect_err("call task should fail");
 
     assert!(matches!(&error, ToolError::UnknownTool(name) if name == "make_coffee"));
 }
 
 #[test_log::test(tokio::test)]
 async fn page_info_reports_not_running_until_a_browser_starts() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     assert_eq!(
@@ -280,7 +282,7 @@ async fn page_info_reports_not_running_until_a_browser_starts() {
 
 #[test_log::test(tokio::test)]
 async fn the_devtools_endpoint_needs_a_running_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let answer = json_of(&host, "get_devtools_endpoint", json!({})).await;
@@ -296,7 +298,7 @@ async fn the_devtools_endpoint_needs_a_running_browser() {
 
 #[test_log::test(tokio::test)]
 async fn the_devtools_endpoint_names_the_browser_and_the_configs_that_attach_to_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let answer = json_of(&host, "get_devtools_endpoint", json!({})).await;
@@ -331,7 +333,7 @@ async fn the_devtools_endpoint_names_the_browser_and_the_configs_that_attach_to_
 
 #[test_log::test(tokio::test)]
 async fn page_info_gathers_url_title_origin_and_user_agent() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.on("Runtime.evaluate", |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
@@ -356,7 +358,7 @@ async fn page_info_gathers_url_title_origin_and_user_agent() {
 
 #[test_log::test(tokio::test)]
 async fn starting_with_incognito_and_guest_together_is_an_error_before_anything_launches() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let error = call(
@@ -365,7 +367,7 @@ async fn starting_with_incognito_and_guest_together_is_an_error_before_anything_
         json!({ "incognito": true, "guest": true }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(matches!(error, ToolError::Failed(_)), "{error}");
     assert!(
@@ -376,7 +378,7 @@ async fn starting_with_incognito_and_guest_together_is_an_error_before_anything_
 
 #[test_log::test(tokio::test)]
 async fn the_browser_binary_is_the_operators_choice_not_a_tool_argument() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let start = host
@@ -400,7 +402,7 @@ async fn the_browser_binary_is_the_operators_choice_not_a_tool_argument() {
         json!({ "browser_executable_path": "/tmp/not-a-browser", "headless": true }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
         "{error}"
@@ -414,7 +416,7 @@ async fn the_browser_binary_is_the_operators_choice_not_a_tool_argument() {
 
 #[test_log::test(tokio::test)]
 async fn the_operators_binary_and_use_chromium_do_not_mix() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let settings = Settings::builder()
         .output_dir(dir.path())
         .browser_binary("/opt/browsers/chrome")
@@ -431,7 +433,7 @@ async fn the_operators_binary_and_use_chromium_do_not_mix() {
         json!({ "use_chromium": true, "headless": true }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
         "{error}"
@@ -442,7 +444,7 @@ async fn the_operators_binary_and_use_chromium_do_not_mix() {
 
 #[test_log::test(tokio::test)]
 async fn starting_twice_keeps_the_first_session() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let answer = text_of(&host, "start_browser", json!({})).await;
@@ -452,7 +454,7 @@ async fn starting_twice_keeps_the_first_session() {
 
 #[test_log::test(tokio::test)]
 async fn closing_ends_the_session_and_closing_again_is_harmless() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     assert_eq!(
@@ -464,7 +466,9 @@ async fn closing_ends_the_session_and_closing_again_is_harmless() {
         "No browser session is currently running."
     );
     assert!(matches!(
-        call(&host, "get_content", json!({})).await.unwrap_err(),
+        call(&host, "get_content", json!({}))
+            .await
+            .expect_err("call task should fail"),
         ToolError::NoBrowser
     ));
 }
@@ -475,7 +479,7 @@ async fn closing_ends_the_session_and_closing_again_is_harmless() {
 
 #[test_log::test(tokio::test)]
 async fn open_url_adds_https_to_a_bare_host_and_waits_for_the_load() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
 
     let answer = text_of(&host, "open_url", json!({ "url": "seleniumbase.io" })).await;
@@ -489,10 +493,12 @@ async fn open_url_adds_https_to_a_bare_host_and_waits_for_the_load() {
 
 #[test_log::test(tokio::test)]
 async fn a_missing_required_argument_names_the_argument() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
-    let error = call(&host, "open_url", json!({})).await.unwrap_err();
+    let error = call(&host, "open_url", json!({}))
+        .await
+        .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "url"),
@@ -502,12 +508,12 @@ async fn a_missing_required_argument_names_the_argument() {
 
 #[test_log::test(tokio::test)]
 async fn an_argument_of_the_wrong_type_is_rejected_not_coerced() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(&host, "click_element", json!({ "selector": 7 }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
@@ -517,14 +523,14 @@ async fn an_argument_of_the_wrong_type_is_rejected_not_coerced() {
 
 #[test_log::test(tokio::test)]
 async fn an_empty_selector_argument_is_refused_at_the_argument() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     let asked = mock.calls_to("Runtime.evaluate").len();
 
     for selector in ["", "   ", "my-app ::shadow"] {
         let error = call(&host, "click_element", json!({ "selector": selector }))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
 
         assert!(
             matches!(&error, ToolError::InvalidArgument { name, .. } if name == "selector"),
@@ -537,7 +543,7 @@ async fn an_empty_selector_argument_is_refused_at_the_argument() {
 
 #[test_log::test(tokio::test)]
 async fn reload_bypasses_the_cache() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
 
     text_of(&host, "manage_history", json!({ "action": "reload" })).await;
@@ -547,7 +553,7 @@ async fn reload_bypasses_the_cache() {
 
 #[test_log::test(tokio::test)]
 async fn listing_history_reports_the_position_and_each_entry() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Page.getNavigationHistory",
@@ -562,7 +568,13 @@ async fn listing_history_reports_the_position_and_each_entry() {
     assert_eq!(history["position"], 1);
     assert_eq!(history["entries"][0]["user_typed_url"], "a.test");
     assert_eq!(history["entries"][1]["transition_type"], "link");
-    assert_eq!(history["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        history["entries"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        2
+    );
 }
 
 // ----------------------------------------------------------------------
@@ -571,7 +583,7 @@ async fn listing_history_reports_the_position_and_each_entry() {
 
 #[test_log::test(tokio::test)]
 async fn finding_nothing_is_an_empty_answer_not_an_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
@@ -587,7 +599,7 @@ async fn finding_nothing_is_an_empty_answer_not_an_error() {
 
 #[test_log::test(tokio::test)]
 async fn get_content_reads_text_by_default_from_the_body() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.on("Runtime.evaluate", |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
@@ -601,9 +613,13 @@ async fn get_content_reads_text_by_default_from_the_body() {
     let text = text_of(&host, "get_content", json!({ "timeout": 0.1 })).await;
 
     assert_eq!(text, "Hello page");
-    let sent = mock.calls_to("Runtime.evaluate").pop().unwrap().params["expression"]
+    let sent = mock
+        .calls_to("Runtime.evaluate")
+        .pop()
+        .expect("collection should be non-empty")
+        .params["expression"]
         .as_str()
-        .unwrap()
+        .expect("JSON value should be a string")
         .to_owned();
     assert!(
         sent.contains("body"),
@@ -613,12 +629,12 @@ async fn get_content_reads_text_by_default_from_the_body() {
 
 #[test_log::test(tokio::test)]
 async fn an_unknown_output_format_lists_the_choices() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(&host, "get_content", json!({ "output_format": "markdown" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     let message = error.to_string();
     assert!(
@@ -629,7 +645,7 @@ async fn an_unknown_output_format_lists_the_choices() {
 
 #[tokio::test(start_paused = true)]
 async fn checking_a_missing_element_answers_false_without_waiting() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
@@ -664,7 +680,7 @@ async fn checking_a_missing_element_answers_false_without_waiting() {
 
 #[test_log::test(tokio::test)]
 async fn click_element_presses_at_the_elements_centre() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 1, true);
 
@@ -674,14 +690,19 @@ async fn click_element_presses_at_the_elements_centre() {
     let kinds: Vec<_> = mock
         .calls_to("Input.dispatchMouseEvent")
         .iter()
-        .map(|call| call.params["type"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["type"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(kinds, ["mouseMoved", "mousePressed", "mouseReleased"]);
 }
 
 #[test_log::test(tokio::test)]
 async fn nth_counts_from_one_and_zero_is_rejected() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 3, true);
 
@@ -709,7 +730,7 @@ async fn nth_counts_from_one_and_zero_is_rejected() {
         json!({ "selector": "li", "nth": 0 }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
         "{error}"
@@ -718,7 +739,7 @@ async fn nth_counts_from_one_and_zero_is_rejected() {
 
 #[test_log::test(tokio::test)]
 async fn clicking_only_if_visible_leaves_a_hidden_element_alone() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
@@ -735,7 +756,7 @@ async fn clicking_only_if_visible_leaves_a_hidden_element_alone() {
 
 #[test_log::test(tokio::test)]
 async fn click_all_matches_clicks_each_visible_one() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 3, true);
 
@@ -757,7 +778,7 @@ async fn click_all_matches_clicks_each_visible_one() {
 
 #[test_log::test(tokio::test)]
 async fn hover_and_click_needs_a_second_selector() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 1, true);
 
@@ -767,7 +788,7 @@ async fn hover_and_click_needs_a_second_selector() {
         json!({ "selector": "#menu", "action": "hover_and_click" }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "secondary_selector"),
@@ -777,7 +798,7 @@ async fn hover_and_click_needs_a_second_selector() {
 
 #[test_log::test(tokio::test)]
 async fn typing_modes_differ_in_how_the_text_reaches_the_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 1, true);
 
@@ -792,7 +813,12 @@ async fn typing_modes_differ_in_how_the_text_reaches_the_page() {
         .calls_to("Input.dispatchKeyEvent")
         .iter()
         .filter(|call| call.params["type"] == "keyDown")
-        .map(|call| call.params["key"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["key"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(keys, ["a", "b", "Enter"]);
     assert!(mock.calls_to("Input.insertText").is_empty());
@@ -807,7 +833,12 @@ async fn typing_modes_differ_in_how_the_text_reaches_the_page() {
     let inserted: Vec<_> = mock
         .calls_to("Input.insertText")
         .iter()
-        .map(|call| call.params["text"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["text"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(inserted, ["one", "two"]);
 
@@ -820,16 +851,20 @@ async fn typing_modes_differ_in_how_the_text_reaches_the_page() {
     )
     .await;
     assert_eq!(mock.calls_to("Input.dispatchKeyEvent").len(), before);
-    let last = mock.calls_to("Runtime.evaluate").pop().unwrap().params["expression"]
+    let last = mock
+        .calls_to("Runtime.evaluate")
+        .pop()
+        .expect("collection should be non-empty")
+        .params["expression"]
         .as_str()
-        .unwrap()
+        .expect("JSON value should be a string")
         .to_owned();
     assert!(last.contains("setValue"), "{last}");
 }
 
 #[test_log::test(tokio::test)]
 async fn select_option_accepts_an_index_as_a_number_or_a_string() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 1, true);
 
@@ -865,7 +900,7 @@ async fn select_option_accepts_an_index_as_a_number_or_a_string() {
         json!({ "dropdown_selector": "select", "value": "two", "by": "index" }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
         "{error}"
@@ -878,7 +913,7 @@ async fn select_option_accepts_an_index_as_a_number_or_a_string() {
 
 #[tokio::test(start_paused = true)]
 async fn waiting_for_seconds_passed_sleeps_for_the_timeout() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let started = tokio::time::Instant::now();
@@ -895,12 +930,12 @@ async fn waiting_for_seconds_passed_sleeps_for_the_timeout() {
 
 #[test_log::test(tokio::test)]
 async fn waiting_without_a_selector_or_text_is_an_argument_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(&host, "wait_for_condition", json!({ "state": "visible" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
@@ -910,7 +945,7 @@ async fn waiting_without_a_selector_or_text_is_an_argument_error() {
 
 #[test_log::test(tokio::test)]
 async fn a_wait_that_times_out_is_an_error_naming_the_element_and_state() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
@@ -920,7 +955,7 @@ async fn a_wait_that_times_out_is_an_error_naming_the_element_and_state() {
         json!({ "state": "visible", "selector": ".spinner", "timeout": 0.2 }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     let message = error.to_string();
     assert!(
@@ -931,7 +966,7 @@ async fn a_wait_that_times_out_is_an_error_naming_the_element_and_state() {
 
 #[tokio::test(start_paused = true)]
 async fn title_and_url_assertions_are_immediate() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.on("Runtime.evaluate", |params| {
         let expression = params["expression"].as_str().unwrap_or_default();
@@ -961,7 +996,7 @@ async fn title_and_url_assertions_are_immediate() {
         json!({ "check": "title", "expected": "Other" }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(wrong.to_string().contains("Other"), "{wrong}");
     assert!(
@@ -972,12 +1007,12 @@ async fn title_and_url_assertions_are_immediate() {
 
 #[test_log::test(tokio::test)]
 async fn an_assertion_that_needs_an_expected_value_says_so() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(&host, "assert_condition", json!({ "check": "url" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "expected"),
@@ -991,7 +1026,7 @@ async fn an_assertion_that_needs_an_expected_value_says_so() {
 
 #[test_log::test(tokio::test)]
 async fn cookies_are_saved_inside_the_cookie_directory_whatever_the_filename() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Network.getAllCookies",
@@ -1024,7 +1059,7 @@ async fn cookies_are_saved_inside_the_cookie_directory_whatever_the_filename() {
 
 #[test_log::test(tokio::test)]
 async fn cookies_saved_by_one_call_can_be_loaded_by_another() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Network.getAllCookies",
@@ -1052,7 +1087,7 @@ async fn cookies_saved_by_one_call_can_be_loaded_by_another() {
 
 #[test_log::test(tokio::test)]
 async fn loading_cookies_that_were_never_saved_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(
@@ -1061,14 +1096,14 @@ async fn loading_cookies_that_were_never_saved_is_refused() {
         json!({ "action": "load", "filename": "ghost" }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(matches!(error, ToolError::Refused(_)), "{error}");
 }
 
 #[test_log::test(tokio::test)]
 async fn setting_storage_requires_a_value() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(
@@ -1077,7 +1112,7 @@ async fn setting_storage_requires_a_value() {
         json!({ "key": "theme", "action": "set" }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(
         matches!(&error, ToolError::InvalidArgument { name, .. } if name == "value"),
@@ -1087,7 +1122,7 @@ async fn setting_storage_requires_a_value() {
 
 #[test_log::test(tokio::test)]
 async fn scrolling_by_a_negative_amount_is_rejected() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(
@@ -1096,7 +1131,7 @@ async fn scrolling_by_a_negative_amount_is_rejected() {
         json!({ "direction": "down", "amount": -5 }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
@@ -1110,7 +1145,7 @@ async fn scrolling_by_a_negative_amount_is_rejected() {
 
 #[test_log::test(tokio::test)]
 async fn set_rect_needs_all_four_numbers() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(
@@ -1119,7 +1154,7 @@ async fn set_rect_needs_all_four_numbers() {
         json!({ "action": "set_rect", "x": 0, "y": 0, "width": 800 }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     assert!(
         matches!(error, ToolError::InvalidArgument { .. }),
@@ -1129,7 +1164,7 @@ async fn set_rect_needs_all_four_numbers() {
 
 #[test_log::test(tokio::test)]
 async fn opening_a_tab_switches_to_it_and_later_commands_go_there() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
 
     let answer = text_of(
@@ -1146,7 +1181,7 @@ async fn opening_a_tab_switches_to_it_and_later_commands_go_there() {
 
 #[test_log::test(tokio::test)]
 async fn switching_to_a_tab_out_of_range_lists_how_many_there_are() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _mock) = running(dir.path()).await;
 
     let error = call(
@@ -1155,7 +1190,7 @@ async fn switching_to_a_tab_out_of_range_lists_how_many_there_are() {
         json!({ "action": "switch_to_tab", "tab_index": 5 }),
     )
     .await
-    .unwrap_err();
+    .expect_err("call task should fail");
 
     let message = error.to_string();
     assert!(
@@ -1166,7 +1201,7 @@ async fn switching_to_a_tab_out_of_range_lists_how_many_there_are() {
 
 #[test_log::test(tokio::test)]
 async fn listing_tabs_numbers_them() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Target.getTargets",
@@ -1187,7 +1222,7 @@ async fn listing_tabs_numbers_them() {
 
 #[test_log::test(tokio::test)]
 async fn solving_a_captcha_on_a_page_without_one_does_nothing() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     script_locator(&mock, 0, false);
 
@@ -1203,7 +1238,7 @@ async fn solving_a_captcha_on_a_page_without_one_does_nothing() {
 
 #[test_log::test(tokio::test)]
 async fn a_screenshot_is_written_into_the_output_directory() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     // "PNG!" in base64.
     mock.reply("Page.captureScreenshot", json!({ "data": "UE5HIQ==" }));
@@ -1212,12 +1247,12 @@ async fn a_screenshot_is_written_into_the_output_directory() {
 
     let path = dir.path().join("shots").join("screenshot.png");
     assert!(answer.contains("screenshot.png"), "{answer}");
-    assert_eq!(std::fs::read(path).unwrap(), b"PNG!");
+    assert_eq!(std::fs::read(path).expect("read file bytes"), b"PNG!");
 }
 
 #[test_log::test(tokio::test)]
 async fn saving_outside_the_output_directory_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply("Page.captureScreenshot", json!({ "data": "UE5HIQ==" }));
 
@@ -1228,7 +1263,7 @@ async fn saving_outside_the_output_directory_is_refused() {
     ] {
         let error = call(&host, "save_page", arguments.clone())
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::Refused(_)),
             "{arguments}: {error}"
@@ -1242,7 +1277,7 @@ async fn saving_outside_the_output_directory_is_refused() {
 
 #[test_log::test(tokio::test)]
 async fn javascript_results_come_back_as_json() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Runtime.evaluate",
@@ -1256,7 +1291,7 @@ async fn javascript_results_come_back_as_json() {
 
 #[test_log::test(tokio::test)]
 async fn a_script_error_reaches_the_model_as_a_readable_error() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply(
         "Runtime.evaluate",
@@ -1265,7 +1300,7 @@ async fn a_script_error_reaches_the_model_as_a_readable_error() {
 
     let error = call(&host, "run_javascript", json!({ "expression": "nope" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
 
     assert!(error.to_string().contains("nope is not defined"), "{error}");
 }
@@ -1276,7 +1311,7 @@ async fn a_script_error_reaches_the_model_as_a_readable_error() {
 
 #[test_log::test(tokio::test)]
 async fn save_page_supports_full_page_screenshots_and_pdf_options() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.reply("Page.captureScreenshot", json!({ "data": "UE5HIQ==" }));
     mock.reply("Page.printToPDF", json!({ "data": "JVBERg==" }));
@@ -1289,7 +1324,10 @@ async fn save_page_supports_full_page_screenshots_and_pdf_options() {
     .await;
     let shot_calls = mock.calls_to("Page.captureScreenshot");
     assert_eq!(shot_calls[0].params["captureBeyondViewport"], true);
-    assert_eq!(std::fs::read(dir.path().join("full.png")).unwrap(), b"PNG!");
+    assert_eq!(
+        std::fs::read(dir.path().join("full.png")).expect("read file bytes"),
+        b"PNG!"
+    );
 
     text_of(
         &host,
@@ -1315,14 +1353,14 @@ async fn save_page_supports_full_page_screenshots_and_pdf_options() {
     assert_eq!(pdf_calls[0].params["marginTop"], 0.5);
     assert_eq!(pdf_calls[0].params["pageRanges"], "1-2");
     assert_eq!(
-        std::fs::read(dir.path().join("report.pdf")).unwrap(),
+        std::fs::read(dir.path().join("report.pdf")).expect("read file bytes"),
         b"%PDF"
     );
 }
 
 #[test_log::test(tokio::test)]
 async fn list_plugins_and_plugin_info_work_without_a_browser() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let host = cdp::host(Settings::new(dir.path()));
 
     let listed = text_of(&host, "list_plugins", json!({})).await;
@@ -1330,7 +1368,7 @@ async fn list_plugins_and_plugin_info_work_without_a_browser() {
 
     let missing = call(&host, "plugin_info", json!({ "name": "no-such-plugin" }))
         .await
-        .unwrap_err();
+        .expect_err("call task should fail");
     assert!(
         matches!(missing, ToolError::InvalidArgument { ref name, .. } if name == "name"),
         "{missing}"
@@ -1352,7 +1390,7 @@ async fn modern_diagnostics_emulation_headers_and_permissions_dispatch_to_cdp() 
         .await;
     let target_url = format!("{}/headers", server.base_url());
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
 
     mock.on("Runtime.evaluate", move |params| {
@@ -1438,7 +1476,7 @@ async fn modern_diagnostics_emulation_headers_and_permissions_dispatch_to_cdp() 
 
 #[test_log::test(tokio::test)]
 async fn locate_element_supports_semantic_locators_and_actions() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, mock) = running(dir.path()).await;
     mock.on("Runtime.evaluate", move |params| {
         let expr = params["expression"].as_str().unwrap_or_default();

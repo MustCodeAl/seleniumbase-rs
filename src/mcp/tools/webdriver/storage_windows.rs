@@ -203,8 +203,8 @@ pub(super) async fn scroll_down(ctx: Ctx<BaseCase>, args: Args) -> Result<Output
 }
 
 pub(super) async fn get_window_rect(ctx: Ctx<BaseCase>) -> Result<Output, ToolError> {
-    let (x, y, width, height) = ctx.session().await?.inner().window_rect().await?;
-    Ok(json!({ "x": x, "y": y, "width": width, "height": height }).into())
+    let rect = ctx.session().await?.inner().window_rect().await?;
+    Ok(json!({ "x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height }).into())
 }
 
 pub(super) async fn maximize_window(ctx: Ctx<BaseCase>, _args: Args) -> Result<Output, ToolError> {

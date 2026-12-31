@@ -6,13 +6,13 @@ description: "Challenge detection, interstitial markers and the mitigation polic
 
 <Visibility for="agents">
 
-Summary for AI exports (session::challenge): Challenge detection, interstitial markers and the mitigation policy. Badges/requirements: Experimental, Layer: session. Topics covered: Constants and type aliases; `challenge::detect`; `challenge::mitigation`; Functions; Related. Key APIs/items on this page: `ResponseView`, `Detection`, `Mitigation`, `CdpSession`, `MAX_SCAN_BYTES`, `CLOUDFLARE_TITLE`, `CLOUDFLARE_CHL_OPT`, `CLOUDFLARE_ORCHESTRATE_B`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session::challenge): Challenge detection (delegated to antibot-detector::challenge v0.19.1), re-exported interstitial markers, and the mitigation policy. Badges/requirements: Experimental, Layer: session. Topics covered: Constants and type aliases; `challenge::detect`; `challenge::mitigation`; Functions; Related. Key APIs/items on this page: `antibot_detector::challenge`, `ResponseView`, `Detection`, `ChallengeKind::Clear`, `Mitigation`, `CdpSession`, `MAX_SCAN_BYTES`, `CLOUDFLARE_TITLE`, `CLOUDFLARE_CHL_OPT`, `CLOUDFLARE_ORCHESTRATE_B`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Layer: session</Badge>
 
-`challenge` decides what a response is and what to do next. `detect` reads a `ResponseView` and returns a `Detection`. `markers` holds the interstitial strings. `mitigation` turns a detection and an attempt into a `Mitigation`.
+`challenge` decides what a response is and what to do next. In `v0.19.0`, `challenge::detect` delegates HTML/status/header classification and vendor signatures directly to `antibot-detector::challenge` (`v0.19.1`, backed by a single-pass Aho-Corasick DFA scanner), mapping `WidgetKind` onto core's `Captcha` enum and re-exporting `antibot_detector::challenge::markers` at `session::challenge::markers`. `mitigation` turns a detection and an attempt into a `Mitigation`.
 
 `CdpSession` calls this on every load. See [CdpSession](/stealth/session/cdp-session).
 
@@ -38,9 +38,9 @@ fn main() {
 ## Constants and type aliases
 
 ```rust
-// challenge/detect.rs
+// re-exported from antibot_detector::challenge
 pub const MAX_SCAN_BYTES: usize = 256 * 1024;
-// challenge/markers.rs
+// re-exported from antibot_detector::challenge::markers
 pub const CLOUDFLARE_TITLE: &str = "<title>just a moment";
 pub const CLOUDFLARE_CHL_OPT: &str = "cf_chl_opt";
 pub const CLOUDFLARE_ORCHESTRATE_B: &str = "/cdn-cgi/challenge-platform/h/b/orchestrate";
@@ -117,7 +117,7 @@ A bot-protection vendor.
 
 ```rust
 pub enum ChallengeKind {
-    None,
+    Clear,
     JsChallenge,
     Interactive,
     Blocked,

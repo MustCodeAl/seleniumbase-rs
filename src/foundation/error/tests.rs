@@ -51,7 +51,7 @@ fn category_is_stable() {
 #[test]
 fn hint_for_not_found() {
     let err = SeleniumBaseError::element_not_found("#missing");
-    let hint = err.hint().unwrap();
+    let hint = err.hint().expect("hint should succeed");
     assert!(hint.contains("#missing"));
     assert!(hint.contains("css selector"));
 }
@@ -112,7 +112,7 @@ fn every_case_of_the_webdriver_librarys_error_is_told_by_its_kind() {
         (Inner::SessionNotCreated(info()), Kind::BrowserLaunch),
         (Inner::InvalidArgument(info()), Kind::InvalidArgument),
         (
-            Inner::InvalidUrl(url::Url::parse("not a url").unwrap_err()),
+            Inner::InvalidUrl(url::Url::parse("not a url").expect_err("invalid URL should fail")),
             Kind::InvalidArgument,
         ),
         (Inner::InvalidCookieDomain(info()), Kind::InvalidArgument),
@@ -275,7 +275,9 @@ fn one_of_each() -> Vec<SeleniumBaseError> {
         SeleniumBaseError::network("https://a.test", 404, "gone"),
         SeleniumBaseError::download("https://a.test/f", "gone"),
         SeleniumBaseError::from(std::io::Error::other("disk")),
-        SeleniumBaseError::from(serde_json::from_str::<u8>("x").unwrap_err()),
+        SeleniumBaseError::from(
+            serde_json::from_str::<u8>("x").expect_err("invalid JSON string should fail"),
+        ),
         SeleniumBaseError::parse("x", "a number"),
         SeleniumBaseError::invalid_config("bad"),
         SeleniumBaseError::assertion_failed("bad"),
@@ -338,7 +340,12 @@ fn a_plugin_error_keeps_the_plugins_name_and_its_message() {
         "{error:?}"
     );
     assert!(error.to_string().contains("on_page_created"), "{error}");
-    assert!(error.hint().unwrap().contains("`adblock`"));
+    assert!(
+        error
+            .hint()
+            .expect("hint should succeed")
+            .contains("`adblock`")
+    );
     assert_eq!(error.exit_code(), 4);
 
     let missing = SeleniumBaseError::from(PluginError::MissingDependency {
@@ -350,7 +357,12 @@ fn a_plugin_error_keeps_the_plugins_name_and_its_message() {
 
     let other = SeleniumBaseError::from(PluginError::other("no reason"));
     assert!(matches!(other.kind(), ErrorKind::Plugin{ plugin, .. } if plugin.is_empty()));
-    assert!(other.hint().unwrap().starts_with("A plugin"));
+    assert!(
+        other
+            .hint()
+            .expect("hint should succeed")
+            .starts_with("A plugin")
+    );
 }
 
 #[cfg(feature = "plugins")]
@@ -407,7 +419,7 @@ fn the_newer_plugin_errors_name_the_plugin_that_is_at_fault() {
         reason: owned("it is required but not granted"),
     });
     assert!(denied.to_string().contains("not granted"), "{denied}");
-    let hint = denied.hint().unwrap();
+    let hint = denied.hint().expect("hint should succeed");
     assert!(
         hint.contains("`shield`") && hint.contains("with_trusted"),
         "{hint}"
@@ -462,7 +474,7 @@ fn a_likely_mistake_in_a_selector_is_pointed_out() {
 fn the_not_found_hint_carries_the_selector_advice() {
     let hint = SeleniumBaseError::element_not_found("lnk=Home")
         .hint()
-        .unwrap();
+        .expect("hint should succeed");
     assert!(
         hint.contains("lnk=Home") && hint.contains("`link=Home`"),
         "{hint}"
@@ -482,7 +494,7 @@ fn close_matches_allow_a_typo_or_two_but_not_a_different_word() {
 
 #[test]
 fn hints_follow_what_the_backend_said() {
-    let hint = |error: SeleniumBaseError| error.hint().unwrap();
+    let hint = |error: SeleniumBaseError| error.hint().expect("hint should succeed");
     assert!(
         hint(SeleniumBaseError::cdp_driver(
             "Execution context was destroyed"
@@ -563,12 +575,23 @@ fn debug_is_the_message_and_the_hint_so_a_failing_main_reads_well() {
 fn debug_is_styled_only_when_colour_is_on() {
     let error = SeleniumBaseError::element_not_found("button");
     let hint = error.hint().expect("a hint");
+    let colored = error.debug_with_color(true);
+    let expected_hint = super::color::highlight_cli_prose(
+        &hint,
+        super::color::palette::DIM,
+        super::color::TerminalCaps::TRUECOLOR,
+    );
     assert_eq!(
-        error.debug_with_color(true),
+        colored,
         format!(
-            "\x1b[31;1m{error}\x1b[0m\n\x1b[33;1mhint:\x1b[0m \x1b[2m{hint}\x1b[0m{}",
+            "\x1b[31;1m{error}\x1b[0m\n\x1b[33;1mhint:\x1b[0m {expected_hint}{}",
             backtrace_suffix(&error, true)
         )
+    );
+    assert!(colored.contains("\x1b[36;1m`button`\x1b[0m"), "{colored:?}");
+    assert_eq!(
+        super::color::strip_ansi(&colored),
+        format!("{error}\nhint: {hint}{}", backtrace_suffix(&error, false))
     );
     assert_eq!(
         error.debug_with_color(false),
@@ -592,7 +615,9 @@ fn alternate_debug_keeps_a_structured_form() {
 fn result_ext_attaches_context() {
     let res: std::result::Result<(), std::io::Error> =
         Err(std::io::Error::new(std::io::ErrorKind::NotFound, "oops"));
-    let error = res.sb_context("reading config").unwrap_err();
+    let error = res
+        .sb_context("reading config")
+        .expect_err("sb context should fail");
     let msg = error.to_string();
     assert!(msg.contains("reading config"), "{msg}");
     assert!(msg.contains("oops"), "{msg}");
@@ -602,7 +627,9 @@ fn result_ext_attaches_context() {
     assert_eq!(error.exit_code(), 2);
 
     let inner: Result<()> = Err(SeleniumBaseError::wait_timeout("visible #x", None));
-    let wrapped = inner.sb_context("opening the page").unwrap_err();
+    let wrapped = inner
+        .sb_context("opening the page")
+        .expect_err("sb context should fail");
     assert_eq!(wrapped.category(), "wait_timeout");
     assert_eq!(wrapped.exit_code(), 3);
     assert!(wrapped.is_transient());
@@ -702,7 +729,7 @@ fn remediation_classifies_error_kinds_and_unwraps_context() {
     assert_eq!(
         wrapped
             .sb_context("checkout step")
-            .unwrap_err()
+            .expect_err("sb context should fail")
             .remediation(),
         ErrorRemediation::SolveChallenge,
     );

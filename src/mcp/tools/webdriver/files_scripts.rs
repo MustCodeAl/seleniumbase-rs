@@ -197,11 +197,7 @@ pub(super) async fn flash(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, Tool
 }
 
 pub(super) async fn sleep(ctx: Ctx<BaseCase>, args: Args) -> Result<Output, ToolError> {
-    let seconds = args.seconds_or("seconds", 0.0)?;
-    ctx.session()
-        .await?
-        .inner()
-        .sleep(seconds.as_secs_f64())
-        .await;
-    Ok(format!("Slept {}s", seconds.as_secs_f64()).into())
+    let duration = args.seconds_or("seconds", 0.0)?;
+    ctx.session().await?.inner().sleep(duration).await;
+    Ok(format!("Slept {}s", duration.as_secs_f64()).into())
 }

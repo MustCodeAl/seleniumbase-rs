@@ -74,9 +74,12 @@ async fn click_clear_and_scroll_send_the_commands_for_the_element() {
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
 
-    field.click().await.unwrap();
-    field.clear().await.unwrap();
-    field.scroll_into_view().await.unwrap();
+    field.click().await.expect("click element");
+    field.clear().await.expect("clear state");
+    field
+        .scroll_into_view()
+        .await
+        .expect("scroll into view should succeed");
 
     only_request(&driver, "/element/e1/click");
     only_request(&driver, "/element/e1/clear");
@@ -94,8 +97,11 @@ async fn send_keys_types_after_what_is_there_and_type_text_clears_first() {
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
 
-    field.send_keys("abc").await.unwrap();
-    field.type_text("xyz").await.unwrap();
+    field.send_keys("abc").await.expect("send keys");
+    field
+        .type_text("xyz")
+        .await
+        .expect("type text should succeed");
 
     let commands: Vec<_> = driver
         .all_requests()
@@ -118,8 +124,11 @@ async fn press_types_the_key_the_driver_knows() {
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
 
-    field.press(Key::Enter).await.unwrap();
-    field.press(Key::ArrowDown).await.unwrap();
+    field.press(Key::Enter).await.expect("press should succeed");
+    field
+        .press(Key::ArrowDown)
+        .await
+        .expect("press should succeed");
 
     let typed: Vec<_> = driver
         .requests("/element/e1/value")
@@ -134,14 +143,20 @@ async fn the_pointer_actions_are_action_chains_on_the_element() {
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
 
-    field.hover().await.unwrap();
+    field.hover().await.expect("hover should succeed");
     let hovered = only_request(&driver, "/actions").to_string();
     assert!(hovered.contains("pointerMove"), "{hovered}");
     assert!(hovered.contains("e1"), "{hovered}");
     assert!(!hovered.contains("pointerDown"), "{hovered}");
 
-    field.double_click().await.unwrap();
-    field.right_click().await.unwrap();
+    field
+        .double_click()
+        .await
+        .expect("double click should succeed");
+    field
+        .right_click()
+        .await
+        .expect("right click should succeed");
     let chains: Vec<_> = driver
         .requests("/actions")
         .into_iter()
@@ -157,7 +172,10 @@ async fn dragging_moves_from_the_element_to_the_target() {
     let (_session, source) = found(&driver, "#a").await;
     let (_other, target) = found(&driver, "#b").await;
 
-    source.drag_to(&target).await.unwrap();
+    source
+        .drag_to(&target)
+        .await
+        .expect("drag to should succeed");
 
     let chain = only_request(&driver, "/actions").to_string();
     let (from, to) = (chain.find("e1"), chain.find("e2"));
@@ -169,7 +187,7 @@ async fn submit_submits_the_form_of_the_element() {
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
 
-    field.submit().await.unwrap();
+    field.submit().await.expect("submit request");
 
     let script = only_request(&driver, "/execute/sync");
     assert!(
@@ -186,9 +204,18 @@ async fn select_option_clicks_the_option_each_kind_of_choice_names() {
     let driver = form();
     let (_session, dropdown) = found(&driver, "#s").await;
 
-    dropdown.select_option(SelectBy::Text("Two")).await.unwrap();
-    dropdown.select_option(SelectBy::Value("b")).await.unwrap();
-    dropdown.select_option(SelectBy::Index(1)).await.unwrap();
+    dropdown
+        .select_option(SelectBy::Text("Two"))
+        .await
+        .expect("select option should succeed");
+    dropdown
+        .select_option(SelectBy::Value("b"))
+        .await
+        .expect("select option should succeed");
+    dropdown
+        .select_option(SelectBy::Index(1))
+        .await
+        .expect("select option should succeed");
 
     assert_eq!(driver.requests("/element/o1/click").len(), 3);
     let looked_for: Vec<_> = driver
@@ -251,18 +278,21 @@ async fn find_looks_once_inside_the_element_and_names_the_chain() {
     let driver = cart();
     let (_session, cart) = found(&driver, "#a").await;
 
-    let row = cart.find(".row").await.unwrap();
+    let row = cart.find(".row").await.expect("matching item should exist");
 
     assert_eq!(row.to_string(), "#a >> .row");
     assert_eq!(
-        row.as_webdriver_element().unwrap().element_id().to_string(),
+        row.as_webdriver_element()
+            .expect("as webdriver element should succeed")
+            .element_id()
+            .to_string(),
         "r1"
     );
     let asked = only_request(&driver, "/element/e1/element");
     assert_eq!(asked["using"], "css selector");
     assert_eq!(asked["value"], ".row");
     // The chain goes on from there.
-    let cell = row.find("td").await.unwrap();
+    let cell = row.find("td").await.expect("matching item should exist");
     assert_eq!(cell.to_string(), "#a >> .row >> td");
 }
 
@@ -272,12 +302,12 @@ async fn a_search_reads_the_kind_of_its_selector() {
     let (_session, cart) = found(&driver, "#a").await;
 
     // Nothing matches, and the error names the chain.
-    let error = cart.find(".//td").await.unwrap_err();
+    let error = cart.find(".//td").await.expect_err("find should fail");
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotFound{ selector, .. } if selector == "#a >> .//td"),
         "{error:?}"
     );
-    cart.find("link=Edit").await.unwrap_err();
+    cart.find("link=Edit").await.expect_err("find should fail");
 
     let kinds: Vec<_> = driver
         .requests("/element/e1/element")
@@ -299,8 +329,15 @@ async fn contains_is_looked_for_inside_the_element_not_in_the_whole_page() {
 
     // `p:contains('x')` is XPath. An absolute `//p[..]` would match the
     // whole page from inside an element, so it must start at the element.
-    cart.find("p:contains('x')").await.unwrap_err();
-    assert!(cart.find_all("p:contains('x')").await.unwrap().is_empty());
+    cart.find("p:contains('x')")
+        .await
+        .expect_err("find should fail");
+    assert!(
+        cart.find_all("p:contains('x')")
+            .await
+            .expect("find all should succeed")
+            .is_empty()
+    );
 
     for path in ["/element/e1/element", "/element/e1/elements"] {
         let asked = only_request(&driver, path);
@@ -323,8 +360,10 @@ async fn an_xpath_from_the_root_is_refused_with_a_hint() {
         "((//td))",
     ] {
         for error in [
-            cart.find(xpath).await.unwrap_err(),
-            cart.find_all(xpath).await.unwrap_err(),
+            cart.find(xpath).await.expect_err("find should fail"),
+            cart.find_all(xpath)
+                .await
+                .expect_err("find all should fail"),
         ] {
             let ErrorKind::InvalidSelector(message) = error.kind() else {
                 panic!("{xpath:?}: expected InvalidSelector, got {error:?}");
@@ -357,8 +396,12 @@ async fn an_xpath_union_is_refused_when_any_branch_starts_at_the_root() {
         (Selector::xpath("(//b)[1]"), "(//b)[1]"),
     ] {
         for error in [
-            cart.find(selector.clone()).await.unwrap_err(),
-            cart.find_all(selector.clone()).await.unwrap_err(),
+            cart.find(selector.clone())
+                .await
+                .expect_err("find should fail"),
+            cart.find_all(selector.clone())
+                .await
+                .expect_err("find all should fail"),
         ] {
             let ErrorKind::InvalidSelector(message) = error.kind() else {
                 panic!("{selector}: expected InvalidSelector, got {error:?}");
@@ -393,12 +436,18 @@ async fn the_xpath_the_selector_builders_write_is_looked_up_from_the_element() {
 
     for selector in &selectors {
         // The mock finds nothing; what matters is that the driver is asked.
-        let error = cart.find(selector.clone()).await.unwrap_err();
+        let error = cart
+            .find(selector.clone())
+            .await
+            .expect_err("find should fail");
         assert!(
             matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
             "{selector}: {error:?}"
         );
-        let all = cart.find_all(selector.clone()).await.unwrap();
+        let all = cart
+            .find_all(selector.clone())
+            .await
+            .expect("find all should succeed");
         assert!(all.is_empty(), "{selector}");
     }
 
@@ -468,7 +517,10 @@ async fn find_all_returns_every_match_and_no_match_is_an_empty_list() {
     let driver = cart();
     let (_session, cart) = found(&driver, "#a").await;
 
-    let rows = cart.find_all(".row").await.unwrap();
+    let rows = cart
+        .find_all(".row")
+        .await
+        .expect("find all should succeed");
     let ids: Vec<_> = rows
         .iter()
         .map(|row| {
@@ -481,7 +533,12 @@ async fn find_all_returns_every_match_and_no_match_is_an_empty_list() {
     assert_eq!(ids, ["r1", "r2"]);
     assert!(rows.iter().all(|row| row.to_string() == "#a >> .row"));
 
-    assert!(cart.find_all(".nothing").await.unwrap().is_empty());
+    assert!(
+        cart.find_all(".nothing")
+            .await
+            .expect("find all should succeed")
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -489,25 +546,36 @@ async fn parent_is_the_element_above_and_is_named_so() {
     let driver = cart();
     let (_session, cart) = found(&driver, "#a").await;
 
-    let parent = cart.parent().await.unwrap();
+    let parent = cart
+        .parent()
+        .await
+        .expect("path should have parent directory");
 
     assert_eq!(parent.to_string(), "#a >> ..");
     assert_eq!(
         parent
             .as_webdriver_element()
-            .unwrap()
+            .expect("as webdriver element should succeed")
             .element_id()
             .to_string(),
         "p1"
     );
-    assert!(parent.is_visible().await.unwrap());
+    assert!(
+        parent
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
 }
 
 #[tokio::test]
 async fn an_element_found_from_another_goes_stale_naming_the_chain() {
     let driver = cart();
     let (_session, cart) = found(&driver, "#a").await;
-    let rows = cart.find_all(".row").await.unwrap();
+    let rows = cart
+        .find_all(".row")
+        .await
+        .expect("find all should succeed");
 
     // The mock says `r1` is stale and `r2` is not; both are `#a >> .row`.
     match rows[0]
@@ -520,7 +588,12 @@ async fn an_element_found_from_another_goes_stale_naming_the_chain() {
         }
         other => panic!("expected StaleElement, got {other:?}"),
     }
-    assert!(rows[1].is_visible().await.unwrap());
+    assert!(
+        rows[1]
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
 }
 
 #[tokio::test]
@@ -529,8 +602,10 @@ async fn a_search_from_a_stale_element_names_that_element() {
     let (_session, gone) = found(&driver, "#b").await;
 
     for error in [
-        gone.find(".row").await.unwrap_err(),
-        gone.find_all(".row").await.unwrap_err(),
+        gone.find(".row").await.expect_err("find should fail"),
+        gone.find_all(".row")
+            .await
+            .expect_err("find all should fail"),
     ] {
         match error.kind() {
             ErrorKind::StaleElement { selector } => assert_eq!(selector, "#b"),
@@ -545,17 +620,19 @@ async fn a_search_that_cannot_work_is_refused_before_the_driver_is_asked() {
     let (_session, cart) = found(&driver, "#a").await;
 
     for selector in ["", "  ", "host ::shadow", "host::shadow .row"] {
-        let error = cart.find(selector).await.unwrap_err();
+        let error = cart.find(selector).await.expect_err("find should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidSelector(_)),
             "{selector:?}: {error:?}"
         );
-        cart.find_all(selector).await.unwrap_err();
+        cart.find_all(selector)
+            .await
+            .expect_err("find all should fail");
     }
     let message = cart
         .find("host::shadow .row")
         .await
-        .unwrap_err()
+        .expect_err("find should fail")
         .to_string();
     assert!(message.contains("find_element"), "{message}");
     assert!(driver.requests("/element/e1/element").is_empty());
@@ -575,7 +652,10 @@ async fn the_text_of_an_input_is_its_value() {
     let driver = page("INPUT", "", "typed");
     let (_session, input) = found(&driver, "#a").await;
 
-    assert_eq!(input.text().await.unwrap(), "typed");
+    assert_eq!(
+        input.text().await.expect("read HTTP response text"),
+        "typed"
+    );
 }
 
 #[tokio::test]
@@ -583,7 +663,10 @@ async fn the_text_of_anything_else_is_the_rendered_text() {
     let driver = page("H1", "Welcome", "ignored");
     let (_session, heading) = found(&driver, "#a").await;
 
-    assert_eq!(heading.text().await.unwrap(), "Welcome");
+    assert_eq!(
+        heading.text().await.expect("read HTTP response text"),
+        "Welcome"
+    );
     assert!(driver.requests("/element/e1/property/value").is_empty());
 }
 
@@ -592,17 +675,38 @@ async fn the_reading_methods_ask_the_driver_for_what_they_name() {
     let driver = page("A", "Go", "");
     let (_session, link) = found(&driver, "#a").await;
 
-    assert_eq!(link.html().await.unwrap(), "<a id=\"a\">Go</a>");
-    assert_eq!(link.tag().await.unwrap(), "a", "the tag is in lower case");
-    assert_eq!(link.property("value").await.unwrap().as_deref(), Some(""));
-    let rect = link.bounding_box().await.unwrap();
+    assert_eq!(
+        link.html().await.expect("read page HTML"),
+        "<a id=\"a\">Go</a>"
+    );
+    assert_eq!(
+        link.tag().await.expect("tag should succeed"),
+        "a",
+        "the tag is in lower case"
+    );
+    assert_eq!(
+        link.property("value")
+            .await
+            .expect("property should succeed")
+            .as_deref(),
+        Some("")
+    );
+    let rect = link
+        .bounding_box()
+        .await
+        .expect("bounding box should succeed");
     assert_eq!(
         (rect.x, rect.y, rect.width, rect.height),
         (10.0, 20.0, 30.0, 40.0)
     );
-    assert!(link.is_visible().await.unwrap());
-    assert!(link.is_enabled().await.unwrap());
-    assert!(!link.is_selected().await.unwrap());
+    assert!(link.is_visible().await.expect("is visible should succeed"));
+    assert!(link.is_enabled().await.expect("is enabled should succeed"));
+    assert!(
+        !link
+            .is_selected()
+            .await
+            .expect("is selected should succeed")
+    );
 }
 
 #[tokio::test]
@@ -611,7 +715,10 @@ async fn an_attribute_is_read_as_the_markup_has_it() {
     let (_session, link) = found(&driver, "#a").await;
 
     assert_eq!(
-        link.attribute("data-kind").await.unwrap().as_deref(),
+        link.attribute("data-kind")
+            .await
+            .expect("attribute should succeed")
+            .as_deref(),
         Some("primary")
     );
     let scripts = driver.requests("/execute/sync");
@@ -650,14 +757,14 @@ async fn the_raw_element_stays_reachable() {
 
     assert_eq!(
         link.as_webdriver_element()
-            .unwrap()
+            .expect("as webdriver element should succeed")
             .element_id()
             .to_string(),
         "e1"
     );
     assert_eq!(
         link.into_webdriver_element()
-            .unwrap()
+            .expect("into webdriver element should succeed")
             .element_id()
             .to_string(),
         "e1"
@@ -673,7 +780,7 @@ async fn an_option_index_no_select_can_have_is_a_bad_argument() {
         let error = dropdown
             .select_option(SelectBy::Index(too_large))
             .await
-            .unwrap_err();
+            .expect_err("select option should fail");
 
         // The selector is fine and the argument is not, so not `InvalidSelector`.
         assert!(
@@ -768,7 +875,7 @@ async fn press_types_the_w3c_code_point_of_every_key() {
     ];
 
     for key in keys {
-        field.press(key).await.unwrap();
+        field.press(key).await.expect("press should succeed");
     }
 
     let typed: Vec<_> = driver
@@ -788,7 +895,13 @@ async fn an_attribute_the_element_lacks_is_none_and_an_empty_one_is_empty() {
     // The page script answers `null` for an attribute that is not there.
     let driver = form();
     let (_session, field) = found(&driver, "#a").await;
-    assert_eq!(field.attribute("data-missing").await.unwrap(), None);
+    assert_eq!(
+        field
+            .attribute("data-missing")
+            .await
+            .expect("attribute should succeed"),
+        None
+    );
     let script = only_request(&driver, "/execute/sync");
     assert_eq!(script["args"][1], json!("data-missing"));
 
@@ -802,7 +915,11 @@ async fn an_attribute_the_element_lacks_is_none_and_an_empty_one_is_empty() {
     });
     let (_session, field) = found(&driver, "#a").await;
     assert_eq!(
-        field.attribute("data-flag").await.unwrap().as_deref(),
+        field
+            .attribute("data-flag")
+            .await
+            .expect("attribute should succeed")
+            .as_deref(),
         Some("")
     );
 }

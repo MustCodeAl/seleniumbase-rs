@@ -466,7 +466,7 @@ impl ScreenshotApi for Page {
     }
 
     async fn full_page_screenshot_as_png(&self) -> crate::Result<Vec<u8>> {
-        Page::full_page_screenshot_as_png(self).await
+        self.full_page_screenshot().await
     }
 }
 
@@ -738,10 +738,10 @@ mod tests {
         let mut engine = Recorder::default();
         let calls = Arc::clone(&engine.calls);
 
-        sign_in(&mut engine).await.unwrap();
+        sign_in(&mut engine).await.expect("sign in should succeed");
 
         assert_eq!(
-            *calls.lock().unwrap(),
+            *calls.lock().expect("acquire mutex lock"),
             [
                 "open https://example.com/login",
                 "type_text #user al",
@@ -749,10 +749,20 @@ mod tests {
                 "assert_title Dashboard",
             ]
         );
-        assert_eq!(engine.title().await.unwrap(), "Dashboard");
-        assert_eq!(engine.text("#heading").await.unwrap(), "#heading");
+        assert_eq!(engine.title().await.expect("read page title"), "Dashboard");
         assert_eq!(
-            engine.attribute("a", "href").await.unwrap().as_deref(),
+            engine
+                .text("#heading")
+                .await
+                .expect("read HTTP response text"),
+            "#heading"
+        );
+        assert_eq!(
+            engine
+                .attribute("a", "href")
+                .await
+                .expect("attribute should succeed")
+                .as_deref(),
             Some("href")
         );
     }
@@ -765,9 +775,9 @@ mod tests {
         spawn_sign_in(engine)
             .await
             .expect("the task was not cancelled")
-            .unwrap();
+            .expect("expect should succeed");
 
-        assert_eq!(calls.lock().unwrap().len(), 4);
+        assert_eq!(calls.lock().expect("acquire mutex lock").len(), 4);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -777,10 +787,10 @@ mod tests {
         spawn_checks(Arc::clone(&engine))
             .await
             .expect("the task was not cancelled")
-            .unwrap();
+            .expect("expect should succeed");
 
         assert_eq!(
-            *engine.calls.lock().unwrap(),
+            *engine.calls.lock().expect("acquire mutex lock"),
             [
                 "assert_title Dashboard",
                 "assert_text Welcome #heading",

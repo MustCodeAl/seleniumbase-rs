@@ -146,7 +146,7 @@ driver.quit()
 
     fn export_in(dir: &Path, name: &str) -> PathBuf {
         let input = dir.join(name);
-        fs::write(&input, EXPORT).unwrap();
+        fs::write(&input, EXPORT).expect("write test file");
         input
     }
 
@@ -162,45 +162,58 @@ driver.quit()
 
     #[test]
     fn converting_writes_a_rust_test_and_keeps_the_original() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let input = export_in(dir.path(), "login.py");
 
-        let report = convert(&input, Overwrite::Refuse).unwrap();
+        let report = convert(&input, Overwrite::Refuse).expect("convert should succeed");
 
         assert_eq!(report.output, dir.path().join("login_SB.rs"));
         assert!(report.complete, "{:?}", report.diagnostics);
-        let rust = fs::read_to_string(&report.output).unwrap();
+        let rust = fs::read_to_string(&report.output).expect("read file to string");
         assert!(rust.contains("https://example.test/login"), "{rust}");
         assert!(rust.contains("sb.click(\"button\")"), "{rust}");
         assert!(rust.contains("fn login"), "{rust}");
-        assert_eq!(fs::read_to_string(&input).unwrap(), EXPORT);
+        assert_eq!(
+            fs::read_to_string(&input).expect("read file to string"),
+            EXPORT
+        );
     }
 
     #[test]
     fn an_output_that_exists_is_not_replaced_without_force() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let input = export_in(dir.path(), "login.py");
         let output = dir.path().join("login_SB.rs");
-        fs::write(&output, "mine").unwrap();
+        fs::write(&output, "mine").expect("write test file");
 
-        let error = convert(&input, Overwrite::Refuse).unwrap_err().to_string();
+        let error = convert(&input, Overwrite::Refuse)
+            .expect_err("convert should fail")
+            .to_string();
 
         assert!(
             error.contains("login_SB.rs") && error.contains("--force"),
             "{error}"
         );
-        assert_eq!(fs::read_to_string(&output).unwrap(), "mine");
+        assert_eq!(
+            fs::read_to_string(&output).expect("read file to string"),
+            "mine"
+        );
 
-        let report = convert(&input, Overwrite::Replace).unwrap();
-        assert_ne!(fs::read_to_string(&report.output).unwrap(), "mine");
+        let report = convert(&input, Overwrite::Replace).expect("convert should succeed");
+        assert_ne!(
+            fs::read_to_string(&report.output).expect("read file to string"),
+            "mine"
+        );
     }
 
     #[test]
     fn a_file_that_is_not_python_or_is_missing_is_refused_and_named() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let text = dir.path().join("notes.txt");
-        fs::write(&text, EXPORT).unwrap();
-        let error = convert(&text, Overwrite::Refuse).unwrap_err().to_string();
+        fs::write(&text, EXPORT).expect("write test file");
+        let error = convert(&text, Overwrite::Refuse)
+            .expect_err("convert should fail")
+            .to_string();
         assert!(
             error.contains("notes.txt") && error.contains(".py"),
             "{error}"
@@ -208,7 +221,7 @@ driver.quit()
 
         let missing = dir.path().join("none.py");
         let error = convert(&missing, Overwrite::Refuse)
-            .unwrap_err()
+            .expect_err("convert should fail")
             .to_string();
         assert!(error.contains("none.py"), "{error}");
         assert!(!dir.path().join("none_SB.rs").exists());
@@ -216,18 +229,18 @@ driver.quit()
 
     #[test]
     fn what_cannot_be_converted_stays_a_todo_and_is_reported() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let input = dir.path().join("odd.py");
         fs::write(
             &input,
             "from selenium import webdriver\ndriver.get(\"https://a.test\")\ndriver.frobnicate(1)\n",
         )
-        .unwrap();
+        .expect("write test file");
 
-        let report = convert(&input, Overwrite::Refuse).unwrap();
+        let report = convert(&input, Overwrite::Refuse).expect("convert should succeed");
 
         assert!(!report.diagnostics.is_empty());
-        let rust = fs::read_to_string(&report.output).unwrap();
+        let rust = fs::read_to_string(&report.output).expect("read file to string");
         assert!(rust.contains("TODO"), "{rust}");
     }
 }

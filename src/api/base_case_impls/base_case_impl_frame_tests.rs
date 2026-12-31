@@ -214,7 +214,7 @@ mod tests_frame_swap {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
-        sb.set_content_to_frame("iframe#f").await.unwrap();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
 
         assert_eq!(
             frame_moves(&driver),
@@ -230,7 +230,7 @@ mod tests_frame_swap {
         );
         assert_eq!(page_source(&fake), FRAME_SOURCE);
 
-        sb.set_content_to_default().await.unwrap();
+        sb.set_content_to_default().await.expect("set content to default should succeed");
 
         assert_eq!(
             scripts(&driver)[2..],
@@ -241,7 +241,7 @@ mod tests_frame_swap {
             ]
         );
         assert_eq!(page_source(&fake), TOP_SOURCE);
-        assert_eq!(fake.lock().unwrap().refreshes, 0);
+        assert_eq!(fake.lock().expect("acquire mutex lock").refreshes, 0);
         assert_eq!(frame_moves(&driver), [false, true], "no further frame moves");
     }
 
@@ -250,7 +250,7 @@ mod tests_frame_swap {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
-        sb.set_content_to_frame("named").await.unwrap();
+        sb.set_content_to_frame("named").await.expect("set content to frame should succeed");
 
         let looked_up: Vec<String> = driver
             .requests("/elements")
@@ -265,7 +265,9 @@ mod tests_frame_swap {
     async fn a_frame_that_is_not_there_times_out_and_leaves_the_page_alone() {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
-        sb.set_timeout(1).await.unwrap();
+        sb.set_timeout(Duration::from_secs(1))
+            .await
+            .expect("operation should complete before timeout");
 
         let error = sb
             .set_content_to_frame("iframe#missing")
@@ -284,10 +286,10 @@ mod tests_frame_swap {
         let (driver, fake) = start_with(Fake::new(FRAME_TAB_URL), Fake::answer);
         let mut sb = driver.base_case().await;
 
-        sb.set_content_to_frame("iframe#f").await.unwrap();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
 
         {
-            let mut fake = fake.lock().unwrap();
+            let mut fake = fake.lock().expect("acquire mutex lock");
             assert_eq!(fake.current, "tab-2");
             assert_eq!(fake.window().url, FRAME_TAB_URL);
             assert_eq!((fake.windows["tab-1"].tabs, fake.window().tabs), (1, 1));
@@ -301,9 +303,9 @@ mod tests_frame_swap {
             ]
         );
 
-        sb.set_content_to_default().await.unwrap();
+        sb.set_content_to_default().await.expect("set content to default should succeed");
 
-        let mut fake = fake.lock().unwrap();
+        let mut fake = fake.lock().expect("acquire mutex lock");
         assert_eq!(fake.current, "tab-1");
         assert_eq!(fake.order, ["tab-1", "tab-2"], "the new tab is left open, as in Python");
         assert_eq!(fake.window().source, TOP_SOURCE);
@@ -324,17 +326,17 @@ mod tests_frame_swap {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
 
-        sb.switch_to_frame("iframe#f").await.unwrap();
-        assert!(fake.lock().unwrap().in_frame);
-        sb.set_content_to_default().await.unwrap();
-        assert!(!fake.lock().unwrap().in_frame);
+        sb.switch_to_frame("iframe#f").await.expect("switch to frame");
+        assert!(fake.lock().expect("acquire mutex lock").in_frame);
+        sb.set_content_to_default().await.expect("set content to default should succeed");
+        assert!(!fake.lock().expect("acquire mutex lock").in_frame);
 
-        sb.switch_to_frame("iframe#f").await.unwrap();
-        sb.set_content_to_parent().await.unwrap();
+        sb.switch_to_frame("iframe#f").await.expect("switch to frame");
+        sb.set_content_to_parent().await.expect("set content to parent should succeed");
 
-        assert!(!fake.lock().unwrap().in_frame);
+        assert!(!fake.lock().expect("acquire mutex lock").in_frame);
         assert_eq!(driver.requests("/frame/parent").len(), 1);
-        assert_eq!(fake.lock().unwrap().refreshes, 0);
+        assert_eq!(fake.lock().expect("acquire mutex lock").refreshes, 0);
         assert_eq!(scripts(&driver), Vec::<String>::new());
     }
 
@@ -342,19 +344,19 @@ mod tests_frame_swap {
     async fn a_swap_the_page_forgot_is_answered_with_a_refresh_once() {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
-        sb.set_content_to_frame("iframe#f").await.unwrap();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
         // The test navigates: the new document has no `cframe_swap`.
-        fake.lock().unwrap().window().swaps = 0;
+        fake.lock().expect("acquire mutex lock").window().swaps = 0;
 
-        sb.set_content_to_default().await.unwrap();
+        sb.set_content_to_default().await.expect("set content to default should succeed");
 
-        assert_eq!(fake.lock().unwrap().refreshes, 1);
+        assert_eq!(fake.lock().expect("acquire mutex lock").refreshes, 1);
         assert_eq!(page_source(&fake), TOP_SOURCE, "a refresh brings the loaded page back");
         let before = scripts(&driver).len();
 
-        sb.set_content_to_default().await.unwrap();
+        sb.set_content_to_default().await.expect("set content to default should succeed");
 
-        assert_eq!(fake.lock().unwrap().refreshes, 1, "the forgotten swap was dropped");
+        assert_eq!(fake.lock().expect("acquire mutex lock").refreshes, 1, "the forgotten swap was dropped");
         assert_eq!(scripts(&driver).len(), before, "and nothing was run for it");
     }
 
@@ -362,17 +364,17 @@ mod tests_frame_swap {
     async fn parent_undoes_one_swap_at_a_time_and_default_undoes_them_all() {
         let (driver, fake) = start_with(Fake::new(""), Fake::answer);
         let mut sb = driver.base_case().await;
-        sb.set_content_to_frame("iframe#f").await.unwrap();
-        fake.lock().unwrap().frame_source = SECOND_FRAME_SOURCE.to_owned();
-        sb.set_content_to_frame("iframe#f").await.unwrap();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
+        fake.lock().expect("acquire mutex lock").frame_source = SECOND_FRAME_SOURCE.to_owned();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
         assert_eq!(page_source(&fake), SECOND_FRAME_SOURCE);
-        assert_eq!(fake.lock().unwrap().window().swaps, 2);
+        assert_eq!(fake.lock().expect("acquire mutex lock").window().swaps, 2);
         let before = scripts(&driver).len();
 
-        sb.set_content_to_parent().await.unwrap();
+        sb.set_content_to_parent().await.expect("set content to parent should succeed");
 
         assert_eq!(page_source(&fake), FRAME_SOURCE, "back to the page before the second swap");
-        assert_eq!(fake.lock().unwrap().window().swaps, 1);
+        assert_eq!(fake.lock().expect("acquire mutex lock").window().swaps, 1);
         assert_eq!(
             scripts(&driver)[before..],
             [
@@ -382,17 +384,17 @@ mod tests_frame_swap {
             ]
         );
 
-        sb.set_content_to_parent().await.unwrap();
+        sb.set_content_to_parent().await.expect("set content to parent should succeed");
 
         assert_eq!(page_source(&fake), TOP_SOURCE, "back to the page before the first");
-        assert_eq!(fake.lock().unwrap().window().swaps, 0);
+        assert_eq!(fake.lock().expect("acquire mutex lock").window().swaps, 0);
 
         // Swap twice again, then leave them all at once.
-        sb.set_content_to_frame("iframe#f").await.unwrap();
-        sb.set_content_to_frame("iframe#f").await.unwrap();
-        sb.set_content_to_default().await.unwrap();
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
+        sb.set_content_to_frame("iframe#f").await.expect("set content to frame should succeed");
+        sb.set_content_to_default().await.expect("set content to default should succeed");
         assert_eq!(page_source(&fake), TOP_SOURCE);
-        assert_eq!(fake.lock().unwrap().window().swaps, 0);
-        assert_eq!(fake.lock().unwrap().refreshes, 0);
+        assert_eq!(fake.lock().expect("acquire mutex lock").window().swaps, 0);
+        assert_eq!(fake.lock().expect("acquire mutex lock").refreshes, 0);
     }
 }

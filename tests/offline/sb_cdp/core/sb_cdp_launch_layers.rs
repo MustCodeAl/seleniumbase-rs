@@ -84,7 +84,7 @@ fn arguments(setting: &Setting, sources: &[Source]) -> Vec<String> {
     }
     builder
         .build()
-        .unwrap()
+        .expect("build instance")
         .browser_args(Path::new("/tmp/profile"))
 }
 
@@ -155,7 +155,7 @@ fn the_proxy_follows_the_rule_in_every_order() {
 }
 
 fn headless(builder: LaunchOptionsBuilder) -> bool {
-    builder.build().unwrap().is_headless()
+    builder.build().expect("build instance").is_headless()
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn what_the_builder_sets_before_a_config_is_no_longer_replaced_by_it() {
         .user_agent("Builder/1")
         .browser_config(&config)
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(options.user_agent(), Some("Builder/1"));
 }
 
@@ -222,10 +222,16 @@ fn the_lists_of_the_config_come_before_the_builders() {
     ] {
         let arguments = options
             .build()
-            .unwrap()
+            .expect("build instance")
             .browser_args(Path::new("/tmp/profile"));
-        let first = arguments.iter().position(|a| a == "--first-flag").unwrap();
-        let second = arguments.iter().position(|a| a == "--second-flag").unwrap();
+        let first = arguments
+            .iter()
+            .position(|a| a == "--first-flag")
+            .expect("matching element position should exist");
+        let second = arguments
+            .iter()
+            .position(|a| a == "--second-flag")
+            .expect("matching element position should exist");
         assert!(first < second, "{arguments:?}");
     }
 }
@@ -253,14 +259,14 @@ fn a_switch_turned_off_on_the_builder_beats_the_config_in_either_order() {
     ] {
         let arguments = builder
             .build()
-            .unwrap()
+            .expect("build instance")
             .browser_args(Path::new("/tmp/profile"));
         assert!(!has_dark(&arguments), "{arguments:?}");
     }
     let from_config = LaunchOptions::builder()
         .browser_config(&config)
         .build()
-        .unwrap()
+        .expect("build instance")
         .browser_args(Path::new("/tmp/profile"));
     assert!(has_dark(&from_config), "{from_config:?}");
 }
@@ -275,7 +281,7 @@ fn mobile_false_turns_the_phone_off_whatever_else_asks_for_one() {
     let sends_a_phone_agent = |builder: LaunchOptionsBuilder| {
         builder
             .build()
-            .unwrap()
+            .expect("build instance")
             .browser_args(Path::new("/tmp/profile"))
             .iter()
             .any(|argument| argument.starts_with("--user-agent="))
@@ -311,7 +317,7 @@ fn the_other_setters_of_built_options_make_them_again() {
         .headless(false)
         .arg("--first")
         .build()
-        .unwrap();
+        .expect("build instance");
 
     let changed = options
         .clone()
@@ -322,7 +328,7 @@ fn the_other_setters_of_built_options_make_them_again() {
         .arg("--third")
         .url("https://example.com/")
         .build()
-        .unwrap();
+        .expect("build instance");
     let direct = LaunchOptions::builder()
         .no_sandbox(false)
         .headless(true)
@@ -332,7 +338,7 @@ fn the_other_setters_of_built_options_make_them_again() {
         .arg("--third")
         .url("https://example.com/")
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(browser_args(&changed), browser_args(&direct));
     assert!(changed.is_headless());
     assert_eq!(changed.url(), Some("https://example.com/"));
@@ -348,7 +354,7 @@ fn made_again_the_combination_is_checked_again() {
     let attached = LaunchOptions::builder()
         .cdp_url("http://127.0.0.1:9222")
         .build()
-        .unwrap();
+        .expect("build instance");
     // A browser that is only attached to cannot be given a proxy.
     assert!(
         attached

@@ -23,7 +23,7 @@ brew install mustcodeal/tap/sbrs
 From GitHub with Cargo:
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.20.0 seleniumbase-rs-cli --locked
 ```
 
 Prebuilt archives for macOS, Linux, and Windows are attached to every [GitHub release](https://github.com/MustCodeAl/seleniumbase-rs/releases).
@@ -60,4 +60,9 @@ Connect only trusted clients to `sbrs-mcp`. The server drives a real browser wit
 
 ## License
 
-MIT. See [LICENSE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE).
+Licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option.

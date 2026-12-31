@@ -198,21 +198,27 @@ mod tests {
     fn obfuscate_round_trip() {
         let text = "selenium";
         let encoded = obfuscate(text);
-        let decoded = unobfuscate(&encoded).unwrap();
+        let decoded = unobfuscate(&encoded).expect("unobfuscate should succeed");
         assert_eq!(decoded, text);
     }
 
     #[test]
     fn base64_decode_reverses_encode() {
         let encoded = base64_encode("hello");
-        assert_eq!(base64_decode(&encoded).unwrap(), "hello");
+        assert_eq!(
+            base64_decode(&encoded).expect("base64 decode should succeed"),
+            "hello"
+        );
     }
 
     #[test]
     fn unobfuscate_reverses_obfuscate() {
         let text = "open sesame";
         let encoded = obfuscate(text);
-        assert_eq!(unobfuscate(&encoded).unwrap(), text);
+        assert_eq!(
+            unobfuscate(&encoded).expect("unobfuscate should succeed"),
+            text
+        );
     }
 
     #[test]
@@ -222,8 +228,14 @@ mod tests {
 
     #[test]
     fn a_value_copied_with_its_newline_still_decodes() {
-        assert_eq!(unobfuscate("ZnJ5cmF2aHo=\n").unwrap(), "selenium");
-        assert_eq!(unobfuscate("  ZnJ5cmF2aHo=\r\n").unwrap(), "selenium");
+        assert_eq!(
+            unobfuscate("ZnJ5cmF2aHo=\n").expect("unobfuscate should succeed"),
+            "selenium"
+        );
+        assert_eq!(
+            unobfuscate("  ZnJ5cmF2aHo=\r\n").expect("unobfuscate should succeed"),
+            "selenium"
+        );
     }
 
     #[test]

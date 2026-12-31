@@ -20,7 +20,7 @@ use crate::error::SeleniumBaseError;
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 fn count(log: &Log, entry: &str) -> usize {
@@ -37,7 +37,10 @@ struct Probe {
 
 impl Probe {
     fn note(&self, entry: impl Into<String>) {
-        self.log.lock().unwrap().push(entry.into());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push(entry.into());
     }
 
     fn fail_if(&self, hook: &str) -> Result<()> {
@@ -107,7 +110,12 @@ fn probe(fail_in: Option<&'static str>) -> (PluginSet, Log) {
         fail_in,
         closed: None,
     };
-    (PluginSet::new().with(plugin).unwrap(), log)
+    (
+        PluginSet::new()
+            .with(plugin)
+            .expect("register plugin in PluginSet"),
+        log,
+    )
 }
 
 fn probe_with_close_notify() -> (PluginSet, Log, Arc<tokio::sync::Notify>) {
@@ -118,7 +126,13 @@ fn probe_with_close_notify() -> (PluginSet, Log, Arc<tokio::sync::Notify>) {
         fail_in: None,
         closed: Some(Arc::clone(&closed)),
     };
-    (PluginSet::new().with(plugin).unwrap(), log, closed)
+    (
+        PluginSet::new()
+            .with(plugin)
+            .expect("register plugin in PluginSet"),
+        log,
+        closed,
+    )
 }
 
 /// A WebDriver that answers scripts with 42, opens a second window, and
@@ -184,7 +198,7 @@ async fn a_chromium_session_runs_every_hook_in_order_through_the_devtools_channe
 
     let mut session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
     assert_eq!(
         entries(&log),
@@ -219,13 +233,13 @@ async fn a_chromium_session_runs_every_hook_in_order_through_the_devtools_channe
     assert!(
         sent[1].1["source"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("window.packaged")
     );
     assert!(
         sent[2].1["expression"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("window.packaged")
     );
     assert_eq!(sent[4].1["source"], "window.planet = 'Erde';");
@@ -236,7 +250,7 @@ async fn a_chromium_session_runs_every_hook_in_order_through_the_devtools_channe
         "evaluate runs as a WebDriver script"
     );
 
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
     assert_eq!(entries(&log).last().map(String::as_str), Some("on_close"));
     assert_eq!(driver.requests("").len(), 1, "the browser was closed");
 }
@@ -247,7 +261,7 @@ async fn firefox_runs_page_scripts_now_and_again_after_each_navigation() {
     let (plugins, log) = probe(None);
     let mut session = BrowserSession::connect(config_for(&driver, Browser::Firefox, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
     let seen = entries(&log);
     assert_eq!(seen[1], "on_browser WebDriver Firefox");
@@ -264,7 +278,10 @@ async fn firefox_runs_page_scripts_now_and_again_after_each_navigation() {
     assert_eq!(mentioning(&ran, "window.packaged"), 1, "{ran:?}");
     assert_eq!(mentioning(&ran, "window.planet"), 1, "{ran:?}");
 
-    session.goto("https://example.com/").await.unwrap();
+    session
+        .goto("https://example.com/")
+        .await
+        .expect("goto should succeed");
 
     let ran = scripts(&driver);
     assert_eq!(
@@ -273,7 +290,7 @@ async fn firefox_runs_page_scripts_now_and_again_after_each_navigation() {
         "again after goto: {ran:?}"
     );
     assert_eq!(mentioning(&ran, "window.planet"), 2, "{ran:?}");
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
     assert_eq!(count(&log, "on_close"), 1);
 }
 
@@ -283,18 +300,21 @@ async fn firefox_replays_page_scripts_after_back_forward_and_refresh() {
     let (plugins, _log) = probe(None);
     let mut session = BrowserSession::connect(config_for(&driver, Browser::Firefox, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
-    session.goto("https://example.com/").await.unwrap();
-    session.back().await.unwrap();
-    session.forward().await.unwrap();
-    session.refresh().await.unwrap();
+    session
+        .goto("https://example.com/")
+        .await
+        .expect("goto should succeed");
+    session.back().await.expect("back should succeed");
+    session.forward().await.expect("forward connection");
+    session.refresh().await.expect("refresh should succeed");
 
     let ran = scripts(&driver);
     // Initial on_page_created + goto + back + forward + refresh = 5.
     assert_eq!(mentioning(&ran, "window.packaged"), 5, "{ran:?}");
     assert_eq!(mentioning(&ran, "window.planet"), 5, "{ran:?}");
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -318,7 +338,9 @@ async fn firefox_with_bidi_uses_preload_script_and_skips_post_load_replay() {
     let mut config = config_for(&driver, Browser::Firefox, plugins);
     config.session.bidi = true;
 
-    let mut session = BrowserSession::connect(config).await.unwrap();
+    let mut session = BrowserSession::connect(config)
+        .await
+        .expect("connect to endpoint");
     let preloads = bidi_server.commands();
     assert_eq!(preloads.len(), 2, "packaged + planet: {preloads:?}");
     assert!(
@@ -347,20 +369,26 @@ async fn firefox_with_bidi_uses_preload_script_and_skips_post_load_replay() {
     assert_eq!(mentioning(&initial_scripts, "window.planet"), 1);
 
     // Navigating with BiDi preload active must not re-run scripts post-load.
-    session.goto("https://example.com/").await.unwrap();
-    session.back().await.unwrap();
-    session.forward().await.unwrap();
-    session.refresh().await.unwrap();
+    session
+        .goto("https://example.com/")
+        .await
+        .expect("goto should succeed");
+    session.back().await.expect("back should succeed");
+    session.forward().await.expect("forward connection");
+    session.refresh().await.expect("refresh should succeed");
 
     let after_nav_scripts = scripts(&driver);
     assert_eq!(mentioning(&after_nav_scripts, "window.packaged"), 1);
     assert_eq!(mentioning(&after_nav_scripts, "window.planet"), 1);
 
     // Opening another window does not duplicate global preload registrations.
-    session.switch_to_new_window().await.unwrap();
+    session
+        .switch_to_new_window()
+        .await
+        .expect("switch to new window should succeed");
     assert_eq!(bidi_server.commands().len(), 2);
 
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
     assert_eq!(count(&log, "on_close"), 1);
 }
 
@@ -371,9 +399,11 @@ async fn base_case_runs_the_hooks_and_its_open_runs_the_scripts_again() {
 
     let mut sb = BaseCase::new(config_for(&driver, Browser::Firefox, plugins))
         .await
-        .unwrap();
-    sb.open("https://example.com/").await.unwrap();
-    sb.quit().await.unwrap();
+        .expect("construct instance");
+    sb.open("https://example.com/")
+        .await
+        .expect("open file or resource");
+    sb.quit().await.expect("quit session");
 
     assert_eq!(entries(&log)[1], "on_browser WebDriver Firefox");
     assert_eq!(mentioning(&scripts(&driver), "window.planet"), 2);
@@ -388,8 +418,7 @@ async fn a_failing_hook_stops_the_session_and_closes_the_browser() {
 
         let error = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
             .await
-            .err()
-            .unwrap();
+            .expect_err("expected Err result");
 
         assert!(
             matches!(error.kind(), ErrorKind::Plugin{ plugin, reason, .. } if plugin == "probe" && reason.contains(hook)),
@@ -413,7 +442,9 @@ async fn a_failure_after_before_launch_tells_the_plugins_the_launch_ended() {
         .collect();
     let config = config_for(&driver, Browser::Chrome, plugins)
         .into_builder()
-        .ad_block_list(AdBlockList::from_hosts(hosts).unwrap())
+        .ad_block_list(
+            AdBlockList::from_hosts(hosts).expect("AdBlockList::from_hosts should succeed"),
+        )
         .build()
         .expect("a valid config");
 
@@ -443,7 +474,9 @@ impl Plugin for Headful {
 #[tokio::test]
 async fn a_refused_plugin_starts_no_browser() {
     let driver = driver();
-    let plugins = PluginSet::new().with(Headful).unwrap();
+    let plugins = PluginSet::new()
+        .with(Headful)
+        .expect("register plugin in PluginSet");
 
     let connected = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins)).await;
 
@@ -463,18 +496,24 @@ async fn every_window_the_session_opens_gets_the_page_hooks() {
     let (plugins, log) = probe(None);
     let mut session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
-    session.switch_to_new_window().await.unwrap();
+    session
+        .switch_to_new_window()
+        .await
+        .expect("switch to new window should succeed");
     assert_eq!(count(&log, "on_page_created WebDriver"), 2);
 
-    session.apply_plugins_to_window().await.unwrap();
+    session
+        .apply_plugins_to_window()
+        .await
+        .expect("apply plugins to window should succeed");
     assert_eq!(
         count(&log, "on_page_created WebDriver"),
         3,
         "a window reached some other way gets them on request"
     );
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -489,21 +528,29 @@ async fn base_case_gives_the_windows_it_opens_the_page_hooks() {
     let (plugins, log) = probe(None);
     let mut sb = BaseCase::new(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .unwrap();
+        .expect("construct instance");
     let created = |log: &Log| count(log, "on_page_created WebDriver");
     assert_eq!(created(&log), 1, "the first window");
 
-    sb.open_new_window().await.unwrap();
+    sb.open_new_window()
+        .await
+        .expect("open new window should succeed");
     assert_eq!(created(&log), 2, "open_new_window: {:?}", entries(&log));
-    sb.open_new_tab_url("https://example.com/").await.unwrap();
+    sb.open_new_tab_url("https://example.com/")
+        .await
+        .expect("open new tab url should succeed");
     assert_eq!(created(&log), 3, "open_new_tab_url: {:?}", entries(&log));
 
     // A window the page opened: switching to it runs no hook, asking does.
-    sb.switch_to_newest_window().await.unwrap();
+    sb.switch_to_newest_window()
+        .await
+        .expect("switch to newest window should succeed");
     assert_eq!(created(&log), 3);
-    sb.apply_plugins_to_window().await.unwrap();
+    sb.apply_plugins_to_window()
+        .await
+        .expect("apply plugins to window should succeed");
     assert_eq!(created(&log), 4);
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -512,9 +559,9 @@ async fn on_close_failures_are_logged_and_the_session_still_quits() {
     let (plugins, log) = probe(Some("on_close"));
     let mut session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 
     assert_eq!(count(&log, "on_close"), 1);
     assert_eq!(driver.requests("").len(), 1);
@@ -525,23 +572,31 @@ async fn a_reconnected_session_runs_the_hooks_for_its_new_browser() {
     let driver = driver();
     let (plugins, log) = probe(None);
     let config = config_for(&driver, Browser::Chrome, plugins);
-    let mut session = BrowserSession::connect(config.clone()).await.unwrap();
+    let mut session = BrowserSession::connect(config.clone())
+        .await
+        .expect("connect to endpoint");
 
-    session.reconnect(&config).await.unwrap();
+    session
+        .reconnect(&config)
+        .await
+        .expect("reconnect should succeed");
 
     let seen = entries(&log);
     assert_eq!(count(&log, "before_launch"), 2, "{seen:?}");
     assert_eq!(count(&log, "on_browser WebDriver Chromium"), 2, "{seen:?}");
     assert_eq!(count(&log, "on_close"), 1, "{seen:?}");
-    let close = seen.iter().position(|entry| entry == "on_close").unwrap();
+    let close = seen
+        .iter()
+        .position(|entry| entry == "on_close")
+        .expect("matching element position should exist");
     let second_launch = seen
         .iter()
         .rposition(|entry| entry == "before_launch")
-        .unwrap();
+        .expect("rposition should succeed");
     let second_browser = seen
         .iter()
         .rposition(|entry| entry == "on_browser WebDriver Chromium")
-        .unwrap();
+        .expect("rposition should succeed");
     assert!(
         second_launch < close && close < second_browser,
         "the plugins are checked for the new browser first, so a refusal changes nothing; \
@@ -560,7 +615,7 @@ async fn a_reconnected_session_runs_the_hooks_for_its_new_browser() {
             .count(),
         "before_launch starts again from the configuration, not from its last result"
     );
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
     assert_eq!(count(&log, "on_close"), 2);
 }
 
@@ -570,7 +625,7 @@ async fn a_session_dropped_without_quit_still_tells_the_plugins() {
     let (plugins, log, closed) = probe_with_close_notify();
     let session = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .unwrap();
+        .expect("connect to endpoint");
 
     drop(session);
 
@@ -600,12 +655,18 @@ impl Plugin for NeedsDevTools {
     }
 
     async fn before_launch(&self, _launch: &mut LaunchSettings) -> Result<()> {
-        self.log.lock().unwrap().push("before_launch".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("before_launch".to_owned());
         Ok(())
     }
 
     async fn on_close(&self) -> Result<()> {
-        self.log.lock().unwrap().push("on_close".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("on_close".to_owned());
         Ok(())
     }
 }
@@ -622,12 +683,11 @@ async fn a_tauri_window_is_checked_as_an_embedded_webview_once_the_session_answe
     let tauri = server("tauri");
     let plugins = PluginSet::new()
         .with(NeedsDevTools { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let error = BrowserSession::connect(config_for(&tauri, Browser::Chrome, plugins))
         .await
-        .err()
-        .unwrap();
+        .expect_err("expected Err result");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-devtools"),
@@ -648,12 +708,12 @@ async fn the_same_plugin_runs_when_the_server_is_a_chrome() {
     let chrome = server("chrome");
     let plugins = PluginSet::new()
         .with(NeedsDevTools { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let mut session = BrowserSession::connect(config_for(&chrome, Browser::Chrome, plugins))
         .await
-        .unwrap();
-    session.quit().await.unwrap();
+        .expect("connect to endpoint");
+    session.quit().await.expect("quit session");
 
     assert_eq!(entries(&log), ["before_launch", "on_close"]);
 }
@@ -690,7 +750,9 @@ fn blocklists(driver: &MockWebDriver) -> Vec<Vec<String>> {
     devtools(driver)
         .into_iter()
         .filter(|(method, _)| method == "Network.setBlockedURLs")
-        .map(|(_, params)| serde_json::from_value(params["urls"].clone()).unwrap())
+        .map(|(_, params)| {
+            serde_json::from_value(params["urls"].clone()).expect("deserialize JSON value")
+        })
         .collect()
 }
 
@@ -699,22 +761,27 @@ async fn blocklists_of_several_plugins_and_the_ad_block_list_are_one_list_per_wi
     let driver = driver();
     let plugins = PluginSet::new()
         .with(blocks("first", &["*://a.example/*"]))
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(blocks("second", &["*://b.example/*", "*://a.example/*"]))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let config = config_for(&driver, Browser::Chrome, plugins)
         .into_builder()
-        .ad_block_list(AdBlockList::from_hosts(["ads.example"]).unwrap())
+        .ad_block_list(
+            AdBlockList::from_hosts(["ads.example"])
+                .expect("AdBlockList::from_hosts should succeed"),
+        )
         .build()
         .expect("a valid config");
 
-    let mut session = BrowserSession::connect(config).await.unwrap();
+    let mut session = BrowserSession::connect(config)
+        .await
+        .expect("connect to endpoint");
 
     let sent = blocklists(&driver);
     let library = sent.first().expect("the ad-block list").clone();
     assert!(!library.is_empty());
     assert_eq!(
-        sent.last().unwrap(),
+        sent.last().expect("slice should be non-empty"),
         &[
             library.clone(),
             vec!["*://a.example/*".into(), "*://b.example/*".into()]
@@ -724,10 +791,13 @@ async fn blocklists_of_several_plugins_and_the_ad_block_list_are_one_list_per_wi
     );
 
     // A window the session opens starts from the library's list again.
-    session.switch_to_new_window().await.unwrap();
+    session
+        .switch_to_new_window()
+        .await
+        .expect("switch to new window should succeed");
     let sent = blocklists(&driver);
     assert_eq!(
-        sent.last().unwrap(),
+        sent.last().expect("slice should be non-empty"),
         &[
             library,
             vec!["*://a.example/*".into(), "*://b.example/*".into()]
@@ -735,7 +805,7 @@ async fn blocklists_of_several_plugins_and_the_ad_block_list_are_one_list_per_wi
         .concat(),
         "the same union, not that list twice: {sent:?}"
     );
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 }
 
 /// A WebDriver that knows which window the session is on, opens a second
@@ -746,10 +816,12 @@ fn two_window_driver() -> MockWebDriver {
         match (request.method.as_str(), request.path.as_str()) {
             ("POST", "/execute/sync") => Reply::Value(json!(42)),
             ("POST", "/window/new") => Reply::Value(json!({ "handle": "w2", "type": "tab" })),
-            ("GET", "/window") => Reply::Value(json!(current.lock().unwrap().clone())),
+            ("GET", "/window") => {
+                Reply::Value(json!(current.lock().expect("acquire mutex lock").clone()))
+            }
             ("POST", "/window") => {
                 if let Some(handle) = request.body["handle"].as_str() {
-                    *current.lock().unwrap() = handle.to_owned();
+                    *current.lock().expect("acquire mutex lock") = handle.to_owned();
                 }
                 Reply::Value(Value::Null)
             }
@@ -761,13 +833,20 @@ fn two_window_driver() -> MockWebDriver {
 #[tokio::test]
 async fn switching_back_to_a_window_keeps_the_blocklist_its_plugins_built() {
     let driver = two_window_driver();
-    let plugins = PluginSet::new().with(blocks("images", &["*.png"])).unwrap();
+    let plugins = PluginSet::new()
+        .with(blocks("images", &["*.png"]))
+        .expect("register plugin in PluginSet");
     let config = config_for(&driver, Browser::Chrome, plugins)
         .into_builder()
-        .ad_block_list(AdBlockList::from_hosts(["ads.example"]).unwrap())
+        .ad_block_list(
+            AdBlockList::from_hosts(["ads.example"])
+                .expect("AdBlockList::from_hosts should succeed"),
+        )
         .build()
         .expect("a valid config");
-    let mut session = BrowserSession::connect(config).await.unwrap();
+    let mut session = BrowserSession::connect(config)
+        .await
+        .expect("connect to endpoint");
     let library = blocklists(&driver)
         .first()
         .expect("the ad-block list")
@@ -776,18 +855,24 @@ async fn switching_back_to_a_window_keeps_the_blocklist_its_plugins_built() {
     assert_eq!(blocklists(&driver).last(), Some(&union));
 
     // The second window is opened and gets its own union.
-    session.switch_to_new_window().await.unwrap();
+    session
+        .switch_to_new_window()
+        .await
+        .expect("switch to new window should succeed");
     assert_eq!(blocklists(&driver).last(), Some(&union));
 
     // Back on the first window, the library's list alone would replace it.
-    session.switch_to_window("w1").await.unwrap();
+    session
+        .switch_to_window("w1")
+        .await
+        .expect("switch to window should succeed");
     assert_eq!(
         blocklists(&driver).last(),
         Some(&union),
         "the plugin's pattern is still blocked: {:?}",
         blocklists(&driver)
     );
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -810,27 +895,41 @@ async fn a_window_its_plugins_did_not_touch_gets_the_librarys_list_when_switched
     }
     let plugins = PluginSet::new()
         .with(FirstOnly(std::sync::atomic::AtomicBool::new(false)))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let config = config_for(&driver, Browser::Chrome, plugins)
         .into_builder()
-        .ad_block_list(AdBlockList::from_hosts(["ads.example"]).unwrap())
+        .ad_block_list(
+            AdBlockList::from_hosts(["ads.example"])
+                .expect("AdBlockList::from_hosts should succeed"),
+        )
         .build()
         .expect("a valid config");
-    let mut session = BrowserSession::connect(config).await.unwrap();
-    let library = blocklists(&driver).first().unwrap().clone();
+    let mut session = BrowserSession::connect(config)
+        .await
+        .expect("connect to endpoint");
+    let library = blocklists(&driver)
+        .first()
+        .expect("slice should be non-empty")
+        .clone();
 
-    session.switch_to_new_window().await.unwrap();
+    session
+        .switch_to_new_window()
+        .await
+        .expect("switch to new window should succeed");
     assert_eq!(
         blocklists(&driver).last(),
         Some(&library),
         "the second window starts from the library's list"
     );
-    session.switch_to_window("w1").await.unwrap();
+    session
+        .switch_to_window("w1")
+        .await
+        .expect("switch to window should succeed");
     assert_eq!(
         blocklists(&driver).last(),
         Some(&[library, vec!["*.png".to_owned()]].concat())
     );
-    session.quit().await.unwrap();
+    session.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -841,12 +940,11 @@ async fn a_plugin_cannot_take_over_request_interception_through_chromedriver_eit
             name: "sends-fetch",
             commands: vec![("Fetch.enable", json!({}))],
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let error = BrowserSession::connect(config_for(&driver, Browser::Chrome, plugins))
         .await
-        .err()
-        .unwrap();
+        .expect_err("expected Err result");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sends-fetch"),
@@ -871,13 +969,17 @@ async fn a_session_launched_twice_from_one_set_gives_each_its_own_per_launch_plu
             issued: Arc::default(),
             log: log.clone(),
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let config = config_for(&driver, Browser::Chrome, plugins);
 
-    let mut first = BrowserSession::connect(config.clone()).await.unwrap();
-    let mut second = BrowserSession::connect(config).await.unwrap();
-    first.quit().await.unwrap();
-    second.quit().await.unwrap();
+    let mut first = BrowserSession::connect(config.clone())
+        .await
+        .expect("connect to endpoint");
+    let mut second = BrowserSession::connect(config)
+        .await
+        .expect("connect to endpoint");
+    first.quit().await.expect("quit session");
+    second.quit().await.expect("quit session");
 
     assert_eq!(
         entries(&log),
@@ -900,7 +1002,7 @@ impl Plugin for PerLaunch {
     }
 
     fn per_launch(&self) -> Option<Arc<dyn Plugin>> {
-        let mut issued = self.issued.lock().unwrap();
+        let mut issued = self.issued.lock().expect("acquire mutex lock");
         *issued += 1;
         Some(Arc::new(Self {
             number: *issued,
@@ -912,7 +1014,7 @@ impl Plugin for PerLaunch {
     async fn on_browser(&self, _browser: &dyn BrowserHandle) -> Result<()> {
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("#{} started", self.number));
         Ok(())
     }
@@ -920,7 +1022,7 @@ impl Plugin for PerLaunch {
     async fn on_close(&self) -> Result<()> {
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("#{} closed", self.number));
         Ok(())
     }

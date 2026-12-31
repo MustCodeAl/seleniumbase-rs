@@ -207,7 +207,8 @@ mod tests {
 
     #[test]
     fn a_missing_file_keeps_the_io_error() {
-        let error = parse_ide_file("/no/such/selenium-ide.html").unwrap_err();
+        let error =
+            parse_ide_file("/no/such/selenium-ide.html").expect_err("parse ide file should fail");
         let source = std::error::Error::source(&error).expect("the io error");
         let io = source
             .downcast_ref::<std::io::Error>()

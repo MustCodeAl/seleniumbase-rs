@@ -156,7 +156,10 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::Gui`] if initializing native input fails or any
     /// key name is unknown or cannot be pressed.
-    pub fn gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
+    pub fn gui_press_keys(
+        &self,
+        keys: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<(), SeleniumBaseError> {
         let mut gui = Gui::try_new()?;
         gui.press_keys(keys)?;
         Ok(())
@@ -341,7 +344,10 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`gui_press_keys`](Self::gui_press_keys).
-    pub fn uc_gui_press_keys(&self, keys: &[&str]) -> Result<(), SeleniumBaseError> {
+    pub fn uc_gui_press_keys(
+        &self,
+        keys: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<(), SeleniumBaseError> {
         self.gui_press_keys(keys)
     }
 
@@ -417,14 +423,14 @@ mod tests_gui {
 
     #[test]
     fn a_screen_point_comes_from_the_x_and_y_of_the_script_result() {
-        assert_eq!(screen_point(&json!({"x": 132, "y": 217})).unwrap(), (132, 217));
-        assert_eq!(screen_point(&json!({"x": 131.6, "y": -4.2})).unwrap(), (132, -4));
+        assert_eq!(screen_point(&json!({"x": 132, "y": 217})).expect("screen point should succeed"), (132, 217));
+        assert_eq!(screen_point(&json!({"x": 131.6, "y": -4.2})).expect("screen point should succeed"), (132, -4));
     }
 
     #[test]
     fn a_result_without_a_position_is_an_error_naming_what_is_missing() {
         for value in [json!(null), json!({"x": 1}), json!({"x": "1", "y": 2}), json!([1, 2])] {
-            let error = screen_point(&value).unwrap_err().to_string();
+            let error = screen_point(&value).expect_err("screen point should fail").to_string();
             assert!(error.contains("expected a number"), "{value}: {error}");
         }
     }
@@ -436,13 +442,13 @@ mod tests_gui {
          Object.defineProperty(window, 'outerWidth', {configurable: true, value: window.innerWidth + 16}); 1",
     )
     .await
-    .unwrap();
+    .expect("evaluate script on page");
     page.evaluate(format!(
         "{context}.eval({})",
         quote(&format!("(function () {{ {} }})()", element_center_script(css)))
     ))
     .await
-    .unwrap() }
+    .expect("evaluate script on page") }
 
     #[tokio::test]
     #[ignore = "needs Chrome"]
@@ -454,14 +460,14 @@ mod tests_gui {
         )
         .await;
         let (screen_x, screen_y): (i64, i64) =
-            (page.evaluate_as("window.screenX").await.unwrap(), page.evaluate_as("window.screenY").await.unwrap());
+            (page.evaluate_as("window.screenX").await.expect("evaluate as should succeed"), page.evaluate_as("window.screenY").await.expect("evaluate as should succeed"));
 
         let point = position_in_a_headed_window(&page, "#b", "window").await;
         // Centre of the button is (110, 110) in the page. Side border 8px; the
         // toolbar is the 93px of outer height minus the 8px bottom border.
         assert_eq!(point["x"], screen_x + 8 + 110, "{point}");
         assert_eq!(point["y"], screen_y + 85 + 110, "{point}");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -474,16 +480,16 @@ mod tests_gui {
               srcdoc=\"<body style='margin:0'><button id='b' style='position:absolute;left:10px;top:20px;width:20px;height:20px'>x</button>\"></iframe>",
         )
         .await;
-        page.wait_for_load().await.unwrap();
-        page.wait_for_function("document.getElementById('f').contentDocument.getElementById('b')").await.unwrap();
+        page.wait_for_load().await.expect("wait for load should succeed");
+        page.wait_for_function("document.getElementById('f').contentDocument.getElementById('b')").await.expect("wait for function should succeed");
         let (screen_x, screen_y): (i64, i64) =
-            (page.evaluate_as("window.screenX").await.unwrap(), page.evaluate_as("window.screenY").await.unwrap());
+            (page.evaluate_as("window.screenX").await.expect("evaluate as should succeed"), page.evaluate_as("window.screenY").await.expect("evaluate as should succeed"));
 
         let point = position_in_a_headed_window(&page, "#b", "document.getElementById('f').contentWindow").await;
         // Button centre (20, 30) inside the frame, which sits at (200, 50).
         assert_eq!(point["x"], screen_x + 8 + 200 + 20, "{point}");
         assert_eq!(point["y"], screen_y + 85 + 50 + 30, "{point}");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -492,8 +498,8 @@ mod tests_gui {
     async fn a_missing_element_is_an_error_not_a_position() {
         let (browser, page) = open_html("<!doctype html><p>nothing</p>").await;
         let script = format!("(function () {{ {} }})()", element_center_script("#nope"));
-        let error = page.evaluate(script).await.unwrap_err().to_string();
+        let error = page.evaluate(script).await.expect_err("evaluate should fail").to_string();
         assert!(error.contains("Element not found: #nope"), "{error}");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 }

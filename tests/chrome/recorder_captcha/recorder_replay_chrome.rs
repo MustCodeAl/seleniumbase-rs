@@ -32,8 +32,8 @@ const SECOND: &str = r##"<!doctype html><title>B</title>
 
 /// Serves the two pages on a loopback port and returns the address.
 fn serve_pages() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let address = listener.local_addr().expect("read local socket address");
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };

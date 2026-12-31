@@ -307,43 +307,47 @@ mod tests {
             let found = page
                 .evaluate(as_call(&set_text_script(css, text)))
                 .await
-                .unwrap();
+                .expect("evaluate script on page");
             assert_eq!(found, Value::Bool(true), "{css}");
         }
         assert_eq!(
             page.evaluate("document.querySelector('#a').value")
                 .await
-                .unwrap(),
+                .expect("evaluate script on page"),
             "ann"
         );
         assert_eq!(
             page.evaluate("document.querySelector('#t').value")
                 .await
-                .unwrap(),
+                .expect("evaluate script on page"),
             "multi\nline"
         );
         assert_eq!(
             page.evaluate("document.querySelector('#d').textContent")
                 .await
-                .unwrap(),
+                .expect("evaluate script on page"),
             "new"
         );
         assert_eq!(
-            page.evaluate("window.inputs").await.unwrap(),
+            page.evaluate("window.inputs")
+                .await
+                .expect("evaluate script on page"),
             1,
             "input fired once"
         );
         assert_eq!(
-            page.evaluate("window.changes").await.unwrap(),
+            page.evaluate("window.changes")
+                .await
+                .expect("evaluate script on page"),
             1,
             "change fired once"
         );
         let missing = page
             .evaluate(as_call(&set_text_script("#nope", "x")))
             .await
-            .unwrap();
+            .expect("evaluate script on page");
         assert_eq!(missing, Value::Bool(false));
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -354,19 +358,19 @@ mod tests {
         let found = page
             .evaluate(as_call(&bring_to_front_script("#b")))
             .await
-            .unwrap();
+            .expect("evaluate script on page");
         assert_eq!(found, Value::Bool(true));
         let z = page
             .evaluate("document.querySelector('#b').style.zIndex")
             .await
-            .unwrap();
+            .expect("evaluate script on page");
         assert_eq!(z, "999999");
         let missing = page
             .evaluate(as_call(&bring_to_front_script("#nope")))
             .await
-            .unwrap();
+            .expect("evaluate script on page");
         assert_eq!(missing, Value::Bool(false));
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -382,34 +386,38 @@ mod tests {
         let run = |css: &'static str, index: usize| {
             page.evaluate(as_call(&select_by_index_script(css, index)))
         };
-        assert_eq!(run("#s", 99).await.unwrap(), "no-option");
+        assert_eq!(run("#s", 99).await.expect("run operation"), "no-option");
         assert_eq!(
-            page.evaluate("window.changed").await.unwrap(),
+            page.evaluate("window.changed")
+                .await
+                .expect("evaluate script on page"),
             Value::Null,
             "no event for a miss"
         );
         assert_eq!(
             page.evaluate("document.querySelector('#s').selectedIndex")
                 .await
-                .unwrap(),
+                .expect("evaluate script on page"),
             0
         );
-        assert_eq!(run("#s", 3).await.unwrap(), "disabled");
-        assert_eq!(run("#i", 0).await.unwrap(), "no-select");
-        assert_eq!(run("#nope", 0).await.unwrap(), "no-select");
-        assert_eq!(run("#s", 2).await.unwrap(), "ok");
+        assert_eq!(run("#s", 3).await.expect("run operation"), "disabled");
+        assert_eq!(run("#i", 0).await.expect("run operation"), "no-select");
+        assert_eq!(run("#nope", 0).await.expect("run operation"), "no-select");
+        assert_eq!(run("#s", 2).await.expect("run operation"), "ok");
         assert_eq!(
             page.evaluate("document.querySelector('#s').selectedIndex")
                 .await
-                .unwrap(),
+                .expect("evaluate script on page"),
             2
         );
         assert_eq!(
-            page.evaluate("window.changed").await.unwrap(),
+            page.evaluate("window.changed")
+                .await
+                .expect("evaluate script on page"),
             1,
             "a change event ran the page's handler"
         );
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]
@@ -422,18 +430,21 @@ mod tests {
              window.seen.push(Array.prototype.join.call(arguments, ' ')); }; 1",
         )
         .await
-        .unwrap();
+        .expect("evaluate script on page");
         page.evaluate(as_call(&console_log_string_script(
             "it's `quoted` \"text\"",
         )))
         .await
-        .unwrap();
+        .expect("evaluate script on page");
         page.evaluate(as_call(&console_log_expression_script("document.title")))
             .await
-            .unwrap();
-        let seen = page.evaluate("window.seen.join('|')").await.unwrap();
+            .expect("evaluate script on page");
+        let seen = page
+            .evaluate("window.seen.join('|')")
+            .await
+            .expect("evaluate script on page");
         assert_eq!(seen, "it's `quoted` \"text\"|T");
-        browser.close().await.unwrap();
+        browser.close().await.expect("close handle");
     }
 
     #[tokio::test]

@@ -14,6 +14,36 @@ use super::super::policy::BrowserPolicy;
 use super::super::types::{ColorScheme, PageInfo, Permission};
 use crate::error::SeleniumBaseError;
 
+/// Whether browser-wide request interception rules automatically attach to
+/// newly opened / `target="_blank"` popup tabs before their first navigation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NewTabInterception {
+    /// Automatically intercept newly opened tabs and popups (default).
+    #[default]
+    Enabled,
+    /// Only intercept explicitly opened or attached tabs.
+    Disabled,
+}
+
+impl NewTabInterception {
+    /// Converts a boolean flag into a [`NewTabInterception`] mode.
+    #[must_use]
+    pub const fn from_enabled(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+
+    /// Returns `true` when new-tab interception is enabled.
+    #[must_use]
+    pub const fn is_enabled(self) -> bool {
+        matches!(self, Self::Enabled)
+    }
+}
+
 impl Browser {
     /// The port the browser's DevTools endpoint listens on.
     #[must_use]
@@ -249,8 +279,8 @@ impl Browser {
     }
 
     /// Starts browser-wide request interception across all currently attached
-    /// tabs and (while [`intercept_new_tabs`](Self::intercept_new_tabs) is
-    /// `true`) newly opened / `target="_blank"` popup tabs.
+    /// tabs and (while [`new_tab_interception`](Self::new_tab_interception) is
+    /// [`NewTabInterception::Enabled`]) newly opened / `target="_blank"` popup tabs.
     ///
     /// Per-tab [`Page::intercept`](crate::sb_cdp::Page::intercept) rules layer on top of
     /// these rules, and `LaunchOptionsBuilder::fallback_intercept_rule` rules
@@ -263,10 +293,13 @@ impl Browser {
     /// `Target.setAutoAttach` or `Fetch.enable` fails.
     pub async fn intercept(
         &self,
-        rules: Vec<Rule>,
+        rules: impl IntoIterator<Item = Rule>,
     ) -> Result<BrowserInterception, SeleniumBaseError> {
-        let (log, generation) =
-            super::super::browser_controls::install_browser_intercept(self.core(), rules).await?;
+        let (log, generation) = super::super::browser_controls::install_browser_intercept(
+            self.core(),
+            rules.into_iter().collect(),
+        )
+        .await?;
         Ok(BrowserInterception::new(
             self.core().clone(),
             generation,
@@ -277,8 +310,10 @@ impl Browser {
     /// Whether browser-wide interception rules automatically apply to newly
     /// opened / `target="_blank"` popup tabs before their first navigation.
     #[must_use]
-    pub fn intercept_new_tabs(&self) -> bool {
-        super::super::browser_controls::intercept_new_tabs(self.core())
+    pub fn new_tab_interception(&self) -> NewTabInterception {
+        NewTabInterception::from_enabled(super::super::browser_controls::intercept_new_tabs(
+            self.core(),
+        ))
     }
 
     /// Enables or disables automatic browser-wide interception on newly opened
@@ -288,8 +323,11 @@ impl Browser {
     ///
     /// Returns [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if enabling
     /// `Target.setAutoAttach` fails when turning this on with active rules.
-    pub async fn set_intercept_new_tabs(&self, enabled: bool) -> Result<(), SeleniumBaseError> {
-        super::super::browser_controls::set_intercept_new_tabs(self.core(), enabled).await
+    pub async fn set_new_tab_interception(
+        &self,
+        mode: NewTabInterception,
+    ) -> Result<(), SeleniumBaseError> {
+        super::super::browser_controls::set_intercept_new_tabs(self.core(), mode.is_enabled()).await
     }
 
     /// Installs a JavaScript init script evaluated before page scripts across

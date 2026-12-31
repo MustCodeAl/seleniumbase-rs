@@ -70,10 +70,16 @@ fn serve(listener: std::net::TcpListener, pages: Vec<(&'static str, String)>) {
 
 /// The addresses of the two origins: the home site and the other one.
 fn sites() -> (String, String) {
-    let home = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let home_url = format!("http://{}", home.local_addr().unwrap());
-    let other_url = format!("http://{}", other.local_addr().unwrap());
+    let home = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let other = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let home_url = format!(
+        "http://{}",
+        home.local_addr().expect("read local socket address")
+    );
+    let other_url = format!(
+        "http://{}",
+        other.local_addr().expect("read local socket address")
+    );
     serve(
         home,
         vec![
@@ -119,11 +125,15 @@ async fn a_label_click_and_typing_with_enter_are_written_as_a_test() {
     let folder = folder("typing");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.click("#agree").await.unwrap();
-    sb.type_text("#q", "rust\n").await.unwrap();
-    sb.sleep(1.0).await;
-    sb.quit().await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.click("#agree").await.expect("click element");
+    sb.type_text("#q", "rust\n")
+        .await
+        .expect("type text should succeed");
+    sb.sleep(std::time::Duration::from_secs(1)).await;
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(code.contains("sb.goto(\""), "{code}");
@@ -148,13 +158,19 @@ async fn caret_then_click_asserts_an_element_and_ampersand_then_click_asserts_te
     let folder = folder("asserts");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.add_text("body", "^").await.unwrap();
-    sb.click("#title").await.unwrap();
-    sb.add_text("body", "&").await.unwrap();
-    sb.click("#title").await.unwrap();
-    sb.sleep(0.5).await;
-    sb.quit().await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.add_text("body", "^")
+        .await
+        .expect("add text should succeed");
+    sb.click("#title").await.expect("click element");
+    sb.add_text("body", "&")
+        .await
+        .expect("add text should succeed");
+    sb.click("#title").await.expect("click element");
+    sb.sleep(std::time::Duration::from_millis(500)).await;
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(code.contains("sb.assert_element(\"h1#title\")"), "{code}");
@@ -169,13 +185,19 @@ async fn escape_pauses_the_recording_and_tilde_resumes_it() {
     let folder = folder("pause");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.add_text("body", ESCAPE).await.unwrap();
-    sb.click("#paused").await.unwrap();
-    sb.add_text("body", "~").await.unwrap();
-    sb.click("#resumed").await.unwrap();
-    sb.sleep(0.5).await;
-    sb.quit().await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.add_text("body", ESCAPE)
+        .await
+        .expect("add text should succeed");
+    sb.click("#paused").await.expect("click element");
+    sb.add_text("body", "~")
+        .await
+        .expect("add text should succeed");
+    sb.click("#resumed").await.expect("click element");
+    sb.sleep(std::time::Duration::from_millis(500)).await;
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(
@@ -193,17 +215,19 @@ async fn a_link_to_another_origin_opens_a_tab_and_both_tabs_are_recorded_in_orde
     let folder = folder("tabs");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.click("#other").await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.click("#other").await.expect("click element");
     // The watch follows the new tab and starts the recorder in it.
     let end = sb
         .wait_for_recorder_end(Duration::from_secs(3))
         .await
-        .unwrap();
+        .expect("wait for recorder end should succeed");
     assert_eq!(end, RecorderEnd::TimeLimit);
-    sb.click("#b").await.unwrap();
-    sb.sleep(0.5).await;
-    sb.quit().await.unwrap();
+    sb.click("#b").await.expect("click element");
+    sb.sleep(std::time::Duration::from_millis(500)).await;
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     let at = |needle: &str| {
@@ -223,17 +247,21 @@ async fn shift_escape_ends_the_wait_for_the_end_of_the_recording() {
     let folder = folder("end");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.execute_script(SHIFT_ESC_JS).await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.execute_script(SHIFT_ESC_JS)
+        .await
+        .expect("execute script");
     sb.add_text("body", &format!("{SHIFT}{ESCAPE}"))
         .await
-        .unwrap();
+        .expect("add text should succeed");
     let end = sb
         .wait_for_recorder_end(Duration::from_secs(20))
         .await
-        .unwrap();
+        .expect("wait for recorder end should succeed");
     assert_eq!(end, RecorderEnd::ShiftEsc);
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -244,14 +272,16 @@ async fn a_dialog_does_not_end_the_watch_and_stays_open() {
     let folder = folder("alert");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
     sb.execute_script("setTimeout(function () { alert('hi'); }, 50); return 1;")
         .await
-        .unwrap();
+        .expect("execute script");
     let end = sb
         .wait_for_recorder_end(Duration::from_secs(2))
         .await
-        .unwrap();
+        .expect("wait for recorder end should succeed");
     assert_eq!(
         end,
         RecorderEnd::TimeLimit,
@@ -259,7 +289,7 @@ async fn a_dialog_does_not_end_the_watch_and_stays_open() {
     );
     // Polling did not dismiss it: it is still there to be accepted.
     sb.accept_alert().await.expect("the dialog stayed open");
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 }
 
 #[tokio::test]
@@ -270,11 +300,15 @@ async fn a_typed_password_is_read_from_the_environment_by_the_test() {
     let folder = folder("secret");
     let mut sb = recording(folder.path()).await;
 
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.type_text("#pw", "hunter2").await.unwrap();
-    sb.click("#title").await.unwrap();
-    sb.sleep(0.5).await;
-    sb.quit().await.unwrap();
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.type_text("#pw", "hunter2")
+        .await
+        .expect("type text should succeed");
+    sb.click("#title").await.expect("click element");
+    sb.sleep(std::time::Duration::from_millis(500)).await;
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(
@@ -282,6 +316,7 @@ async fn a_typed_password_is_read_from_the_environment_by_the_test() {
         "the password was written down: {code}"
     );
     assert!(code.contains("recorded_secret"), "{code}");
-    let json = std::fs::read_to_string(folder.path().join("session_rec.json")).unwrap();
+    let json = std::fs::read_to_string(folder.path().join("session_rec.json"))
+        .expect("read file to string");
     assert!(!json.contains("hunter2"), "{json}");
 }

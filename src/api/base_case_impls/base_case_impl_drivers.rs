@@ -274,9 +274,9 @@ mod tests_drivers {
     fn switching_to_the_default_twice_stays_on_the_default() {
         // It used to swap with slot 0, so the second call went back.
         let (mut table, mut active) = three();
-        table.switch(DriverId::DEFAULT, &mut active).unwrap();
+        table.switch(DriverId::DEFAULT, &mut active).expect("switch should succeed");
         assert_eq!(active, "a");
-        table.switch(DriverId::DEFAULT, &mut active).unwrap();
+        table.switch(DriverId::DEFAULT, &mut active).expect("switch should succeed");
         assert_eq!(active, "a");
     }
 
@@ -284,13 +284,13 @@ mod tests_drivers {
     fn the_default_is_the_first_browser_after_any_number_of_switches() {
         // It used to be whichever browser was left most recently.
         let (mut table, mut active) = three();
-        table.switch(DriverId(1), &mut active).unwrap();
+        table.switch(DriverId(1), &mut active).expect("switch should succeed");
         assert_eq!(active, "b");
-        table.switch(DriverId::DEFAULT, &mut active).unwrap();
+        table.switch(DriverId::DEFAULT, &mut active).expect("switch should succeed");
         assert_eq!(active, "a");
-        table.switch(DriverId(2), &mut active).unwrap();
+        table.switch(DriverId(2), &mut active).expect("switch should succeed");
         assert_eq!(active, "c");
-        table.switch(DriverId::DEFAULT, &mut active).unwrap();
+        table.switch(DriverId::DEFAULT, &mut active).expect("switch should succeed");
         assert_eq!(active, "a");
         assert_eq!(table.active_id(), DriverId::DEFAULT);
         assert_eq!(table.open_count(), 3, "no browser was dropped");
@@ -299,19 +299,19 @@ mod tests_drivers {
     #[test]
     fn switching_to_the_active_driver_does_nothing() {
         let (mut table, mut active) = three();
-        table.switch(DriverId(2), &mut active).unwrap();
+        table.switch(DriverId(2), &mut active).expect("switch should succeed");
         assert_eq!((active, table.active_id()), ("c", DriverId(2)));
     }
 
     #[test]
     fn switching_to_a_driver_that_does_not_exist_or_was_quit_changes_nothing() {
         let (mut table, mut active) = three();
-        let error = table.switch(DriverId(7), &mut active).unwrap_err();
+        let error = table.switch(DriverId(7), &mut active).expect_err("switch should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("driver 7") && m.contains("3 browsers")),);
         assert_eq!((active, table.active_id()), ("c", DriverId(2)));
 
-        assert_eq!(table.take_parked(DriverId(1)).unwrap(), "b");
-        let error = table.switch(DriverId(1), &mut active).unwrap_err();
+        assert_eq!(table.take_parked(DriverId(1)).expect("take parked should succeed"), "b");
+        let error = table.switch(DriverId(1), &mut active).expect_err("switch should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(m) if m.contains("has been quit")));
         assert_eq!((active, table.active_id(), table.open_count()), ("c", DriverId(2), 2));
     }
@@ -319,7 +319,7 @@ mod tests_drivers {
     #[test]
     fn a_quit_driver_keeps_its_id_and_the_next_one_gets_a_new_id() {
         let (mut table, mut active) = three();
-        table.take_parked(DriverId(1)).unwrap();
+        table.take_parked(DriverId(1)).expect("take parked should succeed");
         assert_eq!(table.add(&mut active, "d"), DriverId(3));
         assert!(table.take_parked(DriverId(1)).is_err(), "it cannot be quit twice");
     }
@@ -327,14 +327,14 @@ mod tests_drivers {
     #[test]
     fn quitting_the_active_driver_brings_the_default_back() {
         let (mut table, mut active) = three();
-        let retired = table.retire_active(&mut active).unwrap();
+        let retired = table.retire_active(&mut active).expect("retire active should succeed");
         assert_eq!((retired, active, table.active_id()), ("c", "a", DriverId::DEFAULT));
         assert_eq!(table.open_count(), 2);
         // "b" is still parked and can be switched to.
-        table.switch(DriverId(1), &mut active).unwrap();
+        table.switch(DriverId(1), &mut active).expect("switch should succeed");
         assert_eq!(active, "b");
         // The default is not an extra driver.
-        table.switch(DriverId::DEFAULT, &mut active).unwrap();
+        table.switch(DriverId::DEFAULT, &mut active).expect("switch should succeed");
         assert!(table.retire_active(&mut active).is_err());
     }
 
@@ -370,25 +370,25 @@ mod tests_drivers {
         let (first, second) = (titled("first"), titled("second"));
         let mut sb = first.base_case().await;
         assert_eq!((sb.driver_count(), sb.active_driver()), (1, DriverId::DEFAULT));
-        assert_eq!(sb.title().await.unwrap(), "first");
+        assert_eq!(sb.title().await.expect("read page title"), "first");
 
-        let other = sb.new_driver_with(config_for(&second)).await.unwrap();
+        let other = sb.new_driver_with(config_for(&second)).await.expect("new driver with should succeed");
         assert_eq!((other, sb.active_driver(), sb.driver_count()), (DriverId(1), DriverId(1), 2));
-        assert_eq!(sb.title().await.unwrap(), "second");
+        assert_eq!(sb.title().await.expect("read page title"), "second");
 
         // However often it is asked, the default is the first browser.
         for _ in 0..3 {
-            sb.switch_to_default_driver().await.unwrap();
-            assert_eq!(sb.title().await.unwrap(), "first");
+            sb.switch_to_default_driver().await.expect("switch to default driver should succeed");
+            assert_eq!(sb.title().await.expect("read page title"), "first");
         }
-        sb.switch_to_driver(other).await.unwrap();
-        sb.switch_to_driver(other).await.unwrap();
-        assert_eq!(sb.title().await.unwrap(), "second");
+        sb.switch_to_driver(other).await.expect("switch to driver should succeed");
+        sb.switch_to_driver(other).await.expect("switch to driver should succeed");
+        assert_eq!(sb.title().await.expect("read page title"), "second");
 
         // Quitting the active extra browser falls back to the default one.
-        sb.quit_extra_driver(other).await.unwrap();
+        sb.quit_extra_driver(other).await.expect("quit extra driver should succeed");
         assert_eq!((sb.active_driver(), sb.driver_count()), (DriverId::DEFAULT, 1));
-        assert_eq!(sb.title().await.unwrap(), "first");
+        assert_eq!(sb.title().await.expect("read page title"), "first");
         assert_eq!(second.requests("").len(), 1, "the second browser got a delete-session");
         assert!(sb.switch_to_driver(other).await.is_err());
         assert!(sb.quit_extra_driver(other).await.is_err());
@@ -402,8 +402,8 @@ mod tests_drivers {
     async fn quit_closes_every_browser() {
         let (first, second) = (titled("first"), titled("second"));
         let mut sb = first.base_case().await;
-        sb.new_driver_with(config_for(&second)).await.unwrap();
-        sb.quit().await.unwrap();
+        sb.new_driver_with(config_for(&second)).await.expect("new driver with should succeed");
+        sb.quit().await.expect("quit session");
         for driver in [&first, &second] {
             let deleted = driver
                 .all_requests()

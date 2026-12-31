@@ -96,17 +96,24 @@ async fn the_transport_comes_from_the_environment() {
 
 #[tokio::test]
 async fn a_token_file_comes_from_the_environment() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("token");
-    std::fs::write(&file, "the-token-of-the-variable\n").unwrap();
+    std::fs::write(&file, "the-token-of-the-variable\n").expect("write test file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+            .expect("set file permissions");
     }
     let server = Server::start(
         &["--server", "dev"],
-        &[LISTEN, ("SB_MCP_TOKEN_FILE", file.to_str().unwrap())],
+        &[
+            LISTEN,
+            (
+                "SB_MCP_TOKEN_FILE",
+                file.to_str().expect("convert to UTF-8 string"),
+            ),
+        ],
     )
     .await;
     let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
@@ -126,7 +133,7 @@ async fn allowed_origins_come_from_the_environment() {
             .builder(reqwest::Method::POST)
             .header("origin", "https://app.example.test")
             .json(&ping);
-        async move { request.send().await.unwrap().status() }
+        async move { request.send().await.expect("send message").status() }
     };
 
     let without = Server::start(&["--server", "dev"], &[LISTEN]).await;
@@ -156,12 +163,12 @@ async fn allowed_hosts_come_from_the_environment() {
             .no_proxy()
             .resolve(host, SocketAddr::from(([127, 0, 0, 1], port)))
             .build()
-            .unwrap();
+            .expect("build instance");
         let request = client
             .post(format!("http://{host}:{port}/mcp"))
             .header("accept", "application/json, text/event-stream")
             .json(&ping);
-        async move { request.send().await.unwrap().status() }
+        async move { request.send().await.expect("send message").status() }
     };
 
     let without = Server::start(&["--server", "dev"], &[LISTEN]).await;
@@ -200,7 +207,10 @@ async fn a_value_that_cannot_be_used_exits_2_naming_the_variable_and_its_flag() 
         let Some(bad) = variable.refused else {
             continue;
         };
-        let flag = variable.flags[0].rsplit(' ').next().unwrap();
+        let flag = variable.flags[0]
+            .rsplit(' ')
+            .next()
+            .expect("iterator should yield item");
         let (code, stderr) = run_to_exit(&["--server", "dev"], &[(variable.name, bad)]).await;
 
         assert_eq!(code, Some(2), "{}={bad}: {stderr}", variable.name);

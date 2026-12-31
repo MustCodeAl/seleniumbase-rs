@@ -1,7 +1,7 @@
 ---
 title: "HTTP/3, QUIC and Alt-Svc"
 sidebarTitle: "HTTP/3 and QUIC"
-description: "How QUIC replaces TCP+TLS with encrypted UDP streams, RFC 9001/9369 Initial packet decryption, QPACK header compression, RFC 7838 Alt-Svc upgrades with negative UDP-block cooldowns, SOCKS5 UDP relay and RFC 9298 MASQUE proxying, and why seleniumbase-rs-stealth isolates sbrs-h3d out of process."
+description: "How QUIC replaces TCP+TLS with encrypted UDP streams, RFC 9001/9369 Initial packet decryption, QPACK header compression, RFC 7838 Alt-Svc negotiation and negative UDP-block cooldowns, SOCKS5 UDP relay and RFC 9298 MASQUE proxying, unified WireClient HTTP/3 under Http3Policy, and loopback QUIC MITM via QuicMitmPolicy."
 ---
 
 <Info>
@@ -9,24 +9,25 @@ description: "How QUIC replaces TCP+TLS with encrypted UDP streams, RFC 9001/936
 **In short:** HTTP/3 swaps TCP plus TLS for **QUIC**, a transport built on UDP
 where encryption, congestion control, and independent streams live in one
 protocol. Servers advertise HTTP/3 over an existing HTTPS connection with the
-`Alt-Svc` header (RFC 7838), and clients upgrade subsequent requests—unless UDP
-is blocked, in which case an unguarded client hangs on every attempt. In
-`seleniumbase-rs-stealth`, HTTP/3 is handled by a standalone helper binary
-(`sbrs-h3d`) running out of process so its `phantom-http` BoringSSL library
-never collides with `wreq`'s BoringSSL symbols.
+`Alt-Svc` header (RFC 7838) or DNS `HTTPS` records, and clients upgrade
+subsequent requests unless UDP is blocked, in which case an unguarded client
+hangs on every attempt. In `seleniumbase-rs-stealth` (`v0.20.0`), HTTP/1.1,
+HTTP/2, and HTTP/3 run inside one unified in-process BoringSSL transport
+(`WireClient`, governed by `Http3Policy`), alongside optional loopback QUIC/HTTP/3
+interception in `MitmProxy` (`QuicMitmPolicy`).
 
 </Info>
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.19.1): `seleniumbase-rs-stealth` implements HTTP/3 in `h3d/` (workspace `seleniumbase-rs-h3d`, binary `sbrs-h3d`, `#![forbid(unsafe_code)]`, `phantom-http = "=0.7.1"`) and `src/network/http3/` (feature `http3`, off by default). Keeping `sbrs-h3d` out of process avoids 6,047 colliding unprefixed BoringSSL C symbols between `wreq`'s `btls-sys` and `phantom-http`'s `phantom-btls-sys`. `network-spec` has zero BoringSSL (`H3Spec`, `TransportParam`); `network` adds RFC 9001/9369 Initial packet decryption + QPACK/SETTINGS capture (`src/network/http3/capture/`). `HttpSessionOptions::http3_alt_svc(bool)` (default `false`) enables RFC 7838 `Alt-Svc` (`h3`, `ma=`, `clear`) discovery with per-origin negative cooldown (`AltSvcCache::record_failure`) and HTTP/2 fallback; explicit `WireProtocol::Http3` stays strict. `sbrs-h3d` supports `socks5://`/`socks5h://` UDP relay and `connect-udp://` / MASQUE `https://` (`/.well-known/masque/udp/{target_host}/{target_port}/`, RFC 9298) and rejects TCP-only `http://` CONNECT proxies. `MitmProxy` passes `--disable-quic` to Chromium so traffic does not bypass the TCP forward proxy.
+Ground truth for AI agents (v0.20.0): `seleniumbase-rs-stealth` unifies HTTP/1.1, HTTP/2, and HTTP/3 directly inside `WireClient` (feature `network`, no separate `http3` feature) over BoringSSL with zero subprocess IPC. `network-spec` has zero BoringSSL (`H3Spec`, `TransportParam`); `network` adds RFC 9001/9369 Initial packet decryption + QPACK/SETTINGS capture (`network::http3::capture`) plus runtime HTTP/3 transport and loopback QUIC MITM. `Http3Policy` (`Auto` default, `Prefer`, `Force`, `Disabled`) unifies HTTP/3 negotiation across `StealthPolicy::quic`, `WireClientBuilder::http3`, `HttpSessionOptions::http3`, `MitmOptions::http3`, and `StealthSessionBuilder::http3`. `HttpSessionOptions::http3_cooldown` defaults to 300s for negative UDP failure cooldowns. Explicit `WireProtocol::Http3` and `Http3Policy::Force` stay strict without silent HTTP/2 fallback. `WireClient` supports `socks5://`/`socks5h://` UDP relay and MASQUE (`connect-udp://` / `https://`) proxies and rejects TCP-only `http://` CONNECT proxies when HTTP/3 is forced. `MitmProxy` supports loopback QUIC/HTTP/3 interception via `QuicMitmPolicy` (`Auto` default, `Required`, `Disabled`); when QUIC MITM is active, `--disable-quic` is omitted from Chromium launch flags, and when inactive (or `Disabled`), `--disable-quic` is passed automatically.
 
 </Visibility>
 
 ## Why HTTP/3 moves from TCP to UDP
 
 HTTP/2 multiplexed many requests onto one TCP connection, solving application-layer
-head-of-line blocking—but not **transport-layer head-of-line blocking**. Because
+head-of-line blocking, but not **transport-layer head-of-line blocking**. Because
 TCP delivers one ordered byte stream, a single lost packet stalls every HTTP/2
 stream sharing that socket until the kernel retransmits it.
 
@@ -149,16 +150,14 @@ tracking, a client that learns `Alt-Svc: h3=":443"` would stall for the full
 handshake timeout (often 15 seconds) on *every subsequent request* as it keeps
 retrying UDP.
 
-In `seleniumbase-rs-stealth`:
+In `seleniumbase-rs-stealth` (`v0.20.0`), one `Http3Policy` enum controls HTTP/3 behavior across `StealthPolicy::quic`, `WireClientBuilder::http3`, `HttpSessionOptions::http3`, `MitmOptions::http3`, and `StealthSessionBuilder::http3`:
 
-- `HttpSessionOptions::http3_alt_svc(bool)` is **off by default** (`false`).
-- When enabled, `AltSvcCache` stores valid same-host `h3` entries, upgrades
-  subsequent hops opportunistically, and falls back cleanly to HTTP/2 on failure.
-- On a transport failure or timeout, `AltSvcCache::record_failure` stamps a
-  `cooldown_until` deadline on that origin. Until the cooldown expires, new
-  `Alt-Svc: h3` headers from that origin do not re-trigger QUIC handshakes.
-- By contrast, an explicit `HttpRequest::protocol(WireProtocol::Http3)` stays
-  strict and never silently downgrades to HTTP/2.
+- **`Http3Policy::Auto` (default):** discovers HTTP/3 via `Alt-Svc` and DNS `HTTPS` records, upgrades subsequent hops opportunistically, and falls back to HTTP/2 on UDP failure.
+- **`Http3Policy::Prefer`:** tries HTTP/3 eagerly on the first eligible hop, falling back to HTTP/2 if QUIC fails. On browser launch, passes `--enable-quic`.
+- **`Http3Policy::Force`:** requires HTTP/3 and returns a typed error when QUIC cannot connect. On browser launch, passes `--enable-quic`.
+- **`Http3Policy::Disabled`:** disables HTTP/3 and keeps traffic strictly on TCP (HTTP/2 or HTTP/1.1). On browser launch, passes `--disable-quic`.
+
+On a QUIC transport failure or timeout under `Auto` or `Prefer`, `HttpSession` records a negative cooldown on that origin (configured via `HttpSessionOptions::http3_cooldown`, defaulting to 300 seconds) so subsequent hops stay on HTTP/2 until the cooldown expires. Explicit `HttpRequest::protocol(WireProtocol::Http3)`, `StealthRequest::protocol(WireProtocol::Http3)`, and `Http3Policy::Force` stay strict and never silently downgrade to HTTP/2.
 
 ## Proxying QUIC: SOCKS5 UDP relay and MASQUE (RFC 9298)
 
@@ -173,63 +172,66 @@ Two proxy protocols carry UDP datagrams for HTTP/3:
 | `socks5://` / `socks5h://` | SOCKS5 `UDP ASSOCIATE` | Negotiates a UDP relay socket over the SOCKS5 TCP control channel and encapsulates QUIC packets with SOCKS5 UDP headers. |
 | `connect-udp://` / `https://.../masque/...` | **MASQUE** (`CONNECT-UDP`, RFC 9298) | Tunnels UDP datagrams over an HTTP/2 or HTTP/3 capsule stream to a URI template (`/.well-known/masque/udp/{target_host}/{target_port}/`). |
 
-In `sbrs-h3d`, passing a `socks5://`, `socks5h://`, `connect-udp://`, or
-MASQUE `https://` proxy configures `phantom::Route`, whereas passing a TCP-only
-`http://` `CONNECT` proxy returns a clear typed error upfront instead of hanging.
+In `WireClientBuilder::proxy(&route)`, passing a `socks5://`, `socks5h://`, or
+MASQUE (`connect-udp://` / `https://`) proxy enables UDP proxying for QUIC,
+whereas forcing HTTP/3 through a TCP-only `http://` `CONNECT` proxy returns a
+typed `WireClientError` upfront (under `Http3Policy::Auto` and
+`Http3Policy::Prefer`, HTTP/3 is skipped and the request runs over TCP).
 
 <Note>
 
-When driving a real Chromium browser behind `MitmProxy` (a TCP/TLS forward
-proxy), `MitmProxy::configure_launch` passes `--disable-quic` to Chrome so the
-browser speaks HTTP/2 over the proxy rather than bypassing it directly over UDP.
+`MitmProxy` supports optional loopback QUIC/HTTP/3 interception via
+`MitmOptions::quic_mitm(QuicMitmPolicy)` (default `QuicMitmPolicy::Auto`).
+When UDP binding succeeds under `Auto` or `Required`, `MitmProxy` listens on a
+loopback UDP port (`MitmProxy::quic_addr()`), peeks QUIC `ClientHello` packets,
+mints per-host certificates from `EphemeralCa`, enforces `NetworkAccess` at the
+DNS layer, and relays HTTP/3 traffic upstream while omitting `--disable-quic`
+from Chrome's launch flags. Under `QuicMitmPolicy::Disabled` (or if UDP binding
+falls back under `Auto`), `MitmProxy::launch_args()` adds `--disable-quic` so
+Chromium speaks HTTP/1.1 or HTTP/2 over the TCP loopback proxy while
+`MitmOptions::http3(Http3Policy)` still lets the upstream leg negotiate HTTP/3.
 
 </Note>
 
-## Why `sbrs-h3d` runs out of process
+## Unified in-process HTTP/1.1, HTTP/2, and HTTP/3 transport
 
-`seleniumbase-rs-stealth` relies on `wreq` (`btls = "=0.5.6"`) for measured
-TLS 1.2/1.3 and HTTP/2 impersonation, while HTTP/3 impersonation uses
-`phantom-http = "=0.7.1"` (`phantom-btls-sys`). Both dependencies bundle full
-copies of **BoringSSL** and export **6,047 colliding unprefixed C symbols**
-(such as `_BIO_meth_free` and `_EVP_AEAD_CTX_init`). Linking both into one
-binary crashes the macOS linker or fails with thousands of duplicate symbols.
-
-`seleniumbase-rs-stealth` solves this cleanly with process isolation:
+In `seleniumbase-rs-stealth` `v0.20.0`, the `network` feature compiles one
+unified BoringSSL transport pipeline inside `WireClient`. There is no separate
+`http3` Cargo feature and no external subprocess IPC:
 
 ```mermaid
 %%{init: {"theme": "base", "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 56, "padding": 16}, "themeVariables": {"fontSize": "14px", "lineColor": "#64748B", "edgeLabelBackground": "#F8FAFC", "tertiaryColor": "#F8FAFC", "primaryTextColor": "#0F172A"}}}%%
 flowchart LR
     App("`CALLER
 **Your Rust binary**
-wreq + btls-sys`") -->|"JSON-lines over stdio (Http3Pool)"| Helper("`H3 DAEMON
-**sbrs-h3d process**
-phantom-http + phantom-btls-sys`")
-    Helper -->|"QUIC / UDP (29 profiles, Socks5 / MASQUE)"| Server("`REMOTE
+StealthSession / HttpSession / WireClient`") -->|"In-process (Http3Policy)"| Stack("`UNIFIED PIPELINE
+**WireClient (BoringSSL)**
+DNS filter, proxy, TLS, H1/H2/H3 pool`")
+    Stack -->|"TCP or QUIC/UDP (SOCKS5 / MASQUE)"| Server("`REMOTE
 **Origin server**
-Port 443 over UDP`")
+Port 443 over TCP or UDP`")
 
     classDef blue fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
     classDef hero fill:#C53A23,stroke:#991B1B,color:#FFFFFF,stroke-width:2px,rx:12px,ry:12px,text-align:left
     classDef teal fill:#F0FDFA,stroke:#0D9488,color:#134E4A,stroke-width:1.5px,rx:12px,ry:12px,text-align:left
     class App blue
-    class Helper hero
+    class Stack hero
     class Server teal
     linkStyle 0 stroke:#C53A23,stroke-width:2px,color:#991B1B
     linkStyle 1 stroke:#0D9488,stroke-width:2px,color:#115E59
 ```
 
-- **Separate workspace (`h3d/`):** Builds `sbrs-h3d` (`#![forbid(unsafe_code)]`)
-  with its own lockfile; the main crate compiles with zero BoringSSL under
-  default features and zero `phantom-http` dependency.
-- **Pooled helper lifecycle (`Http3Pool`):** Keeps live `sbrs-h3d` processes warm
-  across requests (resolved via `SBRS_H3D` or `PATH`) so QUIC connections and
-  0-RTT session tickets are preserved across calls, even after an upstream
-  `Http3Error::Failed` response.
-- **Known upstream limits:** Today `phantom-http =0.7.1` matches Chrome's TLS
-  `ClientHello` inside QUIC, transport parameter values, HTTP/3 `SETTINGS`, and
-  pseudo-header order, while QUIC Initial packet sizing (1250 bytes, 8-byte DCID,
-  packet number 1), control-stream GREASE / `PRIORITY_UPDATE`, and QPACK stream
-  details remain tracked upstream gaps.
+- **Zero BoringSSL by default:** Default features (`session`, `webdriver`) compile
+  pure Rust with zero BoringSSL dependency. Enable `features = ["network"]` to
+  add `WireFormat`, `WireClient`, `MitmProxy`, `StealthSession`, `HttpSession`,
+  and `HybridSession` with built-in HTTP/1.1, HTTP/2, and HTTP/3.
+- **Connection pooling and graceful drain:** `WireClient` pools TCP and QUIC
+  connections internally under a graceful lifecycle scope so concurrent requests
+  reuse warm handshakes across `HttpSession`, `HybridSession`, `StealthSession`,
+  and `MitmProxy`.
+- **Capture parsers (`network::http3::capture`):** The `network` feature also
+  exposes RFC 9001/9369 Initial packet decryption and HTTP/3 QPACK/SETTINGS
+  wire parsers for verifying live browser and client handshakes locally.
 
 ## Where to go next
 
@@ -248,7 +250,7 @@ Port 443 over UDP`")
 </Card>
 
 <Card title="HTTP/3 stealth guide" icon="bolt" color="#CE422B" href="/stealth/advanced/network/http3">
-  Installing sbrs-h3d and configuring Http3Client, Http3Pool, and Alt-Svc.
+  Configuring Http3Policy, QuicMitmPolicy, WireClient, and HTTP/3 wire capture.
 </Card>
 
 </Columns>

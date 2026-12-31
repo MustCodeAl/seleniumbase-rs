@@ -130,8 +130,8 @@ pub struct SessionBuilder {
 
 impl SessionBuilder {
     /// The cookies of the session, replacing any set before.
-    pub fn cookies(mut self, cookies: Vec<Cookie>) -> Self {
-        self.session.cookies = cookies;
+    pub fn cookies(mut self, cookies: impl IntoIterator<Item = Cookie>) -> Self {
+        self.session.cookies = cookies.into_iter().collect();
         self
     }
 
@@ -280,9 +280,19 @@ mod tests {
 
         assert_eq!(store.names(), ["a", "b"], "names come back in order");
         assert_eq!(store.len(), 2);
-        assert_eq!(store.load("b").unwrap().cookies().len(), 1);
+        assert_eq!(
+            store.load("b").expect("load state or data").cookies().len(),
+            1
+        );
         assert!(store.load("missing").is_none());
-        assert_eq!(store.remove("b").unwrap().cookies().len(), 1);
+        assert_eq!(
+            store
+                .remove("b")
+                .expect("entry should exist to remove")
+                .cookies()
+                .len(),
+            1
+        );
         assert!(store.load("b").is_none());
         store.clear();
         assert!(store.is_empty());
@@ -298,21 +308,30 @@ mod tests {
         );
 
         assert_eq!(store.len(), 1);
-        assert_eq!(store.load("x").unwrap().cookies().len(), 2);
+        assert_eq!(
+            store.load("x").expect("load state or data").cookies().len(),
+            2
+        );
     }
 
     #[test]
     fn a_loaded_session_is_a_copy_so_workers_do_not_alias_each_other() {
         let store = SessionStore::new();
         store.save("x", Session::new(vec![cookie("a", None)]));
-        let mut mine = store.load("x").unwrap();
+        let mut mine = store.load("x").expect("load state or data");
         mine = mine
             .into_builder()
             .local_storage("https://a.test", BTreeMap::from([("k".into(), "v".into())]))
             .build();
 
         assert_eq!(mine.origin(), Some("https://a.test"));
-        assert!(store.load("x").unwrap().origin().is_none());
+        assert!(
+            store
+                .load("x")
+                .expect("load state or data")
+                .origin()
+                .is_none()
+        );
     }
 
     #[test]
@@ -341,13 +360,16 @@ mod tests {
 
         let names: Vec<_> = store
             .load("x")
-            .unwrap()
+            .expect("load state or data")
             .cookies()
             .iter()
             .map(|c| c.name.clone())
             .collect();
         assert_eq!(names, ["live", "session"]);
-        assert_eq!(store.load("y").unwrap().cookies().len(), 0);
+        assert_eq!(
+            store.load("y").expect("load state or data").cookies().len(),
+            0
+        );
     }
 
     #[test]
@@ -395,7 +417,7 @@ mod tests {
             })
             .collect();
         for handle in handles {
-            handle.join().unwrap();
+            handle.join().expect("join worker thread");
         }
         assert_eq!(store.len(), 8);
     }

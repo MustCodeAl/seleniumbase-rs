@@ -380,7 +380,7 @@ mod tests {
     #[test]
     fn a_failed_browser_error_carries_its_hint_to_the_model() {
         let failure = SeleniumBaseError::element_not_found("#nope");
-        let hint = failure.hint().unwrap();
+        let hint = failure.hint().expect("hint should succeed");
         let report = FailureReport::new(
             "click_element",
             &Map::new(),
@@ -411,7 +411,13 @@ mod tests {
         );
         assert_eq!(report.next_steps.len(), 3);
         assert!(report.next_steps[0].starts_with("diagnose_selector {\"selector\": \"#buy\"}"));
-        assert!(report.hint.as_deref().unwrap().contains("#buy"));
+        assert!(
+            report
+                .hint
+                .as_deref()
+                .expect("expected Some value")
+                .contains("#buy")
+        );
         let text = report.render();
         assert!(text.starts_with("click_element failed: element not found: #buy"));
         assert!(text.contains("\ntried: click_element {\"selector\":\"#buy\"}\n"));

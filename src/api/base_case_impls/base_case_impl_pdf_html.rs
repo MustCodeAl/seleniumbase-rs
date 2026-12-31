@@ -415,7 +415,7 @@ mod tests_pdf_html {
         serde_json::from_value(serde_json::json!({
             "level": level, "message": message, "timestamp": 0
         }))
-        .unwrap()
+        .expect("deserialize JSON value")
     }
 
     #[test]

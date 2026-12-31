@@ -6,21 +6,21 @@ description: "HttpSession: plain HTTP that continues a browser session with the 
 
 <Visibility for="agents">
 
-Summary for AI exports (session::http): HttpSession: plain HTTP that continues a browser session with the measured TLS and HTTP/2. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `http_session`; `http_session::error`; `http_session::options`; `http_session::outcome`; `http_session::reply`. Key APIs/items on this page: `HttpSession`, `Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`, `from_page`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (session::http): HttpSession: plain HTTP that continues a browser session with the measured TLS, HTTP/2, and in-process HTTP/3 via WireClient, plus default SSRF-safe destination guards via NetworkAccess::PublicOnly. Badges/requirements: Experimental, Feature: network. Topics covered: Constants and type aliases; `http_session`; `http_session::error`; `http_session::options`; `http_session::outcome`; `http_session::reply`; `http_session::request`. Key APIs/items on this page: `HttpSession`, `HttpSessionOptions`, `Http3Policy`, `NetworkAccess`, `HttpSessionOptions::network_access`, `HttpSessionOptions::http3`, `Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`, `from_page`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`HttpSession` sends plain HTTP that matches a measured browser on the wire (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari` across 14 measured profiles) and carries a browser's cookies. `from_page` (CDP) and `from_browser_session` (WebDriver, behind `webdriver`) are async; `from_identity` is synchronous. `get` and `request` send; `fetch` also judges the reply. The types of the module are exported under one name, in the module and at the crate root: `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `HttpResponse`, `ResponseHeaders` and `HttpRequest`.
+`HttpSession` sends plain HTTP (HTTP/1.1, HTTP/2, and HTTP/3 via `WireClient`) that matches a measured browser on the wire (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari` across 14 measured profiles) and carries a browser's cookies. `from_page` (CDP) and `from_browser_session` (WebDriver, behind `webdriver`) are async; `from_identity` is synchronous. `get` and `request` send; `fetch` also judges the reply. Everyday response and error types (`HttpResponse`, `HttpError`, `Http3Policy`, `NetworkAccess`, `WireProtocol`) are re-exported in `prelude::*`; low-level `HttpSession`, `HttpSessionOptions`, `HttpRequest`, `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, and `ResponseHeaders` live in `session` and `advanced::*`.
 
-The guide is [HttpSession](/stealth/advanced/session/http-session). `HttpSessionOptions::new` uses a 30 second timeout, a 64 MiB body, and 10 redirects. `validate` refuses a timeout above one hour, a body limit above 1 GiB, or more than 30 redirects.
+The guide is [HttpSession](/stealth/advanced/session/http-session). `HttpSessionOptions::new` defaults to `Http3Policy::Auto`, `NetworkAccess::PublicOnly`, a 30-second timeout, a 64 MiB body cap, and 10 redirects. `validate` refuses a timeout above one hour, a body limit above 1 GiB, or more than 30 redirects.
 
 <Accordion title="Example: Continue a page as plain HTTP" icon="code">
 
 ```rust Continue a page as plain HTTP
 use seleniumbase_rs_stealth::json::Value;
-use seleniumbase_rs_stealth::network::{HttpError, HttpSessionOptions, HttpSession};
+use seleniumbase_rs_stealth::session::{HttpError, HttpSession, HttpSessionOptions};
 use seleniumbase_rs_stealth::sb_cdp::Page;
 
 async fn orders(page: &Page) -> Result<(), HttpError> {
@@ -48,6 +48,7 @@ pub const MAX_BODY_LIMIT: usize = 1024 * 1024 * 1024;
 pub const DEFAULT_MAX_REQUEST_BYTES: usize = 64 * 1024 * 1024;
 pub const DEFAULT_MAX_REDIRECTS: usize = 10;
 pub const MAX_REDIRECT_LIMIT: usize = 30;
+pub const DEFAULT_HTTP3_COOLDOWN: Duration = Duration::from_secs(300);
 pub const MAX_PACED_SITES: usize = 4096;
 ```
 
@@ -183,13 +184,6 @@ pub enum HttpError {
             /// What kind of failure, in a word or two.
             kind: &'static str,
         },
-    #[cfg(feature = "http3")]
-    Http3 {
-            /// The URL requested, redacted.
-            url: RedactedUrl,
-            /// The underlying HTTP/3 helper error.
-            source: Http3Error,
-        },
     Client {
             /// Which part was refused.
             kind: &'static str,
@@ -207,6 +201,30 @@ pub enum HttpError {
 Why an `HttpSession` could not be made or a request failed.
 
 ## `http_session::options`
+
+### `NetworkAccess`
+
+<Badge color="blue" shape="pill">enum</Badge>
+
+Defined in `network::policy` and re-exported at `network` and `prelude` (under `network`).
+
+```rust
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NetworkAccess {
+    /// Refuses `localhost`, `.localhost`, loopback, RFC 1918 private ranges, link-local,
+    /// CGNAT (`100.64.0.0/10`), cloud metadata, unspecified, multicast, unique-local (`fc00::/7`),
+    /// documentation/reserved, and IPv4-mapped IPv6 non-public addresses.
+    #[default]
+    PublicOnly,
+    /// Permits both public and private/loopback destinations (for local test fixtures or internal services).
+    AllowPrivate,
+    /// Permits public destinations plus explicitly named private hosts or suffixes.
+    AllowList(Vec<String>),
+}
+```
+
+`NetworkAccess::PublicOnly` is the default in `HttpSessionOptions::new()`. Any redirect targeting a blocked private or loopback destination fails with `HttpError::RedirectRefused`.
 
 ### `HttpSessionOptions`
 
@@ -230,14 +248,15 @@ pub fn max_body_bytes(mut self, limit: usize) -> Self
 pub fn max_request_bytes(mut self, limit: usize) -> Self
 pub fn max_redirects(mut self, limit: usize) -> Self
 pub fn follow_redirects(mut self, follow: bool) -> Self
+pub fn network_access(mut self, policy: NetworkAccess) -> Self
 pub fn rate_limit(mut self, calls: usize, window: Duration) -> Self
 pub fn event_sink(mut self, sink: Arc<dyn EventSink>) -> Self
-pub fn trust(mut self, store: CertStore) -> Self
+pub fn trust_der(mut self, der: impl Into<Vec<u8>>) -> Self
+pub fn trust_roots<I, B>(mut self, roots: I) -> Self
+    where I: IntoIterator<Item = B>, B: Into<Vec<u8>>
 pub fn root_cert_der(mut self, path: impl Into<PathBuf>) -> Self
-pub fn http3_alt_svc(mut self, enabled: bool) -> Self
-pub fn http3_mode(mut self, mode: Http3Mode) -> Self
+pub fn http3(mut self, policy: Http3Policy) -> Self
 pub fn http3_cooldown(mut self, cooldown: Duration) -> Self
-pub fn http3_helper(mut self, path: impl Into<PathBuf>) -> Self
 pub fn resolve(mut self, host: impl Into<String>, addr: SocketAddr) -> Self
 pub fn bypass(mut self, host: impl Into<String>) -> Self
 pub fn browser_proxy_exits_directly(mut self, direct: bool) -> Self
@@ -247,21 +266,20 @@ pub fn validate(&self) -> Result<(), HttpError>
 ```
 
 
-- `new`: The defaults: [`DEFAULT_TIMEOUT`], [`DEFAULT_MAX_BODY_BYTES`], [`DEFAULT_MAX_REDIRECTS`] redirects followed, no pacing, no events, the system trust roots.
+- `new`: The defaults: `DEFAULT_TIMEOUT` (30 s), `DEFAULT_MAX_BODY_BYTES` (64 MiB), `DEFAULT_MAX_REDIRECTS` (10), `NetworkAccess::PublicOnly`, `Http3Policy::Auto`, `DEFAULT_HTTP3_COOLDOWN` (300 s), no pacing, no events, and the system trust roots.
 - `timeout`: How long one request may take in all, redirects included.
 - `connect_timeout`: How long a connection may take to open. A value above the timeout of the request is cut to it.
-- `max_body_bytes`: The largest response body read into memory, counted after decompression. A longer one fails the request with [`HttpError::BodyTooLarge`].
+- `max_body_bytes`: The largest response body read into memory, counted after decompression. A longer one fails the request with `HttpError::BodyTooLarge`.
 - `max_request_bytes`: The largest request body a request may carry.
-- `max_redirects`: How many redirects one request follows before it fails with [`HttpError::TooManyRedirects`].
-- `follow_redirects`: Whether redirects are followed. Off, a `3xx` answer is the reply (its `Set-Cookie` is still stored).
+- `max_redirects`: How many redirects one request follows before it fails with `HttpError::TooManyRedirects`.
+- `follow_redirects`: Whether redirects are followed. When `false`, a `3xx` answer is returned directly (its `Set-Cookie` headers are still stored).
+- `network_access`: Controls which redirect destinations are allowed (`NetworkAccess::PublicOnly` by default, `NetworkAccess::AllowPrivate` for local test servers, or `NetworkAccess::AllowList(hosts)`). Blocked hops fail with `HttpError::RedirectRefused`.
 - `rate_limit`: At most `calls` requests to one site (a registrable domain) in `window`, every redirect hop counted. The limit is per site, not global.
 - `event_sink`: Where the events of the session go.
-- `trust`: The certificate roots the server must chain to, in place of the system roots, as a `wreq::tls::trust::CertStore`. Verification stays on: this is how a private root is trusted.
-- `root_cert_der`: Path to an extra DER-encoded root certificate forwarded to pooled `sbrs-h3d` HTTP/3 workers (useful for local QUIC test servers).
-- `http3_alt_svc`: Convenience setter (`true` -> `Http3Mode::AltSvc`, `false` -> `Http3Mode::Disabled`).
-- `http3_mode`: Sets the `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, or `StrictHttp3`) for `https://` requests via `sbrs-h3d`.
-- `http3_cooldown`: Sets how long an origin remains in negative HTTP/3 cooldown after a UDP/QUIC/H3 failure in `AltSvc` or `PreferHttp3` mode (default: `300s`).
-- `http3_helper`: Overrides the `sbrs-h3d` helper executable path.
+- `trust_der` / `trust_roots`: Adds DER-encoded root certificates to trust alongside the bundled WebPKI roots across HTTP/1.1, HTTP/2, and HTTP/3. Verification is never turned off.
+- `root_cert_der`: Path to an extra DER-encoded root certificate loaded for HTTP/1.1, HTTP/2, and HTTP/3 requests (useful for local test servers).
+- `http3`: Sets `Http3Policy` (`Auto` default, `Prefer`, `Force`, or `Disabled`) for `https://` requests sent through the in-process `WireClient`.
+- `http3_cooldown`: Sets how long an origin remains in negative HTTP/3 cooldown after a UDP/QUIC failure in `Auto` or `Prefer` mode (default: `DEFAULT_HTTP3_COOLDOWN`, `300s`).
 - `resolve`: Resolves `host` to `addr` without asking DNS, as `curl --resolve` does. The TLS server name stays `host`.
 - `bypass`: A host that skips the proxy, in the notation of a `no_proxy` list (`example.com`, `.example.com`). Only the egress of a session uses it.
 - `browser_proxy_exits_directly`: Says that the browser-wide proxy of the page's browser (a MITM proxy without an egress, say) leaves directly, so that `HttpSession::from_page` may build a session without an egress for it. Off by default: a page does not show a browser-wide proxy, and a session that silently went direct would send the page's cookies from this machine's own address, so `from_page` refuses with [`HttpError::BrowserProxy`] unless it is given the egress the proxy really leaves through.
@@ -461,17 +479,17 @@ pub async fn send(self) -> Result<HttpResponse, HttpError>
 - `json`: Sets a JSON body and `Content-Type: application/json`.
 - `form`: Sets a form body and `Content-Type: application/x-www-form-urlencoded`.
 - `timeout`: Limits this request, redirects included, to `timeout`, in place of the session's.
-- `protocol`: Selects the wire protocol version (`WireProtocol::Http1`, `WireProtocol::Http2`, or `WireProtocol::Http3`). When `Http3` is requested, `HttpSession` uses a pooled `Http3Client` (`Http3Pool`) and routes through `sbrs-h3d` with `CookieJar` synchronization.
+- `protocol`: Pins a single request to `WireProtocol::Http1`, `WireProtocol::Http2`, or `WireProtocol::Http3` through the shared `WireClient` while keeping `CookieJar` synchronization active.
 - `send`: Sends the request, following redirects by hand, and reads the whole reply.
 
-### HTTP/3 `Alt-Svc`, Pooling, and Request Helpers
+### Unified HTTP/3, `Alt-Svc`, and `NetworkAccess`
 
-When `http3` is enabled, `Http3Client` and `Http3Pool` support:
-- **Method helpers on `Http3Request`**: `Http3Request::get(url)`, `post(url)`, `put(url)`, `delete(url)`, `patch(url)`, `head(url)`, plus `.json(&value)` and `.proxy(proxy_url)`.
-- **Response helpers on `Http3Response`**: `text()`, `text_lossy()`, and `json::<T>()`.
-- **Connection pooling**: `Http3Pool::new(options)` and `Http3Pool::with_max_idle(options, max_idle)` reuse warm `sbrs-h3d` worker processes instead of spawning one per request.
-- **Dynamic profile resolution**: `Http3Options::for_version(major, os)` and `Http3Options::for_fingerprint(&fp)` align the helper profile with the target Chromium major and OS.
-- **`Alt-Svc` discovery**: When configured for `Alt-Svc` discovery, `HttpSession` caches `Alt-Svc: h3` endpoints per origin and falls back to HTTP/2 when UDP is blocked; an explicit `WireProtocol::Http3` request remains strict.
+Under `features = ["network"]`, `HttpSession` runs HTTP/1.1, HTTP/2, and HTTP/3 through one in-process `WireClient` without an external helper binary:
+
+- **Default `Http3Policy::Auto`**: Parses RFC 7838 `Alt-Svc: h3` headers per origin and upgrades subsequent requests to HTTP/3, falling back to HTTP/2 with a negative cooldown (`DEFAULT_HTTP3_COOLDOWN`, 300 s) when UDP is blocked.
+- **First-hop and strict HTTP/3**: Use `HttpSessionOptions::http3(Http3Policy::Prefer)` to attempt HTTP/3 on the first HTTPS hop with fallback, `Http3Policy::Force` to fail instead of falling back, or `HttpRequest::protocol(WireProtocol::Http3)` to pin a single request.
+- **Measured wire alignment**: `WireFormat::for_system(kind, os)` and `WireFormat::from_fingerprint(&fp)` match the client's TLS, HTTP/2, and header profile to the browser identity.
+- **Default SSRF redirect guard**: `HttpSessionOptions::new()` enforces `NetworkAccess::PublicOnly` by default, refusing redirects to `localhost`, loopback, RFC 1918, link-local, CGNAT, cloud metadata, and non-public IP ranges with `HttpError::RedirectRefused`. Pass `HttpSessionOptions::network_access(NetworkAccess::AllowPrivate)` when targeting local test servers.
 
 ## Related
 

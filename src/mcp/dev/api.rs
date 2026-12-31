@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use super::NoBrowser;
 use crate::mcp::ToolDef;
 use crate::mcp::schema::{Prop, Schema};
-use crate::mcp::support::json_output;
 use crate::mcp::tool::{Args, Effect, Output, ToolError};
 
 /// The index of public methods, written by `index_gen`.
@@ -186,13 +185,17 @@ fn words(text: &str) -> Vec<Cow<'_, str>> {
 }
 
 /// Pre-lowercased scoring counterpart to [`score`] that avoids per-call
-/// lowercasing and byte-window scans across the embedded index.
+/// lowercasing and redundant scans across the embedded index.
 fn score_indexed(item: &IndexedEntry, words: &[Cow<'_, str>], joined: &str) -> Option<u32> {
     if item.name_lower == joined {
         return Some(100);
     }
     if item.name_lower.contains(joined) {
         return Some(80);
+    }
+    if words.len() == 1 {
+        return (item.owner_lower.contains(joined) || item.doc_lower.contains(joined))
+            .then_some(40);
     }
     if words
         .iter()
@@ -270,6 +273,7 @@ fn folded_contains(text: &str, lowered: &str) -> bool {
 }
 
 /// What a search found: every match, best first.
+#[cfg(test)]
 #[derive(Debug)]
 pub(super) struct Found<'a> {
     /// Each match with its score, the best score first.
@@ -287,8 +291,68 @@ fn cmp_matches(
         .then_with(|| a.name.cmp(&b.name))
 }
 
+struct TopSearch<'a> {
+    total: usize,
+    shown: Vec<(u32, &'a ApiEntry)>,
+}
+
+fn search_top_k<'a>(
+    index: &'a [IndexedEntry],
+    query: &str,
+    engine: &str,
+    limit: usize,
+) -> Option<TopSearch<'a>> {
+    let (owner, name_query) = match query.rsplit_once("::") {
+        Some((owner, name)) => (Some(lowercase_cow(owner.trim())), name),
+        None => (None, query),
+    };
+    let words = words(name_query);
+    if words.is_empty() {
+        return None;
+    }
+    let joined = join_words(&words);
+
+    let mut total = 0_usize;
+    let mut shown: Vec<(u32, &'a ApiEntry)> = Vec::with_capacity(limit);
+    let any_engine = engine == "any";
+
+    for item in index {
+        if !any_engine && item.entry.engine != engine {
+            continue;
+        }
+        if let Some(owner_filter) = owner.as_deref()
+            && item.owner_lower != owner_filter
+        {
+            continue;
+        }
+        let Some(score) = score_indexed(item, &words, &joined) else {
+            continue;
+        };
+        total += 1;
+        if limit == 0 {
+            continue;
+        }
+        let candidate = (score, &item.entry);
+        if shown.len() == limit
+            && shown
+                .last()
+                .is_some_and(|worst| cmp_matches(&candidate, worst).is_ge())
+        {
+            continue;
+        }
+        let pos = shown.partition_point(|existing| cmp_matches(existing, &candidate).is_lt());
+        if shown.len() == limit {
+            shown.pop();
+        }
+        shown.insert(pos, candidate);
+    }
+
+    Some(TopSearch { total, shown })
+}
+
 /// Searches `index` for `query` in the methods of `engine` (`basecase`, `cdp`
 /// or `any`), partially sorting only the top `limit` entries when requested.
+#[cfg(test)]
 fn search_indexed_with_limit<'a>(
     index: &'a [IndexedEntry],
     query: &str,
@@ -374,19 +438,14 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
         }
     };
     let index = indexed();
-    let Some(found) = search_indexed_with_limit(index, query, engine, Some(limit)) else {
+    let Some(found) = search_top_k(index, query, engine, limit) else {
         return Err(ToolError::invalid(
             "query",
             "give a method name or some words, such as `screenshot` or `wait for text`",
         ));
     };
-    let total = found.matches.len();
-    let shown: Vec<&ApiEntry> = found
-        .matches
-        .iter()
-        .take(limit)
-        .map(|(_, entry)| *entry)
-        .collect();
+    let total = found.total;
+    let shown: Vec<&ApiEntry> = found.shown.into_iter().map(|(_, entry)| entry).collect();
     let mut result = json!({
         "query": query,
         "engine": engine,
@@ -410,7 +469,7 @@ fn find_api(args: &Args) -> Result<Output, ToolError> {
             total - shown.len()
         ));
     }
-    json_output(result)
+    Ok(Output::Json(result))
 }
 
 #[cfg(test)]
@@ -488,7 +547,7 @@ mod tests {
     #[test]
     fn the_doc_of_a_method_with_other_characters_is_searched() {
         let index = vec![entry("open", "Page", "cdp", "Opens the page — ÜBER fast.")];
-        let found = search(&index, "über fast", "any").unwrap();
+        let found = search(&index, "über fast", "any").expect("search entries");
         assert_eq!(names(&found), ["Page::open"]);
         assert_eq!(found.matches[0].0, 40);
     }
@@ -496,7 +555,7 @@ mod tests {
     #[test]
     fn an_exact_name_ranks_before_a_name_that_contains_it() {
         let index = sample();
-        let found = search(&index, "click", "any").unwrap();
+        let found = search(&index, "click", "any").expect("search entries");
         assert_eq!(
             names(&found),
             ["BaseCase::click", "Page::click", "BaseCase::double_click"]
@@ -508,28 +567,28 @@ mod tests {
     #[test]
     fn every_word_of_the_query_counts_and_the_doc_is_searched_last() {
         let index = sample();
-        let found = search(&index, "text wait", "any").unwrap();
+        let found = search(&index, "text wait", "any").expect("search entries");
         assert_eq!(names(&found)[0], "BaseCase::wait_for_text");
         assert_eq!(found.matches[0].0, 60);
 
         // Only the documentation mentions "png"; the name does not.
-        let found = search(&index, "png", "any").unwrap();
+        let found = search(&index, "png", "any").expect("search entries");
         assert_eq!(names(&found), ["BaseCase::save_screenshot"]);
         assert_eq!(found.matches[0].0, 40);
 
         // A word that is nowhere finds nothing, even if another word matches.
-        let found = search(&index, "click banana", "any").unwrap();
+        let found = search(&index, "click banana", "any").expect("search entries");
         assert_eq!(names(&found), Vec::<String>::new());
     }
 
     #[test]
     fn the_engine_and_the_owner_narrow_the_search() {
         let index = sample();
-        let cdp = search(&index, "click", "cdp").unwrap();
+        let cdp = search(&index, "click", "cdp").expect("search entries");
         assert_eq!(names(&cdp), ["Page::click"]);
-        let basecase = search(&index, "click", "basecase").unwrap();
+        let basecase = search(&index, "click", "basecase").expect("search entries");
         assert!(names(&basecase).iter().all(|n| n.starts_with("BaseCase")));
-        let page = search(&index, "Page::click", "any").unwrap();
+        let page = search(&index, "Page::click", "any").expect("search entries");
         assert_eq!(names(&page), ["Page::click"]);
     }
 
@@ -597,12 +656,17 @@ mod tests {
     #[tokio::test]
     async fn the_tools_reject_empty_and_out_of_range_arguments() {
         let host = super::super::host(crate::mcp::Settings::new("out"));
-        let args = |value: Value| value.as_object().cloned().unwrap();
+        let args = |value: Value| {
+            value
+                .as_object()
+                .cloned()
+                .expect("expected cloned option value")
+        };
 
         let error = host
             .call("find_api", args(json!({ "query": "click", "limit": 0 })))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::InvalidArgument { .. }),
             "{error}"
@@ -610,7 +674,7 @@ mod tests {
         let error = host
             .call("find_api", args(json!({ "query": "!!!" })))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::InvalidArgument { .. }),
             "{error}"
@@ -618,7 +682,7 @@ mod tests {
         let error = host
             .call("parity_lookup", args(json!({ "python_name": "  " })))
             .await
-            .unwrap_err();
+            .expect_err("call task should fail");
         assert!(
             matches!(error, ToolError::InvalidArgument { .. }),
             "{error}"

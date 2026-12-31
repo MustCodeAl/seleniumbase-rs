@@ -4,7 +4,9 @@
   "version": "0.19.0",
   "identifier": "io.github.mustcodeal.sbrs-commander",
   "build": {
-    "frontendDist": "../src"
+    "frontendDist": "../public",
+    "beforeDevCommand": "bun run build-ui",
+    "beforeBuildCommand": "bun run build-ui"
   },
   "app": {
     "withGlobalTauri": true,

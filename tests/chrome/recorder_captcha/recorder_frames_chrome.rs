@@ -111,10 +111,16 @@ fn serve(listener: TcpListener, far: String) {
 
 /// The addresses of the two origins: the home site and the far one.
 fn sites() -> (String, String) {
-    let home = TcpListener::bind("127.0.0.1:0").unwrap();
-    let far = TcpListener::bind("127.0.0.1:0").unwrap();
-    let home_url = format!("http://{}", home.local_addr().unwrap());
-    let far_url = format!("http://{}", far.local_addr().unwrap());
+    let home = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let far = TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+    let home_url = format!(
+        "http://{}",
+        home.local_addr().expect("read local socket address")
+    );
+    let far_url = format!(
+        "http://{}",
+        far.local_addr().expect("read local socket address")
+    );
     serve(home, far_url.clone());
     serve(far, home_url.clone());
     (home_url, far_url)
@@ -134,7 +140,9 @@ async fn recording(folder: &Path) -> BaseCase {
         .build()
         .expect("a valid config");
     let sb = BaseCase::new(config).await.expect("Chrome starts");
-    sb.set_window_size(1280, 1000).await.unwrap();
+    sb.set_window_size(1280, 1000)
+        .await
+        .expect("set window size should succeed");
     let mut sb = sb;
     sb.set_recording_output(
         RecordingTarget::new("session", "Session", "test_session").in_folder(folder),
@@ -150,8 +158,10 @@ fn written(folder: &Path) -> String {
 
 /// Opens the home page and lets its frames load and the page script run in them.
 async fn open_home(sb: &mut BaseCase, home: &str) {
-    sb.open(&format!("{home}/")).await.unwrap();
-    sb.sleep(1.0).await;
+    sb.open(&format!("{home}/"))
+        .await
+        .expect("open file or resource");
+    sb.sleep(std::time::Duration::from_secs(1)).await;
 }
 
 // The mouse is moved by WebDriver actions, which send the trusted events of a real pointer.
@@ -159,15 +169,17 @@ async fn open_home(sb: &mut BaseCase, home: &str) {
 /// Moves the mouse to a point inside the element `css` and clicks, as a person
 /// does: the pointer crosses into a frame and the focus follows the click.
 async fn click_inside(sb: &mut BaseCase, css: &str, dx: f64, dy: f64) {
-    sb.click_with_offset(css, dx, dy).await.unwrap();
-    sb.sleep(0.4).await;
+    sb.click_with_offset(css, dx, dy)
+        .await
+        .expect("click with offset should succeed");
+    sb.sleep(std::time::Duration::from_millis(400)).await;
 }
 
 /// What the browser keeps looking at while the person works, for `seconds`.
 async fn watch(sb: &mut BaseCase, seconds: u64) {
     sb.wait_for_recorder_end(Duration::from_secs(seconds))
         .await
-        .unwrap();
+        .expect("wait for recorder end should succeed");
 }
 
 #[tokio::test]
@@ -180,7 +192,7 @@ async fn the_frames_of_a_page_are_not_written_as_pages_to_open() {
 
     open_home(&mut sb, &home).await;
     watch(&mut sb, 2).await;
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert_eq!(
@@ -210,8 +222,12 @@ async fn a_click_in_a_captcha_frame_is_one_comment_and_not_a_step() {
     click_inside(&mut sb, "iframe[title=\"reCAPTCHA\"]", 30.0, 20.0).await;
     click_inside(&mut sb, "iframe[title=\"reCAPTCHA\"]", 100.0, 100.0).await;
     watch(&mut sb, 2).await;
-    let tabs = sb.all_window_handles().await.unwrap().len();
-    sb.quit().await.unwrap();
+    let tabs = sb
+        .all_window_handles()
+        .await
+        .expect("all window handles should succeed")
+        .len();
+    sb.quit().await.expect("quit session");
 
     assert_eq!(tabs, 1, "the widget is not opened in a tab of its own");
     let code = written(folder.path());
@@ -234,8 +250,12 @@ async fn a_click_in_a_captcha_frame_of_another_origin_is_one_comment() {
     click_inside(&mut sb, "iframe[title=\"hCaptcha\"]", 30.0, 20.0).await;
     click_inside(&mut sb, "iframe[title=\"hCaptcha\"]", 100.0, 100.0).await;
     watch(&mut sb, 2).await;
-    let tabs = sb.all_window_handles().await.unwrap().len();
-    sb.quit().await.unwrap();
+    let tabs = sb
+        .all_window_handles()
+        .await
+        .expect("all window handles should succeed")
+        .len();
+    sb.quit().await.expect("quit session");
 
     assert_eq!(tabs, 1, "the widget is not opened in a tab of its own");
     let code = written(folder.path());
@@ -261,8 +281,12 @@ async fn an_empty_about_blank_frame_is_never_a_step_or_a_tab() {
     open_home(&mut sb, &home).await;
     click_inside(&mut sb, "iframe#blank", 40.0, 20.0).await;
     watch(&mut sb, 2).await;
-    let tabs = sb.all_window_handles().await.unwrap().len();
-    sb.quit().await.unwrap();
+    let tabs = sb
+        .all_window_handles()
+        .await
+        .expect("all window handles should succeed")
+        .len();
+    sb.quit().await.expect("quit session");
 
     assert_eq!(tabs, 1, "about:blank is not opened in a tab");
     let code = written(folder.path());
@@ -281,7 +305,7 @@ async fn a_person_who_acts_in_an_ordinary_frame_gets_a_switch_to_it() {
     open_home(&mut sb, &home).await;
     click_inside(&mut sb, "iframe#same", 40.0, 20.0).await;
     watch(&mut sb, 2).await;
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(
@@ -316,17 +340,23 @@ async fn selectors_prefer_an_id_a_name_a_test_id_a_label_and_a_text_before_a_pat
     let mut sb = recording(folder.path()).await;
 
     open_home(&mut sb, &home).await;
-    sb.click("#email-field").await.unwrap();
-    sb.type_text("input[name=q]", "hello").await.unwrap();
-    sb.click("[data-testid=search-go]").await.unwrap();
-    sb.click("button.primary").await.unwrap();
-    sb.click("span.plain").await.unwrap();
-    sb.click("ul.swatches li:nth-child(2) div").await.unwrap();
+    sb.click("#email-field").await.expect("click element");
+    sb.type_text("input[name=q]", "hello")
+        .await
+        .expect("type text should succeed");
+    sb.click("[data-testid=search-go]")
+        .await
+        .expect("click element");
+    sb.click("button.primary").await.expect("click element");
+    sb.click("span.plain").await.expect("click element");
+    sb.click("ul.swatches li:nth-child(2) div")
+        .await
+        .expect("click element");
     sb.click("a[aria-label=\"Open the help page\"]")
         .await
-        .unwrap();
+        .expect("click element");
     watch(&mut sb, 1).await;
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 
     // What Python's `sbase mkrec` wrote for the same clicks on the same page
     // (SeleniumBase 4.56.2, run headless on these fixtures).
@@ -357,9 +387,9 @@ async fn a_302_chain_is_one_click_and_the_page_it_ended_on() {
     let mut sb = recording(folder.path()).await;
 
     open_home(&mut sb, &home).await;
-    sb.click("#redirect-link").await.unwrap();
+    sb.click("#redirect-link").await.expect("click element");
     watch(&mut sb, 2).await;
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(
@@ -379,10 +409,14 @@ async fn a_link_that_opens_a_tab_is_a_click_and_then_the_page_it_opened() {
     let mut sb = recording(folder.path()).await;
 
     open_home(&mut sb, &home).await;
-    sb.click("#popup-link").await.unwrap();
+    sb.click("#popup-link").await.expect("click element");
     watch(&mut sb, 3).await;
-    let tabs = sb.all_window_handles().await.unwrap().len();
-    sb.quit().await.unwrap();
+    let tabs = sb
+        .all_window_handles()
+        .await
+        .expect("all window handles should succeed")
+        .len();
+    sb.quit().await.expect("quit session");
 
     assert_eq!(tabs, 2);
     let code = written(folder.path());
@@ -409,9 +443,9 @@ async fn a_window_open_is_a_click_and_then_the_page_it_opened() {
     let mut sb = recording(folder.path()).await;
 
     open_home(&mut sb, &home).await;
-    sb.click("#popup-js").await.unwrap();
+    sb.click("#popup-js").await.expect("click element");
     watch(&mut sb, 3).await;
-    sb.quit().await.unwrap();
+    sb.quit().await.expect("quit session");
 
     let code = written(folder.path());
     assert!(

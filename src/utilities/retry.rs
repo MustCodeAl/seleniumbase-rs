@@ -756,7 +756,7 @@ mod tests {
             .collect();
         let mut done = Vec::new();
         for task in tasks {
-            done.push(task.await.unwrap() - started);
+            done.push(task.await.expect("run plugin task") - started);
         }
         done.sort();
         // Two at once, then two a window later.

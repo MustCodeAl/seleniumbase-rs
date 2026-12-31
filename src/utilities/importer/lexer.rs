@@ -1098,18 +1098,19 @@ mod tests {
     fn comments_are_kept_apart_from_tokens() {
         let lexed = tokenize("a // one\n/* two\n * three */ b # c", Dialect::Js);
         // `#` is a punctuator in JavaScript.
-        let lexed = lexed.unwrap();
+        let lexed = lexed.expect("lexed should succeed");
         let texts: Vec<_> = lexed.comments.iter().map(|c| c.text.as_ref()).collect();
         assert_eq!(texts, ["one", "two three"]);
         assert_eq!(lexed.comments[1].line, 2);
-        let python = tokenize("a # it's\nb", Dialect::Python).unwrap();
+        let python = tokenize("a # it's\nb", Dialect::Python).expect("tokenize should succeed");
         assert_eq!(python.comments[0].text, "it's");
         assert_eq!(python.tokens.len(), 2);
     }
 
     #[test]
     fn python_logical_lines_ignore_breaks_inside_brackets_and_after_a_backslash() {
-        let lexed = tokenize("f(a,\n  b)\nx = 1 + \\\n  2\ny", Dialect::Python).unwrap();
+        let lexed = tokenize("f(a,\n  b)\nx = 1 + \\\n  2\ny", Dialect::Python)
+            .expect("tokenize should succeed");
         let starts: Vec<_> = lexed
             .tokens
             .iter()
@@ -1135,7 +1136,12 @@ mod tests {
 
     #[test]
     fn unclosed_literals_name_their_line() {
-        assert_eq!(tokenize("a\n'open", Dialect::Js).unwrap_err().line, 2);
+        assert_eq!(
+            tokenize("a\n'open", Dialect::Js)
+                .expect_err("tokenize should fail")
+                .line,
+            2
+        );
         assert!(tokenize("/* never", Dialect::Js).is_err());
         assert!(tokenize("'''never", Dialect::Python).is_err());
         assert!(tokenize("`never", Dialect::Js).is_err());
@@ -1151,7 +1157,8 @@ mod tests {
 
     #[test]
     fn columns_count_tabs_to_the_next_multiple_of_eight() {
-        let lexed = tokenize("if x:\n\ty\n        z", Dialect::Python).unwrap();
+        let lexed =
+            tokenize("if x:\n\ty\n        z", Dialect::Python).expect("tokenize should succeed");
         let cols: Vec<_> = lexed.tokens.iter().map(|t| t.col).collect();
         assert_eq!(cols, [0, 3, 4, 8, 8]);
     }

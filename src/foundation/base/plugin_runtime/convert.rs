@@ -62,7 +62,7 @@ mod tests {
             WebRtcPolicy::PublicInterfaceOnly,
         ] {
             assert_eq!(
-                webrtc_from_api(webrtc_to_api(policy)).unwrap(),
+                webrtc_from_api(webrtc_to_api(policy)).expect("webrtc from api should succeed"),
                 Some(policy)
             );
         }
@@ -70,6 +70,9 @@ mod tests {
 
     #[test]
     fn chromes_default_needs_no_switch() {
-        assert_eq!(webrtc_from_api(ApiPolicy::Default).unwrap(), None);
+        assert_eq!(
+            webrtc_from_api(ApiPolicy::Default).expect("webrtc from api should succeed"),
+            None
+        );
     }
 }

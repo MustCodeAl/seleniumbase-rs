@@ -239,7 +239,7 @@ mod tests {
     ];
 
     fn file(name: &str) -> ChartFile {
-        ChartFile::try_new(name).unwrap()
+        ChartFile::try_new(name).expect("construct instance")
     }
 
     #[test]
@@ -324,13 +324,13 @@ mod tests {
 
     #[test]
     fn create_writes_the_file_and_never_replaces_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let scaffold = Scaffold::new(dir.path());
         let chart = file("charts/q3");
-        let created = chart.create(&scaffold).unwrap();
+        let created = chart.create(&scaffold).expect("create file or resource");
         assert_eq!(created, std::path::Path::new("charts/q3.rs"));
         assert_eq!(
-            std::fs::read_to_string(dir.path().join(&created)).unwrap(),
+            std::fs::read_to_string(dir.path().join(&created)).expect("read file to string"),
             chart.render()
         );
         assert!(matches!(

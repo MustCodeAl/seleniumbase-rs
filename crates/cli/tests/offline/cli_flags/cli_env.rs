@@ -189,7 +189,8 @@ fn an_explicit_flag_is_stronger_than_the_environment() {
 #[test]
 fn the_environment_is_stronger_than_the_config_file() {
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("sbase_config.toml"), "headless = true\n").unwrap();
+    std::fs::write(dir.path().join("sbase_config.toml"), "headless = true\n")
+        .expect("write test file");
 
     let from_file = against_a_fake_server_in(dir.path(), &[], &[], &OPEN);
     assert!(from_file.output.status.success(), "{}", from_file.stderr());
@@ -337,7 +338,7 @@ fn sb_rec_sb_cdp_makes_run_scenario_save_a_pure_cdp_program() {
         dir.path().join("scenario.json"),
         r#"{ "name": "n", "steps": [ { "action": "open", "url": "https://example.test/" } ] }"#,
     )
-    .unwrap();
+    .expect("write test file");
 
     let run = against_a_fake_server_in(
         dir.path(),
@@ -352,7 +353,7 @@ fn sb_rec_sb_cdp_makes_run_scenario_save_a_pure_cdp_program() {
         .lines()
         .find_map(|line| line.strip_prefix("Recording script: "))
         .unwrap_or_else(|| panic!("no recording script was reported:\n{stdout}"));
-    let script = std::fs::read_to_string(dir.path().join(saved)).unwrap();
+    let script = std::fs::read_to_string(dir.path().join(saved)).expect("read file to string");
     assert!(
         script.contains("page.goto(\"https://example.test/\").await?;"),
         "{script}"
@@ -413,7 +414,7 @@ fn a_bare_host_gets_https_and_a_local_file_a_file_url() {
     assert_eq!(navigations(&run), ["https://example.test"]);
 
     let dir = tempfile::tempdir().expect("temp dir");
-    std::fs::write(dir.path().join("page.html"), "<title>x</title>").unwrap();
+    std::fs::write(dir.path().join("page.html"), "<title>x</title>").expect("write test file");
     let run = against_a_fake_server_in(dir.path(), &[], &["--url", "page.html"], &["title"]);
     assert!(run.output.status.success(), "{}", run.stderr());
     let pages = navigations(&run);
@@ -430,7 +431,7 @@ fn the_start_page_key_of_the_settings_file_is_a_default() {
         dir.path().join("settings.toml"),
         "start_page = \"https://file.test/\"\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let from_file =
         against_a_fake_server_in(dir.path(), &[], &["--config", "settings.toml"], &["title"]);

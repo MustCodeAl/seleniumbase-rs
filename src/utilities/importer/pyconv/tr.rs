@@ -316,7 +316,7 @@ impl<'a, 'src, A: Allocator> Tr<'a, 'src, A> {
         receivers.insert("sb".to_owned());
         Self {
             diags,
-            out: Vec::new(),
+            out: Vec::with_capacity(32),
             depth: 0,
             scopes: vec![HashMap::new()],
             cdp: false,
@@ -586,7 +586,19 @@ fn truncate(text: &str, max: usize) -> String {
 
 /// A Rust string literal.
 pub(super) fn quote(text: &str) -> String {
-    format!("{text:?}")
+    if text
+        .bytes()
+        .all(|b| matches!(b, 0x20..=0x7e) && b != b'"' && b != b'\\')
+    {
+        let mut out = String::with_capacity(text.len() + 2);
+        out.push('"');
+        out.push_str(text);
+        out.push('"');
+        return out;
+    }
+    let mut out = String::with_capacity(text.len() + 6);
+    let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{text:?}"));
+    out
 }
 
 /// A Rust identifier made from a Python name.

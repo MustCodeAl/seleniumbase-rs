@@ -46,8 +46,8 @@ cargo add seleniumbase-rs-playwright --git https://github.com/MustCodeAl/seleniu
 
 ```toml Cargo.toml
 [dependencies]
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
-seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
+seleniumbase-rs-playwright = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 </CodeGroup>
@@ -318,7 +318,7 @@ async fn main() -> seleniumbase_rs::Result<()> {
   Playwright call might be 10 seconds in the matching SeleniumBase call. The attach itself waits
   as long as the handle you attach beside waits by default.
 - When you give a custom timeout, Playwright counts milliseconds and SeleniumBase counts seconds.
-  `page.wait_for_timeout(2000)` in Playwright is `sb.sleep(2.0).await` in SeleniumBase
+  `page.wait_for_timeout(2000)` in Playwright is `sb.sleep(Duration::from_secs(2)).await` in SeleniumBase
   (`BaseCase::sleep(&self, seconds: f64)`).
 - Hard sleeps are discouraged in general, but in stealth mode the extra waiting helps the
   automation look human.

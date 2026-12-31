@@ -23,13 +23,14 @@ fn text(bytes: &[u8]) -> String {
 
 fn put_jar(cwd: &Path, version: &str) {
     let folder = cwd.join("downloaded_drivers");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join(format!("selenium-server-{version}.jar")), b"x").unwrap();
+    std::fs::create_dir_all(&folder).expect("create directory");
+    std::fs::write(folder.join(format!("selenium-server-{version}.jar")), b"x")
+        .expect("write test file");
 }
 
 #[test]
 fn the_help_shows_an_example_and_the_version_option() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(cwd.path(), &["download", "server", "--help"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let help = text(&out.stdout);
@@ -40,7 +41,7 @@ fn the_help_shows_an_example_and_the_version_option() {
 
 #[test]
 fn a_selenium_three_version_is_refused_before_anything_is_downloaded() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(cwd.path(), &["download", "server", "--version", "3.141.59"]);
     assert!(!out.status.success());
     assert!(
@@ -53,7 +54,7 @@ fn a_selenium_three_version_is_refused_before_anything_is_downloaded() {
 
 #[test]
 fn a_version_that_could_name_a_path_is_refused() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     for version in ["../../evil", "4.51", "latest", "4.1.0/x"] {
         let out = sbrs(cwd.path(), &["download", "server", "--version", version]);
         assert!(!out.status.success(), "{version}");
@@ -68,7 +69,7 @@ fn a_version_that_could_name_a_path_is_refused() {
 
 #[test]
 fn a_jar_that_is_already_there_is_reported_with_its_hash_and_not_downloaded_again() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     put_jar(cwd.path(), "4.99.0");
     let out = sbrs(cwd.path(), &["download", "server", "--version", "4.99.0"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
@@ -95,7 +96,7 @@ fn a_jar_that_is_already_there_is_reported_with_its_hash_and_not_downloaded_agai
 
 #[test]
 fn grid_hub_runs_the_newest_jar_in_the_downloads_folder_when_none_is_named() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     put_jar(cwd.path(), "4.2.0");
     let out = sbrs(
         cwd.path(),
@@ -116,7 +117,7 @@ fn grid_hub_runs_the_newest_jar_in_the_downloads_folder_when_none_is_named() {
 
 #[test]
 fn without_a_jar_anywhere_the_error_names_the_download_command() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(cwd.path(), &["grid-node", "start"]);
     assert!(!out.status.success());
     let error = text(&out.stderr);
@@ -128,7 +129,7 @@ fn without_a_jar_anywhere_the_error_names_the_download_command() {
 #[test]
 #[ignore = "downloads about 56 MB from github.com"]
 fn the_pinned_release_downloads_and_verifies() {
-    let cwd = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().expect("create temp directory");
     let out = sbrs(cwd.path(), &["download", "server"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
     let shown = text(&out.stdout);

@@ -96,6 +96,12 @@ pub fn normalize_page_url(url: &str) -> Result<String, SeleniumBaseError> {
              use http:, https:, file:, data:, about:, chrome: or edge:"
         )));
     }
+    if is_simple_ascii_bare_url(trimmed) {
+        let mut candidate = String::with_capacity(8 + trimmed.len());
+        candidate.push_str("https://");
+        candidate.push_str(trimmed);
+        return Ok(candidate);
+    }
     let candidate = format!("https://{trimmed}");
     if url::Url::parse(&candidate).is_ok() {
         Ok(candidate)
@@ -103,6 +109,135 @@ pub fn normalize_page_url(url: &str) -> Result<String, SeleniumBaseError> {
         Err(SeleniumBaseError::invalid_config(format!(
             "Invalid URL: {url:?}"
         )))
+    }
+}
+
+struct SimpleHttpUrl<'a> {
+    is_https: bool,
+    host: &'a str,
+    port: Option<u16>,
+    path: &'a str,
+    query: Option<&'a str>,
+}
+
+fn is_simple_ascii_domain(host: &str) -> bool {
+    let bytes = host.as_bytes();
+    if bytes.is_empty()
+        || bytes[0] == b'.'
+        || bytes[0] == b'-'
+        || bytes[bytes.len() - 1] == b'.'
+        || bytes[bytes.len() - 1] == b'-'
+    {
+        return false;
+    }
+    let mut prev_dot = false;
+    let mut last_label_has_alpha = false;
+    for &b in bytes {
+        if b == b'.' {
+            if prev_dot {
+                return false;
+            }
+            prev_dot = true;
+            last_label_has_alpha = false;
+        } else if b.is_ascii_alphabetic() {
+            prev_dot = false;
+            last_label_has_alpha = true;
+        } else if b.is_ascii_digit() || b == b'-' {
+            prev_dot = false;
+        } else {
+            return false;
+        }
+    }
+    // Requiring an ASCII letter in the last label excludes numeric IPv4 shorthands
+    // (such as `127.1` or `0x7f.1`) that WHATWG URL parsing canonicalizes.
+    last_label_has_alpha
+}
+
+fn split_simple_authority(authority: &str) -> Option<(&str, Option<u16>)> {
+    if authority.is_empty() || authority.contains(['@', '[', ']']) {
+        return None;
+    }
+    let (host, port) = match authority.split_once(':') {
+        Some((h, p)) => {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (h, Some(p.parse::<u16>().ok()?))
+        }
+        None => (authority, None),
+    };
+    is_simple_ascii_domain(host).then_some((host, port))
+}
+
+fn is_simple_ascii_rest(rest: &str) -> bool {
+    if !rest
+        .bytes()
+        .all(|b| matches!(b, 0x21..=0x7e) && b != b'\\' && b != b'%' && b != b'<' && b != b'>')
+    {
+        return false;
+    }
+    let path_end = rest.find(['?', '#']).unwrap_or(rest.len());
+    let path = &rest[..path_end];
+    !path.contains("/.")
+}
+
+fn is_simple_ascii_bare_url(trimmed: &str) -> bool {
+    let auth_end = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
+    let (authority, rest) = trimmed.split_at(auth_end);
+    split_simple_authority(authority).is_some() && is_simple_ascii_rest(rest)
+}
+
+fn parse_simple_http_url(raw: &str) -> Option<SimpleHttpUrl<'_>> {
+    let (is_https, after_scheme) = if raw
+        .get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("https://"))
+    {
+        (true, &raw[8..])
+    } else if raw
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
+    {
+        (false, &raw[7..])
+    } else {
+        return None;
+    };
+
+    let auth_end = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let (authority, rest) = after_scheme.split_at(auth_end);
+    let (host, raw_port) = split_simple_authority(authority)?;
+    if !is_simple_ascii_rest(rest) {
+        return None;
+    }
+    let default_port = if is_https { 443 } else { 80 };
+    let port = raw_port.filter(|&p| p != default_port);
+
+    let without_fragment = rest.split_once('#').map_or(rest, |(before, _)| before);
+    let (raw_path, query) = match without_fragment.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (without_fragment, None),
+    };
+    Some(SimpleHttpUrl {
+        is_https,
+        host,
+        port,
+        path: raw_path.trim_end_matches('/'),
+        query,
+    })
+}
+
+fn queries_match(q1: Option<&str>, q2: Option<&str>) -> bool {
+    if q1 == q2 {
+        return true;
+    }
+    match (q1, q2) {
+        // Only search queries (?q=term&source=hp vs ?q=term) ignore extra
+        // tracking parameters appended by a search engine.
+        (Some(q1), Some(q2)) => {
+            q1.starts_with("q=") && !q2.contains('&') && q1.split('&').next() == Some(q2)
+        }
+        _ => false,
     }
 }
 
@@ -116,6 +251,16 @@ pub fn is_same_page_url(current: &str, wanted: &str) -> bool {
     if trim_slash(current) == trim_slash(wanted) {
         return true;
     }
+    if let (Some(u1), Some(u2)) = (
+        parse_simple_http_url(current),
+        parse_simple_http_url(wanted),
+    ) {
+        return u1.is_https == u2.is_https
+            && u1.host.eq_ignore_ascii_case(u2.host)
+            && u1.port == u2.port
+            && u1.path == u2.path
+            && queries_match(u1.query, u2.query);
+    }
     let (Ok(u1), Ok(u2)) = (url::Url::parse(current), url::Url::parse(wanted)) else {
         return false;
     };
@@ -126,17 +271,7 @@ pub fn is_same_page_url(current: &str, wanted: &str) -> bool {
     {
         return false;
     }
-    if u1.query() == u2.query() {
-        return true;
-    }
-    match (u1.query(), u2.query()) {
-        // Only search queries (?q=term&source=hp vs ?q=term) ignore extra
-        // tracking parameters appended by a search engine.
-        (Some(q1), Some(q2)) => {
-            q1.starts_with("q=") && !q2.contains('&') && q1.split('&').next() == Some(q2)
-        }
-        _ => false,
-    }
+    queries_match(u1.query(), u2.query())
 }
 
 #[cfg(test)]
@@ -155,7 +290,11 @@ mod tests {
             "edge://settings",
             "://example.com",
         ] {
-            assert_eq!(normalize_page_url(url).unwrap(), url, "changed {url}");
+            assert_eq!(
+                normalize_page_url(url).expect("normalize page url should succeed"),
+                url,
+                "changed {url}"
+            );
         }
     }
 
@@ -169,18 +308,22 @@ mod tests {
             "DATA:text/plain,hi",
         ] {
             assert!(looks_like_a_page_url(url), "{url}");
-            assert_eq!(normalize_page_url(url).unwrap(), url, "changed {url}");
+            assert_eq!(
+                normalize_page_url(url).expect("normalize page url should succeed"),
+                url,
+                "changed {url}"
+            );
         }
     }
 
     #[test]
     fn adds_https_when_the_scheme_is_missing() {
         assert_eq!(
-            normalize_page_url("seleniumbase.io").unwrap(),
+            normalize_page_url("seleniumbase.io").expect("normalize page url should succeed"),
             "https://seleniumbase.io"
         );
         assert_eq!(
-            normalize_page_url("example.com/path?q=1").unwrap(),
+            normalize_page_url("example.com/path?q=1").expect("normalize page url should succeed"),
             "https://example.com/path?q=1"
         );
     }
@@ -201,18 +344,23 @@ mod tests {
             ),
             ("example.com#http://x", "https://example.com#http://x"),
         ] {
-            assert_eq!(normalize_page_url(input).unwrap(), expected, "{input}");
+            assert_eq!(
+                normalize_page_url(input).expect("normalize page url should succeed"),
+                expected,
+                "{input}"
+            );
         }
     }
 
     #[test]
     fn trims_surrounding_whitespace() {
         assert_eq!(
-            normalize_page_url("  seleniumbase.io \n").unwrap(),
+            normalize_page_url("  seleniumbase.io \n").expect("normalize page url should succeed"),
             "https://seleniumbase.io"
         );
         assert_eq!(
-            normalize_page_url("\thttps://example.com ").unwrap(),
+            normalize_page_url("\thttps://example.com ")
+                .expect("normalize page url should succeed"),
             "https://example.com"
         );
     }
@@ -226,7 +374,9 @@ mod tests {
     #[test]
     fn rejects_paths_instead_of_making_them_hosts() {
         for path in ["/tmp/page.html", "/", r"\\server\share\x.html", r"\x"] {
-            let error = normalize_page_url(path).unwrap_err().to_string();
+            let error = normalize_page_url(path)
+                .expect_err("normalize page url should fail")
+                .to_string();
             assert!(error.contains("file path"), "{path}: {error}");
         }
     }
@@ -239,7 +389,9 @@ mod tests {
             "ssh://host",
             "gopher://host",
         ] {
-            let error = normalize_page_url(url).unwrap_err().to_string();
+            let error = normalize_page_url(url)
+                .expect_err("normalize page url should fail")
+                .to_string();
             assert!(error.contains("scheme"), "{url}: {error}");
         }
     }
@@ -282,7 +434,9 @@ mod tests {
 
     #[test]
     fn the_error_quotes_what_was_given() {
-        let error = normalize_page_url("exa mple.com").unwrap_err().to_string();
+        let error = normalize_page_url("exa mple.com")
+            .expect_err("normalize page url should fail")
+            .to_string();
         assert!(error.contains(r#""exa mple.com""#), "{error}");
     }
 

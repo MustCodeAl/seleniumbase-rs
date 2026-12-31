@@ -9,7 +9,7 @@ description: "How Dedicated Workers, Shared Workers, Service Workers, and Wasm w
 **In short:** JavaScript on a modern site does not live only inside `window`.
 Sites push CPU work into **Dedicated Workers**, share state across tabs with
 **Shared Workers**, and intercept network requests offline with **Service
-Workers**. Every worker runs in its own `WorkerGlobalScope`—not a `Document`—so
+Workers**. Every worker runs in its own `WorkerGlobalScope`, not a `Document`, so
 normal document init scripts (`Page.addScriptToEvaluateOnNewDocument` or BiDi
 `script.addPreloadScript`) **never execute inside them**. In `sb_cdp`, unified
 `Target.setAutoAttach` pauses every worker before line 1 (`waitForDebuggerOnStart: true`),
@@ -113,7 +113,7 @@ page code runs `new Worker("/worker.js")` or registers a Service Worker:
 - Document init scripts **do not run** in that isolate.
 - Inside the worker, `self.navigator.userAgent`, `self.navigator.hardwareConcurrency`,
   `self.navigator.language`, and `Intl.DateTimeFormat().resolvedOptions().timeZone`
-  report the *unmodified host browser defaults*—creating an immediate mismatch
+  report the *unmodified host browser defaults*, creating an immediate mismatch
   with the main window or bypassing test mocks entirely.
 
 ## How `sb_cdp` attaches before a worker's first line

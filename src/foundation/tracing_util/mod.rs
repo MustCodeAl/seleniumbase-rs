@@ -277,7 +277,10 @@ mod tests {
 
     impl io::Write for Capture {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
+            self.0
+                .lock()
+                .expect("acquire mutex lock")
+                .extend_from_slice(buf);
             Ok(buf.len())
         }
 
@@ -288,7 +291,8 @@ mod tests {
 
     impl Capture {
         fn text(&self) -> String {
-            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+            String::from_utf8(self.0.lock().expect("acquire mutex lock").clone())
+                .expect("decode UTF-8")
         }
     }
 
@@ -407,7 +411,7 @@ mod tests {
         });
         let text = capture.text();
         assert!(!text.contains('\x1b'), "{text:?}");
-        let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        let line: serde_json::Value = serde_json::from_str(text.trim()).expect("parse JSON string");
         assert_eq!(line["level"], "ERROR");
         assert_eq!(line["fields"]["message"], "failed");
         assert_eq!(line["fields"]["path"], "/tmp/x");

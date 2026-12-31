@@ -2,14 +2,14 @@
 title: "Browser Pools, Runtime Env & CI Pipelines"
 sidebarTitle: "Browser pools & CI"
 description: "Scale parallel browser tests with BrowserPool, tune runtime SB_* variables, and run reliable CI pipelines with cargo-nextest, JUnit/Allure reports, and bounded concurrency."
-keywords: ["BrowserPool", "PoolOptions", "CI", "GitHub Actions", "GitLab CI", "parallel", "nextest", "SB_CHROMEDRIVER_PORT", "SB_IMPLICIT_WAIT_SECS"]
+keywords: ["BrowserPool", "PoolOptions", "CI", "GitHub Actions", "GitLab CI", "parallel", "nextest", "SB_CHROMEDRIVER_PORT", "SB_IMPLICIT_WAIT_SECS", "scheduling", "ProxyList", "stealth", "UC mode"]
 ---
 
 Starting a fresh Chromium process for every single test burns CPU and memory in CI. For Pure CDP suites, `BrowserPool` multiplexes isolated browser contexts across a small pool of warm Chrome processes; for WebDriver suites, `reuse_session` and `SB_*` runtime variables let you control port binding, waits, and cleanup cleanly.
 
 <Visibility for="agents">
 
-Code-generation rules for BrowserPool and CI tuning (v0.18.3):
+Code-generation rules for BrowserPool and CI tuning (v0.19.1):
 1. `PoolOptions::builder().max_browsers(n).contexts_per_browser(m).build()?` and `BrowserPool::new(launch, opts)` are synchronous (no `.await`).
 2. `pool.acquire().await?` and `pool.acquire_with(ctx_opts).await?` are fallible async (`.await?`).
 3. `lease.release().await`, `pool.stats().await`, and `pool.close().await` are infallible async (bare `.await`, NO `?`).
@@ -117,7 +117,14 @@ jobs:
 - Use `cargo-nextest` with JUnit output (`--profile ci`) or the `allure` feature to upload failure screenshots and traces as build artifacts.
 - Prefer Pure CDP (`seleniumbase-rs-cdp`) over WebDriver in CI when you only target Chromium: it removes `chromedriver` version-matching failures and cuts per-action latency.
 
+## Scheduled tasks with rotating proxies and stealth
+
+For recurring synthetic checks or scheduled crawlers that rotate proxies and launch undetected sessions, combine `seleniumbase_rs::tokio::time::interval` (`MissedTickBehavior::Skip`), a bounded `tokio::sync::Semaphore`, and a shared `Arc<ProxyList>` (`RotationStrategy::LeastFailures` or `StickyPerSite` with `.quarantine(failures, rest)`). Pick a regional proxy before constructing `BrowserConfig::builder().mode(DriverMode::Uc)` or `LaunchOptions::with_fingerprint(&fp)`, align locale/timezone/WebRTC settings to that proxy, close the browser on every tick, and call `proxies.report(...)` / `proxies.pick_other(...)` on failures or challenges.
+
+See [Scheduled proxy and stealth coordination](/stealth/network/proxies#scheduled-proxy-and-stealth-coordination) for complete runnable examples covering both undetected `BaseCase` (`DriverMode::Uc`) and Pure CDP with `seleniumbase-rs-stealth`.
+
 ## Where to go next
 
+- See [Scheduled proxy and stealth coordination](/stealth/network/proxies#scheduled-proxy-and-stealth-coordination) for task scheduling, `ProxyList` quarantine/rotation, and undetected/stealth configuration patterns.
 - See [Deployment & CI](/guides/production/deployment) and [Docker](/guides/production/docker) for container images, `/dev/shm` sizing, and Linux headless setup.
 - See [Pure CDP Pool Reference](/api/pure-cdp/pool) for `SessionStore`, `acquire_with`, and `PoolStats` fields.

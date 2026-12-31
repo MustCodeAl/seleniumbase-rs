@@ -108,7 +108,9 @@ async fn set_text_sets_the_value_of_fields_and_the_text_of_other_elements() {
     sb.set_text_content("#q", "bob").await.expect("alias");
     assert_eq!(sb.value("#q").await.expect("value"), "bob");
 
-    sb.set_timeout(1).await.expect("shorten the wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("shorten the wait");
     assert!(
         sb.set_text("#nope", "x").await.is_err(),
         "a missing element is an error"
@@ -189,7 +191,9 @@ async fn switch_to_frame_of_element_enters_the_frame_that_holds_the_element() {
     assert_eq!(sb.text("#b").await.expect("text"), "inside");
     sb.switch_to_default_content().await.expect("back out");
 
-    sb.set_timeout(1).await.expect("shorten the wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("shorten the wait");
     assert!(sb.switch_to_frame_of_element("#nowhere").await.is_err());
     assert_eq!(sb.text("#here").await.expect("still at the top"), "top");
     sb.quit().await.expect("quit");
@@ -207,7 +211,9 @@ async fn select_option_by_index_fires_change_and_refuses_a_missing_option() {
     )
     .await;
 
-    sb.set_timeout(1).await.expect("shorten the wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("shorten the wait");
     assert!(sb.select_option_by_index("#s", 99).await.is_err());
     assert_eq!(
         sb.title().await.expect("title"),
@@ -235,13 +241,17 @@ async fn find_text_waits_for_visible_text_and_ignores_hidden_text() {
     )
     .await;
 
-    sb.set_timeout(1).await.expect("shorten the wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("shorten the wait");
     assert!(
         sb.find_text("hidden-needle", "body").await.is_err(),
         "hidden text is not found"
     );
 
-    sb.set_timeout(5).await.expect("lengthen the wait");
+    sb.set_timeout(std::time::Duration::from_secs(5))
+        .await
+        .expect("lengthen the wait");
     let late = sb
         .find_text("late-needle", "body")
         .await

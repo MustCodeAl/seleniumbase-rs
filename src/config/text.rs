@@ -541,10 +541,13 @@ mod tests {
     #[test]
     fn a_name_or_a_notation_is_read_into_its_type() {
         let mut browser = Browser::default();
-        browser.assign("SB_BROWSER", "Firefox").unwrap();
+        browser
+            .assign("SB_BROWSER", "Firefox")
+            .expect("assign should succeed");
         assert_eq!(browser, Browser::Firefox);
         let mut size: Option<WindowSize> = None;
-        size.assign("SB_WINDOW_SIZE", "1280,720").unwrap();
+        size.assign("SB_WINDOW_SIZE", "1280,720")
+            .expect("assign should succeed");
         assert_eq!(size, Some(WindowSize::new(1280, 720)));
         assert!(size.assign("SB_WINDOW_SIZE", "0,720").is_err());
         let mut mode = DriverMode::default();
@@ -554,16 +557,16 @@ mod tests {
     #[test]
     fn a_display_needs_its_switch_and_takes_the_metrics_after_it() {
         let mut browser = BrowserSettings::default();
-        xvfb_metrics(&mut browser, "1920,1080").unwrap();
+        xvfb_metrics(&mut browser, "1920,1080").expect("xvfb metrics should succeed");
         assert_eq!(browser.virtual_display, None);
-        xvfb(&mut browser, "true").unwrap();
+        xvfb(&mut browser, "true").expect("xvfb should succeed");
         assert_eq!(browser.virtual_display, Some(VirtualDisplay::default()));
-        xvfb_metrics(&mut browser, "1920,1080").unwrap();
+        xvfb_metrics(&mut browser, "1920,1080").expect("xvfb metrics should succeed");
         assert_eq!(
             browser.virtual_display,
             Some(VirtualDisplay::new(1920, 1080))
         );
-        xvfb(&mut browser, "false").unwrap();
+        xvfb(&mut browser, "false").expect("xvfb should succeed");
         assert_eq!(browser.virtual_display, None);
         assert!(xvfb_metrics(&mut browser, "wide").is_err());
     }
@@ -571,35 +574,36 @@ mod tests {
     #[test]
     fn the_chromium_items_keep_their_switches_and_send_the_features_apart() {
         let mut browser = BrowserSettings::default();
-        chromium_arg(&mut browser, "--mute-audio,disable-features=Foo, lang=fr").unwrap();
+        chromium_arg(&mut browser, "--mute-audio,disable-features=Foo, lang=fr")
+            .expect("chromium arg should succeed");
         assert_eq!(browser.chromium.args, ["--mute-audio", "--lang=fr"]);
         assert_eq!(browser.chromium.disable_features, ["Foo"]);
-        disable_features(&mut browser, "Foo,Bar").unwrap();
+        disable_features(&mut browser, "Foo,Bar").expect("disable features should succeed");
         assert_eq!(browser.chromium.disable_features, ["Foo", "Bar"]);
         // A later list of switches replaces the earlier one.
-        chromium_arg(&mut browser, "--no-first-run").unwrap();
+        chromium_arg(&mut browser, "--no-first-run").expect("chromium arg should succeed");
         assert_eq!(browser.chromium.args, ["--no-first-run"]);
     }
 
     #[test]
     fn the_cdp_events_keep_the_wider_capture() {
         let mut session = SessionSettings::default();
-        uc_cdp_events(&mut session, "true").unwrap();
+        uc_cdp_events(&mut session, "true").expect("uc cdp events should succeed");
         assert_eq!(session.cdp_events, CdpEventCapture::UndetectedOnly);
-        log_cdp_events(&mut session, "true").unwrap();
+        log_cdp_events(&mut session, "true").expect("log cdp events should succeed");
         assert_eq!(session.cdp_events, CdpEventCapture::Always);
-        uc_cdp_events(&mut session, "true").unwrap();
+        uc_cdp_events(&mut session, "true").expect("uc cdp events should succeed");
         assert_eq!(session.cdp_events, CdpEventCapture::Always);
-        log_cdp_events(&mut session, "false").unwrap();
+        log_cdp_events(&mut session, "false").expect("log cdp events should succeed");
         assert_eq!(session.cdp_events, CdpEventCapture::Off);
     }
 
     #[test]
     fn the_firefox_arguments_and_preferences_replace_their_own_kind_only() {
         let mut session = SessionSettings::default();
-        firefox_arg(&mut session, "-headless").unwrap();
-        firefox_pref(&mut session, "a.b:1").unwrap();
-        firefox_arg(&mut session, "width=800").unwrap();
+        firefox_arg(&mut session, "-headless").expect("firefox arg should succeed");
+        firefox_pref(&mut session, "a.b:1").expect("firefox pref should succeed");
+        firefox_arg(&mut session, "width=800").expect("firefox arg should succeed");
         assert_eq!(session.firefox.args(), ["--width=800"]);
         assert!(session.firefox.preferences().contains_key("a.b"));
     }
@@ -618,7 +622,7 @@ mod tests {
     fn python_literal_converts_quotes_booleans_none_and_trailing_commas() {
         let out = python_literal_to_json("{'a': True, 'b': False, 'c': None, 'd': [1, 2,],}");
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+            serde_json::from_str::<serde_json::Value>(&out).expect("parse JSON string"),
             serde_json::json!({"a": true, "b": false, "c": null, "d": [1, 2]})
         );
         // `#` outside strings is preserved when comment stripping is off.
@@ -632,9 +636,9 @@ mod tests {
     fn python_dict_slices_braces_and_strips_comments() {
         assert_eq!(python_dict_to_json("no braces here"), None);
         let text = "# header\ncaps = {'name': 'it\\'s \"ok\"', # comment\n 'flag': True,}\n";
-        let out = python_dict_to_json(text).unwrap();
+        let out = python_dict_to_json(text).expect("python dict to json should succeed");
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&out).unwrap(),
+            serde_json::from_str::<serde_json::Value>(&out).expect("parse JSON string"),
             serde_json::json!({"name": "it's \"ok\"", "flag": true})
         );
     }

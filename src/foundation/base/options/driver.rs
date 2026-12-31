@@ -196,7 +196,11 @@ mod tests {
             ),
         ];
         for (text, expected) in cases {
-            assert_eq!(text.parse::<DriverVersion>().unwrap(), expected, "{text:?}");
+            assert_eq!(
+                text.parse::<DriverVersion>().expect("parse value"),
+                expected,
+                "{text:?}"
+            );
         }
     }
 
@@ -232,7 +236,10 @@ mod tests {
             DriverVersion::Exact("126.0.6478.126".into()),
         ] {
             assert_eq!(
-                version.to_string().parse::<DriverVersion>().unwrap(),
+                version
+                    .to_string()
+                    .parse::<DriverVersion>()
+                    .expect("parse value"),
                 version
             );
         }
@@ -241,9 +248,12 @@ mod tests {
     #[test]
     fn it_is_stored_as_the_text_python_takes() {
         let version = DriverVersion::Milestone(126);
-        assert_eq!(serde_json::to_string(&version).unwrap(), r#""126""#);
         assert_eq!(
-            serde_json::from_str::<DriverVersion>(r#""beta""#).unwrap(),
+            serde_json::to_string(&version).expect("serialize JSON to string"),
+            r#""126""#
+        );
+        assert_eq!(
+            serde_json::from_str::<DriverVersion>(r#""beta""#).expect("parse JSON string"),
             DriverVersion::Channel(ReleaseChannel::Beta)
         );
         assert!(serde_json::from_str::<DriverVersion>(r#""nope""#).is_err());
@@ -258,18 +268,21 @@ mod tests {
     #[test]
     fn the_keywords_python_adds_are_read_and_the_error_lists_them_all() {
         assert_eq!(
-            "MLATEST".parse::<DriverVersion>().unwrap(),
+            "MLATEST".parse::<DriverVersion>().expect("parse value"),
             DriverVersion::MatchBrowser
         );
         assert_eq!(
-            "keep".parse::<DriverVersion>().unwrap(),
+            "keep".parse::<DriverVersion>().expect("parse value"),
             DriverVersion::Keep
         );
         assert_eq!(
-            "latest-1".parse::<DriverVersion>().unwrap(),
+            "latest-1".parse::<DriverVersion>().expect("parse value"),
             DriverVersion::Previous
         );
-        let error = "latest-2".parse::<DriverVersion>().unwrap_err().to_string();
+        let error = "latest-2"
+            .parse::<DriverVersion>()
+            .expect_err("parse should fail")
+            .to_string();
         for keyword in [
             "browser", "mlatest", "latest", "keep", "previous", "latest-1",
         ] {
@@ -279,8 +292,16 @@ mod tests {
 
     #[test]
     fn the_major_before_the_stable_build_is_the_previous_one() {
-        assert_eq!(DriverVersion::major_before("126.0.6478.126").unwrap(), 125);
-        assert_eq!(DriverVersion::major_before(" 150.0.1.2 ").unwrap(), 149);
+        assert_eq!(
+            DriverVersion::major_before("126.0.6478.126")
+                .expect("DriverVersion::major_before should succeed"),
+            125
+        );
+        assert_eq!(
+            DriverVersion::major_before(" 150.0.1.2 ")
+                .expect("DriverVersion::major_before should succeed"),
+            149
+        );
         for bad in ["", "x.1.2.3", "1.0.0.0", "0.1.2.3", "-3.1"] {
             assert!(DriverVersion::major_before(bad).is_err(), "{bad:?}");
         }

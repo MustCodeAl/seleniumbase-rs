@@ -7,8 +7,8 @@ description: "How Chromium forks (Chrome, Chromium, Edge, Brave, Opera, Vivaldi,
 <Info>
 
 **In short:** a browser name is not a browser engine. `seleniumbase-rs` drives
-eleven `Browser` targets built on three rendering engines—Blink/Chromium, Gecko
-(Firefox), and WebKit (Safari)—over three transports: W3C WebDriver, W3C
+eleven `Browser` targets built on three rendering engines, Blink/Chromium, Gecko
+(Firefox), and WebKit (Safari), over three transports: W3C WebDriver, W3C
 WebDriver BiDi, and the Chrome DevTools Protocol (CDP). Binary discovery locates
 each vendor's executable without relying on shell wrappers, extracts the
 *embedded* Chromium milestone for forks whose outer metadata uses a marketing
@@ -19,7 +19,7 @@ through ordered fallback chains so tests stay portable across engines.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.19.1): Pure CDP (`sb_cdp::LaunchOptionsBuilder::browser(Browser)`), `BrowserSource`, and `Layer::of_browser` launch `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly and reject non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) at `build()`. For Vivaldi (`7.x`) and Opera (`117.x`/`139.x`), `major_without_running_for` reads embedded framework/manifest metadata (`FORK_CHROMIUM_MILESTONE_FLOOR = 100`) so `chromedriver` matching and mobile User-Agents track the underlying Chromium major rather than the marketing version; modern Opera routes through `chromedriver`. `BaseCase` fallback chains: `print_to_pdf` (CDP `Page.printToPDF` -> BiDi `browsingContext.print` -> W3C `/print`), `human_click` (CDP `Input.dispatchMouseEvent` -> W3C `ActionChain` pointer moves), `assert_no_js_errors` (Pure CDP error buffer -> BiDi `log.entryAdded` -> WebDriver `/log` -> `window.__sbrs_js_errors` collector), and `add_init_script` (Pure CDP -> Chromium WebDriver DevTools -> BiDi `script.addPreloadScript` -> `ErrorKind::Unsupported`). `FirefoxBidiBrowser` drives Firefox directly via `--remote-debugging-port` with zero `geckodriver` binary.
+Ground truth for AI agents (v0.20.0): Pure CDP (`sb_cdp::LaunchOptionsBuilder::browser(Browser)`), `BrowserSource`, and `Layer::of_browser` launch `Chrome`, `Chromium`, `Edge`, `Brave`, `Opera`, `Vivaldi`, `Comet`, `ChromeForTesting`, and `ChromeHeadlessShell` directly and reject non-Chromium targets (`Firefox`, `Safari`, `InternetExplorer`, `Remote`) at `build()`. For Vivaldi (`7.x`) and Opera (`117.x`/`139.x`), `major_without_running_for` reads embedded framework/manifest metadata (`FORK_CHROMIUM_MILESTONE_FLOOR = 100`) so `chromedriver` matching and mobile User-Agents track the underlying Chromium major rather than the marketing version; modern Opera routes through `chromedriver`. `BaseCase` fallback chains: `print_to_pdf` (CDP `Page.printToPDF` -> BiDi `browsingContext.print` -> W3C `/print`), `human_click` (CDP `Input.dispatchMouseEvent` -> W3C `ActionChain` pointer moves), `assert_no_js_errors` (Pure CDP error buffer -> BiDi `log.entryAdded` -> WebDriver `/log` -> `window.__sbrs_js_errors` collector), and `add_init_script` (Pure CDP -> Chromium WebDriver DevTools -> BiDi `script.addPreloadScript` -> `ErrorKind::Unsupported`). `FirefoxBidiBrowser` drives Firefox directly via `--remote-debugging-port` with zero `geckodriver` binary.
 
 </Visibility>
 
@@ -102,8 +102,8 @@ from static metadata (`Info.plist` on macOS or version directories next to the
 executable) without spawning the binary.
 
 **Vivaldi and Opera break that assumption.** Both ship independent marketing
-version numbers in their outer metadata—for example Vivaldi `7.x` or Opera
-`117.x`/`139.x`—while embedding a Chromium `130+` engine inside their
+version numbers in their outer metadata, for example Vivaldi `7.x` or Opera
+`117.x`/`139.x`, while embedding a Chromium `130+` engine inside their
 framework bundle. Reading the outer `Info.plist` would return `7` or `117`,
 causing driver auto-matching to fetch the wrong `chromedriver` or mislabel a
 mobile `User-Agent`.
@@ -187,10 +187,10 @@ as CDP is absent:
 | Method | 1st choice (Chromium / CDP) | 2nd choice (BiDi) | 3rd choice (Classic WebDriver) |
 |---|---|---|---|
 | `print_to_pdf` | `Page.printToPDF` (`printBackground`, `preferCSSPageSize`) | `browsingContext.print` | W3C `/print` (`webdriver_print_pdf`, supporting Safari 16.4+ and classic Firefox) |
-| `human_click` | Randomized Bézier pointer moves via CDP `Input.dispatchMouseEvent` + click | — | Randomized Bézier pointer moves via W3C `ActionChain` (`dispatch_human_move_webdriver`) + click |
+| `human_click` | Randomized Bézier pointer moves via CDP `Input.dispatchMouseEvent` + click |, | Randomized Bézier pointer moves via W3C `ActionChain` (`dispatch_human_move_webdriver`) + click |
 | `assert_no_js_errors` | Pure CDP page error buffer | BiDi `log.entryAdded` buffer (`bidi_drain_js_errors`) | WebDriver `/log`, falling back to `window.__sbrs_js_errors` (`error`, `unhandledrejection`, `console.error`) on Safari & non-BiDi Firefox |
 | `add_init_script` | `Page::add_init_script` / `Page.addScriptToEvaluateOnNewDocument` | `script.addPreloadScript` | Explicit `ErrorKind::Unsupported` (pre-document injection requires CDP or BiDi) |
-| `browser_version` | `Browser.getVersion` product string | — | `User-Agent` parsing (including Safari `Version/`/`Safari/` tokens), then driver `capabilities` |
+| `browser_version` | `Browser.getVersion` product string |, | `User-Agent` parsing (including Safari `Version/`/`Safari/` tokens), then driver `capabilities` |
 
 <Note>
 

@@ -646,23 +646,27 @@ mod tests {
     #[test]
     fn the_names_python_takes_are_read_and_the_rest_refused() {
         assert_eq!(
-            "future".parse::<MessengerTheme>().unwrap(),
+            "future".parse::<MessengerTheme>().expect("parse value"),
             MessengerTheme::Future
         );
         assert_eq!(
-            "default".parse::<MessengerTheme>().unwrap(),
+            "default".parse::<MessengerTheme>().expect("parse value"),
             MessengerTheme::Future
         );
         assert_eq!(
-            "top_left".parse::<MessengerLocation>().unwrap(),
+            "top_left"
+                .parse::<MessengerLocation>()
+                .expect("parse value"),
             MessengerLocation::TopLeft
         );
         assert_eq!(
-            "bottom-center".parse::<MessengerLocation>().unwrap(),
+            "bottom-center"
+                .parse::<MessengerLocation>()
+                .expect("parse value"),
             MessengerLocation::BottomCenter
         );
         assert_eq!(
-            "SUCCESS".parse::<MessageStyle>().unwrap(),
+            "SUCCESS".parse::<MessageStyle>().expect("parse value"),
             MessageStyle::Success
         );
         for bad in ["", "left", "top left"] {
@@ -687,7 +691,10 @@ mod tests {
             assert!(seen.insert(location.css_classes()), "{location} repeats");
             assert!(location.css_classes().starts_with("messenger-fixed"));
             assert_eq!(
-                location.as_str().parse::<MessengerLocation>().unwrap(),
+                location
+                    .as_str()
+                    .parse::<MessengerLocation>()
+                    .expect("parse value"),
                 location
             );
         }
@@ -731,7 +738,7 @@ mod tests {
         // And the separators are escapes, not raw characters.
         assert!(!literal.contains(['\u{2028}', '\u{2029}']), "{literal}");
         // The literal reads back as exactly the escaped message.
-        let back: String = serde_json::from_str(&literal).unwrap();
+        let back: String = serde_json::from_str(&literal).expect("parse JSON string");
         assert_eq!(back, html_escape(hostile));
     }
 
@@ -790,13 +797,15 @@ mod tests {
             DEFAULT_TIMEOUT,
         );
 
-        page.set_messenger_theme(MessengerTheme::Air).await.unwrap();
+        page.set_messenger_theme(MessengerTheme::Air)
+            .await
+            .expect("set messenger theme should succeed");
         page.set_messenger_theme(MessengerLocation::TopLeft)
             .await
-            .unwrap();
+            .expect("set messenger theme should succeed");
         page.set_messenger_theme(MessengerSettings::default())
             .await
-            .unwrap();
+            .expect("set messenger theme should succeed");
 
         let sent = expressions(&mock);
         assert_eq!(sent.len(), 3, "{sent:?}");
@@ -865,8 +874,12 @@ mod tests {
         assert!(script.contains("getElementById('sbcdp-messenger-style')"));
         assert!(script.contains("messenger-message-inner"), "{script}");
         // The two theme scripts come after the options, as in Python.
-        let options = script.find("window.Messenger.options").unwrap();
-        let theme_script = script.find("messenger-theme-flat.min.js").unwrap();
+        let options = script
+            .find("window.Messenger.options")
+            .expect("matching item should exist");
+        let theme_script = script
+            .find("messenger-theme-flat.min.js")
+            .expect("matching item should exist");
         assert!(options < theme_script, "{script}");
     }
 
@@ -887,7 +900,7 @@ mod tests {
         };
         page.post_message("Hello <b>world</b>", &options)
             .await
-            .unwrap();
+            .expect("post message should succeed");
 
         let sent = expressions(&mock);
         assert_eq!(sent.len(), 1, "{sent:?}");
@@ -923,7 +936,9 @@ mod tests {
             style: MessageStyle::Success,
             ..MessageOptions::default()
         };
-        page.post_message("done", &options).await.unwrap();
+        page.post_message("done", &options)
+            .await
+            .expect("post message should succeed");
 
         let sent = expressions(&mock);
         assert_eq!(sent.len(), 4, "{sent:?}");
@@ -963,7 +978,10 @@ mod tests {
             pause: false,
             ..MessageOptions::default()
         };
-        let error = page.post_message("x", &options).await.unwrap_err();
+        let error = page
+            .post_message("x", &options)
+            .await
+            .expect_err("post message should fail");
         assert!(error.to_string().contains("Messenger"), "{error}");
     }
 
@@ -998,7 +1016,9 @@ mod tests {
             style: MessageStyle::Success,
             ..MessageOptions::default()
         };
-        page.post_message("Cleared!", &options).await.unwrap();
+        page.post_message("Cleared!", &options)
+            .await
+            .expect("post message should succeed");
 
         let sent = expressions(&mock);
         assert_eq!(sent.len(), 3, "{sent:?}");
@@ -1022,7 +1042,10 @@ mod tests {
             Arc::from("S1"),
             DEFAULT_TIMEOUT,
         );
-        let error = page.activate_messenger().await.unwrap_err();
+        let error = page
+            .activate_messenger()
+            .await
+            .expect_err("activate messenger should fail");
         assert!(error.to_string().contains("could not load"), "{error}");
     }
 
@@ -1042,14 +1065,18 @@ mod tests {
             pause: false,
             ..MessageOptions::default()
         };
-        page.post_message("a", &no_pause).await.unwrap();
+        page.post_message("a", &no_pause)
+            .await
+            .expect("post message should succeed");
         assert!(started.elapsed() < Duration::from_millis(100));
 
         let pause = MessageOptions {
             duration: Duration::from_secs(5),
             ..MessageOptions::default()
         };
-        page.post_message("b", &pause).await.unwrap();
+        page.post_message("b", &pause)
+            .await
+            .expect("post message should succeed");
         assert!(
             started.elapsed() >= Duration::from_secs(5),
             "{:?}",
@@ -1072,7 +1099,7 @@ mod tests {
             ..MessengerSettings::default()
         })
         .await
-        .unwrap();
+        .expect("set messenger theme should succeed");
         let sent = expressions(&mock);
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert!(

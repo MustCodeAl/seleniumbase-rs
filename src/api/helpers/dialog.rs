@@ -474,7 +474,7 @@ mod tests {
             },
             |_| panic!("the terminal is not needed"),
         )
-        .unwrap();
+        .expect("ask should succeed");
         assert_eq!(answer.as_deref(), Some("typed"));
         assert_eq!(asked, ["first", "second"]);
 
@@ -488,7 +488,7 @@ mod tests {
             },
             |_| panic!("a cancel must not fall back to the terminal"),
         )
-        .unwrap();
+        .expect("ask should succeed");
         assert_eq!(answer, None);
         assert_eq!(asked, ["first"]);
     }
@@ -507,7 +507,7 @@ mod tests {
                 Ok(Some("from the terminal".to_owned()))
             },
         )
-        .unwrap();
+        .expect("ask should succeed");
         assert_eq!(answer.as_deref(), Some("from the terminal"));
 
         let error = ask(
@@ -515,7 +515,7 @@ mod tests {
             |_| unreachable!(),
             |_| Err(SeleniumBaseError::gui("nothing can ask".to_owned())),
         )
-        .unwrap_err();
+        .expect_err("ask should fail");
         assert!(matches!(error.kind(), ErrorKind::Gui(_)));
     }
 
@@ -528,8 +528,8 @@ mod tests {
             "Question",
             default,
         )
-        .unwrap();
-        (answer, String::from_utf8(output).unwrap())
+        .expect("ask terminal should succeed");
+        (answer, String::from_utf8(output).expect("decode UTF-8"))
     }
 
     #[test]

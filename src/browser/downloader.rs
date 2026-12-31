@@ -267,10 +267,10 @@ mod tests {
         for (name, data) in entries {
             writer
                 .start_file(*name, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            writer.write_all(data).unwrap();
+                .expect("start archive entry");
+            writer.write_all(data).expect("write bytes to stream");
         }
-        writer.finish().unwrap().into_inner()
+        writer.finish().expect("finish writer").into_inner()
     }
 
     /// The archive Chrome for Testing serves: the driver in a folder of its own.
@@ -316,10 +316,10 @@ mod tests {
             })
             .await;
         let (stable, milestone) = (server.url("/stable.json"), server.url("/milestones.json"));
-        let dest = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().expect("create temp directory");
 
         let path = download_chrome_driver_from(
-            &http_client(None).unwrap(),
+            &http_client(None).expect("http client should succeed"),
             &Listings {
                 stable: &stable,
                 milestone: &milestone,
@@ -329,16 +329,22 @@ mod tests {
             dest.path(),
         )
         .await
-        .unwrap();
+        .expect("download chrome driver from should succeed");
 
         listing.assert_async().await;
         archive.assert_async().await;
         assert_eq!(path, dest.path().join("chromedriver"));
-        assert_eq!(std::fs::read(&path).unwrap(), b"#!/bin/sh\n");
+        assert_eq!(
+            std::fs::read(&path).expect("read file bytes"),
+            b"#!/bin/sh\n"
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            let mode = std::fs::metadata(&path)
+                .expect("read file metadata")
+                .permissions()
+                .mode();
             assert_ne!(mode & 0o100, 0, "the owner can run it: {mode:o}");
         }
     }
@@ -360,11 +366,11 @@ mod tests {
             })
             .await;
         let (stable, milestone) = (server.url("/stable.json"), server.url("/milestones.json"));
-        let dest = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().expect("create temp directory");
 
         // Nothing is mocked at `/stable.json`: asking for it would be a 404 and an error.
         let path = download_chrome_driver_from(
-            &http_client(None).unwrap(),
+            &http_client(None).expect("http client should succeed"),
             &Listings {
                 stable: &stable,
                 milestone: &milestone,
@@ -374,7 +380,7 @@ mod tests {
             dest.path(),
         )
         .await
-        .unwrap();
+        .expect("download chrome driver from should succeed");
 
         listing.assert_async().await;
         archive.assert_async().await;
@@ -391,10 +397,10 @@ mod tests {
             })
             .await;
         let (stable, milestone) = (server.url("/stable.json"), server.url("/milestones.json"));
-        let dest = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().expect("create temp directory");
 
         let error = download_chrome_driver_from(
-            &http_client(None).unwrap(),
+            &http_client(None).expect("http client should succeed"),
             &Listings {
                 stable: &stable,
                 milestone: &milestone,
@@ -404,7 +410,7 @@ mod tests {
             dest.path(),
         )
         .await
-        .unwrap_err()
+        .expect_err("download chrome driver from should fail")
         .to_string();
 
         listing.assert_async().await;
@@ -438,10 +444,10 @@ mod tests {
             })
             .await;
         let (stable, milestone) = (server.url("/stable.json"), server.url("/milestones.json"));
-        let dest = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().expect("create temp directory");
 
         let error = download_chrome_driver_from(
-            &http_client(None).unwrap(),
+            &http_client(None).expect("http client should succeed"),
             &Listings {
                 stable: &stable,
                 milestone: &milestone,
@@ -451,7 +457,7 @@ mod tests {
             dest.path(),
         )
         .await
-        .unwrap_err()
+        .expect_err("download chrome driver from should fail")
         .to_string();
 
         assert!(
@@ -477,10 +483,10 @@ mod tests {
             })
             .await;
         let (stable, milestone) = (server.url("/stable.json"), server.url("/milestones.json"));
-        let dest = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().expect("create temp directory");
 
         let error = download_chrome_driver_from(
-            &http_client(None).unwrap(),
+            &http_client(None).expect("http client should succeed"),
             &Listings {
                 stable: &stable,
                 milestone: &milestone,
@@ -490,7 +496,7 @@ mod tests {
             dest.path(),
         )
         .await
-        .unwrap_err()
+        .expect_err("download chrome driver from should fail")
         .to_string();
 
         assert!(error.contains("failed to open ZIP archive"), "{error}");
@@ -515,25 +521,27 @@ mod tests {
 
     #[test]
     fn the_milestone_listing_gives_the_driver_for_that_chrome_and_platform() {
-        let url = chromedriver_milestone_url(&listing(), 155, "mac-arm64").unwrap();
+        let url = chromedriver_milestone_url(&listing(), 155, "mac-arm64")
+            .expect("chromedriver milestone url should succeed");
         assert_eq!(url, "https://example.test/155/mac-arm64.zip");
     }
 
     #[test]
     fn a_milestone_or_platform_with_no_driver_is_an_error_that_names_it() {
-        let missing_milestone =
-            chromedriver_milestone_url(&listing(), 99, "mac-arm64").unwrap_err();
+        let missing_milestone = chromedriver_milestone_url(&listing(), 99, "mac-arm64")
+            .expect_err("chromedriver milestone url should fail");
         assert!(
             missing_milestone.to_string().contains("Chrome 99"),
             "{missing_milestone}"
         );
-        let no_driver_listed =
-            chromedriver_milestone_url(&listing(), 140, "mac-arm64").unwrap_err();
+        let no_driver_listed = chromedriver_milestone_url(&listing(), 140, "mac-arm64")
+            .expect_err("chromedriver milestone url should fail");
         assert!(
             no_driver_listed.to_string().contains("Chrome 140"),
             "{no_driver_listed}"
         );
-        let wrong_platform = chromedriver_milestone_url(&listing(), 155, "win32").unwrap_err();
+        let wrong_platform = chromedriver_milestone_url(&listing(), 155, "win32")
+            .expect_err("chromedriver milestone url should fail");
         assert!(
             wrong_platform.to_string().contains("win32"),
             "{wrong_platform}"

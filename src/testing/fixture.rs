@@ -607,7 +607,10 @@ mod tests {
         #[cfg(feature = "webdriver")]
         let sb = {
             let sb = Sb::new(Settings::default()).configure(|settings| settings.test.reruns = 2);
-            assert_eq!(sb.settings().unwrap().test.reruns, 2);
+            assert_eq!(
+                sb.settings().expect("settings should succeed").test.reruns,
+                2
+            );
             sb
         };
         #[cfg(feature = "webdriver")]
@@ -635,7 +638,10 @@ mod tests {
                 TestId::named("t"),
             ),
         };
-        let error = sb.run(async |_: &mut BaseCase| Ok(())).await.unwrap_err();
+        let error = sb
+            .run(async |_: &mut BaseCase| Ok(()))
+            .await
+            .expect_err("run should fail");
         assert_eq!(
             error.to_string(),
             "invalid configuration: SB_THREADS: not a number"
@@ -650,7 +656,10 @@ mod tests {
         // A window with one side only is refused when the settings are checked.
         settings.browser.window_size = Some(crate::base::options::WindowSize::new(1280, 0));
         let sb = Sb::new(settings);
-        let error = sb.run(async |_: &mut BaseCase| Ok(())).await.unwrap_err();
+        let error = sb
+            .run(async |_: &mut BaseCase| Ok(()))
+            .await
+            .expect_err("run should fail");
         assert!(error.to_string().contains("window_width"), "{error}");
     }
 
@@ -697,7 +706,7 @@ mod tests {
         ) -> seleniumbase_rs_plugin::Result<()> {
             self.events
                 .lock()
-                .unwrap()
+                .expect("acquire mutex lock")
                 .push(format!("start:{}", test.name));
             Ok(())
         }
@@ -714,7 +723,7 @@ mod tests {
             };
             self.events
                 .lock()
-                .unwrap()
+                .expect("acquire mutex lock")
                 .push(format!("end:{outcome:?}:{page_url}"));
             Ok(self.verdict.clone())
         }
@@ -747,16 +756,16 @@ mod tests {
                 verdict: TestVerdict::Keep,
                 events: Arc::clone(&events),
             })
-            .unwrap();
+            .expect("register plugin in PluginSet");
         let mut config = crate::BrowserConfig::builder()
             .webdriver_url(driver.url())
             .plugins(set)
             .build()
-            .unwrap();
+            .expect("build instance");
         config.session.auto_start_driver = false;
 
-        let plan =
-            Plan::from_settings(&Settings::default(), "suite::wd_hooks", "WebDriver").unwrap();
+        let plan = Plan::from_settings(&Settings::default(), "suite::wd_hooks", "WebDriver")
+            .expect("Plan::from_settings should succeed");
         let result = Lifecycle {
             plan: &plan,
             prompter: &TerminalPrompter,
@@ -770,7 +779,7 @@ mod tests {
         )
         .await;
         result.expect("passing test keeps Ok(())");
-        let log = events.lock().unwrap().clone();
+        let log = events.lock().expect("acquire mutex lock").clone();
         assert_eq!(
             log,
             [
@@ -785,11 +794,11 @@ mod tests {
                 verdict: TestVerdict::Fail("policy violation".to_owned()),
                 events: Arc::clone(&fail_events),
             })
-            .unwrap();
+            .expect("register plugin in PluginSet");
         let fail_config = crate::BrowserConfig::builder()
             .plugins(fail_set)
             .build()
-            .unwrap();
+            .expect("build instance");
         let err = Lifecycle {
             plan: &plan,
             prompter: &TerminalPrompter,
@@ -802,10 +811,10 @@ mod tests {
             async |_| Ok(()),
         )
         .await
-        .unwrap_err();
+        .expect_err("run should fail");
         assert!(err.to_string().contains("policy violation"), "{err}");
         assert_eq!(
-            fail_events.lock().unwrap().as_slice(),
+            fail_events.lock().expect("acquire mutex lock").as_slice(),
             ["start:suite::wd_hooks", "end:Passed:none"]
         );
     }

@@ -17,6 +17,7 @@ Crawling, XML sitemap parsing, and WARC 1.1 archiving live in `seleniumbase-rs-p
 - **Scope-fenced `Crawler` plugin**: Breadth-first link crawler running on CDP (`sbrs plugin run crawler` or attached to a `PluginSet`) with `robots.txt` evaluation, `include`/`exclude` globs, depth/page limits, resumable `state_file`, and `on_test_end` broken-link verification.
 - **XML Sitemap Discovery (`sitemap::parse_sitemap_urls`)**: Zero-dependency extraction of `<loc>` entries from `sitemap.xml` documents and sitemap indexes.
 - **ISO 28500 WARC 1.1 Archiving (`warc::{WarcWriter, WarcRecordType}`)**: Streaming WARC archive writer for storing crawled HTTP requests, responses, and metadata.
+- **Crawlee-inspired primitives (`request`, `router`, `storages`, `session_pool`, `proxy`, `autoscaled`, `statistics`)**: Modular `CrawlRequest`, `EnqueueStrategy` / `EnqueueFilter`, `CrawlRouter` / `CrawlContext`, `RequestQueue` (FIFO/priority + atomic persistence), `Dataset` (JSON/JSONL export), `KeyValueStore`, `SessionPool`, `ProxyConfiguration`, `AutoscaledPool`, `CrawlStatistics`, and `page_snapshot_script`.
 
 <Info>
 
@@ -31,7 +32,7 @@ Crawling, XML sitemap parsing, and WARC 1.1 archiving live in `seleniumbase-rs-p
 
 <Visibility for="agents">
 
-Summary for AI exports: crawling lives in `seleniumbase-rs-plugin-crawler` (see `/plugins/builtin/crawler`). It exports `Crawler`, `CrawlerConfig`, `Scope`, `Expect`, `Report`, `Broken`, `JsError`, `sitemap::parse_sitemap_urls`, and `warc::{WarcWriter, WarcRecordType}`. Run it from the CLI with `sbrs plugin run crawler --input crawl.json --out pages.jsonl` or register `Crawler::new(config)?` in a `PluginSet`.
+Summary for AI exports: crawling lives in `seleniumbase-rs-plugin-crawler` (see `/plugins/builtin/crawler`). It exports `Crawler`, `CrawlerConfig`, `Scope`, `Expect`, `Report`, `Broken`, `JsError`, `page_snapshot_script`, `sitemap::parse_sitemap_urls`, `warc::{WarcWriter, WarcRecordType}`, and Crawlee-inspired primitives (`CrawlRequest`, `EnqueueStrategy`, `EnqueueFilter`, `CrawlRouter`, `CrawlContext`, `RouteHandler`, `RouteOutcome`, `RequestQueue`, `Dataset`, `KeyValueStore`, `SessionPool`, `CrawlSession`, `ProxyConfiguration`, `ProxyTier`, `ProxyInfo`, `ConcurrencySettings`, `AutoscaledPool`, `CrawlStatistics`, `CrawlStatisticsSnapshot`). Run it from the CLI with `sbrs plugin run crawler --input crawl.json --out pages.jsonl` or register `Crawler::new(config)?` in a `PluginSet`.
 
 </Visibility>
 
@@ -154,4 +155,48 @@ writer.write_record(
 )?;
 ```
 
-See the [`crawler` plugin reference](/plugins/builtin/crawler) for every option, JSONL output field, resume semantics, and safety limits.
+---
+
+## Composing Custom Crawlers with Crawlee Primitives
+
+For multi-step scraping pipelines that need labeled handlers, priority queues, rotating sessions, tiered proxies, and adaptive concurrency, combine the re-exported Crawlee primitives directly:
+
+```rust,no_run
+use seleniumbase_rs::json::json;
+use seleniumbase_rs_plugin_crawler::{
+    AutoscaledPool, ConcurrencySettings, CrawlContext, CrawlRequest, CrawlRouter,
+    CrawlStatistics, Dataset, EnqueueFilter, EnqueueStrategy, KeyValueStore,
+    ProxyConfiguration, ProxyTier, QueueOrder, RequestQueue, RouteOutcome,
+    SessionPool, SessionPoolConfig,
+};
+
+let mut queue = RequestQueue::with_order(QueueOrder::Priority);
+queue.add_request(
+    CrawlRequest::new("https://example.com/catalog")?
+        .with_label("list")
+        .with_priority(10),
+);
+let mut dataset = Dataset::new();
+let mut kv = KeyValueStore::in_memory();
+let mut sessions = SessionPool::new(SessionPoolConfig::new());
+let _proxies = ProxyConfiguration::with_tiers([
+    ProxyTier::new(["http://127.0.0.1:8080"])?,
+])?;
+let _pool = AutoscaledPool::new(ConcurrencySettings::new().with_bounds(1, 8))?;
+let _stats = CrawlStatistics::new();
+
+let router = CrawlRouter::new().handler("list", |cx: &mut CrawlContext<'_>| {
+    let filter = EnqueueFilter::new()
+        .with_strategy(EnqueueStrategy::SameOrigin)
+        .with_label("detail");
+    let _report = cx.enqueue_links(&filter, ["https://example.com/item/1"]);
+    cx.push_data(json!({ "url": cx.request().url }));
+    Ok(RouteOutcome::Handled)
+});
+# let _ = (router, &mut dataset, &mut kv, &mut sessions);
+# Ok::<(), seleniumbase_rs::plugin_api::PluginError>(())
+```
+
+`SessionPool::record_status` automatically marks a `CrawlSession` as `SessionState::Blocked` on `401`, `403`, or `429`, `AutoscaledPool::release(TaskOutcome::RateLimited)` scales concurrency down under rate-limit pressure, and `page_snapshot_script(max_links)` generates the shared DOM snapshot script used by the built-in crawler.
+
+See the [`crawler` plugin reference](/plugins/builtin/crawler) for every option, Crawlee primitive API, JSONL output field, resume semantics, and safety limits.

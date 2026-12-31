@@ -294,14 +294,14 @@ skipping changes nothing for ordinary navigation. A direct call to
 
 **Record sleep** is read by `BaseCase::sleep`. With it on, each sleep becomes a
 `sleep` action in the recording, and the Rust test the recorder generates calls
-`sb.sleep(2.0).await`:
+`sb.sleep(Duration::from_secs(2)).await`:
 
 ```rust,no_run
 use seleniumbase_rs::api::run_settings::RunSettings;
 use seleniumbase_rs::BaseCase;
 async fn demo(sb: &mut BaseCase) -> Result<(), seleniumbase_rs::SeleniumBaseError> {
     sb.set_run_settings(RunSettings::builder().record_sleep(true).build());
-    sb.sleep(2.0).await;
+    sb.sleep(Duration::from_secs(2)).await;
     let actions = sb.recorded_actions()?;
     assert!(actions.iter().any(|action| action.name == "sleep"));
     Ok(())

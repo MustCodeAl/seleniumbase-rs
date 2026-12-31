@@ -202,16 +202,15 @@ impl BrowserSession {
         self.set_window_rect(0, 0, width, height).await
     }
 
-    /// Returns the current window size as `(width, height)`.
+    /// Returns the current window size in pixels.
     ///
     /// # Errors
     ///
     /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
     /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the window geometry fails.
-    pub async fn window_size(&self) -> Result<(u32, u32), SeleniumBaseError> {
-        let (_, _, width, height) = self.window_rect().await?;
-        Ok((width as u32, height as u32))
+    pub async fn window_size(&self) -> Result<crate::base::options::WindowSize, SeleniumBaseError> {
+        Ok(self.window_rect().await?.size())
     }
 
     /// Switches to the window/tab identified by `handle`.

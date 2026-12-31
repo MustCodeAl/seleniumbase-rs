@@ -9,13 +9,13 @@
 //!   locator matches more than one element, unless narrowed with
 //!   [`first`](PlaywrightLocator::first), [`last`](PlaywrightLocator::last),
 //!   [`nth`](PlaywrightLocator::nth), or opted out via
-//!   [`strict`](PlaywrightLocator::strict).
+//!   [`non_strict`](PlaywrightLocator::non_strict).
 //! * **Auto-waiting actionability:** every action retries with fast exponential
 //!   backoff until the element is attached, visible, enabled, unobstructed
 //!   (`elementFromPoint` hit-test), and (for [`fill`](PlaywrightLocator::fill))
 //!   editable, or until its timeout elapses.
 //! * **Trusted CDP input:** [`click`](PlaywrightLocator::click) and
-//!   [`dblclick`](PlaywrightLocator::dblclick) dispatch real CDP pointer events
+//!   [`double_click`](PlaywrightLocator::double_click) dispatch real CDP pointer events
 //!   via [`Page::mouse`], pipelining move, press, and release into a single
 //!   ordered flush.
 
@@ -23,7 +23,7 @@ use std::fmt;
 use std::time::Duration;
 
 use seleniumbase_rs::json::{Value, to_string};
-use seleniumbase_rs::sb_cdp::{Page, Point};
+use seleniumbase_rs::sb_cdp::{Page, Point, State};
 use seleniumbase_rs::tokio;
 use seleniumbase_rs::{ErrorKind, SeleniumBaseError};
 
@@ -49,6 +49,17 @@ impl WaitForState {
             Self::Detached => "detached",
             Self::Visible => "visible",
             Self::Hidden => "hidden",
+        }
+    }
+}
+
+impl From<State> for WaitForState {
+    fn from(state: State) -> Self {
+        match state {
+            State::Present => Self::Attached,
+            State::Absent => Self::Detached,
+            State::Visible => Self::Visible,
+            State::Hidden | _ => Self::Hidden,
         }
     }
 }
@@ -428,11 +439,21 @@ impl PlaywrightLocator {
         next
     }
 
-    /// Enables or disables Playwright strict mode (enabled by default).
+    /// Enables Playwright strict mode (enabled by default), failing when more than one element
+    /// matches.
     #[must_use]
-    pub fn strict(&self, enabled: bool) -> Self {
+    pub fn strict(&self) -> Self {
         let mut next = self.clone();
-        next.strict = enabled;
+        next.strict = true;
+        next
+    }
+
+    /// Disables Playwright strict mode so the first matching element is acted on when multiple
+    /// elements match.
+    #[must_use]
+    pub fn non_strict(&self) -> Self {
+        let mut next = self.clone();
+        next.strict = false;
         next
     }
 
@@ -606,8 +627,8 @@ impl PlaywrightLocator {
     /// # Errors
     ///
     /// As [`click`](Self::click).
-    pub async fn dblclick(&self) -> Result<(), SeleniumBaseError> {
-        let center = self.wait_actionable_center("dblclick").await?;
+    pub async fn double_click(&self) -> Result<(), SeleniumBaseError> {
+        let center = self.wait_actionable_center("double_click").await?;
         self.page.mouse().double_click(center).await
     }
 
@@ -631,8 +652,8 @@ impl PlaywrightLocator {
     ///
     /// Returns [`ErrorKind::Playwright`] on a strict-mode violation or if the
     /// element is not editable, or [`ErrorKind::WaitTimeout`] on timeout.
-    pub async fn fill(&self, value: &str) -> Result<(), SeleniumBaseError> {
-        let encoded_value = encode_json(value)?;
+    pub async fn fill(&self, value: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
+        let encoded_value = encode_json(value.as_ref())?;
         let expr = if let LocatorQuery::Selector(sel) = &self.query
             && is_plain_css(sel)
             && self.nth.is_none()
@@ -721,8 +742,8 @@ impl PlaywrightLocator {
     ///
     /// Returns [`ErrorKind::Playwright`] on a strict-mode violation, or
     /// [`ErrorKind::WaitTimeout`] if `state` is not reached before timeout.
-    pub async fn wait_for(&self, state: WaitForState) -> Result<(), SeleniumBaseError> {
-        let target = state.as_js();
+    pub async fn wait_for(&self, state: impl Into<WaitForState>) -> Result<(), SeleniumBaseError> {
+        let target = state.into().as_js();
         let expr = self.build_picker_expr(&format!(
             "const target = '{target}'; \
              if (picked.status === 'strict') return picked; \

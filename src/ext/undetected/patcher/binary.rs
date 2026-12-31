@@ -860,7 +860,8 @@ pub fn patch_chromedriver<P: AsRef<Path>>(path: P) -> Result<(), SeleniumBaseErr
 pub fn engine_spoofing_args() -> Vec<String> {
     vec![
         "--disable-blink-features=AutomationControlled".to_owned(),
-        "--disable-features=IsolateOrigins,site-per-process,PrivacySandboxSettings4,InterestFeedContentSuggestions,FedCm,WebRtcHideLocalIpsWithMdns".to_owned(),
+        "--disable-features=IsolateOrigins,site-per-process,InterestFeedContentSuggestions,FedCm"
+            .to_owned(),
         "--disable-component-extensions-with-background-pages".to_owned(),
         "--disable-background-networking".to_owned(),
         "--disable-background-timer-throttling".to_owned(),

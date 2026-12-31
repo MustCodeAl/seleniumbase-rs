@@ -15,7 +15,7 @@ Tested against local captures and servers, not against live services. No guarant
 
 <Visibility for="agents">
 
-Summary for AI exports: 14 browser/OS pairs are measured in `src/network/spec/measured/` (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) and every other pair is refused with `NotMeasured`. The handshake has known gaps against Chrome (`trust_anchors`, the ML-DSA signature algorithms and a GREASE signature algorithm), HTTP/3 exists only through an experimental helper program, and nothing was checked against a live bot-protection service. Follow each site's terms and the law where you are.
+Summary for AI exports: `seleniumbase-rs-stealth` v0.20.0 measures 14 browser/OS pairs in `src/network/spec/measured/` (Chrome macOS/Windows/Linux/Android, Edge Windows/Android, Brave Windows/Android, Opera Windows/Android, Firefox 157 Windows / 156 Android, Safari 26 macOS/iOS) and refuses unmeasured pairs with `NotMeasured`. The BoringSSL handshake has known gaps against Chrome (`trust_anchors`, ML-DSA signature algorithms, and a GREASE signature algorithm). Unified HTTP/1.1, HTTP/2, and HTTP/3 transport runs inside `WireClient` behind `features = ["network"]` under `Http3Policy` (`Auto` default, `Prefer`, `Force`, `Disabled`), `MitmProxy` supports optional QUIC/HTTP/3 MITM via `QuicMitmPolicy` (`Auto` default, `Required`, `Disabled`), and both `HttpSession` and `MitmProxy` enforce SSRF-safe `NetworkAccess::PublicOnly` by default. Nothing was checked against a live bot-protection service. Follow each site's terms and the law where you are.
 
 </Visibility>
 
@@ -38,10 +38,9 @@ State these plainly to yourself before you build on any of this.
   single user-agent version; wire-level `HttpSession`, `MitmProxy`, and
   `HybridSession` still require alignment with a measured profile until you
   re-measure.
-- **Known gaps between Chrome's handshake and ours.** The pinned BoringSSL and
-  wreq cannot send three things Chrome 155 sends:
-  - `TrustAnchorsExtension`: the `trust_anchors` extension (`0xCA34`). It needs a
-    newer `btls` and `wreq` than the exact pins. Our JA4 therefore differs from
+- **Known gaps between Chrome's handshake and ours.** The pinned BoringSSL build cannot send three things Chrome 155 sends:
+  - `TrustAnchorsExtension`: the `trust_anchors` extension (`0xCA34`). It requires
+    upstream BoringSSL support beyond the pinned build. Our JA4 therefore differs from
     Chrome's in the extension count and the `c` hash.
   - `MlDsaSignatureAlgorithms`: the ML-DSA signature schemes (`0x0904` to
     `0x0906`) are missing from our signature algorithms, which changes the `c`
@@ -59,7 +58,7 @@ State these plainly to yourself before you build on any of this.
   apply to them. Behind the `MitmProxy` the origin sees our handshake, gaps
   included, and not Chrome's own, which `CdpSession` leaves with unchanged.
   That is the price of one wire identity in both modes of a `HybridSession`.
-- **Optional HTTP/3 via `sbrs-h3d` (`Http3Mode`).** `wreq` speaks HTTP/1.1 and HTTP/2 only, and Chromium launches behind `MitmProxy` disable QUIC (`--disable-quic`) so browser traffic does not bypass the proxy. Enable `features = ["http3"]` and install `sbrs-h3d` (`h3d/`) to use `Http3Client`/`Http3Pool` directly (with `socks5://` or `connect-udp://` proxies) or configure `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, `StrictHttp3`) with `http3_cooldown` on `HttpSessionOptions` and `MitmOptions` (upstream leg): see [HTTP/3](/stealth/advanced/network/http3).
+- **Unified HTTP/3 (`Http3Policy`) and QUIC MITM (`QuicMitmPolicy`).** Behind `features = ["network"]`, `WireClient`, `HttpSession`, `MitmProxy`, and `StealthSession` negotiate HTTP/3 automatically under `Http3Policy::Auto` (with negative failure cooldowns via `HttpSessionOptions::http3_cooldown`, default 300s) and fall back to HTTP/2 when UDP is blocked. `MitmProxy` binds an optional loopback UDP QUIC MITM listener under `QuicMitmPolicy::Auto`; when QUIC MITM is inactive or `QuicMitmPolicy::Disabled`, Chromium launches receive `--disable-quic` so traffic cannot bypass the proxy: see [Unified HTTP/3 and QUIC](/stealth/advanced/network/http3).
 - **WebSocket passes the `MitmProxy` as `wss://` and `ws://`** (the latter in
   plain text, so with no hello to impersonate); every other upgrade is refused.
   It needs the proxy's credentials in Chrome first: `configure_launch` loads the
@@ -73,8 +72,12 @@ State these plainly to yourself before you build on any of this.
   `HttpSession::from_page` and `HybridSession` launch it headless on macOS with
   Chrome 155; none drives them headed. The measured tables were captured from a
   headed Chrome, and headless and headed Chrome differ.
-- **`HttpSession` follows redirects where they point,** a private address
-  included. Filter the URLs before the session sees them if they are not yours.
+- **SSRF-safe `NetworkAccess::PublicOnly` by default.** Both `HttpSessionOptions::network_access`
+  and `MitmOptions::network_access` default to `NetworkAccess::PublicOnly`, refusing
+  connections and redirects targeting `localhost`, loopback, RFC 1918 private ranges,
+  link-local, CGNAT, multicast, and cloud-metadata IPs. For localhost tests or private
+  staging hosts, opt in explicitly with `NetworkAccess::AllowPrivate` or
+  `NetworkAccess::AllowList(hosts)`.
 - **Tested against local captures and servers, not against live services.** The
   wire layer is tested against committed captures and, in tests marked
   `#[ignore]`, against a local Chrome. The `CdpSession` flows are tested with
@@ -114,7 +117,7 @@ State these plainly to yourself before you build on any of this.
 
 <Accordion title="`UnsupportedExtension`, `UnsupportedSigalg`, `UnsupportedSetting`" icon="ban">
 
-**Likely cause.** The input asks for something BoringSSL or wreq cannot send.
+**Likely cause.** The input asks for something BoringSSL or the HTTP/2 stack cannot emit.
 
 **Fix.** Remove it. The error names the id.
 

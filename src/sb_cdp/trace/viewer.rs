@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn json_for_a_script_element_has_no_markup_characters() {
-        let json = script_json(&hostile()).unwrap();
+        let json = script_json(&hostile()).expect("script json should succeed");
 
         for forbidden in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
             assert!(!json.contains(forbidden), "{forbidden:?} in {json}");
@@ -171,9 +171,12 @@ mod tests {
     fn the_escaped_json_reads_back_as_the_same_value() {
         let data = hostile();
 
-        let json = script_json(&data).unwrap();
+        let json = script_json(&data).expect("script json should succeed");
 
-        assert_eq!(serde_json::from_str::<Value>(&json).unwrap(), data);
+        assert_eq!(
+            serde_json::from_str::<Value>(&json).expect("parse JSON string"),
+            data
+        );
     }
 
     #[test]
@@ -181,11 +184,12 @@ mod tests {
         let bytes: Vec<u8> = (0..=255).collect();
         for len in [0, 1, 2, 3, 4, 100, 255] {
             let text = base64::engine::general_purpose::STANDARD.encode(&bytes[..len]);
-            let json = script_json(&Value::String(text)).unwrap();
+            let json = script_json(&Value::String(text)).expect("script json should succeed");
             assert_eq!(screenshot_len(len), json.len(), "{len} bytes");
         }
         let html = "<p class=\"a\">x & y</p>\n\u{2028}é\\";
-        let json = script_json(&Value::String(html.to_owned())).unwrap();
+        let json =
+            script_json(&Value::String(html.to_owned())).expect("script json should succeed");
         assert_eq!(text_len(html), json.len());
         // Markup grows a lot: `<` and `>` become six bytes each.
         assert!(text_len(html) > html.len() + 10);
@@ -193,7 +197,7 @@ mod tests {
 
     #[test]
     fn a_hostile_console_line_and_selector_cannot_open_a_script() {
-        let html = render(&hostile()).unwrap();
+        let html = render(&hostile()).expect("render page");
 
         // The data element and the viewer script, and no other.
         assert_eq!(count(&html, "<script"), 2, "{html}");
@@ -207,25 +211,34 @@ mod tests {
 
     #[test]
     fn the_data_element_comes_before_the_viewer_script_and_holds_the_data() {
-        let html = render(&hostile()).unwrap();
+        let html = render(&hostile()).expect("render page");
 
-        let data_at = html.find("id=\"trace-data\"").unwrap();
-        let script_at = html.rfind("<script>").unwrap();
+        let data_at = html
+            .find("id=\"trace-data\"")
+            .expect("matching item should exist");
+        let script_at = html.rfind("<script>").expect("rfind should succeed");
         assert!(data_at < script_at);
-        let start = html[data_at..].find('>').unwrap() + data_at + 1;
-        let end = html[start..].find("</script>").unwrap() + start;
+        let start = html[data_at..]
+            .find('>')
+            .expect("matching item should exist")
+            + data_at
+            + 1;
+        let end = html[start..]
+            .find("</script>")
+            .expect("matching item should exist")
+            + start;
         assert_eq!(
-            serde_json::from_str::<Value>(&html[start..end]).unwrap(),
+            serde_json::from_str::<Value>(&html[start..end]).expect("parse JSON string"),
             hostile()
         );
     }
 
     #[test]
     fn the_policy_names_the_hash_of_the_script_in_the_file() {
-        let html = render(&json!({})).unwrap();
+        let html = render(&json!({})).expect("render page");
 
-        let open = html.rfind("<script>").unwrap() + "<script>".len();
-        let close = html.rfind("</script>").unwrap();
+        let open = html.rfind("<script>").expect("rfind should succeed") + "<script>".len();
+        let close = html.rfind("</script>").expect("rfind should succeed");
         let hash = base64::engine::general_purpose::STANDARD
             .encode(digest(&SHA256, &html.as_bytes()[open..close]).as_ref());
         assert!(
@@ -258,7 +271,7 @@ mod tests {
 
     #[test]
     fn the_file_refers_to_nothing_outside_itself() {
-        let html = render(&json!({ "actions": [] })).unwrap();
+        let html = render(&json!({ "actions": [] })).expect("render page");
 
         for external in [
             "http://", "https://", "//cdn", "<link", "@import", "url(", "src=\"", "href=",
@@ -321,8 +334,10 @@ mod tests {
         // (empty) before that. No sandbox token is ever added.
         assert_eq!(code.matches("srcdoc").count(), 1);
         assert_eq!(code.matches("el('iframe'").count(), 1);
-        let sandbox = code.find("setAttribute('sandbox', '')").unwrap();
-        assert!(sandbox < code.find("srcdoc").unwrap());
+        let sandbox = code
+            .find("setAttribute('sandbox', '')")
+            .expect("matching item should exist");
+        assert!(sandbox < code.find("srcdoc").expect("matching item should exist"));
         assert!(!code.contains("allow-"));
         assert!(!code.contains("sandbox = "));
         assert!(!code.contains("sandbox.add"));

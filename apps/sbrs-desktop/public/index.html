@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>SeleniumBase Commander</title>
     <link rel="stylesheet" href="styles.css" />
-    <script type="module" src="main.js"></script>
+    <script type="module" src="app.js"></script>
   </head>
   <body>
     <a href="#maincontent" class="skip-link">Skip to main content</a>
@@ -43,6 +43,9 @@
         </button>
         <button type="button" role="tab" id="tab-recorder" aria-selected="false" data-panel="panel-recorder">
           Recorder &amp; Logs
+        </button>
+        <button type="button" role="tab" id="tab-studio" aria-selected="false" data-panel="panel-studio">
+          Script Studio
         </button>
       </div>
     </div>
@@ -250,6 +253,170 @@
               <pre id="log-page-source" class="console-box small" hidden></pre>
             </div>
           </section>
+        </div>
+      </div>
+
+      <!-- TAB 5: SCRIPT STUDIO -->
+      <div id="panel-studio" role="tabpanel" aria-labelledby="tab-studio" hidden="until-found">
+        <div id="studio-shell" class="panel-inner studio-shell" data-active-mode="ts">
+          <div id="studio-error" class="banner" role="alert" hidden></div>
+
+          <section class="pane studio-toolbar" aria-label="Script Studio mode and browser options">
+            <div id="studio-mode-tablist" class="mode-tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Script Studio mode">
+              <button type="button" role="tab" id="studio-tab-ts" aria-selected="true" focusgroupstart data-mode="ts" data-mode-panel="studio-panel-ts">
+                TypeScript / JS
+              </button>
+              <button type="button" role="tab" id="studio-tab-steps" aria-selected="false" tabindex="-1" data-mode="steps" data-mode-panel="studio-panel-steps">
+                Step Replay
+              </button>
+            </div>
+
+            <div class="studio-options">
+              <label class="check-chip"><input type="checkbox" id="studio-headless" /> Headless</label>
+              <div class="studio-inline-field">
+                <label for="studio-browser">Browser</label>
+                <select id="studio-browser">
+                  <option value="">Default</option>
+                  <option value="chrome">chrome</option>
+                  <option value="chromium">chromium</option>
+                  <option value="edge">edge</option>
+                  <option value="firefox">firefox</option>
+                  <option value="brave">brave</option>
+                  <option value="safari">safari</option>
+                </select>
+              </div>
+              <div class="studio-inline-field">
+                <label for="studio-timeout">Timeout (s)</label>
+                <input id="studio-timeout" type="number" min="5" max="3600" step="5" value="120" class="font-mono studio-timeout-input" />
+              </div>
+            </div>
+          </section>
+
+          <div class="studio-workspace">
+            <div class="studio-mode-stage">
+              <div id="studio-panel-ts" role="tabpanel" aria-labelledby="studio-tab-ts">
+                <div class="studio-mode-stack">
+                  <section class="pane" aria-labelledby="studio-ts-heading">
+                    <div class="pane-head">
+                      <div>
+                        <h2 id="studio-ts-heading">TypeScript / JS Script</h2>
+                        <p class="muted">Tab indents 2 spaces, Escape then Tab leaves editor, Ctrl/Cmd+Enter runs.</p>
+                      </div>
+                      <div class="btn-group">
+                        <button id="studio-ts-run-btn" type="button" class="btn-primary">Run Script</button>
+                        <button id="studio-ts-stop-btn" type="button" class="btn-danger" disabled>Stop</button>
+                      </div>
+                    </div>
+
+                    <label for="studio-ts-editor" class="visually-hidden">TypeScript or JavaScript automation script</label>
+                    <textarea id="studio-ts-editor" class="code-editor studio-editor font-mono" rows="16" spellcheck="false" autocomplete="off"></textarea>
+
+                    <details class="api-ref">
+                      <summary><code>sbrs</code> API Quick Reference</summary>
+                      <dl class="api-ref-list">
+                        <div><dt><code>sbrs.open(url)</code></dt><dd>Navigate to URL (launches browser lazily on first call).</dd></div>
+                        <div><dt><code>sbrs.click(selector)</code></dt><dd>Click the first element matching a CSS or XPath selector.</dd></div>
+                        <div><dt><code>sbrs.type(selector, text)</code></dt><dd>Clear and type text into an editable input.</dd></div>
+                        <div><dt><code>sbrs.waitFor(selector, timeoutMs?)</code></dt><dd>Wait until the element is visible (default 10,000 ms).</dd></div>
+                        <div><dt><code>sbrs.text(selector)</code></dt><dd>Read visible text from the matching element.</dd></div>
+                        <div><dt><code>sbrs.title()</code> / <code>sbrs.url()</code></dt><dd>Return current document title or page URL.</dd></div>
+                        <div><dt><code>sbrs.eval(expression)</code></dt><dd>Evaluate a JavaScript expression inside the page.</dd></div>
+                        <div><dt><code>sbrs.screenshot(filename?)</code></dt><dd>Capture a screenshot and return its saved file path.</dd></div>
+                        <div><dt><code>sbrs.assertText(expected, selector?)</code></dt><dd>Assert page or element text contains the expected substring.</dd></div>
+                        <div><dt><code>sbrs.sleep(ms)</code></dt><dd>Pause script execution asynchronously for milliseconds.</dd></div>
+                      </dl>
+                    </details>
+                  </section>
+                </div>
+              </div>
+
+              <div id="studio-panel-steps" role="tabpanel" aria-labelledby="studio-tab-steps" hidden="until-found">
+                <div class="studio-mode-stack">
+                  <section class="pane" aria-labelledby="studio-import-heading">
+                    <div class="pane-head">
+                      <div>
+                        <h2 id="studio-import-heading">Import &amp; Parse Steps</h2>
+                        <p id="studio-detected-format" class="muted">Paste Recorder JSON, .side, Playwright, or Python SeleniumBase code.</p>
+                      </div>
+                      <div class="btn-group">
+                        <label for="studio-source-format" class="visually-hidden">Source format</label>
+                        <select id="studio-source-format" class="studio-format-select">
+                          <option value="auto">Auto</option>
+                          <option value="puppeteer">Recorder JSON</option>
+                          <option value="selenium-ide">Selenium IDE (.side)</option>
+                          <option value="playwright">Playwright</option>
+                          <option value="python-sb">Python SeleniumBase</option>
+                        </select>
+                        <button id="studio-parse-btn" type="button" class="btn-secondary">Parse &amp; Preview Steps</button>
+                      </div>
+                    </div>
+                    <label for="studio-source-input" class="visually-hidden">Script or recording source to parse</label>
+                    <textarea id="studio-source-input" class="code-editor studio-source-input font-mono" rows="7" spellcheck="false" placeholder="Paste Recorder JSON, .side JSON, Playwright TS/JS, or Python SeleniumBase source..."></textarea>
+                    <ul id="studio-parse-warnings" class="warn-list" aria-label="Parser warnings" hidden></ul>
+                  </section>
+
+                  <section class="pane" aria-labelledby="studio-steps-heading">
+                    <div class="pane-head">
+                      <div>
+                        <h2 id="studio-steps-heading">Step Replay Table</h2>
+                        <p id="studio-steps-meta" class="muted">0 steps loaded</p>
+                      </div>
+                      <div class="btn-group">
+                        <button id="studio-steps-run-btn" type="button" class="btn-primary" disabled>Run Steps</button>
+                        <button id="studio-steps-stop-btn" type="button" class="btn-danger" disabled>Stop</button>
+                      </div>
+                    </div>
+                    <p id="studio-steps-loading" class="state-note" role="status" hidden>Parsing source into canonical steps...</p>
+                    <p id="studio-steps-empty" class="empty-note">No steps parsed yet. Paste a script above and click Parse &amp; Preview Steps.</p>
+                    <div id="studio-steps-wrap" class="table-wrapper" tabindex="0" role="region" aria-labelledby="studio-steps-heading" hidden>
+                      <table class="steps-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">#</th>
+                            <th scope="col">Action</th>
+                            <th scope="col">Target / Selector</th>
+                            <th scope="col">Value</th>
+                            <th scope="col">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody id="studio-steps-body"></tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section class="pane" aria-labelledby="studio-export-heading">
+                    <div class="pane-head">
+                      <div>
+                        <h2 id="studio-export-heading">Export to Rust</h2>
+                        <p id="studio-export-target" class="muted">No export generated yet</p>
+                      </div>
+                      <div class="btn-group">
+                        <button id="studio-export-basecase-btn" type="button" class="btn-secondary" disabled>Export BaseCase</button>
+                        <button id="studio-export-cdp-btn" type="button" class="btn-secondary" disabled>Export sb_cdp</button>
+                        <button id="studio-copy-export-btn" type="button" class="btn-ghost" disabled>Copy Rust</button>
+                      </div>
+                    </div>
+                    <p id="studio-copy-status" class="muted" aria-live="polite"></p>
+                    <p id="studio-export-empty" class="empty-note">Parse steps above, then pick BaseCase or sb_cdp to generate Rust test code.</p>
+                    <pre id="studio-export-code" class="console-box small" hidden></pre>
+                  </section>
+                </div>
+              </div>
+            </div>
+
+            <section class="pane studio-console-pane" aria-labelledby="studio-console-heading">
+              <div class="pane-head">
+                <div class="studio-console-title">
+                  <h2 id="studio-console-heading">Live Console Output</h2>
+                  <span id="studio-console-status" class="status-badge" aria-live="polite">Idle</span>
+                </div>
+                <button id="studio-console-clear-btn" type="button" class="btn-ghost" disabled>Clear</button>
+              </div>
+              <p id="studio-console-empty" class="empty-note">No log entries yet. Run a script or replay parsed steps to stream output here.</p>
+              <p id="studio-console-running" class="state-note" role="status" hidden>Waiting for browser output...</p>
+              <div id="studio-console-log" class="console-box studio-console-box" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+            </section>
+          </div>
         </div>
       </div>
     </main>

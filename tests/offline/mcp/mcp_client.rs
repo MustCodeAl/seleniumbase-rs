@@ -58,7 +58,7 @@ fn object(value: &Value) -> Map<String, Value> {
 #[test_log::test(tokio::test)]
 async fn the_handshake_tells_what_the_server_offers() {
     let tools_only = connect(host_with(vec![])).await;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let browser = connect(cdp::host(Settings::new(dir.path()))).await;
 
     let plain = tools_only.server_info();
@@ -174,13 +174,15 @@ async fn progress_reaches_the_callback_of_the_call() {
         .call(
             "slow",
             Map::new(),
-            Some(Box::new(move |report| sink.lock().unwrap().push(report))),
+            Some(Box::new(move |report| {
+                sink.lock().expect("acquire mutex lock").push(report)
+            })),
         )
         .await
         .expect("the call works");
 
     assert_eq!(outcome.text, "done");
-    let seen = seen.lock().unwrap();
+    let seen = seen.lock().expect("acquire mutex lock");
     let messages: Vec<_> = seen
         .iter()
         .map(|report| report.message.as_deref())
@@ -254,7 +256,7 @@ async fn a_call_that_takes_too_long_is_a_timeout() {
 
 #[test_log::test(tokio::test)]
 async fn resources_are_listed_and_read() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let client = connect(cdp::host(Settings::new(dir.path()))).await;
 
     let listed = client.list_resources().await.expect("resources/list works");
@@ -272,14 +274,15 @@ async fn resources_are_listed_and_read() {
     let template = listed.iter().find(|r| r.template).expect("a template");
     assert_eq!(template.uri, "sbrs://output/{+path}");
     assert_eq!(journal.len(), 1);
-    let body: Value = serde_json::from_str(journal[0].text.as_deref().expect("text")).unwrap();
+    let body: Value =
+        serde_json::from_str(journal[0].text.as_deref().expect("text")).expect("parse JSON string");
     assert!(body["calls"].is_array(), "{body}");
     assert_eq!(journal[0].blob, None);
 }
 
 #[test_log::test(tokio::test)]
 async fn a_resource_the_server_refuses_or_does_not_know_is_the_callers_mistake() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let client = connect(cdp::host(Settings::new(dir.path()))).await;
 
     let refused = client
@@ -297,7 +300,7 @@ async fn a_resource_the_server_refuses_or_does_not_know_is_the_callers_mistake()
 
 #[test_log::test(tokio::test)]
 async fn prompts_are_listed_and_rendered() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let client = connect(cdp::host(Settings::new(dir.path()))).await;
 
     let prompts = client.list_prompts().await.expect("prompts/list works");

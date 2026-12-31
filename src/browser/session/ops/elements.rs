@@ -352,7 +352,7 @@ impl BrowserSession {
     /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver), or
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if reading the property fails.
     pub async fn property(
-        &mut self,
+        &self,
         selector: impl Into<Selector>,
         property_name: &str,
     ) -> Result<Option<String>, SeleniumBaseError> {

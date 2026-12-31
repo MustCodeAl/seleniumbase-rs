@@ -129,9 +129,9 @@ impl PlaywrightLocator {
     /// # Errors
     ///
     /// Returns [`SeleniumBaseError`] if the element is not actionable or typing fails.
-    pub async fn type_text(&self, text: &str) -> Result<(), SeleniumBaseError> {
+    pub async fn type_text(&self, text: impl AsRef<str>) -> Result<(), SeleniumBaseError> {
         self.focus_actionable("type_text").await?;
-        self.page_handle().keyboard().type_text(text).await
+        self.page_handle().keyboard().type_text(text.as_ref()).await
     }
 
     /// Waits for the located element to be actionable and moves DOM focus to it.
@@ -337,14 +337,20 @@ mod tests {
             json!({ "result": { "value": { "status": "ok", "already": false, "x": 10.0, "y": 20.0 } } }),
         );
         mock.reply("Input.dispatchMouseEvent", json!({}));
-        pw.locator("#agree").check().await.unwrap();
+        pw.locator("#agree")
+            .check()
+            .await
+            .expect("plugin compatibility check should succeed");
         assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 3);
 
         mock.reply(
             "Runtime.evaluate",
             json!({ "result": { "value": { "status": "ok", "already": true } } }),
         );
-        pw.locator("#agree").uncheck().await.unwrap();
+        pw.locator("#agree")
+            .uncheck()
+            .await
+            .expect("uncheck should succeed");
         assert_eq!(mock.calls_to("Input.dispatchMouseEvent").len(), 3);
 
         mock.reply(
@@ -355,7 +361,7 @@ mod tests {
             .locator("#country")
             .select_option(SelectBy::Value("us"))
             .await
-            .unwrap();
+            .expect("select option should succeed");
         assert_eq!(selected, vec!["us".to_owned()]);
 
         mock.reply(
@@ -363,8 +369,14 @@ mod tests {
             json!({ "result": { "value": { "status": "ok" } } }),
         );
         mock.reply("Input.dispatchKeyEvent", json!({}));
-        pw.locator("#search").press(Key::Enter).await.unwrap();
-        pw.locator("#search").type_text("hi").await.unwrap();
+        pw.locator("#search")
+            .press(Key::Enter)
+            .await
+            .expect("press should succeed");
+        pw.locator("#search")
+            .type_text("hi")
+            .await
+            .expect("type text should succeed");
         assert!(!mock.calls_to("Input.dispatchKeyEvent").is_empty());
     }
 
@@ -383,28 +395,49 @@ mod tests {
             pw.by_alt_text("Logo", TextMatch::Exact)
                 .is_hidden()
                 .await
-                .unwrap()
+                .expect("is hidden should succeed")
         );
         assert!(
             pw.by_title("Tip", TextMatch::Substring)
                 .is_checked()
                 .await
-                .unwrap()
+                .expect("is checked should succeed")
         );
-        assert!(pw.locator("#btn").is_disabled().await.unwrap());
-        assert!(!pw.locator("#btn").is_enabled().await.unwrap());
-        assert!(pw.locator("#input").is_editable().await.unwrap());
+        assert!(
+            pw.locator("#btn")
+                .is_disabled()
+                .await
+                .expect("is disabled should succeed")
+        );
+        assert!(
+            !pw.locator("#btn")
+                .is_enabled()
+                .await
+                .expect("is enabled should succeed")
+        );
+        assert!(
+            pw.locator("#input")
+                .is_editable()
+                .await
+                .expect("is editable should succeed")
+        );
 
         mock.reply(
             "Runtime.evaluate",
             json!({ "result": { "value": ["One", "Two"] } }),
         );
         assert_eq!(
-            pw.locator("li").all_inner_texts().await.unwrap(),
+            pw.locator("li")
+                .all_inner_texts()
+                .await
+                .expect("all inner texts should succeed"),
             vec!["One".to_owned(), "Two".to_owned()]
         );
         assert_eq!(
-            pw.locator("li").all_text_contents().await.unwrap(),
+            pw.locator("li")
+                .all_text_contents()
+                .await
+                .expect("all text contents should succeed"),
             vec!["One".to_owned(), "Two".to_owned()]
         );
 
@@ -419,7 +452,12 @@ mod tests {
                 }
             }),
         );
-        let bbox = pw.locator("#card").bounding_box().await.unwrap().unwrap();
+        let bbox = pw
+            .locator("#card")
+            .bounding_box()
+            .await
+            .expect("bounding box should succeed")
+            .expect("inner value should be present");
         assert_eq!(bbox.x, 12.5);
         assert_eq!(bbox.width, 100.0);
     }

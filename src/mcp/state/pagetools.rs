@@ -1161,8 +1161,14 @@ mod tests {
         );
         assert!(page["links"][0].get("ref_role").is_none());
         assert!(page["links"][1].get("ref").is_none());
-        assert_eq!(table.get("e2").unwrap().selector, "a.docs");
-        assert_eq!(table.get("e2").unwrap().role, "link");
+        assert_eq!(
+            table.get("e2").expect("entry should be present").selector,
+            "a.docs"
+        );
+        assert_eq!(
+            table.get("e2").expect("entry should be present").role,
+            "link"
+        );
     }
 
     #[test]
@@ -1178,7 +1184,8 @@ mod tests {
             let properties = schema["properties"].as_object().expect("properties");
             for required in schema["required"].as_array().expect("required") {
                 assert!(
-                    properties.contains_key(required.as_str().unwrap()),
+                    properties
+                        .contains_key(required.as_str().expect("JSON value should be a string")),
                     "{required} is required but not described"
                 );
             }

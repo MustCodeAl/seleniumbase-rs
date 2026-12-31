@@ -69,7 +69,7 @@ async fn folder_has_match_async(folder: &Path, re: &Regex) -> Result<bool, Selen
     Ok(false)
 }
 
-/// Waits up to `timeout_secs` for a file in `folder` whose name `regex`
+/// Waits up to `timeout` for a file in `folder` whose name `regex`
 /// matches, for a download that is still being written.
 ///
 /// # Errors
@@ -80,17 +80,18 @@ async fn folder_has_match_async(folder: &Path, re: &Regex) -> Result<bool, Selen
 async fn wait_for_downloaded_name(
     folder: &Path,
     regex: &str,
-    timeout_secs: u64,
+    timeout: Duration,
 ) -> Result<(), SeleniumBaseError> {
     let re = regex_or_err(regex)?;
-    poll_until_true(timeout_secs, String::new(), || async {
+    poll_until_true(timeout, String::new(), || async {
         folder_has_match_async(folder, &re).await
     })
     .await
     .map_err(|error| {
         if error.is_wait_timeout() {
+            let shown = format_timeout_short(timeout);
             SeleniumBaseError::assertion_failed(format!(
-                "No downloaded file matched regex '{regex}' after {timeout_secs}s"
+                "No downloaded file matched regex '{regex}' after {shown}"
             ))
         } else {
             error
@@ -154,7 +155,7 @@ impl BaseCase {
     /// compile and [`ErrorKind::AssertionFailed`] if no file matches
     /// when the timeout ends.
     pub async fn assert_downloaded_file_regex(&self, regex: &str) -> Result<(), SeleniumBaseError> {
-        wait_for_downloaded_name(&default_download_dir(), regex, self.default_wait_secs()).await?;
+        wait_for_downloaded_name(&default_download_dir(), regex, self.default_wait()).await?;
         let message = demo::bracketed_message("ASSERT DOWNLOADED FILE REGEX", regex);
         self.demo_assert_success(&message, None).await;
         Ok(())
@@ -201,11 +202,11 @@ mod tests_downloads {
     fn the_data_comes_first_and_the_file_second() {
         // The arguments used to be (file, data), the reverse of Python's, so a
         // call written like Python's looked for a file named after the data.
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("report.csv"), "id,name\n1,Ada\n").unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
+        fs::write(folder.path().join("report.csv"), "id,name\n1,Ada\n").expect("write test file");
 
-        check_downloaded_data(folder.path(), "1,Ada", "report.csv").unwrap();
-        let error = check_downloaded_data(folder.path(), "2,Grace", "report.csv").unwrap_err();
+        check_downloaded_data(folder.path(), "1,Ada", "report.csv").expect("check downloaded data should succeed");
+        let error = check_downloaded_data(folder.path(), "2,Grace", "report.csv").expect_err("check downloaded data should fail");
         assert!(matches!(error.kind(), ErrorKind::AssertionFailed(m)
             if m.contains("2,Grace") && m.contains("report.csv")),
                     "{error:?}");
@@ -213,13 +214,13 @@ mod tests_downloads {
 
     #[test]
     fn a_file_name_may_be_a_str_a_string_or_a_path() {
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("report.csv"), "id,name\n1,Ada\n").unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
+        fs::write(folder.path().join("report.csv"), "id,name\n1,Ada\n").expect("write test file");
 
-        check_downloaded_data(folder.path(), "1,Ada", "report.csv").unwrap();
-        check_downloaded_data(folder.path(), "1,Ada", String::from("report.csv")).unwrap();
-        check_downloaded_data(folder.path(), "1,Ada", Path::new("report.csv")).unwrap();
-        check_downloaded_data(folder.path(), "1,Ada", PathBuf::from("report.csv")).unwrap();
+        check_downloaded_data(folder.path(), "1,Ada", "report.csv").expect("check downloaded data should succeed");
+        check_downloaded_data(folder.path(), "1,Ada", String::from("report.csv")).expect("check downloaded data should succeed");
+        check_downloaded_data(folder.path(), "1,Ada", Path::new("report.csv")).expect("check downloaded data should succeed");
+        check_downloaded_data(folder.path(), "1,Ada", PathBuf::from("report.csv")).expect("check downloaded data should succeed");
         // A path with a directory part is refused, as a string with one always was.
         let error = check_downloaded_data(folder.path(), "1,Ada", Path::new("../report.csv"));
         assert!(matches!(error.as_ref().map_err(SeleniumBaseError::kind), Err(ErrorKind::InvalidConfig (_)) ) , "{error:?}");
@@ -228,54 +229,59 @@ mod tests_downloads {
     #[test]
 
     fn whitespace_at_the_ends_of_the_data_is_ignored() {
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("a.txt"), "hello world").unwrap();
-        check_downloaded_data(folder.path(), "  hello\n", "a.txt").unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
+        fs::write(folder.path().join("a.txt"), "hello world").expect("write test file");
+        check_downloaded_data(folder.path(), "  hello\n", "a.txt").expect("check downloaded data should succeed");
         // What is inside the data still counts.
-        check_downloaded_data(folder.path(), "hello  world", "a.txt").unwrap_err();
+        check_downloaded_data(folder.path(), "hello  world", "a.txt").expect_err("check downloaded data should fail");
     }
 
     #[tokio::test]
     async fn the_regex_wait_sees_a_file_that_arrives_late() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         let arriving = folder.path().join("report-7.csv");
         let writer = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-            fs::write(arriving, "id\n").unwrap();
+            fs::write(arriving, "id\n").expect("write test file");
         });
 
-        wait_for_downloaded_name(folder.path(), r"^report-\d+\.csv$", 5)
+        wait_for_downloaded_name(
+            folder.path(),
+            r"^report-\d+\.csv$",
+            std::time::Duration::from_secs(5),
+        )
             .await
             .expect("the file showed up within the timeout");
-        writer.await.unwrap();
+        writer.await.expect("writer should succeed");
     }
 
     #[tokio::test]
     async fn the_regex_wait_fails_after_the_timeout_and_for_a_bad_regex() {
-        let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join("other.txt"), "x").unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
+        fs::write(folder.path().join("other.txt"), "x").expect("write test file");
 
-        let error = wait_for_downloaded_name(folder.path(), r"^report", 0)
+        let error =
+            wait_for_downloaded_name(folder.path(), r"^report", std::time::Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("wait for downloaded name should fail");
         assert!(matches!(error.kind(), ErrorKind::AssertionFailed(m) if m.contains("report")),
         "{error:?}");
-        let error = wait_for_downloaded_name(folder.path(), "(", 0)
+        let error = wait_for_downloaded_name(folder.path(), "(", std::time::Duration::ZERO)
             .await
-            .unwrap_err();
+            .expect_err("operation should fail");
         assert!(matches!(error.kind(), ErrorKind::InvalidConfig(_)), "{error:?}");
     }
 
     #[test]
     fn a_folder_that_is_not_there_holds_no_match() {
-        let folder = tempfile::tempdir().unwrap();
-        let re = Regex::new(".").unwrap();
-        assert!(!folder_has_match(&folder.path().join("nope"), &re).unwrap());
+        let folder = tempfile::tempdir().expect("create temp directory");
+        let re = Regex::new(".").expect("compile regex");
+        assert!(!folder_has_match(&folder.path().join("nope"), &re).expect("folder has match should succeed"));
     }
 
     #[test]
     fn a_missing_file_or_a_path_instead_of_a_name_is_an_error() {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().expect("create temp directory");
         assert!(matches!(check_downloaded_data(folder.path(), "x", "missing.txt").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::Io(_)) ));
         assert!(matches!(check_downloaded_data(folder.path(), "x", "../a.txt").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidConfig(_)) ));
     }

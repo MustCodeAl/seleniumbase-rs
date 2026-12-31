@@ -11,7 +11,7 @@ async fn test_drag_and_drop(sb: Sb) -> Result<()> {
         sb.assert_element_not_visible("#div1 img#drag1").await?;
         sb.drag_and_drop("#drag1", "#div1").await?;
         sb.assert_element("#div1 img#drag1").await?;
-        sb.sleep(0.8).await;
+        sb.sleep(std::time::Duration::from_secs_f64(0.8)).await;
         Ok(())
     })
     .await
@@ -28,7 +28,7 @@ async fn test_w3schools_drag_and_drop(sb: Sb) -> Result<()> {
         sb.assert_element_not_visible("#div1 img#drag1").await?;
         sb.drag_and_drop("#drag1", "#div1").await?;
         sb.assert_element("#div1 img#drag1").await?;
-        sb.sleep(0.8).await;
+        sb.sleep(std::time::Duration::from_secs_f64(0.8)).await;
         Ok(())
     })
     .await

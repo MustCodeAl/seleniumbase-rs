@@ -383,10 +383,14 @@ mod tests {
         let open = [candidate("A", "http://x/"), candidate("B", "http://x/")];
 
         assert_eq!(
-            pick_page(&open, &hints(Some("B"), Some("http://x/"))).unwrap(),
+            pick_page(&open, &hints(Some("B"), Some("http://x/")))
+                .expect("pick page should succeed"),
             1
         );
-        assert_eq!(pick_page(&open, &hints(Some("A"), None)).unwrap(), 0);
+        assert_eq!(
+            pick_page(&open, &hints(Some("A"), None)).expect("pick page should succeed"),
+            0
+        );
     }
 
     #[test]
@@ -395,11 +399,12 @@ mod tests {
 
         // No id hint, and an id that no page has (a window handle that is not a target id).
         assert_eq!(
-            pick_page(&open, &hints(None, Some("http://y/"))).unwrap(),
+            pick_page(&open, &hints(None, Some("http://y/"))).expect("pick page should succeed"),
             1
         );
         assert_eq!(
-            pick_page(&open, &hints(Some("CDwindow-?"), Some("http://x/"))).unwrap(),
+            pick_page(&open, &hints(Some("CDwindow-?"), Some("http://x/")))
+                .expect("pick page should succeed"),
             0
         );
     }
@@ -412,8 +417,10 @@ mod tests {
             candidate("C", "http://other/"),
         ];
 
-        let text =
-            playwright_text(pick_page(&open, &hints(None, Some("http://same/"))).unwrap_err());
+        let text = playwright_text(
+            pick_page(&open, &hints(None, Some("http://same/")))
+                .expect_err("pick page should fail"),
+        );
 
         assert!(
             text.contains("http://same/") && text.contains("http://other/"),
@@ -425,8 +432,10 @@ mod tests {
     fn no_matching_page_is_refused_naming_the_urls_that_are_open() {
         let open = [candidate("A", "http://x/"), candidate("B", "http://y/")];
 
-        let text =
-            playwright_text(pick_page(&open, &hints(Some("Z"), Some("http://gone/"))).unwrap_err());
+        let text = playwright_text(
+            pick_page(&open, &hints(Some("Z"), Some("http://gone/")))
+                .expect_err("pick page should fail"),
+        );
 
         assert!(
             text.contains("http://x/") && text.contains("http://y/"),
@@ -440,7 +449,9 @@ mod tests {
         let only = [candidate("A", "http://x/")];
 
         assert!(pick_page(&only, &TabHints::default()).is_err());
-        let text = playwright_text(pick_page(&[], &hints(Some("A"), None)).unwrap_err());
+        let text = playwright_text(
+            pick_page(&[], &hints(Some("A"), None)).expect_err("pick page should fail"),
+        );
         assert!(text.contains("no open page"), "{text}");
     }
 

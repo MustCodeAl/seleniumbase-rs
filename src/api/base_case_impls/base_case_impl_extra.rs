@@ -131,14 +131,14 @@ fn default_download_dir() -> PathBuf {
     crate::browser::downloads::downloads_dir()
 }
 
-/// Waits up to `timeout_secs` for the file at `path` to exist.
+/// Waits up to `timeout` for the file at `path` to exist.
 ///
 /// # Errors
 ///
 /// Returns [`ErrorKind::WaitTimeout`] if it is still missing then.
-async fn wait_for_file(path: &Path, timeout_secs: u64) -> Result<(), SeleniumBaseError> {
+async fn wait_for_file(path: &Path, timeout: Duration) -> Result<(), SeleniumBaseError> {
     poll_until_true(
-        timeout_secs,
+        timeout,
         format!("File '{}' was not found", path.display()),
         || async { Ok(tokio::fs::try_exists(path).await?) },
     )
@@ -488,7 +488,7 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::AssertionFailed`] if the attribute
     /// is missing, or the errors of [`is_attribute_present`](Self::is_attribute_present).
-    pub async fn assert_attribute_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_attribute_present(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if !self.is_attribute_present(css, attribute).await? {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -505,7 +505,7 @@ impl BaseCase {
     ///
     /// Returns [`ErrorKind::AssertionFailed`] if the attribute
     /// is present, or the errors of [`is_attribute_present`](Self::is_attribute_present).
-    pub async fn assert_attribute_not_present(&mut self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
+    pub async fn assert_attribute_not_present(&self, selector: impl Into<Selector>, attribute: &str,) -> Result<(), SeleniumBaseError> {
         let css: &Selector = &selector.into();
         if self.is_attribute_present(css, attribute).await? {
             return Err(SeleniumBaseError::assertion_failed(format!(
@@ -523,7 +523,7 @@ impl BaseCase {
     /// Returns [`ErrorKind::AssertionFailed`] if no matching
     /// link is found.
     pub async fn assert_partial_link_text(
-        &mut self,
+        &self,
         text: &str,
     ) -> Result<(), SeleniumBaseError> {
         if self.find_partial_link_text(text).await?.is_none() {
@@ -547,7 +547,7 @@ impl BaseCase {
     /// / [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if reading the URL fails.
     pub async fn assert_url_not_contains(
-        &mut self,
+        &self,
         substring: &str,
     ) -> Result<(), SeleniumBaseError> {
         let url = self.current_url().await?;
@@ -570,7 +570,7 @@ impl BaseCase {
     /// [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if reading the URL fails.
     pub async fn assert_url_matches(
-        &mut self,
+        &self,
         regex: &str,
     ) -> Result<(), SeleniumBaseError> {
         let re = regex::Regex::new(regex)
@@ -591,7 +591,7 @@ impl BaseCase {
     ///
     /// Currently never returns an error; a missing link or lookup failure yields `Ok(None)`.
     pub async fn find_link_text(
-        &mut self,
+        &self,
         text: &str,
     ) -> Result<Option<Element>, SeleniumBaseError> {
         let selector = Selector::link_text(text);
@@ -607,7 +607,7 @@ impl BaseCase {
     ///
     /// Currently never returns an error; a missing link or lookup failure yields `Ok(None)`.
     pub async fn find_partial_link_text(
-        &mut self,
+        &self,
         text: &str,
     ) -> Result<Option<Element>, SeleniumBaseError> {
         let selector = Selector::partial_link_text(text);
@@ -679,7 +679,7 @@ impl BaseCase {
         TextMatch::Exact => format!("Exact text '{text}' was not visible in '{css}'"),
         TextMatch::NonEmpty => format!("Non-empty text was not visible in '{css}'"),
     };
-    poll_until_found(self.default_wait_secs(), what, || {
+    poll_until_found(self.default_wait(), what, || {
         let selector = selector.clone();
         async move {
             let Ok(element) = self.session.find(selector).await else {
@@ -708,7 +708,7 @@ impl BaseCase {
     /// is active, [`ErrorKind::InvalidSelector`] for an invalid
     /// selector, or [`ErrorKind::WebDriver`] /
     /// [`ErrorKind::CdpDriver`] if querying elements fails.
-    pub async fn find_visible_elements(&mut self, selector: impl Into<Selector>) -> Result<Vec<Element>, SeleniumBaseError> {
+    pub async fn find_visible_elements(&self, selector: impl Into<Selector>) -> Result<Vec<Element>, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let selector = shadow_find::checked(css)?;
         let all = self.session.find_all(selector).await?;
@@ -840,14 +840,14 @@ impl BaseCase {
     pub(crate) async fn run_wait_for_attribute(&self, css: &Selector, attribute: &str,
     value: Option<&str>,
     timeout: Option<Duration>,
-    absent: bool,) -> Result<(), SeleniumBaseError> { let seconds = self.wait_secs(timeout);
+    absent: bool,) -> Result<(), SeleniumBaseError> { let wait = self.wait_duration(timeout);
     let with = value.map_or_else(String::new, |value| format!(" with the value '{value}'"));
     let failure = if absent {
         format!("Attribute '{attribute}'{with} was still present on '{css}'")
     } else {
         format!("Attribute '{attribute}'{with} was not present on '{css}'")
     };
-    poll_until_true(seconds, failure, || async {
+    poll_until_true(wait, failure, || async {
         Ok(self.attribute_matches(css, attribute, value).await? != absent)
     })
     .await }
@@ -1019,7 +1019,7 @@ impl BaseCase {
         index: usize,
         timeout: Option<Duration>,
     ) -> Result<(), SeleniumBaseError> {
-        self.await_ready_within(css, Ready::Present, self.wait_secs(timeout))
+        self.await_ready_within(css, Ready::Present, self.wait_duration(timeout))
             .await?;
         self.record_selector("select_option_by_index", css, Some(&index.to_string()));
         let status = self

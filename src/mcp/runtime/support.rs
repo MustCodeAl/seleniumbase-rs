@@ -261,22 +261,29 @@ mod tests {
     #[test]
     fn an_empty_string_counts_as_unset() {
         let a = args(json!({ "url": "", "name": "x" }));
-        assert_eq!(nonempty(&a, "url").unwrap(), None);
-        assert_eq!(nonempty(&a, "name").unwrap(), Some("x"));
-        assert_eq!(nonempty(&a, "absent").unwrap(), None);
+        assert_eq!(nonempty(&a, "url").expect("nonempty should succeed"), None);
+        assert_eq!(
+            nonempty(&a, "name").expect("nonempty should succeed"),
+            Some("x")
+        );
+        assert_eq!(
+            nonempty(&a, "absent").expect("nonempty should succeed"),
+            None
+        );
     }
 
     #[test]
     fn cookie_files_keep_only_their_last_path_part_and_gain_a_txt_extension() {
         let settings = Settings::new("out");
-        let (path, name) = cookie_file(&settings, "../../etc/passwd").unwrap();
+        let (path, name) =
+            cookie_file(&settings, "../../etc/passwd").expect("cookie file should succeed");
         assert_eq!(name, "passwd.txt");
         assert_eq!(
             path,
             Path::new("out").join("saved_cookies").join("passwd.txt")
         );
 
-        let (_, kept) = cookie_file(&settings, "login.txt").unwrap();
+        let (_, kept) = cookie_file(&settings, "login.txt").expect("cookie file should succeed");
         assert_eq!(kept, "login.txt", "an existing .txt is not doubled");
     }
 
@@ -303,12 +310,14 @@ mod tests {
 
     #[tokio::test]
     async fn written_files_get_their_folders_created() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("a").join("b").join("file.txt");
 
-        write_file(dir.path(), &path, b"hello").await.unwrap();
+        write_file(dir.path(), &path, b"hello")
+            .await
+            .expect("write file should succeed");
 
-        assert_eq!(std::fs::read(path).unwrap(), b"hello");
+        assert_eq!(std::fs::read(path).expect("read file bytes"), b"hello");
     }
 
     #[cfg(unix)]
@@ -316,15 +325,17 @@ mod tests {
     async fn write_file_refuses_symlinked_subdirectory_escape() {
         use std::os::unix::fs::symlink;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let out = dir.path().join("out");
         let outside = dir.path().join("outside");
-        std::fs::create_dir_all(&out).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
-        symlink(&outside, out.join("escape")).unwrap();
+        std::fs::create_dir_all(&out).expect("create directory");
+        std::fs::create_dir_all(&outside).expect("create directory");
+        symlink(&outside, out.join("escape")).expect("symlink should succeed");
 
         let target = out.join("escape").join("pwn.txt");
-        let err = write_file(&out, &target, b"owned").await.unwrap_err();
+        let err = write_file(&out, &target, b"owned")
+            .await
+            .expect_err("write file should fail");
         assert!(matches!(err, ToolError::Refused(_)), "{err}");
         assert!(!outside.join("pwn.txt").exists());
     }
@@ -334,18 +345,20 @@ mod tests {
     async fn write_file_refuses_symlinked_target_file_escape() {
         use std::os::unix::fs::symlink;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let out = dir.path().join("out");
         let outside = dir.path().join("outside");
-        std::fs::create_dir_all(&out).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::create_dir_all(&out).expect("create directory");
+        std::fs::create_dir_all(&outside).expect("create directory");
         let victim = outside.join("victim.txt");
-        std::fs::write(&victim, b"keep").unwrap();
+        std::fs::write(&victim, b"keep").expect("write test file");
         let link = out.join("link.txt");
-        symlink(&victim, &link).unwrap();
+        symlink(&victim, &link).expect("symlink should succeed");
 
-        let err = write_file(&out, &link, b"overwrite").await.unwrap_err();
+        let err = write_file(&out, &link, b"overwrite")
+            .await
+            .expect_err("write file should fail");
         assert!(matches!(err, ToolError::Refused(_)), "{err}");
-        assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+        assert_eq!(std::fs::read(&victim).expect("read file bytes"), b"keep");
     }
 }

@@ -25,7 +25,7 @@ a plugin; a build with it reads them and leaves the selection to the program.
 
 <Visibility for="agents">
 
-Summary for AI exports: the 12 official built-in registry plugins (`shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser` with built-in CRX/ZIP/MV3 extension loading, `json-capture`, `proxy-health`, `response-cache`, `tor` from `shield`, `block-resources`, and `imap`; `seleniumbase-rs-plugins` v0.17.0) are turned on by name, with no code. On the command line, `--plugin NAME` and `--plugin-opt NAME.KEY=VALUE` are global options, so they go before the command or after it, and both repeat (`sbrs --plugin shield open https://example.com`); `VALUE` is a TOML value, so `'shield.level="strict"'` is quoted. Other sources are `SB_PLUGINS=shield,block-resources` and `enable = [...]` in the `[plugins]` table of `sbase_config.toml`. Precedence, highest first: the command line, `SB_PLUGINS`, the settings file. In Rust, turn on the feature (`plugin-shield`, `plugin-block-resources`, `plugin-browser`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, aliases `plugin-crx` -> `plugin-browser` and `plugin-tor` -> `plugin-shield`, or `plugins-builtin`) and use `plugins_named` or `plugin_selection`. A wrong name or option stops the run before a browser starts, with exit status 2. `sbrs plugin list` and `sbrs plugin info NAME` show the plugins and what they may do.
+Summary for AI exports: the 13 official built-in registry plugins (`shield`, `fetcher`, `extractor`, `batcher`, `crawler`, `browser` with built-in CRX/ZIP/MV3 extension loading, `json-capture`, `proxy-health`, `renderer`, `response-cache`, `tor` from `shield`, `block-resources`, and `imap`; `seleniumbase-rs-plugins` v0.19.1) are turned on by name, with no code. On the command line, `--plugin NAME` and `--plugin-opt NAME.KEY=VALUE` are global options, so they go before the command or after it, and both repeat (`sbrs --plugin shield open https://example.com`); `VALUE` is a TOML value, so `'shield.level="strict"'` is quoted. Other sources are `SB_PLUGINS=shield,block-resources` and `enable = [...]` in the `[plugins]` table of `sbase_config.toml`. Precedence, highest first: the command line, `SB_PLUGINS`, the settings file. In Rust, turn on the feature (`plugin-shield`, `plugin-block-resources`, `plugin-browser`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-imap`, aliases `plugin-crx` -> `plugin-browser` and `plugin-tor` -> `plugin-shield`, or `plugins-builtin`) and use `plugins_named` or `plugin_selection`. A wrong name or option stops the run before a browser starts, with exit status 2. `sbrs plugin list` and `sbrs plugin info NAME` show the plugins and what they may do.
 
 </Visibility>
 
@@ -34,7 +34,7 @@ Summary for AI exports: the 12 official built-in registry plugins (`shield`, `fe
 | You want | Do |
 |---|---|
 | shield for one `sbrs` command | `sbrs --plugin shield open https://example.com` |
-| The task of a plugin (fetcher, extractor, batcher, crawler, imap) | `sbrs plugin run crawler --input crawl.json` |
+| The task of a plugin (fetcher, extractor, batcher, crawler, renderer, imap) | `sbrs plugin run crawler --input crawl.json` |
 | An option of a plugin on the command line | `--plugin-opt 'shield.level="strict"'` |
 | The plugins and what they may do | `sbrs plugin ls` (or `list`), `sbrs plugin info shield` |
 | Install/manage user plugins | `sbrs plugin install <PATH_OR_URL>`, `search`, `upgrade`, `uninstall`, `enable`, `disable`, `directory` |
@@ -59,6 +59,7 @@ Summary for AI exports: the 12 official built-in registry plugins (`shield`, `fe
 | `plugin-browser` | `plugins`, and the [browser](/plugins/builtin/browser) plugin: containerized persistent browser sessions (cookies, Web Storage, open tabs, TTL expiry, geolocation, IP auto-rotation) plus built-in [Chromium extension loading](/plugins/builtin/crx) |
 | `plugin-json-capture` | `plugins`, and the [json-capture](/plugins/builtin/json-capture) plugin: captures matching JSON API responses, streams to a `Sink`, and supports replay stubbing; pure CDP engine |
 | `plugin-proxy-health` | `plugins`, and the [proxy-health](/plugins/builtin/proxy-health) plugin: tracks per-proxy health, applies exponential cooldowns, and swaps proxies per profile; pure CDP engine |
+| `plugin-renderer` | `plugins`, and the [renderer](/plugins/builtin/renderer) plugin (`seleniumbase-rs-plugins-builtin/renderer`): unified Axum 0.8 HTTP rendering and Prerender.io service and task for HTML, screenshots, PDFs, bot detection, `<meta name="prerender-*">` directives, and TTL caching; Chromium on the pure CDP engine |
 | `plugin-response-cache` | `plugins`, and the [response-cache](/plugins/builtin/response-cache) plugin: persistent disk-backed response cache and URL deduplicator; pure CDP engine |
 | `plugin-imap` | `plugins`, and the [imap](/plugins/community/imap) plugin: a task that waits for a verification mail in a mailbox you own and reads its code or link; read only, and the pure CDP engine only. With `sbrs-mcp` it also gives the `cdp` server the tool `wait_for_email` |
 | `plugin-tor` | Alias for `plugin-shield`: enables [shield](/plugins/builtin/shield) with opt-in [Tor SOCKS5 routing](/plugins/builtin/tor) (`shield.tor = true`) |
@@ -88,7 +89,7 @@ crate with the same revision:
 
 ```sh Terminal
 cargo add --git https://github.com/MustCodeAl/seleniumbase-rs-plugins \
-    --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52 \
+    --rev e520df135d2c763d5f0d9d2af26033b067ae06b1 \
     seleniumbase-rs-plugin-foo
 ```
 
@@ -302,7 +303,7 @@ plugin on. A name that is enabled but not in the build is listed below the table
 
 ```text
 $ sbrs --plugin shield --plugin-opt 'shield.level="strict"' plugin info shield
-shield 0.19.1
+shield 0.20.0
 Turns off browser telemetry, WebRTC address leaks and third-party cookies; keeps no profile (clear_between_tests and sweep_stale_profiles are not active yet)
 
 category      privacy
@@ -390,15 +391,18 @@ status 2 (the status `sbrs` gives every value that does not parse):
 
 ### Builds
 
-`plugins-builtin` is a default feature of `seleniumbase-rs-cli`, as `pdf` and
-`mcp-server` are, and the release workflow builds with it. The package also
-passes `plugins` and every `plugin-*` feature (`plugin-browser` among them)
-through to the library. A build with `--no-default-features` has no plugin
+`seleniumbase-rs-cli` defaults to `default = ["mcp-server", "mcp-client"]` (379
+crates total, down 80 crates from 459) so source installs stay lean. Opt into
+built-in plugins (+45 crates, including `plugin-renderer`) with
+`--features plugins-builtin` (or an individual `plugin-*` feature such as
+`plugin-browser`), and prebuilt release binaries (GitHub Releases, Homebrew,
+`cargo-binstall`) continue shipping with `--features mcp-server,pdf,plugins-builtin`
+out of the box. A build without `plugins` / `plugins-builtin` has no plugin
 support and **fails closed**: `--plugin`, a `[plugins]` table, or `SB_PLUGINS`
 naming a plugin stops a browser command with status 2 and the text
 `rebuild with --features plugins-builtin`; `sbrs plugin list` says there are
 none; `sbrs plugin info` fails. An empty `SB_PLUGINS=` still turns the file's
-plugins off. The Docker image is built without the default features and has no
+plugins off. The Docker image is built without default features and has no
 plugins.
 
 ## In code

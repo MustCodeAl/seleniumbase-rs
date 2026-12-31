@@ -14,7 +14,7 @@ const SBASE: &str = env!("CARGO_BIN_EXE_sbrs");
 /// variables removed. `PATH` is an empty folder, and the home and cache folders are in `dir`.
 fn doctor(dir: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
     let empty = dir.join("empty-path");
-    std::fs::create_dir_all(&empty).unwrap();
+    std::fs::create_dir_all(&empty).expect("create directory");
     let mut command = Command::new(SBASE);
     command
         .arg("doctor")
@@ -52,7 +52,7 @@ fn stderr(output: &Output) -> String {
 
 #[test]
 fn a_browser_that_does_not_exist_fails_the_check_with_its_fix() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let missing = dir.path().join("no-such-chrome");
 
     let output = doctor(dir.path(), &[("SB_CHROME_BIN", &missing)], &[]);
@@ -76,7 +76,7 @@ fn a_browser_that_does_not_exist_fails_the_check_with_its_fix() {
 
 #[test]
 fn warn_only_prints_the_problems_and_exits_with_0() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let missing = dir.path().join("no-such-chrome");
 
     let output = doctor(dir.path(), &[("SB_CHROME_BIN", &missing)], &["--warn-only"]);
@@ -100,16 +100,19 @@ mod with_stand_ins {
     /// An executable script at `path` that prints `version_line`; run once here, so macOS's
     /// first-run check of a new program is over before `sbrs` times it.
     fn stand_in(path: &Path, version_line: &str) -> PathBuf {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, format!("#!/bin/sh\necho '{version_line}'\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        std::fs::write(path, format!("#!/bin/sh\necho '{version_line}'\n"))
+            .expect("write test file");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         let _ = Command::new(path).arg("--version").output();
         path.to_path_buf()
     }
 
     #[test]
     fn a_chromedriver_of_another_version_fails_the_check_with_its_fix() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let chrome = stand_in(&dir.path().join("chrome"), "Google Chrome 130.0.6723.58");
         let driver = stand_in(
             &dir.path().join("drivers/chromedriver"),
@@ -149,7 +152,7 @@ mod with_stand_ins {
 
     #[test]
     fn a_matching_browser_and_chromedriver_exit_with_0() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let chrome = stand_in(&dir.path().join("chrome"), "Google Chrome 130.0.6723.58");
         let driver = stand_in(
             &dir.path().join("drivers/chromedriver"),
@@ -174,7 +177,7 @@ mod with_stand_ins {
 
     #[test]
     fn a_missing_chromedriver_is_only_a_hint() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let chrome = stand_in(&dir.path().join("chrome"), "Google Chrome 130.0.6723.58");
 
         let output = doctor(dir.path(), &[("SB_CHROME_BIN", &chrome)], &[]);
@@ -189,7 +192,7 @@ mod with_stand_ins {
 
     #[test]
     fn browser_flag_checks_firefox_geckodriver_and_skips_chrome_patch_cache() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let gecko = stand_in(
             &dir.path().join("drivers/geckodriver"),
             "geckodriver 0.37.1 (abc)",

@@ -22,7 +22,7 @@ use std::sync::{Mutex, OnceLock};
 
 use super::model::{ActionRecorder, RecorderSession};
 use super::types::{RecordedAction, check_file_name, rust_identifier};
-use crate::common::color::{banner, palette};
+use crate::common::color::{SyntaxLanguage, banner, format_numbered_code, palette};
 
 use crate::{DriverMode, SeleniumBaseError};
 
@@ -233,7 +233,13 @@ pub fn write_recording(
     let folder = &target.folder;
     if !folder.exists() {
         std::fs::create_dir_all(folder)?;
-        writeln!(out, "Created {}/", folder.display())?;
+        if options.color {
+            let label = palette::SUCCESS.paint_ansi("Created");
+            let dir_path = palette::PATH.paint_ansi(format!("{}/", folder.display()));
+            writeln!(out, "{label} {dir_path}")?;
+        } else {
+            writeln!(out, "Created {}/", folder.display())?;
+        }
     }
     let stem = &target.file_stem;
     let code = folder.join(format!("{stem}_rec.rs"));
@@ -270,7 +276,7 @@ pub fn write_recording(
         None
     };
     if options.print {
-        print_numbered(out, &code)?;
+        print_numbered(out, &code, options.color)?;
     }
     Ok(SavedRecording {
         code,
@@ -291,7 +297,11 @@ fn announce(out: &mut dyn Write, verb: &str, path: &Path, color: bool) -> std::i
         .unwrap_or(80);
     // As long as the message without its colours, so a colour never changes the length.
     let plain_length = ">>> RECORDING : ".len() + verb.chars().count() + shown.chars().count();
-    let stars = "*".repeat(plain_length.min(width));
+    let divider = if color {
+        palette::DIM.paint_ansi("─".repeat(plain_length.min(width)))
+    } else {
+        "*".repeat(plain_length.min(width))
+    };
     let message = banner(
         ">>>",
         palette::BANNER_MARK,
@@ -299,16 +309,19 @@ fn announce(out: &mut dyn Write, verb: &str, path: &Path, color: bool) -> std::i
         &shown,
         color,
     );
-    writeln!(out, "\n{message}\n{stars}")
+    writeln!(out, "\n{message}\n{divider}")
 }
 
-/// The file with a line number before each line, as `sbrs print FILE` shows it.
-fn print_numbered(out: &mut dyn Write, path: &Path) -> Result<(), SeleniumBaseError> {
+/// The file with 1-based line numbers and TTY syntax highlighting (via `bat` or
+/// built-in highlighters) when `color` is `true`, or plain numbered lines when
+/// `color` is `false`.
+fn print_numbered(out: &mut dyn Write, path: &Path, color: bool) -> Result<(), SeleniumBaseError> {
     let text = std::fs::read_to_string(path)?;
+    let language = SyntaxLanguage::from_path(path);
+    let file_name = path.file_name().and_then(std::ffi::OsStr::to_str);
+    let rendered = format_numbered_code(&text, language, file_name, color);
     writeln!(out)?;
-    for (number, line) in text.lines().enumerate() {
-        writeln!(out, "{:>4}  {line}", number + 1)?;
-    }
+    out.write_all(rendered.as_bytes())?;
     Ok(())
 }
 
@@ -434,18 +447,18 @@ mod tests {
             &RecordingOptions::default(),
             &mut out,
         )
-        .unwrap();
+        .expect("write recording should succeed");
 
         assert_eq!(saved.code, folder.join("login_rec.rs"));
         assert_eq!(saved.json, folder.join("login_rec.json"));
         assert!(!saved.added && saved.feature.is_none() && saved.glue.is_none());
-        let code = std::fs::read_to_string(&saved.code).unwrap();
+        let code = std::fs::read_to_string(&saved.code).expect("read file to string");
         assert!(
             code.contains("async fn test_login(sb: Sb) -> Result<()> {"),
             "{code}"
         );
         assert!(code.contains("sb.goto(\"https://a.test\")"), "{code}");
-        let back = RecorderSession::load(&saved.json).unwrap();
+        let back = RecorderSession::load(&saved.json).expect("load state or data");
         assert_eq!(back.len(), 2);
         let said = text(&out);
         assert!(
@@ -463,12 +476,14 @@ mod tests {
         let options = RecordingOptions::default();
         let one = RecordingTarget::new("shop", "Shop", "test_one").in_folder(&folder);
         let two = RecordingTarget::new("shop", "Shop", "test_two").in_folder(&folder);
-        write_recording(&actions("https://a.test"), &one, &options, &mut out).unwrap();
-        let saved = write_recording(&actions("https://b.test"), &two, &options, &mut out).unwrap();
+        write_recording(&actions("https://a.test"), &one, &options, &mut out)
+            .expect("write recording should succeed");
+        let saved = write_recording(&actions("https://b.test"), &two, &options, &mut out)
+            .expect("write recording should succeed");
 
         assert!(saved.added);
         assert_eq!(saved.json, folder.join("shop_rec_test_two.json"));
-        let code = std::fs::read_to_string(&saved.code).unwrap();
+        let code = std::fs::read_to_string(&saved.code).expect("read file to string");
         let prelude = "use seleniumbase_rs::testing::{rstest, sb, Sb};";
         assert_eq!(code.matches(prelude).count(), 1, "{code}");
         assert!(!code.contains("use rstest::"), "{code}");
@@ -476,9 +491,10 @@ mod tests {
         assert!(code.contains("async fn test_two("), "{code}");
         assert!(text(&out).contains("RECORDING ADDED to:"));
         // The same test again (a rerun) replaces its function.
-        let again = write_recording(&actions("https://c.test"), &two, &options, &mut out).unwrap();
+        let again = write_recording(&actions("https://c.test"), &two, &options, &mut out)
+            .expect("write recording should succeed");
         assert!(!again.added);
-        let code = std::fs::read_to_string(&again.code).unwrap();
+        let code = std::fs::read_to_string(&again.code).expect("read file to string");
         assert_eq!(code.matches("async fn test_two(").count(), 1, "{code}");
         assert!(
             code.contains("https://c.test") && !code.contains("https://b.test"),
@@ -497,12 +513,14 @@ mod tests {
         };
         let one = RecordingTarget::new("cart", "Cart", "test_a").in_folder(&folder);
         let two = RecordingTarget::new("cart", "Cart", "test_b").in_folder(&folder);
-        let first = write_recording(&actions("https://a.test"), &one, &options, &mut out).unwrap();
-        let second = write_recording(&actions("https://b.test"), &two, &options, &mut out).unwrap();
+        let first = write_recording(&actions("https://a.test"), &one, &options, &mut out)
+            .expect("write recording should succeed");
+        let second = write_recording(&actions("https://b.test"), &two, &options, &mut out)
+            .expect("write recording should succeed");
 
         let path = folder.join("features").join("cart_rec.feature");
         assert_eq!(first.feature.as_deref(), Some(path.as_path()));
-        let feature = std::fs::read_to_string(&path).unwrap();
+        let feature = std::fs::read_to_string(&path).expect("read file to string");
         assert_eq!(feature.matches("Feature: Cart").count(), 1, "{feature}");
         assert!(
             feature.contains(
@@ -528,10 +546,10 @@ mod tests {
                 print: true,
                 ..RecordingOptions::default()
             };
-            let saved =
-                write_recording(&actions("https://a.test"), &target, &options, &mut out).unwrap();
+            let saved = write_recording(&actions("https://a.test"), &target, &options, &mut out)
+                .expect("write recording should succeed");
             assert!(!saved.added);
-            let code = std::fs::read_to_string(&saved.code).unwrap();
+            let code = std::fs::read_to_string(&saved.code).expect("read file to string");
             assert!(code.contains("#[tokio::main]"), "{code}");
         }
         let said = text(&out);
@@ -545,21 +563,32 @@ mod tests {
         let mut out = Vec::new();
         let options = RecordingOptions {
             color: true,
+            print: true,
             ..RecordingOptions::default()
         };
-        let saved =
-            write_recording(&actions("https://a.test"), &target, &options, &mut out).unwrap();
+        let saved = write_recording(&actions("https://a.test"), &target, &options, &mut out)
+            .expect("write recording should succeed");
 
         let said = text(&out);
         let path = saved.code.display();
-        // `>>>` bold yellow, the path bold green: clean, modern foreground colors.
         let line = format!("\x1b[33;1m>>>\x1b[0m RECORDING SAVED as: \x1b[32;1m{path}\x1b[0m\n");
         assert!(said.contains(&line), "{said:?}");
-        // The line of stars under it is plain.
-        let stars = said.split(&line).nth(1).unwrap().lines().next().unwrap();
+        let rule = said
+            .split(&line)
+            .nth(1)
+            .expect("expected nth iterator element")
+            .lines()
+            .next()
+            .expect("iterator should yield item");
+        let plain_rule = crate::common::color::strip_ansi(rule);
         assert!(
-            stars.starts_with("****") && stars.chars().all(|c| c == '*'),
-            "{stars:?}"
+            plain_rule.starts_with("────") && plain_rule.chars().all(|c| c == '─'),
+            "{rule:?}"
+        );
+        let stripped = crate::common::color::strip_ansi(&said);
+        assert!(
+            stripped.contains("   1 │ use seleniumbase_rs::"),
+            "expected syntax-highlighted numbered Rust code: {stripped:?}"
         );
     }
 
@@ -572,7 +601,8 @@ mod tests {
             print: true,
             ..RecordingOptions::default()
         };
-        write_recording(&actions("https://a.test"), &target, &options, &mut out).unwrap();
+        write_recording(&actions("https://a.test"), &target, &options, &mut out)
+            .expect("write recording should succeed");
 
         let said = text(&out);
         assert!(!said.contains('\x1b'), "{said:?}");
@@ -585,7 +615,7 @@ mod tests {
         let (_root, bad) = temp("bad");
         let target = RecordingTarget::new("../x", "X", "t").in_folder(&bad);
         let error = write_recording(&[], &target, &RecordingOptions::default(), &mut Vec::new())
-            .unwrap_err();
+            .expect_err("write recording should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)),
             "{error:?}"
@@ -597,9 +627,9 @@ mod tests {
         let target = std::thread::Builder::new()
             .name("login::flows::valid_login".to_owned())
             .spawn(RecordingTarget::from_environment)
-            .unwrap()
+            .expect("spawn task or process")
             .join()
-            .unwrap();
+            .expect("join worker thread");
         if std::env::var_os("SB_REC_FILE").is_none() {
             assert_eq!(target.file_stem, "login");
             assert_eq!(target.feature, "Login");

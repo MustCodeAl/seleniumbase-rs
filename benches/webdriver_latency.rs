@@ -81,7 +81,7 @@ async fn wait_delay(sb: &mut BaseCase, n: usize) -> Spread {
         )
         .await
         .expect("schedule late element");
-        sb.wait_for_element_visible("#late", 5)
+        sb.wait_for_element_visible("#late", std::time::Duration::from_secs(5))
             .await
             .expect("late element becomes visible");
         let seen = sb

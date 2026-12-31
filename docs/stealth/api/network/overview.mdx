@@ -6,24 +6,23 @@ description: "Unified API reference for Layer 3 of seleniumbase-rs-stealth (sele
 
 <Visibility for="agents">
 
-Summary for AI exports (network (Wire Specs, Proxy Pools, BoringSSL WireFormat, MitmProxy, HTTP/3)): Unified API reference for Layer 3 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::network): pure wire specs (ClientHello, JA3, JA4, peetprint, Akamai H2, H3, headers, WireMeasurement), proxy pools, BoringSSL WireFormat, MitmProxy, EphemeralCa, HTTP/3, and wire-backed sessions. Badges/requirements: Layer 3: network, Experimental, Features: network-spec / network / http3. Topics covered: When to use which tier; Depend on it; Features; Module map; Re-exports; Browsers and errors. Key APIs/items on this page: `seleniumbase_rs_stealth::network`, `network::spec`, `ClientHello`, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network (Wire Specs, Proxy Pools, BoringSSL WireFormat, MitmProxy, HTTP/3)): Unified API reference for Layer 3 of seleniumbase-rs-stealth (seleniumbase_rs_stealth::network): pure wire specs (ClientHello, JA3, JA4, peetprint, Akamai H2, H3, headers, WireMeasurement), proxy pools, unified in-process BoringSSL-backed WireClient + WireFormat, MitmProxy, EphemeralCa, native HTTP/3, and wire-backed sessions. Badges/requirements: Layer 3: network, Experimental, Features: network-spec / network. Topics covered: When to use which tier; Depend on it; Features; Module map; Re-exports; Browsers and errors. Key APIs/items on this page: `seleniumbase_rs_stealth::network`, `network::spec`, `ClientHello`, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`, `WireClient`, `WireFormat`, `Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`, `WireProfileSource`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient` and optional QUIC MITM), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
-<Badge color="blue">Layer 3: network</Badge> <Badge color="orange">Experimental</Badge> <Badge color="blue">Features: network-spec / network / http3</Badge>
+<Badge color="blue">Layer 3: network</Badge> <Badge color="orange">Experimental</Badge> <Badge color="blue">Features: network-spec / network</Badge>
 
 `seleniumbase_rs_stealth::network` (`src/network/` in [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth)) is Layer 3 of the stealth stack. It combines two compile-time tiers under one module path:
 
 1. **Pure Rust wire specs and proxy routing (`network-spec`, enabled by default through `session`, zero BoringSSL)**: `network::spec` (TLS `ClientHello`, JA3, JA4, peetprint, Akamai HTTP/2, HTTP/2 frames and HPACK, `TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `WireMeasurement`, and IANA registries) plus `network::proxy` (`ProxyPool`, `ProxyRoute`, `GeoResolver`, `StaticGeoResolver`, `RedactedUrl`, and `ProxySwitch`). Zero sockets, zero files, `#![forbid(unsafe_code)]`, and bounded parsers that return errors on truncated or hostile bytes instead of panicking.
-2. **BoringSSL wire engine and HTTP/3 (`features = ["network"]` and `features = ["http3"]`)**: `network::wire` (`WireFormat`, `WireFormatBuilder`, `WireProtocol`), `network::convert`, `network::mitm` (`MitmProxy`, `MitmOptions`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`), `network::tls_server` (`EphemeralCa`, `LeafCert`), `network::capture::h2`, and `network::http3` (`Http3Mode`, `ParseHttp3ModeError`, plus `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, and `Alt-Svc` / `PreferHttp3` / `StrictHttp3` upgrades through `sbrs-h3d` when `http3` is enabled). Enabling `network` also unlocks the wire-backed sessions in Layer 4 (`session::HttpSession` and `session::HybridSession`).
+2. **Unified BoringSSL-backed `WireClient`, HTTP/3, and loopback MITM (`features = ["network"]`)**: `network::wire` (`WireFormat`, `WireFormatBuilder`, `WireClient`, `WireClientBuilder`, `WireRequest`, `WireResponse`, `WireProtocol`), `network::policy` (`Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`, `WireProfileSource`), `network::convert` (`check_emittable`, `proxy_scheme`, `ConvertError`), `network::mitm` (`MitmProxy`, `MitmOptions`, `MitmStats`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`), `network::tls_server` (`EphemeralCa`, `CaOptions`, `TlsServerError`), `network::capture::h2`, and `network::http3::capture`. Enabling `network` also enables the wire-backed sessions in Layer 4 (`StealthSession`, `HttpSession`, and `HybridSession`). Everyday policies and session handles are re-exported in `prelude::*`; low-level wire, MITM, and parser types live in `advanced::*`.
 
 A browser or system that was not measured is refused. The embedded table (`src/network/spec/measured/*.json`) holds 14 measured profiles across Chrome, Edge, Brave, Opera, Firefox, and Safari. See [Limits](/stealth/advanced/session/limits).
 
 ## When to use which tier
 
 - **Default (`session`, includes `network-spec`, zero BoringSSL)**: Use when you need proxy pools, geo-aligned egress routing, wire-format parsing (JA3/JA4/Akamai/`ClientHello`), or multi-browser Chromium scraping (`session::CdpSession`) without BoringSSL or cmake build costs.
-- **`features = ["network"]` (BoringSSL/wreq)**: Use when the target judges the wire handshake, not only the page. `session::HttpSession::from_page` / `from_browser_session` continues a browser session (Chrome, Edge, Brave, Opera, Firefox, Safari) as plain HTTP, `from_identity` starts synchronously from a `session::Identity`, `network::MitmProxy` puts a Chromium browser or Firefox (`FirefoxMitmPolicy` + BiDi auth) behind the measured handshake, and `session::HybridSession` moves one identity between HTTP and Chromium CDP or Firefox WebDriver/`BiDi`.
-- **`features = ["http3"]` (BoringSSL + `sbrs-h3d`)**: Adds `network::http3` client/pool and `Http3Mode` (`AltSvc`, `PreferHttp3`, `StrictHttp3`) upgrades on `HttpSession` and `MitmProxy`.
+- **`features = ["network"]` (unified BoringSSL HTTP/1.1, HTTP/2, HTTP/3, and QUIC MITM)**: Use when the target judges the wire handshake, not only the page. `StealthSession` wraps the full stack behind a progressive-disclosure builder, `session::HttpSession::from_page` / `from_browser_session` continues a browser session (Chrome, Edge, Brave, Opera, Firefox, Safari) as plain HTTP with unified HTTP/1.1 + HTTP/2 + HTTP/3 (`Http3Policy`), `network::MitmProxy` puts Chromium or Firefox (`FirefoxMitmPolicy` + BiDi auth) behind the measured handshake with optional QUIC/HTTP/3 MITM (`QuicMitmPolicy`), and `session::HybridSession` moves one identity between HTTP and the browser.
 
 <AccordionGroup>
 
@@ -98,25 +97,19 @@ seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", default-features = false, features = ["session"] }
 ```
 
-```toml BoringSSL wire impersonation, MitmProxy, HttpSession, HybridSession
+```toml Unified BoringSSL wire stack (HTTP/1.1 + HTTP/2 + HTTP/3), MitmProxy, StealthSession
 [dependencies]
 seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
 ```
 
-```toml Full wire stack + HTTP/3 via sbrs-h3d
-[dependencies]
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["http3"] }
-```
-
 </CodeGroup>
 
-Building `network` or `http3` compiles BoringSSL through wreq, so the build host needs cmake and a C/C++ toolchain.
+Building `network` compiles BoringSSL once through the vendored BoringSSL build, so the build host needs `cmake` and a C/C++ toolchain.
 
 ## Features
 
 - `network-spec` *(included in default `session`)*: Pure Rust `network::spec` and `network::proxy` with zero BoringSSL.
-- `network`: Implies `session`, `client`, and `network-spec`. Adds `network::wire`, `network::convert`, `network::mitm`, `network::tls_server`, `network::capture::h2`, plus `session::HttpSession` and `session::HybridSession`.
-- `http3`: Implies `network`. Adds `network::http3::{Http3Client, Http3Pool, Http3Options, Http3Request, Http3Response}` and `Alt-Svc` upgrades over `sbrs-h3d`.
+- `network`: Implies `session`, `client`, and `network-spec`. Adds unified HTTP/1.1, HTTP/2, and HTTP/3 transport inside `network::wire` (`WireClient`), `network::policy`, `network::convert`, `network::mitm` (including optional QUIC/HTTP/3 MITM via `QuicMitmPolicy`), `network::tls_server`, `network::http3::capture`, `network::capture::h2`, plus `StealthSession`, `session::HttpSession`, and `session::HybridSession`. There is no separate `http3` feature flag in v0.20.0.
 
 <ParamField body="test-fixtures" type="feature" default="off">
 
@@ -143,16 +136,18 @@ Turns on the `ClientHello` byte builders used in unit tests (`network::spec::cli
 | `network::spec::ids` | IANA names of TLS and HTTP/2 IDs and what BoringSSL can emit. | [IANA ID registries](/stealth/api/network/ids) |
 | `network::proxy` | Country-aware `ProxyPool`, `ProxyRoute`, `GeoResolver`, `StaticGeoResolver`, `RedactedUrl`, `ProxySwitch`. | [Egress and proxies](/stealth/api/session/egress) |
 
-### Wire engine, MITM, HTTP/3, and wire-backed sessions (`network` / `http3`)
+### Wire engine, policies, MITM, HTTP/3, and wire-backed sessions (`network`)
 
 | Module | What it holds | Page |
 |---|---|---|
-| `network::wire` | `WireFormat`, `WireFormatBuilder`, `WireFormat::client_builder`, `WireProtocol`. | [WireFormat](/stealth/api/network/wire-format) |
-| `network::convert` | `network::spec` types converted to wreq and BoringSSL options. | [Convert](/stealth/api/network/convert) |
-| `network::mitm` | `MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`. | [MITM proxy](/stealth/api/network/mitm-proxy) |
-| `network::tls_server` | `EphemeralCa`, `CaOptions`, `LeafCert` (one leaf per host). | [TLS server](/stealth/api/network/tls-server) |
-| `network::http3` | `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3RequestKind`, `Http3Response`, `Http3Error`, `HELPER_VAR`, `capture`. | [HTTP/3 client & capture](/stealth/api/network/http3) |
+| `network::wire` | `WireFormat`, `WireFormatBuilder`, `WireClient`, `WireClientBuilder`, `WireRequest`, `WireResponse`, `WireProtocol`. | [WireFormat](/stealth/api/network/wire-format) |
+| `network::policy` | `Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`, `WireProfileSource`. | [HTTP/3 policies & capture](/stealth/api/network/http3) |
+| `network::convert` | Validation and proxy normalization helpers (`check_emittable`, `proxy_scheme`, `ConvertError`). | [Convert](/stealth/api/network/convert) |
+| `network::mitm` | `MitmProxy`, `MitmOptions`, `MitmStats`, `MitmError`, `FirefoxMitmPolicy`, `FirefoxMitmFiles`. | [MITM proxy](/stealth/api/network/mitm-proxy) |
+| `network::tls_server` | `EphemeralCa`, `CaOptions`, `TlsServerError`, `ALPN_HTTP1`, `DEFAULT_HANDSHAKE_TIMEOUT`. | [TLS server](/stealth/api/network/tls-server) |
+| `network::http3::capture` | QUIC/HTTP/3 wire capture parsers (`initial`, `h3wire`). Runtime HTTP/3 runs inside `WireClient` via `Http3Policy`. | [HTTP/3 policies & capture](/stealth/api/network/http3) |
 | `network::capture::h2` | Local Chrome HTTP/2 measurement capture tool. | [HTTP/2 capture](/stealth/api/network/capture-h2) |
+| `session::stealth` | Progressive-disclosure `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts`. | [Stealth API: session](/stealth/api/session/overview) |
 | `session::http` | `HttpSession`, `HttpSessionOptions`, `HttpResponse`, `HttpRequest`. | [HttpSession](/stealth/api/network/http-session) |
 | `session::hybrid` | `HybridSession`, `HybridSessionBuilder`, `HybridFetch`, `HybridError`. | [HybridSession](/stealth/api/network/hybrid-session) |
 
@@ -164,24 +159,24 @@ Turns on the `ClientHello` byte builders used in unit tests (`network::spec::cli
 |---|---|---|
 | `Akamai`, `AkamaiError`, `ClientHello`, `ClientHelloError`, `WireMeasurement`, `WireMeasurementError`, `H2Spec`, `H2SpecError`, `H3Spec`, `H3SpecError`, `TransportParam`, `ClientHeaders`, `HeaderSpec`, `HeaderSpecError`, `RequestShape`, `Ja3`, `Ja3Error`, `Peetprint`, `PeetprintError`, `Ja4`, `Ja4Error`, `Ja4Raw`, `KnownGap`, `TlsSpec`, `TlsSpecError` | `network::spec` | `network-spec` |
 | `CountryCode`, `GeoResolver`, `LocaleExt`, `ProxyKey`, `ProxyPool`, `ProxyRoute`, `RedactedUrl`, `Secret`, `StaticGeoResolver` (`ProxySwitch` with `session`) | `network::proxy` | `network-spec` |
-| `WireFormat`, `WireFormatBuilder`, `WireFormatError`, `WireProtocol` | `network::wire` | `network` |
+| `WireFormat`, `WireFormatBuilder`, `WireFormatError`, `WireClient`, `WireClientBuilder`, `WireClientError`, `WireRequest`, `WireResponse`, `WireProtocol` | `network::wire` | `network` |
+| `Http3Policy`, `QuicMitmPolicy`, `NetworkAccess`, `StealthPreset`, `WireProfileSource` | `network::policy` | `network` |
 | `MitmError`, `MitmOptions`, `MitmProxy`, `MitmStats`, `FirefoxMitmPolicy`, `FirefoxMitmFiles` | `network::mitm` | `network` |
-| `CaOptions`, `EphemeralCa`, `LeafCert`, `TlsServerError` | `network::tls_server` | `network` |
-| `Http3Mode`, `ParseHttp3ModeError` | `network::http3` | `network` |
-| `Http3Client`, `Http3Error`, `Http3Options`, `Http3Pool`, `Http3Request`, `Http3RequestKind`, `Http3Response` | `network::http3` | `http3` |
+| `CaOptions`, `EphemeralCa`, `TlsServerError` | `network::tls_server` | `network` |
 
-`measurement::all`, `measurement::for_kind`, and `measurement::get` are called through `network::spec::measurement`. `ConvertError` and `check_emittable` stay in `network::convert`; `CaptureH2Error` stays in `network::capture::h2`.
+`measurement::all`, `measurement::for_kind`, and `measurement::get` are called through `network::spec::measurement`. `ConvertError`, `check_emittable`, and `proxy_scheme` stay in `network::convert`; `CaptureH2Error` stays in `network::capture::h2`.
 
 ### Wire-backed sessions at `seleniumbase_rs_stealth::session` (`feature = "network"`)
 
 | Re-export | Source module |
 |---|---|
+| `StealthSession`, `StealthSessionBuilder`, `StealthRequest`, `StealthAdvancedConfig`, `StealthParts` | `session::stealth` |
 | `HttpError`, `HttpSessionOptions`, `HttpResponse`, `HttpRequest`, `HttpSession`, `Method`, `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, `ResponseHeaders` | `session::http` |
 | `HybridError`, `HybridFetch`, `HybridSession`, `HybridSessionBuilder` | `session::hybrid` |
 
 ## Browsers and errors
 
-The wire spec layer uses core's `seleniumbase_rs::browser::config::Browser` across the 14 measured profiles (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`). A browser or OS without a recorded measurement returns `WireMeasurementError::NotMeasured` in `network::spec`, wrapped as `WireFormatError::WireMeasurement` and, from `HttpSession`, as `HttpError::WireFormat`. A browser major version other than the measured one returns `HttpError::VersionMismatch`; the stack never borrows another system's wire values.
+The wire spec layer uses core's `seleniumbase_rs::browser::config::Browser` across the 14 measured profiles (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`). A browser or OS without a recorded measurement returns `WireMeasurementError::NotMeasured` in `network::spec`, wrapped as `WireFormatError::Measurement` and, from `HttpSession`, as `HttpError::WireFormat`. A browser major version other than the measured one returns `HttpError::VersionMismatch`; the stack never borrows another system's wire values.
 
 ## Sub-pages
 
@@ -231,7 +226,7 @@ TLS profiles, reproducibility checks, and overlays.
 
 <Card color="#d5a910" title="H2Spec & H3Spec" icon="server" href="/stealth/api/network/h2-spec">
 
-HTTP/2 and HTTP/3 wire profiles and what wreq / `sbrs-h3d` can emit.
+HTTP/2 and HTTP/3 wire profiles and what the underlying BoringSSL-backed client stack can emit.
 
 </Card>
 
@@ -249,7 +244,7 @@ Header lists, placeholders, and the `priority` table.
 
 <Card color="#1a85d4" title="HTTP/3 client & capture" icon="bolt" href="/stealth/api/network/http3">
 
-`Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, and `network::http3::capture`.
+`Http3Policy`, `WireClient`, and `network::http3::capture`.
 
 </Card>
 

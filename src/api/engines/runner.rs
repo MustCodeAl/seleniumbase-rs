@@ -698,7 +698,11 @@ mod tests {
         .await;
         assert_eq!(log.0, ["closed"], "the browser is closed first");
         assert_eq!(evidence_taken(), 1, "a panic is a failure for the plugins");
-        let shown = ended.outcome().as_ref().unwrap_err().to_string();
+        let shown = ended
+            .outcome()
+            .as_ref()
+            .expect_err("as ref should fail")
+            .to_string();
         assert!(shown.contains("assertion failed in the test"), "{shown}");
         #[expect(
             clippy::disallowed_methods,
@@ -760,13 +764,14 @@ mod tests {
             Some("no browser here"),
             failure("stuck"),
         )
-        .unwrap_err();
+        .expect_err("combine outcomes should fail");
         assert!(error.to_string().contains("stuck"), "{error}");
     }
 
     #[test]
     fn the_test_error_wins_when_only_the_test_failed() {
-        let error = combine_outcomes(failure("boom"), None, Ok(())).unwrap_err();
+        let error = combine_outcomes(failure("boom"), None, Ok(()))
+            .expect_err("combine outcomes should fail");
         assert!(
             matches!(error.kind(), ErrorKind::AssertionFailed(_)),
             "{error}"
@@ -775,13 +780,15 @@ mod tests {
 
     #[test]
     fn the_cleanup_error_is_reported_when_only_cleanup_failed() {
-        let error = combine_outcomes(Ok(()), None, failure("stuck")).unwrap_err();
+        let error = combine_outcomes(Ok(()), None, failure("stuck"))
+            .expect_err("combine outcomes should fail");
         assert!(error.to_string().contains("stuck"), "{error}");
     }
 
     #[test]
     fn both_errors_are_kept_when_both_failed() {
-        let error = combine_outcomes(failure("boom"), None, failure("stuck")).unwrap_err();
+        let error = combine_outcomes(failure("boom"), None, failure("stuck"))
+            .expect_err("combine outcomes should fail");
         let shown = error.to_string();
         assert!(
             matches!(error.kind(), ErrorKind::TestLifecycle(_)),
@@ -797,7 +804,7 @@ mod tests {
 
         use crate::storage::ResultStore;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let report = ReportSettings {
             with_db_reporting: true,
             dash_title: Some("Runner_DB".to_owned()),
@@ -816,7 +823,7 @@ mod tests {
             async |_: &Page| Ok(()),
         )
         .await
-        .unwrap();
+        .expect("run cdp test on with report should succeed");
 
         let (browser, _mock) = Browser::new_mocked();
         let err = run_cdp_test_on_with_report(
@@ -828,13 +835,15 @@ mod tests {
             async |_: &Page| failure("expected title"),
         )
         .await
-        .unwrap_err();
+        .expect_err("run cdp test on with report should fail");
         assert!(matches!(err.kind(), ErrorKind::AssertionFailed(_)));
 
         let db_file = dir.path().join("reports/qa.db");
         assert!(db_file.is_file());
-        let store = ResultStore::open(&db_file).await.unwrap();
-        let runs = store.runs(10).await.unwrap();
+        let store = ResultStore::open(&db_file)
+            .await
+            .expect("open file or resource");
+        let runs = store.runs(10).await.expect("runs should succeed");
         assert_eq!(runs.len(), 2);
         assert!(runs.iter().all(|run| run.environment == "qa"));
         assert!(runs.iter().all(|run| run.label == "Runner DB"));
@@ -846,7 +855,7 @@ mod tests {
     #[cfg(feature = "turso")]
     #[tokio::test]
     async fn cdp_runner_with_report_off_creates_no_database() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let report = ReportSettings {
             with_db_reporting: false,
             db: Some(PathBuf::from("reports/unused.db")),
@@ -862,7 +871,7 @@ mod tests {
             async |_: &Page| Ok(()),
         )
         .await
-        .unwrap();
+        .expect("run cdp test on with report should succeed");
         assert!(!dir.path().join("reports/unused.db").exists());
     }
 }

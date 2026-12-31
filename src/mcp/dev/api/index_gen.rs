@@ -421,7 +421,12 @@ impl BaseCase {
 }
 "#;
         let entries = indexed(source, &["BaseCase"]);
-        let by_name = |name: &str| entries.iter().find(|e| e.name == name).unwrap();
+        let by_name = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e.name == name)
+                .expect("matching item should exist")
+        };
         assert_eq!(by_name("goto").feature, None);
         assert_eq!(by_name("pdf_text").feature.as_deref(), Some("pdf"));
         assert_eq!(by_name("gui_click").feature.as_deref(), Some("gui"));

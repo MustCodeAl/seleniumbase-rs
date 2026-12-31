@@ -12,7 +12,7 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 
 <Visibility for="agents">
 
-Summary for AI exports: every wire value comes from a capture tool and is stored as JSON in `src/network/spec/measured/` (14 profiles: Chrome 155 macOS/Windows/Linux & 154 Android, Edge 157 Windows & 153 Android, Brave 158 Windows & 153 Android, Opera 139 Windows & 102 Android, Firefox 157 Windows & 156 Android, Safari 26 macOS & iOS); any unmeasured pair is refused with `NotMeasured`. `seleniumbase_rs_stealth::network::spec` parses the TLS `ClientHello`, JA3, JA4, peetprint and Akamai strings. `seleniumbase_rs_stealth::network` turns a measured `WireFormat` (`WireFormat::for_brand`, `WireFormat::from_fingerprint`, `WireFormat::for_system`) into a wreq client, and `WireFormat::builder()` layers your own inputs over it.
+Summary for AI exports: every wire value comes from a capture tool and is stored as JSON in `src/network/spec/measured/` (14 profiles: Chrome 155 macOS/Windows/Linux & 154 Android, Edge 157 Windows & 153 Android, Brave 158 Windows & 153 Android, Opera 139 Windows & 102 Android, Firefox 157 Windows & 156 Android, Safari 26 macOS & iOS); any unmeasured pair is refused with `NotMeasured`. `seleniumbase_rs_stealth::network::spec` parses TLS `ClientHello`, JA3, JA4, peetprint, Akamai HTTP/2, and `H3Spec`. `seleniumbase_rs_stealth::network::wire` turns a measured or custom `WireFormat` (`WireFormat::measured`, `for_brand`, `from_fingerprint`, `for_system`, `builder`) into an opaque BoringSSL `WireClient` serving HTTP/1.1, HTTP/2, and HTTP/3 under `Http3Policy`.
 
 </Visibility>
 
@@ -50,9 +50,7 @@ fn demo() -> Result<(), WireMeasurementError> {
 }
 ```
 
-`WireMeasurementError::NotMeasured { kind, os }` is the error the design plan calls
-`SpecError::NotMeasured`. The TLS and HTTP/2 refusals live in two other enums,
-`codec::tls_spec::TlsSpecError` and `codec::h2_spec::H2SpecError`.
+`WireMeasurementError::NotMeasured { kind, os }` signals an unmeasured browser/OS pair. TLS and HTTP/2 refusals live in `network::spec::TlsSpecError` and `network::spec::H2SpecError`.
 
 <Note>
 
@@ -165,12 +163,12 @@ for hostile or truncated bytes instead of panicking.
 
 | Format | Type | What it is |
 |---|---|---|
-| TLS `ClientHello` | `codec::client_hello::ClientHello` | `ClientHello::parse(records)` decodes the first handshake message, across TLS records. `ClientHello::needed_len(prefix)` says how many bytes a capture loop still needs. |
-| JA3 | `codec::ja3::Ja3` | Five comma-separated fields with <Tooltip tip="Random reserved values a client adds to its handshake so servers do not depend on a fixed list (RFC 8701).">GREASE</Tooltip> removed. `Ja3::parse`, `Ja3::of(&hello)`, `hash()` (MD5, as JA3 defines it). |
-| JA4 | `codec::ja4::Ja4` | `a_b_c` of FoxIO's TLS-client definition. `Ja4::of`, `Ja4::of_original_order` (`JA4_o`), `Ja4::parse`, `diff`. |
-| `JA4_r`, `JA4_ro` | `codec::ja4::Ja4Raw` | The unhashed, sorted or wire-order variants. `Ja4::raw(&hello)`, `Ja4Raw::parse`, `Ja4Raw::hashed()`. |
-| peetprint | `codec::ja3::Peetprint` | A JA3-like format that also records signature algorithms. GREASE shows as `GREASE`. |
-| Akamai HTTP/2 | `codec::akamai::Akamai` | `SETTINGS \| WINDOW_UPDATE \| PRIORITY \| pseudo-header order`. |
+| TLS `ClientHello` | `network::spec::ClientHello` | `ClientHello::parse(records)` decodes the first handshake message, across TLS records. `ClientHello::needed_len(prefix)` says how many bytes a capture loop still needs. |
+| JA3 | `network::spec::Ja3` | Five comma-separated fields with <Tooltip tip="Random reserved values a client adds to its handshake so servers do not depend on a fixed list (RFC 8701).">GREASE</Tooltip> removed. `Ja3::parse`, `Ja3::of(&hello)`, `hash()` (MD5, as JA3 defines it). |
+| JA4 | `network::spec::Ja4` | `a_b_c` of FoxIO's TLS-client definition. `Ja4::of`, `Ja4::of_original_order` (`JA4_o`), `Ja4::parse`, `diff`. |
+| `JA4_r`, `JA4_ro` | `network::spec::Ja4Raw` | The unhashed, sorted or wire-order variants. `Ja4::raw(&hello)`, `Ja4Raw::parse`, `Ja4Raw::hashed()`. |
+| peetprint | `network::spec::Peetprint` | A JA3-like format that also records signature algorithms. GREASE shows as `GREASE`. |
+| Akamai HTTP/2 | `network::spec::Akamai` | `SETTINGS \| WINDOW_UPDATE \| PRIORITY \| pseudo-header order`. |
 
 Only JA4 itself is implemented. JA4H, JA4S, JA4X and the other JA4+ methods carry
 a different licence and are not part of this crate.
@@ -207,47 +205,62 @@ Compare JA4 when you compare a browser with a client.
 
 The spec types sit on top of the parsers. A `TlsSpec`
 (`TlsSpec::from_client_hello`) is the whole TLS profile as plain data, and an
-`H2Spec` (alias `H2Spec`; `H2Spec::from_capture`, `H2Spec::from_akamai`) is
-the HTTP/2 start. Each has `check_reproducible()`, which says whether the
-BoringSSL and wreq stack can send it, and names what it cannot.
+`H2Spec` (`H2Spec::from_capture`, `H2Spec::from_akamai`) is
+the HTTP/2 start. Each has `check_reproducible()` (paired with `convert::check_emittable`), which checks whether the
+BoringSSL and HTTP/2 transport layer can emit it before any socket opens.
 
-## An impersonating client
+## How the layered client transport works
 
-`network::wire` turns a measured profile into a wreq client:
+`WireFormat::client_builder()` compiles the measured specs into a single layered `WireClient` pipeline:
+
+1. **DNS resolution and policy:** applies any caller-supplied `.resolve(host, addr)` pins and enforces `NetworkAccess` (`PublicOnly` by default inside `MitmProxy` and `HttpSession`) before dialing any remote address.
+2. **Egress proxy transport:** routes connections through HTTP, HTTPS, SOCKS5, SOCKS5H, or MASQUE (`connect-udp://` / `https://`) when `.proxy(&route)` is configured.
+3. **BoringSSL `ClientHello` shaping:** configures cipher suite order, GREASE (RFC 8701), TLS extension order and permutation, ALPN (`h2`, `http/1.1`, `h3`), ALPS (`application_settings`), ECH GREASE, delegated credentials, key shares, signature algorithms, and RFC 8879 certificate compression (`Brotli`, `Zlib`, `Zstd`).
+4. **HTTP/2 early-frame sequencing:** configures initial `SETTINGS` IDs and order, connection-level `WINDOW_UPDATE`, stream `PRIORITY` metadata, and pseudo-header order (`:method`, `:authority`, `:scheme`, `:path`) alongside exact request header casing and order from `WireFormat::headers_for(...)`.
+5. **Unified HTTP/3 QUIC transport selection:** selects TCP-only (`Http3Policy::Disabled`), QUIC-only (`Http3Policy::Force`), or dual TCP/QUIC transport with automatic fallback (`Http3Policy::Auto` default, `Http3Policy::Prefer`), sharing a connection pool inside a graceful lifecycle scope.
+
+## An impersonating client (`WireClient`)
+
+`network::wire` turns a measured profile into an opaque `WireClient` serving HTTP/1.1, HTTP/2, and HTTP/3:
 
 ```rust
-use seleniumbase_rs_stealth::browser::config::Browser;
+use std::time::Duration;
+use http::Method;
+use seleniumbase_rs_stealth::advanced::{WireFormat, WireRequest};
 use seleniumbase_rs_stealth::network::spec::header_spec::RequestShape;
-use seleniumbase_rs_stealth::network::wire::{WireFormat, WireProtocol};
+use seleniumbase_rs_stealth::prelude::*;
 
 async fn demo() -> Result<(), Box<dyn std::error::Error>> {
     let profile = WireFormat::measured(Browser::Chrome)?;
-    let client = profile.client_builder()?.build()?;
+    let client = profile
+        .client_builder()?
+        .http3(Http3Policy::Auto)
+        .timeout(Duration::from_secs(20))
+        .build()?;
 
-    let request = client.get("https://example.com/");
-    let request = profile.apply(request, RequestShape::Document, None, WireProtocol::Http2)?;
-    let response = request.send().await?;
-    drop(response);
+    let headers = profile.headers_for(RequestShape::Document, None, WireProtocol::Http2)?;
+    let response = client
+        .send(
+            WireRequest {
+                method: Method::GET,
+                url: "https://example.com/".to_owned(),
+                headers,
+                body: None,
+                protocol: None,
+            },
+            16 * 1024 * 1024,
+            None,
+        )
+        .await?;
+    println!("status={} version={:?} bytes={}", response.status, response.version, response.body.len());
     Ok(())
 }
 ```
 
-- `WireFormat::client_builder` returns a `wreq::ClientBuilder` with the profile's
-  `ClientHello`, HTTP/2 start and default headers. You add proxies, timeouts and
-  a trust store, then build. Certificate verification stays on: trust a private
-  root with `tls_cert_store`, never by turning verification off.
-- `profile.apply` gives one request the headers of its shape
-  (`RequestShape::Document` for a navigation, `RequestShape::Fetch` for a
-  script-issued request) in the measured order and spelling. The identity
-  headers (`User-Agent`, `Sec-CH-UA*`, `Accept-Language`, `Cookie`) are filled in
-  per request, so rotating an identity needs no new connection setup. The
-  cookie is passed in and never stored. On HTTP/2 the list ends with the
-  `priority` header of the measured table for the request's `Sec-Fetch-Dest`;
-  Chrome sends it on HTTP/2 only.
-- The profile carries the measured TLS without its known gaps (see
-  [Limits](/stealth/advanced/session/limits#limits)) and keeps extension permutation on, as Chrome does.
-- Cookies, redirects, body limits and the hand-over from a browser are not part
-  of this client. That is what [`HttpSession`](/stealth/advanced/session/http-session) is for.
+- `WireFormat::client_builder()` returns a `WireClientBuilder` preloaded with the profile's BoringSSL TLS configuration and HTTP/2 framing profile. You configure `.proxy(&route)`, `.connect_timeout(...)`, `.timeout(...)`, `.http3(Http3Policy::...)`, `.add_root_cert_der(...)` / `.root_cert_path(...)`, and `.resolve(host, addr)`, then call `.build()?`. Certificate verification stays enabled: trust a private test root via `add_root_cert_der`, never by turning verification off.
+- `profile.headers_for(shape, cookie, protocol)` renders headers for `RequestShape::Document` (top-level navigation) or `RequestShape::Fetch` (script-issued request) in exact measured order and spelling. Identity headers (`User-Agent`, `Sec-CH-UA*`, `Accept-Language`, `Cookie`) are filled per request, and HTTP/2 and HTTP/3 requests append the measured `priority` header for the request's `Sec-Fetch-Dest`.
+- The profile carries the measured TLS without its known gaps (see [Limits](/stealth/advanced/session/limits#limits)) and keeps extension permutation enabled, matching Chrome.
+- Cookies, redirects, challenge detection, and browser handoff live one layer up in [`StealthSession`](/stealth/session/overview#stealthsession-progressive-disclosure) and [`HttpSession`](/stealth/advanced/session/http-session).
 
 Other ways to get a profile: `WireFormat::for_system(kind, os)`,
 `WireFormat::from_fingerprint(&fp)` (a Chromium identity that claims
@@ -299,13 +312,12 @@ client exists.
 
 ### What is refused
 
-BoringSSL and wreq cannot emit everything a browser can. Anything they cannot
+BoringSSL and the HTTP/2 framing stack cannot emit every extension or setting a browser might send. Anything they cannot
 reproduce is refused with a named error before a client exists, and
-`tests/impersonate_wire.rs` proves on the wire that an accepted input arrives as
+`tests/impersonate_wire.rs` verifies on the wire that accepted inputs arrive as
 given. The errors are variants of `WireFormatError`: `Tls(..)` wraps
-`network::spec::tls_spec::TlsSpecError`, `Http2(..)` wraps `network::spec::h2_spec::H2SpecError`,
-`Convert(..)` wraps the rules that belong to the client stack itself. A string that
-is not well formed at all is `Ja3(..)`, `Ja4(..)`, `Peetprint(..)` or `Akamai(..)`.
+`network::spec::TlsSpecError`, `Http2(..)` wraps `network::spec::H2SpecError`, and
+`Convert(..)` wraps `network::convert::ConvertError`. A malformed string produces `Ja3(..)`, `Ja4(..)`, `Peetprint(..)`, or `Akamai(..)`.
 
 | Input | Refused | Error |
 |---|---|---|
@@ -314,9 +326,9 @@ is not well formed at all is `Ja3(..)`, `Ja4(..)`, `Peetprint(..)` or `Akamai(..
 | Extensions | `pre_shared_key`, `early_data`, `post_handshake_auth`, `trust_anchors` (`0xCA34`), GREASE ids listed as extensions, any id with no BoringSSL option; a repeated id | `UnsupportedExtension { id, reason }`, `DuplicateExtension` |
 | Supported groups and key shares | x448, brainpool, secp256k1, the larger FFDHE groups; a key share for a group that is not offered | `UnsupportedGroup`, `KeyShareNotOffered` |
 | Signature algorithms | ML-DSA (`0x0904` to `0x0906`) and any id outside the set BoringSSL writes | `UnsupportedSigalg { id, name }` |
-| HTTP/2 SETTINGS | Ids other than 1 to 6, 8 and 9 (GREASE and experimental settings); a repeated id; a value outside RFC 9113's range; leaving out `SETTINGS_INITIAL_WINDOW_SIZE`, which wreq always sends | `UnsupportedSetting`, `DuplicateSetting`, `SettingValue`, `SettingAlwaysSent` |
-| HTTP/2 window and priority | A window increment that passes 2^31-1; a PRIORITY frame for stream 0, or two for one stream (wreq drops both silently) | `WindowUpdate`, `Priority { stream, reason }` |
-| ALPN | Anything wreq cannot announce besides `h2` and `http/1.1` | `Convert(..)` |
+| HTTP/2 SETTINGS | Ids other than 1 to 6, 8 and 9 (GREASE and experimental settings); a repeated id; a value outside RFC 9113's range; leaving out `SETTINGS_INITIAL_WINDOW_SIZE` | `UnsupportedSetting`, `DuplicateSetting`, `SettingValue`, `SettingAlwaysSent` |
+| HTTP/2 window and priority | A window increment above 2^31-1; invalid stream IDs or weights outside `1..=256` | `WindowUpdate`, `Priority { stream, reason }`, `Convert(..)` |
+| ALPN / ALPS | Protocols other than `h2` and `http/1.1` on TCP TLS | `Convert(..)` |
 
 For example, a JA3 that adds `trust_anchors` and a signature algorithm BoringSSL
 cannot write:
@@ -342,25 +354,17 @@ fn demo(ja3_with_trust_anchors: &str) {
 
 <Info>
 
-A refusal is not a bug to work around. It means the pinned BoringSSL and wreq
-cannot send what you asked for, and sending something close would be a different
-fingerprint from the one you named.
+A refusal is intentional. It means BoringSSL or the HTTP/2 stack cannot emit the exact wire configuration you requested, and sending an approximation would produce a different fingerprint than the one you named.
 
 </Info>
 
 ## HTTP/3 and QUIC profiles
 
-When connecting to origins that advertise HTTP/3 (`WireProtocol::Http3`), `seleniumbase_rs_stealth::network::spec::H3Spec` captures QUIC transport parameter ordering, HTTP/3 `SETTINGS` frames, and pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), while `seleniumbase_rs_stealth::network::Http3Client` (`Http3Options`, `Http3Request`, `Http3Response`) sends requests over QUIC. Enable HTTP/3 capture/sending support with the `http3` feature on the stealth wire layer; see [HTTP/3 and QUIC](/stealth/advanced/network/http3) for options and subprocess requirements, and [Network patching](/concepts/network-patching) for how TLS, HTTP/2, HTTP/3, and MitM layers work together.
+HTTP/3 runs inside the same `WireClient` behind `features = ["network"]` (no separate `http3` Cargo feature). `seleniumbase_rs_stealth::network::spec::H3Spec` captures QUIC transport parameters, HTTP/3 `SETTINGS` frames, and pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), while `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`) controls negotiation across `WireClientBuilder`, `HttpSessionOptions`, `MitmOptions`, and `StealthSessionBuilder`, and `WireRequest.protocol = Some(WireProtocol::Http3)` pins an individual request. See [HTTP/3 and QUIC](/stealth/advanced/network/http3) and [Network patching](/concepts/network-patching).
 
 ## Where these types live
 
-The parsers and the measured table are `seleniumbase_rs_stealth::network::spec`, on by
-default. `WireFormat`, `WireFormatBuilder`, `WireProtocol`, and
-`WireFormat::client_builder` are re-exported at `seleniumbase_rs_stealth::network`, which
-needs `features = ["network"]`. The module paths used above
-(`network::wire`, `codec::tls_spec`) are the same types. The item pages are
-[Stealth API: network](/stealth/api/network/overview), [WireMeasurement](/stealth/api/network/measurement),
-[TlsSpec](/stealth/api/network/tls-spec) and [WireFormat](/stealth/api/network/wire-format).
+The parsers and measured tables live in `seleniumbase_rs_stealth::network::spec` (`network-spec`, enabled by default). `WireFormat`, `WireFormatBuilder`, `WireClient`, `WireClientBuilder`, `WireRequest`, `WireResponse`, and `WireProtocol` live in `seleniumbase_rs_stealth::network` and `seleniumbase_rs_stealth::advanced` behind `features = ["network"]` (with `Http3Policy` and `WireProtocol` also in `prelude::*`). See [Stealth API: network](/stealth/api/network/overview), [WireMeasurement](/stealth/api/network/measurement), [TlsSpec](/stealth/api/network/tls-spec), and [WireFormat](/stealth/api/network/wire-format).
 
 <Columns cols={2}>
 

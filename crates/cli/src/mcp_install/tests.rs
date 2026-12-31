@@ -53,10 +53,10 @@ struct Sandbox {
 
 impl Sandbox {
     fn new(os: Os) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(dir.path()).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let root = fs::canonicalize(dir.path()).expect("canonicalize path");
         let env = Env::rooted(&root, os);
-        fs::create_dir_all(&env.cwd).unwrap();
+        fs::create_dir_all(&env.cwd).expect("create directory");
         Self {
             _dir: dir,
             root,
@@ -82,7 +82,7 @@ impl Sandbox {
             Scope::User => client.user_path(&self.env),
             Scope::Project => client.project_path(&self.env),
         }
-        .unwrap()
+        .expect("expected value to be present")
     }
 
     fn user(&self, client: Client) -> PathBuf {
@@ -90,8 +90,9 @@ impl Sandbox {
     }
 
     fn put(&self, path: &Path, text: &str) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
+        fs::create_dir_all(path.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(path, text).expect("write test file");
     }
 
     fn output_dir(&self) -> PathBuf {
@@ -123,8 +124,8 @@ impl Sandbox {
         let code = install(&self.env, &request, &mut out, &mut err);
         Outcome {
             code,
-            out: String::from_utf8(out).unwrap(),
-            err: String::from_utf8(err).unwrap(),
+            out: String::from_utf8(out).expect("decode UTF-8"),
+            err: String::from_utf8(err).expect("decode UTF-8"),
         }
     }
 
@@ -143,24 +144,30 @@ impl Sandbox {
         let code = uninstall(&self.env, &request, &mut out, &mut err);
         Outcome {
             code,
-            out: String::from_utf8(out).unwrap(),
-            err: String::from_utf8(err).unwrap(),
+            out: String::from_utf8(out).expect("decode UTF-8"),
+            err: String::from_utf8(err).expect("decode UTF-8"),
         }
     }
 
     /// What the browser entry is registered as.
     fn browser_spec(&self) -> LaunchSpec {
-        spec(&["--server", "cdp"], self.output_dir().to_str().unwrap())
+        spec(
+            &["--server", "cdp"],
+            self.output_dir().to_str().expect("convert to UTF-8 string"),
+        )
     }
 
     /// What the development entry is registered as.
     fn dev_spec(&self) -> LaunchSpec {
-        spec(&["--server", "dev"], self.output_dir().to_str().unwrap())
+        spec(
+            &["--server", "dev"],
+            self.output_dir().to_str().expect("convert to UTF-8 string"),
+        )
     }
 
     /// The entries of a client's config.
     fn entries(&self, client: Client, scope: Scope) -> Existing {
-        registered(&self.env, client, scope).unwrap()
+        registered(&self.env, client, scope).expect("registered should succeed")
     }
 }
 
@@ -250,7 +257,7 @@ fn different_spec() -> LaunchSpec {
 }
 
 fn read(path: &Path) -> String {
-    fs::read_to_string(path).unwrap()
+    fs::read_to_string(path).expect("read file to string")
 }
 
 // -- the plan -----------------------------------------------------------------------------
@@ -410,7 +417,9 @@ fn a_known_plugin_is_registered_on_the_browser_entry() {
     });
     assert_eq!(outcome.code, 0, "{}", outcome.err);
     let entries = sb.entries(Client::Cursor, Scope::User);
-    let browser = entries["seleniumbase"].as_ref().unwrap();
+    let browser = entries["seleniumbase"]
+        .as_ref()
+        .expect("expected Some value");
     assert_eq!(
         browser.args,
         [
@@ -422,7 +431,9 @@ fn a_known_plugin_is_registered_on_the_browser_entry() {
             r#"shield.level="strict""#
         ]
     );
-    let dev = entries["seleniumbase-dev"].as_ref().unwrap();
+    let dev = entries["seleniumbase-dev"]
+        .as_ref()
+        .expect("expected Some value");
     assert_eq!(dev.args, ["--server", "dev"]);
 }
 
@@ -446,8 +457,11 @@ fn the_default_output_folder_is_in_the_data_folder() {
     assert!(wanted.is_dir());
     let entries = sb.entries(Client::Cursor, Scope::User);
     assert_eq!(
-        entries["seleniumbase"].as_ref().unwrap().env["SB_MCP_OUTPUT_DIR"],
-        wanted.to_str().unwrap()
+        entries["seleniumbase"]
+            .as_ref()
+            .expect("expected Some value")
+            .env["SB_MCP_OUTPUT_DIR"],
+        wanted.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -463,9 +477,9 @@ fn a_relative_output_folder_is_made_absolute_from_the_working_folder() {
     assert_eq!(
         sb.entries(Client::Cursor, Scope::User)["seleniumbase"]
             .as_ref()
-            .unwrap()
+            .expect("expected Some value")
             .env["SB_MCP_OUTPUT_DIR"],
-        wanted.to_str().unwrap()
+        wanted.to_str().expect("convert to UTF-8 string")
     );
 }
 
@@ -507,9 +521,14 @@ fn each_client_gets_the_format_its_documentation_shows() {
         let outcome = sb.install(&[client.id()], |r| r.only = Only::Browser);
         assert_eq!(outcome.code, 0, "{}: {}", client.id(), outcome.err);
     }
-    let output = sb.output_dir().to_str().unwrap().to_owned();
+    let output = sb
+        .output_dir()
+        .to_str()
+        .expect("convert to UTF-8 string")
+        .to_owned();
     let entry = |client: Client, key: &str| -> Value {
-        let mut root: Value = serde_json::from_str(&read(&sb.user(client))).unwrap();
+        let mut root: Value =
+            serde_json::from_str(&read(&sb.user(client))).expect("parse JSON string");
         root[key]["seleniumbase"].take()
     };
     let env = serde_json::json!({ "SB_MCP_OUTPUT_DIR": output });
@@ -545,22 +564,30 @@ fn config_with_other_servers(key: &str) -> String {
 fn other_servers_and_other_keys_survive_in_their_order() {
     for client in JSON_CLIENTS {
         let sb = Sandbox::mac();
-        let key = client.layout().unwrap().key;
+        let key = client.layout().expect("layout should succeed").key;
         let path = sb.user(client);
         let original = config_with_other_servers(key);
         sb.put(&path, &original);
         let outcome = sb.install(&[client.id()], |_| {});
         assert_eq!(outcome.code, 0, "{}: {}", client.id(), outcome.err);
 
-        let before: Value = serde_json::from_str(&original).unwrap();
+        let before: Value = serde_json::from_str(&original).expect("parse JSON string");
         let text = read(&path);
-        let after: Value = serde_json::from_str(&text).unwrap();
+        let after: Value = serde_json::from_str(&text).expect("parse JSON string");
         assert_eq!(after["theme"], before["theme"], "{}", client.id());
         assert_eq!(after["tail"], before["tail"], "{}", client.id());
         assert_eq!(after[key]["other"], before[key]["other"], "{}", client.id());
-        let top: Vec<&String> = after.as_object().unwrap().keys().collect();
+        let top: Vec<&String> = after
+            .as_object()
+            .expect("JSON value should be an object")
+            .keys()
+            .collect();
         assert_eq!(top, ["theme", key, "tail"], "{}", client.id());
-        let servers: Vec<&String> = after[key].as_object().unwrap().keys().collect();
+        let servers: Vec<&String> = after[key]
+            .as_object()
+            .expect("JSON value should be an object")
+            .keys()
+            .collect();
         assert_eq!(
             servers,
             ["other", "seleniumbase", "seleniumbase-dev"],
@@ -624,7 +651,7 @@ fn installing_the_same_entries_again_changes_nothing() {
 fn a_different_entry_is_left_alone_without_force() {
     for client in JSON_CLIENTS {
         let sb = Sandbox::mac();
-        let layout = client.layout().unwrap();
+        let layout = client.layout().expect("layout should succeed");
         let path = sb.user(client);
         let existing = encode_entry(&layout, &different_spec());
         let original = format!(
@@ -654,7 +681,7 @@ fn a_different_entry_is_left_alone_without_force() {
 #[test]
 fn each_entry_is_decided_on_its_own() {
     let sb = Sandbox::mac();
-    let layout = Client::Cursor.layout().unwrap();
+    let layout = Client::Cursor.layout().expect("layout should succeed");
     let path = sb.user(Client::Cursor);
     let existing = encode_entry(&layout, &different_spec());
     sb.put(
@@ -682,7 +709,7 @@ fn each_entry_is_decided_on_its_own() {
 fn force_replaces_a_different_entry_where_it_stood() {
     for client in JSON_CLIENTS {
         let sb = Sandbox::mac();
-        let layout = client.layout().unwrap();
+        let layout = client.layout().expect("layout should succeed");
         let path = sb.user(client);
         let existing = encode_entry(&layout, &different_spec());
         sb.put(
@@ -701,8 +728,12 @@ fn force_replaces_a_different_entry_where_it_stood() {
             "{}",
             client.id()
         );
-        let root: Value = serde_json::from_str(&read(&path)).unwrap();
-        let order: Vec<&String> = root[layout.key].as_object().unwrap().keys().collect();
+        let root: Value = serde_json::from_str(&read(&path)).expect("parse JSON string");
+        let order: Vec<&String> = root[layout.key]
+            .as_object()
+            .expect("JSON value should be an object")
+            .keys()
+            .collect();
         assert_eq!(
             order,
             ["first", "seleniumbase", "last", "seleniumbase-dev"],
@@ -737,7 +768,12 @@ fn an_entry_that_is_not_a_stdio_server_counts_as_different() {
 #[test]
 fn an_entry_with_extra_keys_that_starts_the_same_process_is_unchanged() {
     let sb = Sandbox::mac();
-    let output = Value::String(sb.output_dir().to_str().unwrap().to_owned());
+    let output = Value::String(
+        sb.output_dir()
+            .to_str()
+            .expect("convert to UTF-8 string")
+            .to_owned(),
+    );
     let text = format!(
         r#"{{"mcpServers": {{"seleniumbase": {{"command": "{EXE}", "args": ["--server", "cdp"],
             "env": {{"SB_MCP_OUTPUT_DIR": {output}}}, "timeout": 5000, "trust": true}}}}}}"#
@@ -751,7 +787,7 @@ fn an_entry_with_extra_keys_that_starts_the_same_process_is_unchanged() {
 #[test]
 fn an_opencode_entry_that_is_switched_off_is_different() {
     let sb = Sandbox::mac();
-    let layout = Client::Opencode.layout().unwrap();
+    let layout = Client::Opencode.layout().expect("layout should succeed");
     let mut entry = encode_entry(&layout, &sb.browser_spec());
     entry["enabled"] = Value::Bool(false);
     sb.put(
@@ -766,7 +802,7 @@ fn an_opencode_entry_that_is_switched_off_is_different() {
 fn uninstall_removes_both_entries_and_keeps_everything_else() {
     for client in JSON_CLIENTS {
         let sb = Sandbox::mac();
-        let key = client.layout().unwrap().key;
+        let key = client.layout().expect("layout should succeed").key;
         let path = sb.user(client);
         let original = config_with_other_servers(key);
         sb.put(&path, &original);
@@ -829,14 +865,19 @@ fn print_shows_the_snippet_and_writes_nothing() {
         assert_eq!(outcome.code, 0, "{}: {}", client.id(), outcome.err);
         assert!(!sb.user(client).exists(), "{}", client.id());
         assert!(
-            !sb.user(client).parent().unwrap().exists(),
+            !sb.user(client)
+                .parent()
+                .expect("path should have parent directory")
+                .exists(),
             "{}: no folder either",
             client.id()
         );
         assert!(!sb.output_dir().exists());
         assert!(outcome.out.contains("would be added"), "{}", outcome.out);
         assert!(
-            outcome.out.contains(client.layout().unwrap().key),
+            outcome
+                .out
+                .contains(client.layout().expect("layout should succeed").key),
             "{}",
             outcome.out
         );
@@ -883,7 +924,9 @@ fn a_file_with_comments_is_not_rewritten() {
         assert!(outcome.out.contains("to do it by hand"), "{}", outcome.out);
         assert!(outcome.out.contains("seleniumbase-dev"), "{}", outcome.out);
         assert!(
-            outcome.out.contains(client.layout().unwrap().key),
+            outcome
+                .out
+                .contains(client.layout().expect("layout should succeed").key),
             "{}",
             outcome.out
         );
@@ -1045,7 +1088,7 @@ fn clients_lists_what_is_registered() {
         &mut Vec::new(),
     );
     assert_eq!(code, 0);
-    let text = String::from_utf8(out).unwrap();
+    let text = String::from_utf8(out).expect("decode UTF-8");
     for client in Client::ALL {
         assert!(
             text.contains(&format!("{}  {}", client.id(), client.title())),
@@ -1053,8 +1096,14 @@ fn clients_lists_what_is_registered() {
         );
         assert!(text.contains(client.docs()), "{text}");
     }
-    let cursor = text.split("cursor  Cursor").nth(1).unwrap();
-    let cursor = cursor.split("\ndroid  ").next().unwrap();
+    let cursor = text
+        .split("cursor  Cursor")
+        .nth(1)
+        .expect("expected nth iterator element");
+    let cursor = cursor
+        .split("\ndroid  ")
+        .next()
+        .expect("iterator should yield item");
     assert!(cursor.contains("(found)"), "{cursor}");
     assert!(
         cursor.contains("user: seleniumbase-dev; project: none"),
@@ -1092,7 +1141,7 @@ fn codex_config_toml_keeps_its_comments_and_other_tables() {
     assert!(text.contains("args = [\"--server\", \"dev\"]"), "{text}");
     assert_eq!(read(&backup_path(&path)), CODEX_CONFIG);
 
-    let doc: toml_edit::DocumentMut = text.parse().unwrap();
+    let doc: toml_edit::DocumentMut = text.parse().expect("parse value");
     assert_eq!(doc["model"].as_str(), Some("o3"));
     assert_eq!(
         doc["mcp_servers"]["other"]["command"].as_str(),
@@ -1243,7 +1292,12 @@ fn grok_project_scope_writes_dot_grok_and_not_the_user_file() {
 #[test]
 fn all_detects_grok_by_its_config_folder_and_prints_the_plan() {
     let sb = Sandbox::mac();
-    fs::create_dir_all(sb.user(Client::Grok).parent().unwrap()).unwrap();
+    fs::create_dir_all(
+        sb.user(Client::Grok)
+            .parent()
+            .expect("path should have parent directory"),
+    )
+    .expect("create directory");
     let outcome = sb.install(&[], |request| request.all = true);
     assert_eq!(outcome.code, 0, "{}", outcome.err);
     assert!(
@@ -1286,7 +1340,7 @@ mod fake_cli {
     impl Bin {
         fn new(sb: &Sandbox) -> Self {
             let dir = sb.root.join("bin");
-            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&dir).expect("create directory");
             Self {
                 dir,
                 log: sb.root.join("calls.log"),
@@ -1303,8 +1357,9 @@ mod fake_cli {
                  [ -n '{message}' ] && echo '{message}' >&2\nexit {code}\n",
                 self.log.display()
             );
-            fs::write(&path, text).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(&path, text).expect("write test file");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                .expect("set file permissions");
             let warmed = (0..128)
                 .find_map(|_| {
                     match std::process::Command::new(&path)
@@ -1345,9 +1400,19 @@ mod fake_cli {
                 .filter(|block| !block.is_empty())
                 .map(|block| {
                     let mut lines = block.lines();
-                    let cwd = PathBuf::from(lines.next().unwrap().strip_prefix("PWD=").unwrap());
+                    let cwd = PathBuf::from(
+                        lines
+                            .next()
+                            .expect("iterator should yield item")
+                            .strip_prefix("PWD=")
+                            .expect("expected prefix should match"),
+                    );
                     let args = lines
-                        .map(|line| line.strip_prefix("ARG=").unwrap().to_owned())
+                        .map(|line| {
+                            line.strip_prefix("ARG=")
+                                .expect("expected prefix should match")
+                                .to_owned()
+                        })
                         .collect();
                     Call { cwd, args }
                 })
@@ -1368,7 +1433,7 @@ mod fake_cli {
 
     /// A `~/.claude.json` that holds the entry `name`, among other keys.
     fn claude_json(spec: &LaunchSpec, name: &str) -> String {
-        let layout = Client::ClaudeCode.layout().unwrap();
+        let layout = Client::ClaudeCode.layout().expect("layout should succeed");
         format!(
             "{{\n  \"numStartups\": 3,\n  \"mcpServers\": {{\n    \"{name}\": {}\n  }}\n}}\n",
             encode_entry(&layout, spec)
@@ -1383,7 +1448,7 @@ mod fake_cli {
         assert_eq!(outcome.code, 0, "{}", outcome.err);
         let calls = bin.calls();
         assert_eq!(calls.len(), 2, "{calls:?}");
-        let layout = Client::ClaudeCode.layout().unwrap();
+        let layout = Client::ClaudeCode.layout().expect("layout should succeed");
         assert_eq!(
             calls[0].args,
             strs(&[
@@ -1411,12 +1476,14 @@ mod fake_cli {
             "~/.claude.json is the CLI's to write"
         );
         assert!(outcome.out.contains("added"), "{}", outcome.out);
-        let json: Value = serde_json::from_str(calls[0].args.last().unwrap()).unwrap();
+        let json: Value =
+            serde_json::from_str(calls[0].args.last().expect("slice should be non-empty"))
+                .expect("parse JSON string");
         assert_eq!(json["type"], "stdio");
         assert_eq!(json["command"], EXE);
         assert_eq!(
             json["env"]["SB_MCP_OUTPUT_DIR"],
-            sb.output_dir().to_str().unwrap()
+            sb.output_dir().to_str().expect("convert to UTF-8 string")
         );
     }
 
@@ -1635,7 +1702,7 @@ mod fake_cli {
             &format!(
                 "[mcp_servers.seleniumbase]\ncommand = \"{EXE}\"\nargs = [\"--server\", \"cdp\"]\n\n\
                  [mcp_servers.seleniumbase.env]\nSB_MCP_OUTPUT_DIR = {}\n",
-                Value::String(sb.output_dir().to_str().unwrap().to_owned())
+                Value::String(sb.output_dir().to_str().expect("convert to UTF-8 string").to_owned())
             ),
         );
         let outcome = sb.install(&["codex"], |r| r.only = Only::Browser);
@@ -1702,7 +1769,7 @@ mod fake_cli {
             &mut out,
             &mut Vec::new(),
         );
-        let text = String::from_utf8(out).unwrap();
+        let text = String::from_utf8(out).expect("decode UTF-8");
         assert!(
             text.contains(&format!(
                 "claude (found: {})",
@@ -1777,7 +1844,12 @@ fn naming_no_client_keeps_exit_2_when_nobody_is_asked() {
 #[test]
 fn all_installs_only_a_client_whose_config_folder_is_there() {
     let sb = Sandbox::mac();
-    fs::create_dir_all(sb.user(Client::Cursor).parent().unwrap()).unwrap();
+    fs::create_dir_all(
+        sb.user(Client::Cursor)
+            .parent()
+            .expect("path should have parent directory"),
+    )
+    .expect("create directory");
     let outcome = sb.install(&[], |request| request.all = true);
     assert_eq!(outcome.code, 0, "{}", outcome.err);
     assert!(
@@ -1802,8 +1874,18 @@ fn all_installs_only_a_client_whose_config_folder_is_there() {
 #[test]
 fn a_typed_choice_installs_only_that_installed_client() {
     let sb = Sandbox::mac();
-    fs::create_dir_all(sb.user(Client::Cursor).parent().unwrap()).unwrap();
-    fs::create_dir_all(sb.user(Client::Zed).parent().unwrap()).unwrap();
+    fs::create_dir_all(
+        sb.user(Client::Cursor)
+            .parent()
+            .expect("path should have parent directory"),
+    )
+    .expect("create directory");
+    fs::create_dir_all(
+        sb.user(Client::Zed)
+            .parent()
+            .expect("path should have parent directory"),
+    )
+    .expect("create directory");
     let outcome = sb.install(&[], |request| request.choice = Some("cursor".into()));
     assert_eq!(outcome.code, 0, "{}", outcome.err);
     assert!(sb.user(Client::Cursor).exists());

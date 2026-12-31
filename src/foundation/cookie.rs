@@ -436,7 +436,7 @@ mod tests {
             "name": "sid", "value": "abc", "expiry": 4_102_444_800_i64, "httpOnly": true,
             "sameSite": "Lax"
         }))
-        .unwrap();
+        .expect("deserialize JSON value");
         assert_eq!(
             cookie,
             Cookie::new("sid", "abc")
@@ -448,7 +448,8 @@ mod tests {
 
     #[test]
     fn a_w3c_cookie_object_with_only_a_name_and_value_gets_the_defaults() {
-        let cookie: Cookie = serde_json::from_value(json!({ "name": "a", "value": "b" })).unwrap();
+        let cookie: Cookie = serde_json::from_value(json!({ "name": "a", "value": "b" }))
+            .expect("deserialize JSON value");
         assert_eq!(cookie, Cookie::new("a", "b"));
         assert_eq!((cookie.path.as_str(), cookie.domain.as_str()), ("/", ""));
     }
@@ -457,7 +458,7 @@ mod tests {
     fn a_file_saved_by_python_reads_as_cookies() {
         // `json.dumps(driver.get_cookies())`, as `save_cookies` writes it.
         let saved = include_str!("../../tests/fixtures/cookies/python_saved_cookies.txt");
-        let cookies: Vec<Cookie> = serde_json::from_str(saved).unwrap();
+        let cookies: Vec<Cookie> = serde_json::from_str(saved).expect("parse JSON string");
         assert_eq!(
             cookies,
             [
@@ -489,13 +490,15 @@ mod tests {
     fn the_serialized_form_is_the_one_the_cdp_engine_has_always_saved() {
         let cookie = Cookie::new("a", "b").domain("example.test");
         assert_eq!(
-            serde_json::to_value(&cookie).unwrap(),
+            serde_json::to_value(&cookie).expect("serialize to JSON value"),
             json!({
                 "name": "a", "value": "b", "domain": "example.test", "path": "/",
                 "expires": null, "httpOnly": false, "secure": false, "sameSite": null
             })
         );
-        let saved: Cookie = serde_json::from_value(serde_json::to_value(&cookie).unwrap()).unwrap();
+        let saved: Cookie =
+            serde_json::from_value(serde_json::to_value(&cookie).expect("serialize to JSON value"))
+                .expect("deserialize JSON value");
         assert_eq!(saved, cookie);
     }
 

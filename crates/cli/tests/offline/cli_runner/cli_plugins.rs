@@ -164,7 +164,7 @@ fn plugin_list_marks_what_the_file_the_variable_and_the_flags_turn_on() {
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"browser\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
     let enabled = |output: &Output| -> Vec<String> {
         let text = stdout(output);
         ["shield", "block-resources", "browser"]
@@ -675,7 +675,7 @@ fn the_plugins_table_of_the_settings_file_turns_a_plugin_on() {
         dir.path().join("trusted.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let run = against_a_fake_server_in(dir.path(), &[], &["--config", "trusted.toml"], &OPEN);
 
@@ -690,7 +690,7 @@ fn a_config_flag_names_the_file_whose_plugins_table_counts() {
         dir.path().join("elsewhere.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let run = against_a_fake_server_in(dir.path(), &[], &["--config", "elsewhere.toml"], &OPEN);
 
@@ -736,7 +736,7 @@ fn a_plugin_flag_adds_to_the_variable_and_the_file() {
         dir.path().join("trusted.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let run = against_a_fake_server_in(
         dir.path(),
@@ -961,7 +961,7 @@ fn each_active_plugin_is_logged_with_the_place_that_turned_it_on() {
         dir.path().join("trusted.toml"),
         "[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let from_file =
         against_a_fake_server_in(dir.path(), &info, &["--config", "trusted.toml"], &OPEN);
@@ -1008,7 +1008,7 @@ fn the_plugin_commands_read_only_the_plugin_table_of_the_file() {
         dir.path().join("sbase_config.toml"),
         "headless = \"maybe\"\n[plugins]\nenable = [\"shield\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let output = run(dir.path(), &[], &["plugin", "list"]);
 
@@ -1038,7 +1038,8 @@ impl FakeCargo {
              else printf 'unset'; fi > \"$(dirname \"$0\")/seen.txt\"\n",
         )
         .expect("write the script");
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         let _ = std::process::Command::new(&script).status();
         if let Err(error) = std::fs::remove_file(dir.path().join("seen.txt"))
             && error.kind() != std::io::ErrorKind::NotFound
@@ -1069,7 +1070,7 @@ fn test_passes_the_plugin_names_on_as_sb_plugins() {
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"crx\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
     let path = cargo.path();
 
     let output = run(
@@ -1106,7 +1107,7 @@ fn test_does_not_set_sb_plugins_when_no_plugin_flag_was_given() {
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"crx\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let path = cargo.path();
     let output = run(dir.path(), &[("PATH", path.as_str())], &["test"]);
@@ -1161,7 +1162,7 @@ fn devtools(
 ) -> Output {
     let dir = tempfile::tempdir().expect("temp dir");
     if let Some(text) = settings {
-        std::fs::write(dir.path().join("sbase_config.toml"), text).unwrap();
+        std::fs::write(dir.path().join("sbase_config.toml"), text).expect("write test file");
     }
     let browser = chrome.path().to_string_lossy().into_owned();
     let mut args = flags.to_vec();
@@ -1498,19 +1499,19 @@ fn plugin_lifecycle_installs_upgrades_disables_enables_searches_and_uninstalls_l
     let dir = tempfile::tempdir().expect("temp dir");
     let store = tempfile::tempdir().expect("store dir");
     let local_src = dir.path().join("my-local-plugin");
-    std::fs::create_dir_all(local_src.join("src")).unwrap();
+    std::fs::create_dir_all(local_src.join("src")).expect("create directory");
     std::fs::write(
         local_src.join("Cargo.toml"),
         "[package]\nname = \"my-local-plugin\"\nversion = \"0.1.0\"\ndescription = \"Local test plugin\"\n",
     )
-    .unwrap();
+    .expect("write test file");
     std::fs::write(
         local_src.join("src/lib.rs"),
         "pub fn ready() -> bool { true }\n",
     )
-    .unwrap();
+    .expect("write test file");
 
-    let store_env = store.path().to_str().unwrap();
+    let store_env = store.path().to_str().expect("convert to UTF-8 string");
     let env = [("SB_PLUGINS_DIR", store_env)];
 
     let dir_out = run(dir.path(), &env, &["plugin", "directory"]);
@@ -1520,7 +1521,11 @@ fn plugin_lifecycle_installs_upgrades_disables_enables_searches_and_uninstalls_l
     let inst_out = run(
         dir.path(),
         &env,
-        &["plugin", "install", local_src.to_str().unwrap()],
+        &[
+            "plugin",
+            "install",
+            local_src.to_str().expect("convert to UTF-8 string"),
+        ],
     );
     assert!(inst_out.status.success(), "{}", stderr(&inst_out));
     assert!(stdout(&inst_out).contains("my-local-plugin"));
@@ -1557,24 +1562,24 @@ fn plugin_global_flags_verify_sync_and_audit_work_offline() {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = tempfile::tempdir().expect("store dir");
     let local_src = dir.path().join("demo-verify");
-    std::fs::create_dir_all(local_src.join("src")).unwrap();
+    std::fs::create_dir_all(local_src.join("src")).expect("create directory");
     std::fs::write(
         local_src.join("Cargo.toml"),
         "[package]\nname = \"demo-verify\"\nversion = \"0.1.0\"\ndescription = \"Verify test plugin\"\n",
     )
-    .unwrap();
+    .expect("write test file");
     std::fs::write(
         local_src.join("src/lib.rs"),
         "pub fn ok() -> bool { true }\n",
     )
-    .unwrap();
+    .expect("write test file");
     std::fs::write(
         dir.path().join("sbase_config.toml"),
         "[plugins]\nenable = [\"block-resources\"]\n",
     )
-    .unwrap();
+    .expect("write test file");
 
-    let store_path = store.path().to_str().unwrap();
+    let store_path = store.path().to_str().expect("convert to UTF-8 string");
 
     // `--plugins-dir` overrides `SB_PLUGINS_DIR` and works with install/verify/sync/audit.
     let dir_out = run(
@@ -1593,7 +1598,7 @@ fn plugin_global_flags_verify_sync_and_audit_work_offline() {
             store_path,
             "plugin",
             "install",
-            local_src.to_str().unwrap(),
+            local_src.to_str().expect("convert to UTF-8 string"),
         ],
     );
     assert!(inst_out.status.success(), "{}", stderr(&inst_out));
@@ -1615,7 +1620,8 @@ fn plugin_global_flags_verify_sync_and_audit_work_offline() {
     assert_eq!(parsed_verify["plugins"][0]["name"], "demo-verify");
 
     // Break installed copy and verify `plugin verify` fails until `plugin sync` restores it.
-    std::fs::remove_dir_all(store.path().join("installed").join("demo-verify")).unwrap();
+    std::fs::remove_dir_all(store.path().join("installed").join("demo-verify"))
+        .expect("remove directory");
     let verify_fail = run(
         dir.path(),
         &[],

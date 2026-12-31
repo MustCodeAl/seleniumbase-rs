@@ -6,7 +6,7 @@ description: "Reference for request filters, rules, RequestView, responses and D
 
 <Visibility for="agents">
 
-Summary for AI exports (Network): Reference for request filters, rules, RequestView, responses and DevTools events: what a plugin declares and what PluginSet does with a paused request. Topics covered: ResourceKind; RequestFilter; RuleAction; NetRule; NetworkInterest; RequestView. Key APIs/items on this page: `Plugin::network`, `seleniumbase_rs_plugin`, `Plugin::on_response`, `Plugin::on_request`, `PluginSet::interest`, `Capability::NetIntercept`, `Capability::NetObserve`, `Capability::NetBodies`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Network): Reference for request filters, rules, RequestView, responses and DevTools events: what a plugin declares and what PluginSet does with a paused request. Topics covered: ResourceKind; RequestFilter; RuleAction; NetRule; NetworkInterest; RequestView. Key APIs/items on this page: `Plugin::network`, `seleniumbase_rs_plugin`, `Plugin::on_response`, `Plugin::on_request`, `PluginSet::interest`, `Capability::NetIntercept`, `Capability::NetObserve`, `Capability::NetBodies`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes `NavigationKind`, `BodyTruncation`, `FulfilledResponse`, `RequestDecision::Fulfill`, `glob_match`, and immediate short-circuiting in `PluginSet::on_request`. Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -16,7 +16,7 @@ the set reads that once, when the plugin is added. Items are in
 `seleniumbase_rs_plugin`, defined in
 `crates/seleniumbase-rs-plugin/src/network.rs` of
 [seleniumbase-rs-plugins](https://github.com/MustCodeAl/seleniumbase-rs-plugins)
-at `170d960491cfa5ed86d1a6d7b3eb255244e3fa52` (crate 0.19.1).
+at `e520df135d2c763d5f0d9d2af26033b067ae06b1` (crate 0.20.0).
 
 Rules run without calling the plugin: block a URL, or add request headers.
 `observe` filters name the responses [`Plugin::on_response`](#pluginon_response)
@@ -427,11 +427,33 @@ Adds a header. Both arguments convert into `String`.
 
 </ResponseField>
 
-<ResponseField name="navigation" type="fn(self, navigation: bool) -> Self">
+<ResponseField name="navigation" type="fn(self, navigation: impl Into<NavigationKind>) -> Self">
 
-Marks the request as a navigation.
+Marks the request as a document navigation or subresource using `NavigationKind` (`Subresource` default, `Navigation`, `From<bool>`).
 
 </ResponseField>
+
+## NavigationKind
+
+<Badge color="blue">enum</Badge> <Badge color="gray" stroke>non_exhaustive</Badge> `seleniumbase_rs_plugin::NavigationKind`
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NavigationKind {
+    #[default]
+    Subresource,
+    Navigation,
+}
+```
+
+Implements `is_navigation(self) -> bool` and `From<bool>` (`true` maps to `NavigationKind::Navigation`).
+
+## glob_match
+
+<Badge color="green">fn</Badge> `seleniumbase_rs_plugin::glob_match`
+
+Canonical WASM-safe `*` / `?` wildcard matcher exported at the crate root (`pub fn glob_match(pattern: &str, text: &str) -> bool`) and used by `RequestFilter::url`.
 
 <ResponseField name="page" type="fn(self, page: PageId) -> Self">
 
@@ -474,12 +496,13 @@ without regard to case.
 pub enum RequestDecision {
     Continue,
     Block(String),
+    Fulfill(FulfilledResponse),
 }
 ```
 
 What a plugin decides about a request. `Continue` lets it go. `Block` fails
-it; the string says why. [`PluginSet::on_request`](#pluginseton_request)
-puts the plugin's name in front of that string.
+it; the string says why. `Fulfill(FulfilledResponse)` answers the request synthetically without hitting the network (requires `Capability::NetFulfill`; unauthorized fulfillments block the request). [`PluginSet::on_request`](#pluginseton_request)
+puts the plugin's name in front of a block reason.
 
 ## Outcome
 
@@ -572,11 +595,27 @@ Sets the body the host read.
 
 </ResponseField>
 
-<ResponseField name="truncated" type="fn(self, truncated: bool) -> Self">
+<ResponseField name="truncated" type="fn(self, truncated: impl Into<BodyTruncation>) -> Self">
 
-Marks the body as already cut by the host.
+Marks whether the host already cut the body using `BodyTruncation` (`Complete` default, `Truncated`, `From<bool>`).
 
 </ResponseField>
+
+## BodyTruncation
+
+<Badge color="blue">enum</Badge> <Badge color="gray" stroke>non_exhaustive</Badge> `seleniumbase_rs_plugin::BodyTruncation`
+
+```rust
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BodyTruncation {
+    #[default]
+    Complete,
+    Truncated,
+}
+```
+
+Implements `is_truncated(self) -> bool` and `From<bool>` (`true` maps to `BodyTruncation::Truncated`).
 
 <ResponseField name="outcome" type="fn(self, outcome: Outcome) -> Self">
 
@@ -731,15 +770,11 @@ the order.
 
 For each plugin that holds `Capability::NetIntercept`, in run order:
 
-- a blocking rule that matches blocks the request, even when `on_request` is
-  not called;
+- a blocking rule that matches blocks the request immediately without calling `on_request`;
 - `on_request` runs when one of that plugin's `intercept` filters matches;
-- a hook that returns an error, or that times out, blocks too.
+- a hook returning `RequestDecision::Block`, an unauthorized `RequestDecision::Fulfill` (without `Capability::NetFulfill`), an error, or a timeout blocks the request.
 
-The `Block` message starts with the name of the first plugin, in run order,
-that blocked. A rule writes `{name}: blocked by a network rule`. A hook
-writes `{name}: {reason}`. A timeout writes
-`{name}: on_request timed out after {limit:?}`.
+`PluginSet::on_request` short-circuits immediately on the first blocking rule, `RequestDecision::Block`, unauthorized `RequestDecision::Fulfill`, hook error, or timeout so downstream intercept hooks are not invoked once a request is blocked. A rule writes `{name}: blocked by a network rule`. A hook writes `{name}: {reason}`. A timeout writes `{name}: on_request timed out after {limit:?}`.
 
 ## PluginSet::extra_headers
 

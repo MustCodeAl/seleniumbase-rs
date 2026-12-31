@@ -7,7 +7,9 @@
 use std::error::Error;
 use std::path::Path;
 
-use seleniumbase_rs::cli::scripts::sb_objectify::{self, ExtractReport, RewriteReport};
+use seleniumbase_rs::cli::scripts::sb_objectify::{
+    self, ExtractReport, RewriteReport, SelectorComments,
+};
 
 // The arguments of `sbrs extract-objects`.
 #[derive(Debug, usage::Args)]
@@ -42,17 +44,19 @@ pub(crate) struct InjectObjectsArgs {
 impl InjectObjectsArgs {
     /// Replaces the selectors of the file by the page objects and says how many.
     pub(crate) fn inject(&self) -> Result<(), Box<dyn Error>> {
-        let report = sb_objectify::inject_objects(Path::new(&self.file), self.comments)?;
+        let comments = SelectorComments::from_flag(self.comments);
+        let report = sb_objectify::inject_objects(Path::new(&self.file), comments)?;
         println!("{}", inject_message(&self.file, &report));
         Ok(())
     }
 
     /// Extracts the page objects of the file, then injects them, and says what each did.
     pub(crate) fn objectify(&self) -> Result<(), Box<dyn Error>> {
-        let (extracted, injected) = sb_objectify::objectify(Path::new(&self.file), self.comments)?;
-        println!("{}", extract_message(&self.file, &extracted));
-        if extracted.found > 0 {
-            println!("{}", inject_message(&self.file, &injected));
+        let comments = SelectorComments::from_flag(self.comments);
+        let report = sb_objectify::objectify(Path::new(&self.file), comments)?;
+        println!("{}", extract_message(&self.file, &report.extract));
+        if report.extract.found > 0 {
+            println!("{}", inject_message(&self.file, &report.rewrite));
         }
         Ok(())
     }
@@ -73,7 +77,8 @@ pub(crate) struct RevertObjectsArgs {
 impl RevertObjectsArgs {
     /// Puts the selectors back and says how many.
     pub(crate) fn run(&self) -> Result<(), Box<dyn Error>> {
-        let report = sb_objectify::revert_objects(Path::new(&self.file), self.comments)?;
+        let comments = SelectorComments::from_flag(self.comments);
+        let report = sb_objectify::revert_objects(Path::new(&self.file), comments)?;
         println!("{}", revert_message(&self.file, &report));
         Ok(())
     }

@@ -90,7 +90,7 @@ mod tests {
         names
             .iter()
             .try_fold(PluginSet::new(), |set, name| set.with(Named(name)))
-            .unwrap()
+            .expect("try fold should succeed")
             .into()
     }
 

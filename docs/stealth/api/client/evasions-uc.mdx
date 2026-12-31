@@ -1,18 +1,18 @@
 ---
-title: "Low-Level Evasions, UC Script & Core Re-exports"
-sidebarTitle: "Evasions, UC & core"
-description: "Complete API reference for seleniumbase_rs_stealth::client::{evasions, uc} and Layer-0 re-exports (patcher, dprocess, reactor, behavior, humanize, cdp)."
+title: "Low-Level Evasions & Core Re-exports"
+sidebarTitle: "Evasions & core"
+description: "Complete API reference for seleniumbase_rs_stealth::client::evasions and Layer-0 re-exports (patcher, dprocess, behavior, humanize, cdp)."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (Low-Level Evasions, UC Script & Core Re-exports): Complete API reference for seleniumbase_rs_stealth::client::(evasions, uc) and Layer-0 re-exports (patcher, dprocess, reactor, behavior, humanize, cdp). Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Script, flag & CDP builders (`client::evasions`); Undetected-Chrome CDP helpers & script (`client::uc`); Core Layer-0 re-exports under `client`. Key APIs/items on this page: `CdpClient`, `seleniumbase_rs_stealth::client`, `client::evasions`, `permitted_switch`, `switches_to_args`, `identity::profile_payloads::switches`, `bootstrap_script`, `default_registry()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Low-Level Evasions & Core Re-exports): Complete API reference for seleniumbase_rs_stealth::client::evasions and Layer-0 re-exports (patcher, dprocess, behavior, humanize, cdp behind webdriver). In v0.19.0, client::reactor and client::uc wrappers were removed in favor of core seleniumbase_rs::undetected and StealthLayer / StealthPlan. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: Script, flag & CDP builders (`client::evasions`); Core Layer-0 re-exports under `client`. Key APIs/items on this page: `CdpClient`, `seleniumbase_rs_stealth::client`, `client::evasions`, `permitted_switch`, `switches_to_args`, `identity::profile_payloads::switches`, `bootstrap_script`, `session_script`, `default_registry()`, `session_registry()`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
-For custom Chromium launchers, embedded webviews, and raw `CdpClient` sessions that assemble flags, CDP commands, or scripts directly, `seleniumbase_rs_stealth::client` exposes `evasions`, `uc`, and core Layer-0 utilities.
+For custom Chromium launchers, embedded webviews, and raw `CdpClient` sessions that assemble flags, CDP commands, or scripts directly, `seleniumbase_rs_stealth::client` exposes `evasions` and core Layer-0 utilities.
 
 ## Script, flag & CDP builders (`client::evasions`)
 
@@ -21,7 +21,7 @@ For custom Chromium launchers, embedded webviews, and raw `CdpClient` sessions t
 | Item | Signature | Role |
 |---|---|---|
 | `bootstrap_script` | `pub fn bootstrap_script(fp: &Fingerprint) -> String` | Default per-document JS IIFE from `default_registry()` for browsers lacking native `plugins`/`connection`. |
-| `session_script` | `pub fn session_script(fp: &Fingerprint) -> String` | Session init script from `session_registry(fp)` (omits `plugins`/`connection` overrides for real Chrome; used by `StealthPlan`). |
+| `session_script` | `pub fn session_script(fp: &Fingerprint) -> String` | Session init script from `session_registry()` (omits `plugins`/`connection` overrides for real Chrome; used by `StealthPlan`). |
 | `cdc_scrub` | `pub fn cdc_scrub() -> String` | Self-contained snippet removing `^[a-z]{3}_[a-zA-Z0-9]{22}_.*` chromedriver markers from `window` and its prototype chain. |
 | `window_size` | `pub fn window_size(fp: &Fingerprint) -> Option<(u32, u32)>` | Maximized browser window size accounting for taskbar and desktop frame height, or exact screen on mobile. |
 | `pdf_viewer_enabled` | `pub fn pdf_viewer_enabled(fp: &Fingerprint) -> bool` | `true` except for masked mobile OS personas (`Android` / `Ios`). |
@@ -44,29 +44,19 @@ assert!(!args.is_empty() || !overrides.is_empty());
 
 ---
 
-## Undetected-Chrome CDP helpers & script (`client::uc`)
-
-`client::uc` pairs undetected-Chrome JavaScript initialization scripts with async `CdpClient` helpers:
-
-| Item | Signature | Purpose |
-|---|---|---|
-| `UC_STEALTH_SCRIPT` | `pub const UC_STEALTH_SCRIPT: &str` | 11-section init script (`Function.prototype.toString` proxy, `cdc_` cleanup, prototype `navigator.webdriver = false`, locale/hardware defaults, `PluginArray`, `window.chrome`, permissions, WebGL, iframe `contentWindow`, `console.debug` leak guard). |
-| `CLEAR_CDC_SCRIPT` | `pub const CLEAR_CDC_SCRIPT: &str` | Function-wrapped inline script deleting `cdc_...` properties across `window` prototypes (idempotent across repeated evaluations). |
-| `apply_uc_stealth` | `pub async fn apply_uc_stealth(cdp: &CdpClient) -> Result<(), SeleniumBaseError>` | Installs `UC_STEALTH_SCRIPT` via `cdp.add_init_script(...)`. |
-| `override_user_agent` | `pub async fn override_user_agent(cdp: &CdpClient, user_agent: &str, locale: Option<&str>) -> Result<(), SeleniumBaseError>` | Sends `Network.setUserAgentOverride` (and optional `acceptLanguage`). |
-| `override_timezone` | `pub async fn override_timezone(cdp: &CdpClient, timezone_id: &str) -> Result<(), SeleniumBaseError>` | Sends `Emulation.setTimezoneOverride`. |
-| `override_geolocation` | `pub async fn override_geolocation(cdp: &CdpClient, latitude: f64, longitude: f64, accuracy: f64) -> Result<(), SeleniumBaseError>` | Sends `Emulation.setGeolocationOverride`. |
-| `clear_cdc_properties` | `pub async fn clear_cdc_properties(cdp: &CdpClient) -> Result<(), SeleniumBaseError>` | Evaluates `CLEAR_CDC_SCRIPT` via `Runtime.evaluate`, returning an `ErrorKind::CdpDriver` error on failure. |
-
----
-
 ## Core Layer-0 re-exports under `client`
 
-`seleniumbase_rs_stealth::client` re-exports core's Layer-0 utilities ([Stealth API: core](/stealth/api/core/overview)) alongside `apply`, `script`, `providers`, `evasions`, and `uc`:
+`seleniumbase_rs_stealth::client` re-exports core's Layer-0 utilities ([Stealth API: core](/stealth/api/core/overview)) alongside `apply`, `script`, `providers`, and `evasions`:
 
 | Alias in `client` | Underlying module in `seleniumbase_rs` | Purpose |
 |---|---|---|
 | `client::patcher` | `seleniumbase_rs::undetected::patcher` | `ChromeBinaryPatcher`, `ChromedriverPatcher`, `EnginePatch`, `PatchPreset`, `PatchedBrowserBundle`, `engine_spoofing_args`, `find_system_chrome`, `find_system_chrome_with` |
 | `client::dprocess` | `seleniumbase_rs::undetected::dprocess` | Detached browser process spawning and reaping (`start_detached`, `start_chromedriver`, `kill_process`) |
 | `client::behavior` / `humanize` | `seleniumbase_rs::sb_cdp::human::{behavior, humanize}` | Minimum-jerk Bézier mouse trajectories, `Behavior`, `Humanizer`, and Gaussian typing delays |
-| `client::cdp` | `seleniumbase_rs::browser::devtools` | Low-level `CdpClient` (without enabling detectable domains) |
+| `client::cdp` *(feature `webdriver`)* | `seleniumbase_rs::browser::devtools` | Low-level `CdpClient` (without enabling detectable domains) |
+
+<Note>
+
+In `v0.19.0`, the unused `client::reactor` and `client::uc` wrapper modules were removed. Use core `seleniumbase_rs::undetected::uc` (re-exported at `seleniumbase_rs_stealth::undetected::uc`) for lightweight UC scripts, or `StealthLayer` / `StealthPlan` for full fingerprint stealth.
+
+</Note>

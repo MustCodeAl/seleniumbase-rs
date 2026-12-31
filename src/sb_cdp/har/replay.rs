@@ -157,9 +157,8 @@ impl Page {
 }
 
 impl Browser {
-    /// Replays recorded responses from `har` across all attached tabs (and
-    /// newly opened / `target="_blank"` popups while
-    /// [`intercept_new_tabs`](Self::intercept_new_tabs) is `true`).
+    /// Replays recorded responses from `har` across all attached tabs and
+    /// newly opened (`target="_blank"`) popups using [`HarReplayOptions::default`].
     ///
     /// # Errors
     ///

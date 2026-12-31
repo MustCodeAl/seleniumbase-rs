@@ -179,7 +179,7 @@ mod tests {
     #[tokio::test]
     async fn the_prompt_reads_and_saves_what_the_tab_shows() {
         let (_browser, page) = mocked_page();
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let mut prompt = at_prompt("u\ns\nsrc\njs document.title\nc\n", logs.path());
 
         page.pause_at(
@@ -189,7 +189,7 @@ mod tests {
             &Scene::default(),
         )
         .await
-        .unwrap();
+        .expect("pause at should succeed");
 
         let text = String::from_utf8_lossy(prompt.output()).into_owned();
         assert!(text.contains("[BREAKPOINT]: look"), "{text}");
@@ -202,14 +202,18 @@ mod tests {
             "the js value is printed: {text}"
         );
         let folder = std::fs::read_dir(logs.path())
-            .unwrap()
+            .expect("read directory")
             .next()
-            .unwrap()
-            .unwrap()
+            .expect("iterator should yield item")
+            .expect("inner value should be present")
             .path();
-        assert_eq!(std::fs::read(folder.join("breakpoint_1.png")).unwrap(), PNG);
         assert_eq!(
-            std::fs::read_to_string(folder.join("page_source_1.html")).unwrap(),
+            std::fs::read(folder.join("breakpoint_1.png")).expect("read file bytes"),
+            PNG
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.join("page_source_1.html"))
+                .expect("read file to string"),
             "Example Domain"
         );
     }
@@ -217,13 +221,13 @@ mod tests {
     #[tokio::test]
     async fn quitting_the_prompt_is_a_test_failure() {
         let (_browser, page) = mocked_page();
-        let logs = tempfile::tempdir().unwrap();
+        let logs = tempfile::tempdir().expect("create temp directory");
         let mut prompt = at_prompt("q\n", logs.path());
 
         let error = page
             .pause_at(&mut prompt, PromptKind::Breakpoint, "m", &Scene::default())
             .await
-            .unwrap_err();
+            .expect_err("pause at should fail");
 
         assert!(
             matches!(error.kind(), ErrorKind::TestLifecycle(text)
@@ -240,6 +244,8 @@ mod tests {
         }
         let (_browser, page) = mocked_page();
 
-        page.breakpoint("nobody is here").await.unwrap();
+        page.breakpoint("nobody is here")
+            .await
+            .expect("breakpoint should succeed");
     }
 }

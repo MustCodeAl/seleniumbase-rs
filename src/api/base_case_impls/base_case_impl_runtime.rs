@@ -250,58 +250,58 @@ mod tests_base_case_runtime {
         let policy = BrowserPolicy::new();
 
         assert!(matches!(
-            sb.start_video().await.unwrap_err().kind(),
+            sb.start_video().await.expect_err("start video should fail").kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
             sb.start_video_with(VideoOptions::default())
                 .await
-                .unwrap_err()
+                .expect_err("start video with should fail")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
-            sb.start_js_coverage().await.unwrap_err().kind(),
+            sb.start_js_coverage().await.expect_err("start js coverage should fail").kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
             sb.start_js_coverage_with(CoverageOptions::default())
                 .await
-                .unwrap_err()
+                .expect_err("start js coverage with should fail")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
             sb.add_virtual_authenticator(VirtualAuthenticatorOptions::default())
                 .await
-                .unwrap_err()
+                .expect_err("add virtual authenticator should fail")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
-            sb.clock().unwrap_err().kind(),
+            sb.clock().expect_err("clock should fail").kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
-            sb.replay_har(&har).await.unwrap_err().kind(),
+            sb.replay_har(&har).await.expect_err("replay har should fail").kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
             sb.replay_har_with(&har, HarReplayOptions::default())
                 .await
-                .unwrap_err()
+                .expect_err("replay har with should fail")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
             sb.replay_har_file("missing.har", HarReplayOptions::default())
                 .await
-                .unwrap_err()
+                .expect_err("replay har file should fail")
                 .kind(),
             ErrorKind::Unsupported(_)
         ));
         assert!(matches!(
-            sb.apply_policy(&policy).await.unwrap_err().kind(),
+            sb.apply_policy(&policy).await.expect_err("apply policy should fail").kind(),
             ErrorKind::Unsupported(_)
         ));
     }
@@ -312,7 +312,7 @@ mod tests_base_case_runtime {
             Reply::Value(Value::Null)
         });
         let sb = driver.base_case().await;
-        let err = sb.apply_policy(&BrowserPolicy::new()).await.unwrap_err();
+        let err = sb.apply_policy(&BrowserPolicy::new()).await.expect_err("apply policy should fail");
         assert!(matches!(err.kind(), ErrorKind::Unsupported(_)), "{err:?}");
     }
 
@@ -325,7 +325,7 @@ mod tests_base_case_runtime {
         );
 
         let clock = sb.clock().expect("clock succeeds");
-        clock.install(Some(1_700_000_000_000)).await.unwrap();
+        clock.install(Some(1_700_000_000_000)).await.expect("install item");
         assert!(
             !mock.calls_to("Emulation.setVirtualTimePolicy").is_empty(),
             "clock delegates to Emulation.setVirtualTimePolicy"
@@ -358,7 +358,7 @@ mod tests_base_case_runtime {
 
         let har = Har::from_json(r#"{"log":{"version":"1.2","creator":{"name":"test","version":"1.0"},"entries":[]}}"#).expect("valid HAR");
         let replayer = sb.replay_har(&har).await.expect("replay_har succeeds");
-        replayer.stop().await.unwrap();
+        replayer.stop().await.expect("stop session or service");
 
         let policy = BrowserPolicy::new().intercept_rule(Rule::block().site("ads.example.com"));
         let handle = sb

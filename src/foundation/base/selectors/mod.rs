@@ -39,7 +39,9 @@ use std::str::FromStr;
 #[cfg(feature = "webdriver")]
 use thirtyfour::By as WebDriverBy;
 
-use crate::base::shadow::{is_shadow_selector, shadow_chain};
+use crate::base::shadow::is_shadow_selector;
+#[cfg(feature = "webdriver")]
+use crate::base::shadow::shadow_chain;
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
@@ -669,7 +671,7 @@ impl Selector {
         if let Self::Css(css) = self
             && is_shadow_selector(css)
         {
-            shadow_chain(css)?;
+            crate::utils::shadow::validate_shadow_chain(css)?;
         }
         Ok(())
     }
@@ -907,6 +909,12 @@ impl From<&str> for Selector {
     /// [`FromStr`] is the strict form.
     fn from(selector: &str) -> Self {
         SelectorRef::auto(selector).into()
+    }
+}
+
+impl From<&&str> for Selector {
+    fn from(selector: &&str) -> Self {
+        Self::from(*selector)
     }
 }
 

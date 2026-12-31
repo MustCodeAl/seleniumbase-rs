@@ -23,19 +23,21 @@ fn env_vars<'a>(
 
 fn create_fake_driver(dir: &Path, folder: &str, bin_name: &str, channel: &str, version: &str) {
     let entry = dir.join(folder);
-    fs::create_dir_all(&entry).unwrap();
+    fs::create_dir_all(&entry).expect("create directory");
     let bin = entry.join(bin_name);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        fs::write(&bin, "#!/bin/sh\necho \"driver $*\"\n").unwrap();
-        let mut perms = fs::metadata(&bin).unwrap().permissions();
+        fs::write(&bin, "#!/bin/sh\necho \"driver $*\"\n").expect("write test file");
+        let mut perms = fs::metadata(&bin)
+            .expect("read file metadata")
+            .permissions();
         perms.set_mode(0o755);
-        fs::set_permissions(&bin, perms).unwrap();
+        fs::set_permissions(&bin, perms).expect("set file permissions");
     }
     #[cfg(not(unix))]
     {
-        fs::write(&bin, "fake").unwrap();
+        fs::write(&bin, "fake").expect("write test file");
     }
     let meta = serde_json::json!({
         "driver": bin_name.trim_end_matches(".exe"),
@@ -44,14 +46,14 @@ fn create_fake_driver(dir: &Path, folder: &str, bin_name: &str, channel: &str, v
     });
     fs::write(
         entry.join(".sbrs-driver-meta.json"),
-        serde_json::to_vec_pretty(&meta).unwrap(),
+        serde_json::to_vec_pretty(&meta).expect("serialize JSON to bytes"),
     )
-    .unwrap();
+    .expect("serialize JSON to bytes");
 }
 
 #[test]
 fn drivers_alias_list_includes_all_11_browsers_and_respects_download_dir() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let dl = dir.path().join("dl");
     let inst = dir.path().join("inst");
     let logs = dir.path().join("logs");
@@ -65,20 +67,24 @@ fn drivers_alias_list_includes_all_11_browsers_and_respects_download_dir() {
     );
 
     let env = env_vars(
-        dl.to_str().unwrap(),
-        inst.to_str().unwrap(),
-        logs.to_str().unwrap(),
-        cfg.to_str().unwrap(),
+        dl.to_str().expect("convert to UTF-8 string"),
+        inst.to_str().expect("convert to UTF-8 string"),
+        logs.to_str().expect("convert to UTF-8 string"),
+        cfg.to_str().expect("convert to UTF-8 string"),
     );
 
     let out = run(dir.path(), &env, &["driver", "list", "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let json: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("parse JSON string");
     let browsers: Vec<&str> = json["browsers"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|b| b["browser"].as_str().unwrap())
+        .map(|b| {
+            b["browser"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     for expected in [
         "chrome", "chromium", "edge", "firefox", "safari", "brave", "opera", "vivaldi", "comet",
@@ -98,23 +104,30 @@ fn drivers_alias_list_includes_all_11_browsers_and_respects_download_dir() {
         &["--vivaldi", "drivers", "list", "--json"],
     );
     assert!(viv.status.success(), "{}", stderr(&viv));
-    let viv_json: serde_json::Value = serde_json::from_str(&stdout(&viv)).unwrap();
-    assert_eq!(viv_json["browsers"].as_array().unwrap().len(), 1);
+    let viv_json: serde_json::Value =
+        serde_json::from_str(&stdout(&viv)).expect("parse JSON string");
+    assert_eq!(
+        viv_json["browsers"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        1
+    );
     assert_eq!(viv_json["browsers"][0]["browser"], "vivaldi");
 }
 
 #[test]
 fn drivers_config_env_aliases_logs_and_doctor_work() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let dl = dir.path().join("dl");
     let inst = dir.path().join("inst");
     let logs = dir.path().join("logs");
     let cfg = dir.path().join("cfg");
     let env = env_vars(
-        dl.to_str().unwrap(),
-        inst.to_str().unwrap(),
-        logs.to_str().unwrap(),
-        cfg.to_str().unwrap(),
+        dl.to_str().expect("convert to UTF-8 string"),
+        inst.to_str().expect("convert to UTF-8 string"),
+        logs.to_str().expect("convert to UTF-8 string"),
+        cfg.to_str().expect("convert to UTF-8 string"),
     );
 
     // config set / show / unset
@@ -138,7 +151,8 @@ fn drivers_config_env_aliases_logs_and_doctor_work() {
     );
     let show = run(dir.path(), &env, &["drivers", "config", "show", "--json"]);
     assert!(show.status.success());
-    let cfg_json: serde_json::Value = serde_json::from_str(&stdout(&show)).unwrap();
+    let cfg_json: serde_json::Value =
+        serde_json::from_str(&stdout(&show)).expect("parse JSON string");
     assert_eq!(cfg_json["default_channel"], "beta");
     assert_eq!(cfg_json["env"]["FOO"], "bar");
     assert!(
@@ -154,9 +168,13 @@ fn drivers_config_env_aliases_logs_and_doctor_work() {
     // env --json
     let env_out = run(dir.path(), &env, &["drivers", "env", "--json"]);
     assert!(env_out.status.success());
-    let env_json: serde_json::Value = serde_json::from_str(&stdout(&env_out)).unwrap();
+    let env_json: serde_json::Value =
+        serde_json::from_str(&stdout(&env_out)).expect("parse JSON string");
     assert_eq!(env_json["FOO"], "bar");
-    assert_eq!(env_json["SB_DRIVERS_DIR"], dl.to_str().unwrap());
+    assert_eq!(
+        env_json["SB_DRIVERS_DIR"],
+        dl.to_str().expect("convert to UTF-8 string")
+    );
 
     // alias set / list / show / env / remove
     assert!(
@@ -183,7 +201,8 @@ fn drivers_config_env_aliases_logs_and_doctor_work() {
     );
     let alias_show = run(dir.path(), &env, &["drivers", "alias", "show", "fast"]);
     assert!(alias_show.status.success());
-    let alias_json: serde_json::Value = serde_json::from_str(&stdout(&alias_show)).unwrap();
+    let alias_json: serde_json::Value =
+        serde_json::from_str(&stdout(&alias_show)).expect("parse JSON string");
     assert_eq!(alias_json["port"], 4455);
     assert_eq!(alias_json["flags"][0], "--verbose");
 
@@ -194,7 +213,7 @@ fn drivers_config_env_aliases_logs_and_doctor_work() {
     assert!(logs.is_dir());
 
     // logs dir / path / list / tail / clean
-    fs::write(logs.join("chromedriver.log"), "line1\nline2\nline3\n").unwrap();
+    fs::write(logs.join("chromedriver.log"), "line1\nline2\nline3\n").expect("write test file");
     let tail = run(
         dir.path(),
         &env,
@@ -220,16 +239,16 @@ fn drivers_config_env_aliases_logs_and_doctor_work() {
 #[cfg(unix)]
 #[test]
 fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let dl = dir.path().join("dl");
     let inst = dir.path().join("inst");
     let logs = dir.path().join("logs");
     let cfg = dir.path().join("cfg");
     let env = env_vars(
-        dl.to_str().unwrap(),
-        inst.to_str().unwrap(),
-        logs.to_str().unwrap(),
-        cfg.to_str().unwrap(),
+        dl.to_str().expect("convert to UTF-8 string"),
+        inst.to_str().expect("convert to UTF-8 string"),
+        logs.to_str().expect("convert to UTF-8 string"),
+        cfg.to_str().expect("convert to UTF-8 string"),
     );
 
     create_fake_driver(
@@ -267,7 +286,7 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
         ],
     );
     assert!(launch.status.success(), "{}", stderr(&launch));
-    let log_text = fs::read_to_string(logs.join("chromedriver.log")).unwrap();
+    let log_text = fs::read_to_string(logs.join("chromedriver.log")).expect("read file to string");
     assert!(log_text.contains("--port=9515"), "{log_text}");
     assert!(log_text.contains("--silent"), "{log_text}");
 
@@ -281,8 +300,8 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
             &[
                 "drivers",
                 "clone",
-                src_bin.to_str().unwrap(),
-                cloned_bin.to_str().unwrap()
+                src_bin.to_str().expect("convert to UTF-8 string"),
+                cloned_bin.to_str().expect("convert to UTF-8 string")
             ]
         )
         .status
@@ -296,7 +315,7 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
             &[
                 "drivers",
                 "patch",
-                cloned_bin.to_str().unwrap(),
+                cloned_bin.to_str().expect("convert to UTF-8 string"),
                 "--in-place"
             ]
         )
@@ -310,7 +329,11 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
         run(
             dir.path(),
             &env,
-            &["drivers", "backup", archive.to_str().unwrap()]
+            &[
+                "drivers",
+                "backup",
+                archive.to_str().expect("convert to UTF-8 string")
+            ]
         )
         .status
         .success()
@@ -341,7 +364,11 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
         run(
             dir.path(),
             &env,
-            &["drivers", "restore", archive.to_str().unwrap()]
+            &[
+                "drivers",
+                "restore",
+                archive.to_str().expect("convert to UTF-8 string")
+            ]
         )
         .status
         .success()
@@ -354,8 +381,8 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
 
     // Tampered backup archive (bad checksum) must be rejected
     let bad_stage = dir.path().join("bad_stage");
-    fs::create_dir_all(&bad_stage).unwrap();
-    fs::write(bad_stage.join("evil.txt"), b"tampered").unwrap();
+    fs::create_dir_all(&bad_stage).expect("create directory");
+    fs::write(bad_stage.join("evil.txt"), b"tampered").expect("write test file");
     fs::write(
         bad_stage.join("manifest.json"),
         serde_json::json!({
@@ -364,7 +391,7 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
         })
         .to_string(),
     )
-    .unwrap();
+    .expect("write test file");
     let bad_archive = dir.path().join("bad.tar.gz");
     assert!(
         Command::new("tar")
@@ -374,13 +401,17 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
             .arg(&bad_stage)
             .arg(".")
             .status()
-            .unwrap()
+            .expect("wait for child process")
             .success()
     );
     let bad_import = run(
         dir.path(),
         &env,
-        &["drivers", "import", bad_archive.to_str().unwrap()],
+        &[
+            "drivers",
+            "import",
+            bad_archive.to_str().expect("convert to UTF-8 string"),
+        ],
     );
     assert!(!bad_import.status.success());
     assert!(
@@ -392,7 +423,7 @@ fn drivers_launch_patch_clone_uninstall_clean_and_backup_import() {
 
 #[test]
 fn drivers_container_generates_dockerfile_and_compose() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let out_dir = dir.path().join("container_out");
     let out = run(
         dir.path(),
@@ -407,12 +438,12 @@ fn drivers_container_generates_dockerfile_and_compose() {
             "--format",
             "both",
             "--out",
-            out_dir.to_str().unwrap(),
+            out_dir.to_str().expect("convert to UTF-8 string"),
         ],
     );
     assert!(out.status.success(), "{}", stderr(&out));
-    let dockerfile = fs::read_to_string(out_dir.join("Dockerfile")).unwrap();
-    let compose = fs::read_to_string(out_dir.join("compose.yaml")).unwrap();
+    let dockerfile = fs::read_to_string(out_dir.join("Dockerfile")).expect("read file to string");
+    let compose = fs::read_to_string(out_dir.join("compose.yaml")).expect("read file to string");
     assert!(dockerfile.contains("firefox-esr"), "{dockerfile}");
     assert!(dockerfile.contains("xvfb"), "{dockerfile}");
     assert!(compose.contains("sbrs-chrome:"), "{compose}");
@@ -422,7 +453,7 @@ fn drivers_container_generates_dockerfile_and_compose() {
 
 #[test]
 fn devtools_accepts_vivaldi_and_rejects_safari() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let safari = run(dir.path(), &[], &["--safari", "devtools"]);
     assert!(!safari.status.success());
     assert!(

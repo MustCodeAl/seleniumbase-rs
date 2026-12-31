@@ -21,7 +21,7 @@ use serde_json::json;
 fn root() -> &'static Path {
     static ROOT: OnceLock<tempfile::TempDir> = OnceLock::new();
     ROOT.get_or_init(|| {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // SAFETY: the OnceLock init runs once, before any test of this binary reads these variables.
         unsafe { std::env::set_var("SB_REPORT_ROOT", dir.path()) };
         // SAFETY: the OnceLock init runs once, before any test of this binary reads these variables.
@@ -50,7 +50,11 @@ async fn mocked() -> Result<Browser> {
 
 /// The status the run has for the test whose name has `name` in it.
 fn status_of(name: &str) -> TestStatus {
-    let results = TestRun::current().unwrap().snapshot().unwrap().results;
+    let results = TestRun::current()
+        .expect("TestRun::current should succeed")
+        .snapshot()
+        .expect("snapshot should succeed")
+        .results;
     results
         .iter()
         .find(|result| result.name.contains(name))
@@ -67,7 +71,8 @@ async fn a_fixture_test_reports_by_itself_when_the_dashboard_is_on() {
         .run_with_browser(
             async || mocked().await,
             async |_page| {
-                let page = std::fs::read_to_string(root.join("dashboard.html")).unwrap();
+                let page = std::fs::read_to_string(root.join("dashboard.html"))
+                    .expect("read file to string");
                 assert!(
                     page.contains("a_fixture_test_reports_by_itself_when_the_dashboard_is_on"),
                     "the dashboard shows the test while it runs: {page}"
@@ -80,7 +85,7 @@ async fn a_fixture_test_reports_by_itself_when_the_dashboard_is_on() {
             },
         )
         .await
-        .unwrap();
+        .expect("read file to string");
     assert_eq!(
         status_of("a_fixture_test_reports_by_itself_when_the_dashboard_is_on"),
         TestStatus::Passed
@@ -97,13 +102,18 @@ async fn a_scenario_reports_by_itself_when_the_dashboard_is_on() {
     use seleniumbase_rs::testing::bdd::SbCdpCase;
 
     let root = root();
-    let logs = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().expect("create temp directory");
     {
-        let case = SbCdpCase::launch_with_browser(Settings::load().unwrap(), logs.path(), mocked)
-            .await
-            .unwrap();
+        let case = SbCdpCase::launch_with_browser(
+            Settings::load().expect("load state or data"),
+            logs.path(),
+            mocked,
+        )
+        .await
+        .expect("SbCdpCase::launch_with_browser should succeed");
         let _ = case.page().url().await;
-        let page = std::fs::read_to_string(root.join("dashboard.html")).unwrap();
+        let page =
+            std::fs::read_to_string(root.join("dashboard.html")).expect("read file to string");
         assert!(
             page.contains("a_scenario_reports_by_itself_when_the_dashboard_is_on"),
             "a scenario is on the dashboard while its steps run: {page}"

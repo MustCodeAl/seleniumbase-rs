@@ -16,7 +16,7 @@ use std::time::Duration;
 use thiserror::Error;
 
 use crate::api::recorder::SavedRecording;
-use crate::common::color::{banner, palette};
+use crate::common::color::{SyntaxLanguage, banner, format_numbered_code, palette};
 
 use crate::common::shutdown::{Shutdown, Signal};
 use crate::{BaseCase, BrowserConfig, SeleniumBaseError};
@@ -427,17 +427,22 @@ fn shift_esc_banner(color: bool) -> String {
     format!("{mark}{body}")
 }
 
-/// Prints `text` with a line number before each line, as `sbase print FILE -n` shows it.
+/// Prints `text` with 1-based line numbers and syntax highlighting (via `bat` or
+/// built-in Gherkin highlighter) when `color` is `true`, or plain lines when
+/// `color` is `false`.
 fn print_numbered_str(
     out: &mut dyn Write,
     text: &str,
     color: bool,
 ) -> Result<(), SeleniumBaseError> {
+    let rendered = format_numbered_code(
+        text,
+        SyntaxLanguage::Gherkin,
+        Some("recording.feature"),
+        color,
+    );
     writeln!(out)?;
-    for (number, line) in text.lines().enumerate() {
-        let num = palette::BANNER_LABEL.paint(format!("{:>4}", number + 1), color);
-        writeln!(out, "{num}  {line}")?;
-    }
+    out.write_all(rendered.as_bytes())?;
     Ok(())
 }
 
@@ -473,7 +478,9 @@ mod tests {
             ("a\\b.rs", "File must be created in the current directory!"),
         ] {
             assert_eq!(
-                validate_file_name(name).unwrap_err().to_string(),
+                validate_file_name(name)
+                    .expect_err("validate file name should fail")
+                    .to_string(),
                 message,
                 "{name}"
             );
@@ -495,12 +502,15 @@ mod tests {
 
     #[test]
     fn an_existing_file_is_refused_unless_it_may_be_overwritten() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("taken.rs"), "keep me").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::write(dir.path().join("taken.rs"), "keep me").expect("write test file");
         let mut options = MkrecOptions::new("taken.rs");
 
         assert_eq!(
-            options.check_in(dir.path()).unwrap_err().to_string(),
+            options
+                .check_in(dir.path())
+                .expect_err("check in should fail")
+                .to_string(),
             "File \"taken.rs\" already exists in this directory!"
         );
         options.overwrite = true;
@@ -510,17 +520,22 @@ mod tests {
 
     #[test]
     fn the_copy_makes_the_folders_and_replaces_an_old_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let code = dir.path().join("x_rec.rs");
-        std::fs::write(&code, "new").unwrap();
+        std::fs::write(&code, "new").expect("write test file");
         let file = dir.path().join("tests").join("x.rs");
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, "old").unwrap();
+        std::fs::create_dir_all(file.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        std::fs::write(&file, "old").expect("write test file");
 
-        let copied = copy_recording(&code, file.to_str().unwrap()).unwrap();
+        let copied = copy_recording(&code, file.to_str().expect("convert to UTF-8 string"))
+            .expect("copy recording should succeed");
 
         assert_eq!(copied, file);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read file to string"),
+            "new"
+        );
     }
 
     #[test]
@@ -576,18 +591,18 @@ mod tests {
     #[test]
 
     fn a_feature_is_shown_with_line_numbers() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let feature = dir.path().join("x_rec.feature");
         std::fs::write(
             &feature,
             "Feature: RecorderTest\n  Scenario: test_recording\n",
         )
-        .unwrap();
+        .expect("write test file");
         let mut out = Vec::new();
 
-        print_numbered(&mut out, &feature, false).unwrap();
+        print_numbered(&mut out, &feature, false).expect("print numbered should succeed");
 
-        let shown = String::from_utf8(out).unwrap();
+        let shown = String::from_utf8(out).expect("decode UTF-8");
         assert!(shown.contains("   1  Feature: RecorderTest\n"), "{shown}");
         assert!(
             shown.contains("   2    Scenario: test_recording\n"),
@@ -595,11 +610,13 @@ mod tests {
         );
 
         let mut colored = Vec::new();
-        print_numbered(&mut colored, &feature, true).unwrap();
-        let colored_shown = String::from_utf8(colored).unwrap();
+        print_numbered(&mut colored, &feature, true).expect("print numbered should succeed");
+        let colored_shown = String::from_utf8(colored).expect("decode UTF-8");
+        assert!(colored_shown.contains('\x1b'), "{colored_shown:?}");
+        let stripped = crate::common::color::strip_ansi(&colored_shown);
         assert!(
-            colored_shown.contains("\x1b[36;1m   1\x1b[0m  Feature: RecorderTest\n"),
-            "{colored_shown}"
+            stripped.contains("   1 │ Feature: RecorderTest"),
+            "{stripped:?}"
         );
         assert!(shift_esc_banner(false).contains(SHIFT_ESC_MESSAGE));
         assert!(shift_esc_banner(true).contains("\x1b[33;1m>>>\x1b[0m"));

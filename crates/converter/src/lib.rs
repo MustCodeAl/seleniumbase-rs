@@ -24,8 +24,8 @@ use thiserror::Error;
 
 pub use codegen::{
     BasecaseStatements, CdpStatements, Entry, ProgramOptions, ReplayOptions, ReplayRecording,
-    Viewport, basecase_program, basecase_statements, cdp_program, cdp_statements, from_replay,
-    to_replay,
+    SecretNote, Viewport, basecase_program, basecase_statements, cdp_program, cdp_statements,
+    from_replay, to_replay,
 };
 pub use detect::{DetectedFormat, ExportFormat, SourceFormat, TargetFormat, detect_format};
 pub use escape::{css_escape, css_string, normalize_space, xpath_literal};
@@ -40,7 +40,7 @@ pub use steps::{
 #[non_exhaustive]
 pub enum ConverterError {
     /// Input script was empty or contained only whitespace.
-    #[error("Paste a test script or load a file before converting.")]
+    #[error("input script is empty")]
     EmptySource,
     /// JSON input failed to parse.
     #[error("Invalid {format} JSON: {source}")]
@@ -54,6 +54,12 @@ pub enum ConverterError {
     /// Parsed JSON did not match the expected document structure.
     #[error("{0}")]
     InvalidStructure(String),
+    /// Unknown source script format name.
+    #[error("unknown source format {0:?}")]
+    UnknownSourceFormat(String),
+    /// Unknown conversion target format name.
+    #[error("unknown target format {0:?}")]
+    UnknownTargetFormat(String),
     /// Unknown codegen export format name.
     #[error("unknown export format {0:?}")]
     UnknownExportFormat(String),

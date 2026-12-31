@@ -12,14 +12,14 @@ this feature builds BoringSSL and needs cmake and a C/C++ toolchain.
 the browser a page came from (across the 14 measured profiles for Chrome, Edge, Brave, Opera, Firefox 157, and Safari 26). A browser spends a second or more on a page;
 a request spends milliseconds. Once a page has earned its cookies (a login, a
 passed check), an `HttpSession` carries them on: the measured TLS `ClientHello`
-and HTTP/2 start (or HTTP/3 via `Http3Mode` / `sbrs-h3d`), the header names, order and spelling of that browser on that
+and HTTP/2 start (plus unified HTTP/3 via `Http3Policy` inside `WireClient`), the header names, order and spelling of that browser on that
 system, and the user agent, client hints and `Accept-Language` of the page or
 identity. A browser or system that was not measured is refused, not
 approximated.
 
 <Visibility for="agents">
 
-Summary for AI exports: `session::HttpSession` (`seleniumbase-rs-stealth`, feature `network`, plus `http3` for H3) sends plain HTTP requests that carry the cookies, the measured TLS and HTTP/2 start, the header names and order, the user agent, client hints and `Accept-Language` of a measured browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`). Build one with `HttpSession::from_page` (CDP), `HttpSession::from_browser_session` (WebDriver, including Firefox/Safari), or `HttpSession::from_identity`; Brave is classified via `navigator.brave`, `HeadlessChrome`/`HeadlessEdg` raw handoffs are refused, and unmeasured `(Browser, OsType)` pairs return `NotMeasured`. `HttpSessionOptions::http3_mode(Http3Mode)` supports `Disabled`, `AltSvc`, `PreferHttp3`, and `StrictHttp3` with `http3_cooldown`.
+Summary for AI exports: `session::HttpSession` (`seleniumbase-rs-stealth` v0.20.0, feature `network`, re-exported at `advanced::HttpSession`) sends plain HTTP/1.1, HTTP/2, and HTTP/3 requests carrying the cookies, measured TLS/H2/H3 profile, header order, user agent, client hints, and `Accept-Language` of a measured browser (`Chrome`, `Edge`, `Brave`, `Opera`, `Firefox`, `Safari`). Build one with `HttpSession::from_page` (CDP), `HttpSession::from_browser_session` (WebDriver, including Firefox/Safari), or `HttpSession::from_identity`; Brave is classified via `navigator.brave`, `HeadlessChrome`/`HeadlessEdg` raw handoffs are refused, and unmeasured `(Browser, OsType)` pairs return `NotMeasured`. `HttpSessionOptions::network_access(NetworkAccess)` defaults to SSRF-safe `NetworkAccess::PublicOnly` (blocking localhost, loopback, RFC 1918, link-local, CGNAT, and non-public IPv4/IPv6 ranges; opt into `AllowPrivate` or `AllowList` for localhost/staging); `http3(Http3Policy)` defaults to `Http3Policy::Auto` (with `Prefer`, `Force`, `Disabled`, and `http3_cooldown` defaulting to 300s). For zero-config progressive disclosure with automatic browser escalation, prefer `StealthSession`.
 
 </Visibility>
 
@@ -93,7 +93,7 @@ async fn demo(session: HttpSession) -> Result<(), Box<dyn std::error::Error>> {
 - `GET` and `HEAD` carry the headers of a navigation (`RequestShape::Document`),
   every other method those of a script's request (`RequestShape::Fetch`);
   `.shape(..)` chooses. `.header`, `.body`, `.json`, `.form`, `.timeout` and
-  `.protocol(WireProtocol)` complete the request. `Method` is `wreq::Method`, re-exported.
+  `.protocol(WireProtocol)` complete the request. `Method` is `http::Method`, re-exported.
   `.protocol(WireProtocol::Http3)` or `WireProtocol::Http2` routes traffic via the chosen protocol version.
 - The profile owns `User-Agent`, `Sec-CH-UA*`, `Accept-Language`,
   `Accept-Encoding`, `Cookie` and `priority`, and the connection owns `Host`,
@@ -109,17 +109,14 @@ async fn demo(session: HttpSession) -> Result<(), Box<dyn std::error::Error>> {
 ## What the session does
 
 - **Cookies.** The jar is the RFC 6265 [`CookieJar`](/stealth/advanced/session/identity#the-cookie-jar). The
-  session writes the `Cookie` header and reads `Set-Cookie` itself; wreq's own
-  store is off. A cookie for a public suffix, for another host, or against the
-  `Secure`, `__Host-` and `SameSite` rules is refused as a browser refuses it.
+  session writes the `Cookie` header and reads `Set-Cookie` itself; the underlying HTTP transport's own
+  cookie store is off. A cookie for a public suffix, for another host, or against the
+  `Secure`, `__Host-`, and RFC 6265bis Schemeful `SameSite` rules is refused as a browser refuses it.
   `sync_cookies_back(&page)` writes only what this session changed into the
   browser and returns how many cookies it wrote or removed; if the browser
   refuses, the changes are kept for the next attempt.
-- **Redirects** are followed by hand, up to 10 by default: the cookies of each
-  hop are stored and sent per URL, `303` becomes a `GET`, and the headers you set
-  are dropped when a hop leaves the origin (`Accept` and `Content-Type` stay). A
-  redirect is followed where it points, a private address included, so a session
-  that fetches URLs for someone else must filter them before it asks.
+- **Redirects & SSRF redirect guard.** Redirects are followed by hand, up to 10 by default: cookies on each
+  hop are stored and sent per URL, body-dropping `301`/`302`/`303` redirects strip all six body representation headers (`Content-Length`, `Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`, `Transfer-Encoding`), and caller headers are dropped when a hop leaves the origin (`Accept` and `Content-Type` stay on non-body-dropping hops). By default (`NetworkAccess::PublicOnly`), redirects targeting `localhost`, `.localhost`, loopback, RFC 1918 private ranges, link-local, CGNAT (`100.64.0.0/10`), multicast, unique-local (`fc00::/7`), documentation/reserved, or IPv4-mapped IPv6 non-public addresses are refused with `HttpError::RedirectRefused`. Configure `.network_access(NetworkAccess::AllowPrivate)` or `.network_access(NetworkAccess::AllowList(hosts))` when targeting localhost tests or internal staging services.
 
 **Limits** are `HttpSessionOptions`, with defaults that are safe on the open web:
 
@@ -145,18 +142,28 @@ Largest accepted: 30.
 
 </ParamField>
 
+<ParamField body="network_access" default="NetworkAccess::PublicOnly">
+
+SSRF redirect guard (safe by default): `PublicOnly` refuses redirects to localhost, loopback, RFC 1918, link-local, CGNAT, and other non-public IPv4/IPv6 ranges. Use `AllowPrivate` or `AllowList(Vec<String>)` for local or staging targets.
+
+</ParamField>
+
+<ParamField body="http3" default="Http3Policy::Auto">
+
+Controls unified HTTP/3 negotiation (`Auto`, `Prefer`, `Force`, `Disabled`), paired with `http3_cooldown(Duration)` (default 300 seconds) for negative UDP failure cooldowns.
+
+</ParamField>
+
 <ParamField body="rate_limit(calls, window)" default="off">
 
 Per site.
 
 </ParamField>
 
-Also `event_sink`, `trust(CertStore)` for a private root (certificate
-verification is never turned off), `root_cert_der(path)`, `http3_mode(Http3Mode)`,
-`http3_alt_svc(bool)`, `http3_cooldown(Duration)`, `http3_helper(path)`,
-`resolve(host, addr)`, `bypass(host)`,
-`installed_chrome_major(major)` and `clock(..)`. `HttpSessionOptions::validate`
-refuses a value out of range before a client exists.
+Also `event_sink`, `trust_der(bytes)` / `trust_roots(roots)` for private roots (certificate
+verification is never turned off), `root_cert_der(path)`, `resolve(host, addr)`, `bypass(host)`,
+`browser_proxy_exits_directly(bool)`, `installed_chrome_major(major)`, and `clock(..)`.
+`HttpSessionOptions::validate` refuses values out of range before a client exists.
 
 - **Judging replies.** `reply.detect()` runs the [challenge
   detection](/stealth/advanced/session/identity#challenge-detection-and-mitigation). `session.assess(&reply,
@@ -230,12 +237,7 @@ refused. The rest of `HttpSession` is tested against loopback sites
 
 ## Next steps
 
-`HttpSession`, `HttpSessionOptions`, `HttpResponse` and `HttpError` are re-exported at
-`seleniumbase_rs_stealth::session`, which is what the example above imports. The
-module path `session::http::HttpSession` is the same type. The types that
-judge a reply and read its headers have one name, in the module and at
-`session`: `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict` and
-`ResponseHeaders`.
+`HttpResponse` and `HttpError` are re-exported in `seleniumbase_rs_stealth::prelude::*`, while `HttpSession`, `HttpSessionOptions`, `HttpAttempt`, `HttpFetch`, `HttpRules`, `HttpVerdict`, and `ResponseHeaders` live in `seleniumbase_rs_stealth::advanced::*` and `seleniumbase_rs_stealth::session` (`session::http::HttpSession` is the same type). For everyday workflows with automatic browser escalation, start with `StealthSession`.
 
 <Columns cols={2}>
 

@@ -23,6 +23,16 @@ impl PageEvidence for EmptyPage {
 #[tokio::test]
 async fn a_page_type_of_ours_implements_the_evidence_trait() {
     let page = EmptyPage;
-    assert_eq!(page.page_source().await.unwrap(), "<html></html>");
-    assert!(page.screenshot_png().await.unwrap().is_empty());
+    assert_eq!(
+        page.page_source()
+            .await
+            .expect("page source should succeed"),
+        "<html></html>"
+    );
+    assert!(
+        page.screenshot_png()
+            .await
+            .expect("screenshot png should succeed")
+            .is_empty()
+    );
 }

@@ -41,7 +41,7 @@ drives the browser.
 
 <Visibility for="agents">
 
-Summary for AI exports (v0.19.1): a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `ErrorKind::Plugin`. A plugin is Rust code that runs with your program's rights. A plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
+Summary for AI exports (v0.20.0): a browser plugin is a Rust crate that implements `Plugin` and runs hooks (`before_launch`, `on_browser`, `on_page_created`, `on_close`) around a browser launch. Turn plugins on with the `plugins` feature, build a `PluginSet`, and give it to `LaunchOptionsBuilder::plugins` (pure CDP engine) or `BrowserConfigBuilder::plugins` (`BaseCase`). Plugins fail closed: a refusal or a hook error stops the launch or the tab with `ErrorKind::Plugin`. A plugin is Rust code that runs with your program's rights. A plugin can also steer navigation (`before_navigate`, `after_navigate`), block or watch requests (`network`, `on_request`, `on_response`), change browser contexts (`before_context`), hear tests start and end (`on_test_start`, `on_test_end`) and offer a task run by name (`task`, `sbrs plugin run NAME`, the MCP tool `run_plugin_task`); those hooks need a capability declared in `metadata()`. A panic in a hook becomes `PluginError::Panicked`, and a set with a timer cuts a hook off at its time limit with `PluginError::Timeout`.
 
 </Visibility>
 
@@ -58,7 +58,7 @@ seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", featu
 The official plugins are features of their own (`plugin-shield`,
 `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`,
 `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`,
-`plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`,
+`plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`,
 and `plugins-builtin` for all of them),
 turned on by name in the settings file, in `SB_PLUGINS`, in a builder call, or
 on the command line (`sbrs --plugin shield open https://example.com`, with the
@@ -151,18 +151,19 @@ in the plugins repository:
 | `seleniumbase-rs-plugin-json-capture` | [Captures matching JSON API responses](/plugins/builtin/json-capture), streams to a `Sink`, and supports replay stubbing |
 | `seleniumbase-rs-plugin-proxy-health` | [Tracks per-proxy health](/plugins/builtin/proxy-health), applies cooldowns, and swaps proxies per profile |
 | `seleniumbase-rs-plugin-response-cache` | [Persistent disk-backed response cache](/plugins/builtin/response-cache) and URL deduplicator with TTL and bucket isolation |
+| `seleniumbase-rs-plugin-renderer` | [Unified Axum 0.8 HTTP rendering and Prerender.io service](/plugins/builtin/renderer) and task for HTML, screenshots, PDFs, bot detection, and TTL caching (built-in feature `renderer` in `seleniumbase-rs-plugins-builtin`) |
 | `seleniumbase-rs-plugin-imap` | [Waits for a verification mail](/plugins/community/imap) and reads its code or link, as a task |
 | `seleniumbase-rs-plugin` (`features = ["wasm"]`) | [Runs plugins](/plugins/wasm) written in any language that compiles to WebAssembly, in a sandbox (no host imports, fuel and memory limits) |
 
-(`plugin-crx` aliases `plugin-browser`, which includes built-in [Chromium extension loading](/plugins/builtin/crx) via its default `crx` feature; `plugin-tor` aliases `plugin-shield`, which includes opt-in [Tor SOCKS5 routing](/plugins/builtin/tor) via `shield.tor = true` and the standalone `tor` descriptor.)
+(`plugin-crx` aliases `plugin-browser`, which includes built-in [Chromium extension loading](/plugins/builtin/crx) via its default `crx` feature; `plugin-tor` aliases `plugin-shield`, which includes opt-in [Tor SOCKS5 routing](/plugins/builtin/tor) via `shield.tor = true` and the standalone `tor` descriptor. The workspace also ships standalone zero-dependency `seleniumbase-rs-cert-trust` for X.509 SPKI SHA-256 pinning and shared `seleniumbase-rs-security-common` for security proxy and SARIF helpers.)
 
 Add one with `cargo add`, from the same revision of the plugins repository
 that this crate pins (the `rev` of `seleniumbase-rs-plugin` in its
-`Cargo.toml`, currently `170d960491cfa5ed86d1a6d7b3eb255244e3fa52`):
+`Cargo.toml`, currently `e520df135d2c763d5f0d9d2af26033b067ae06b1`):
 
 ```sh Terminal
 cargo add --git https://github.com/MustCodeAl/seleniumbase-rs-plugins \
-    --rev 170d960491cfa5ed86d1a6d7b3eb255244e3fa52 \
+    --rev e520df135d2c763d5f0d9d2af26033b067ae06b1 \
     seleniumbase-rs-plugin-block-resources
 ```
 
@@ -483,7 +484,7 @@ What reaches a plugin depends on the browser:
 | `before_launch` shows | the extra arguments, the `prefs` of `goog:chromeOptions` (`ms:edgeOptions` for Edge), the extension folders, the proxy (its server only), headless | Firefox's own arguments and preferences, headless | headless, always off |
 | `before_launch` may not | (no limit: every change reaches the browser) | add extension folders (install add-ons with `BaseCase::install_addon` once the session runs) or set a proxy | change anything: a change is refused |
 | `send`, on the browser and on a page | chromedriver's DevTools channel (`goog/cdp/execute`), which reaches the window the session is on | refused with an error | refused with an error |
-| `add_init_script`, and packages | `Page.addScriptToEvaluateOnNewDocument` for the window's next documents, and run in the current one | run now as a WebDriver script, and again after each `open` | as Firefox |
+| `add_init_script`, and packages | `Page.addScriptToEvaluateOnNewDocument` for the window's next documents, and run in the current one | with WebDriver BiDi (`HostKind::WebDriverFirefoxBidi`): `script.addPreloadScript` before page scripts; classic WebDriver: runs as a script after each `open` | runs as a script after each `open` |
 | `evaluate` | a WebDriver script in the current frame | the same | the same |
 
 On Firefox and Safari a script for every document runs after the page's own
@@ -497,8 +498,12 @@ of half working.
 
 The set is also checked against what the engine can give. A plugin that declares
 what it needs (`metadata()`) is refused before anything starts when the engine
-cannot provide it: WebDriver has no network observation or interception, and
-Firefox and Safari have no DevTools channel. A WebDriver server that answers
+cannot provide it: WebDriver has no network observation or interception,
+Firefox and Safari have no DevTools channel, and WebDriver BiDi module capabilities
+(`Capability::Bidi`) require `HostKind::WebDriverFirefoxBidi` (or Pure CDP).
+Inside page hooks, plugins can call `page.family()` (`BrowserFamily`) to branch
+between Chromium WebDriver tabs (which still expose CDP via `chromedriver`) and
+Firefox or Safari tabs. A WebDriver server that answers
 `browserName: tauri` (tauri-plugin-sbrs-automation) is checked again once the
 session exists, as an embedded webview, which gives page scripts and
 evaluation only; a refusal quits the session. A plugin that declares nothing is

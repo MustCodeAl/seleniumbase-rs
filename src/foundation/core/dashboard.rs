@@ -1079,7 +1079,10 @@ mod tests {
             "Untested:&nbsp;",
             "Total:&nbsp;",
         ];
-        let at: Vec<usize> = order.iter().map(|word| html.find(word).unwrap()).collect();
+        let at: Vec<usize> = order
+            .iter()
+            .map(|word| html.find(word).expect("matching item should exist"))
+            .collect();
         assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{at:?}");
         assert!(html.contains("<td class=\"num\">1.25s</td>"));
     }
@@ -1123,7 +1126,10 @@ mod tests {
             "t_unreported",
         ]
         .iter()
-        .map(|name| html.find(&format!(">{name}</td>")).unwrap())
+        .map(|name| {
+            html.find(&format!(">{name}</td>"))
+                .expect("matching item should exist")
+        })
         .collect();
         assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{at:?}");
     }
@@ -1378,28 +1384,43 @@ mod tests {
 
     #[test]
     fn written_pages_replace_the_old_file_and_leave_nothing_behind() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let html = dir.path().join("report.html");
         let dash = dir.path().join("dashboard.html");
-        std::fs::write(&html, "old").unwrap();
+        std::fs::write(&html, "old").expect("write test file");
         let mut run = RunSnapshot::from_results("R", mixed());
         run.finished = false;
         run.root = dir.path().to_path_buf();
 
-        write_html_report(&html, &run, &PageOptions::default()).unwrap();
-        write_dashboard(&dash, &run, &PageOptions::default()).unwrap();
+        write_html_report(&html, &run, &PageOptions::default())
+            .expect("write html report should succeed");
+        write_dashboard(&dash, &run, &PageOptions::default())
+            .expect("write dashboard should succeed");
 
-        assert!(std::fs::read_to_string(&html).unwrap().contains("PASS"));
-        assert!(std::fs::read_to_string(&dash).unwrap().contains("PASS"));
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert!(
+            std::fs::read_to_string(&html)
+                .expect("read file to string")
+                .contains("PASS")
+        );
+        assert!(
+            std::fs::read_to_string(&dash)
+                .expect("read file to string")
+                .contains("PASS")
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            2
+        );
         assert!(write_html_report(dir.path().join(".."), &run, &PageOptions::default()).is_err());
     }
 
     #[test]
     fn a_finished_report_is_also_kept_as_last_report_with_links_from_the_run_folder() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let reports = dir.path().join("reports");
-        std::fs::create_dir(&reports).unwrap();
+        std::fs::create_dir(&reports).expect("create directory");
         let report = reports.join("report.html");
         let mut run = RunSnapshot::from_results(
             "R",
@@ -1416,26 +1437,27 @@ mod tests {
 
         // A run that goes on has no last report yet.
         run.finished = false;
-        write_html_report(&report, &run, &options).unwrap();
+        write_html_report(&report, &run, &options).expect("write html report should succeed");
         assert!(!dir.path().join(LAST_REPORT_FILE).exists());
 
         run.finished = true;
-        write_html_report(&report, &run, &options).unwrap();
-        let last = std::fs::read_to_string(dir.path().join(LAST_REPORT_FILE)).unwrap();
+        write_html_report(&report, &run, &options).expect("write html report should succeed");
+        let last = std::fs::read_to_string(dir.path().join(LAST_REPORT_FILE))
+            .expect("read file to string");
         assert!(
             last.contains("<a href=\"latest_logs/a/screenshot.png\">Screenshot</a>"),
             "{last}"
         );
         assert!(
             std::fs::read_to_string(&report)
-                .unwrap()
+                .expect("read file to string")
                 .contains("<a href=\"../latest_logs/a/screenshot.png\">Screenshot</a>")
         );
     }
 
     #[test]
     fn a_report_that_is_the_last_report_is_written_once() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let mut run = RunSnapshot::from_results("R", mixed());
         run.root = dir.path().to_path_buf();
         let options = PageOptions {
@@ -1443,14 +1465,20 @@ mod tests {
             ..PageOptions::default()
         };
 
-        write_html_report(dir.path().join(LAST_REPORT_FILE), &run, &options).unwrap();
+        write_html_report(dir.path().join(LAST_REPORT_FILE), &run, &options)
+            .expect("write html report should succeed");
 
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn the_async_writer_matches_the_blocking_one() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let (html, missing) = (
             dir.path().join("r.html"),
             dir.path().join("no-such-dir").join("r.html"),
@@ -1461,10 +1489,10 @@ mod tests {
 
         write_html_report_async(&html, &run, &options)
             .await
-            .unwrap();
+            .expect("write html report async should succeed");
 
         assert_eq!(
-            std::fs::read_to_string(&html).unwrap(),
+            std::fs::read_to_string(&html).expect("read file to string"),
             render_html_report(&run, &options)
         );
         assert!(
@@ -1473,7 +1501,9 @@ mod tests {
                 .is_err()
         );
         assert_eq!(
-            std::fs::read_dir(dir.path()).unwrap().count(),
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
             1,
             "the async writer keeps no last report"
         );

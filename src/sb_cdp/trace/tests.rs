@@ -10,9 +10,9 @@ const SECRET: &str = "hunter2-secret-value";
 #[cfg(unix)]
 fn symlinked_empty_folder(parent: &std::path::Path) -> std::path::PathBuf {
     let empty = parent.join("empty");
-    std::fs::create_dir(&empty).unwrap();
+    std::fs::create_dir(&empty).expect("create directory");
     let link = parent.join("link");
-    std::os::unix::fs::symlink(&empty, &link).unwrap();
+    std::os::unix::fs::symlink(&empty, &link).expect("fs::symlink should succeed");
     link
 }
 
@@ -98,13 +98,14 @@ fn tab() -> (Page, MockCtrl) {
 fn traced_tab(console: Value) -> (Page, MockCtrl, tempfile::TempDir, PathBuf) {
     let (page, mock) = tab();
     script(&mock, console, "Cart", true);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("create temp directory");
     let dir = temp.path().join("trace");
     (page, mock, temp, dir)
 }
 
 fn json_file(dir: &Path, name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(dir.join(name)).expect("read file to string"))
+        .expect("parse JSON string")
 }
 
 /// Every file under `dir`, read as lossy text.
@@ -112,12 +113,14 @@ fn all_text(dir: &Path) -> String {
     let mut text = String::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(path) = stack.pop() {
-        for entry in std::fs::read_dir(path).unwrap() {
-            let path = entry.unwrap().path();
+        for entry in std::fs::read_dir(path).expect("read directory") {
+            let path = entry.expect("entry should succeed").path();
             if path.is_dir() {
                 stack.push(path);
             } else {
-                text.push_str(&String::from_utf8_lossy(&std::fs::read(&path).unwrap()));
+                text.push_str(&String::from_utf8_lossy(
+                    &std::fs::read(&path).expect("read file bytes"),
+                ));
             }
         }
     }
@@ -131,15 +134,23 @@ fn count(text: &str, needle: &str) -> usize {
 #[tokio::test]
 async fn a_click_and_a_fill_are_noted_in_order_with_their_pictures() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
 
-    page.locator("#go").click().await.unwrap();
-    page.locator("#name").fill(SECRET).await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    page.locator("#go").click().await.expect("click element");
+    page.locator("#name")
+        .fill(SECRET)
+        .await
+        .expect("fill should succeed");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
     assert_eq!(file["version"], 1);
-    let actions = file["actions"].as_array().unwrap();
+    let actions = file["actions"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(actions.len(), 2);
     assert_eq!(actions[0]["name"], "click");
     assert_eq!(actions[0]["selector"], "#go");
@@ -163,18 +174,26 @@ async fn a_click_and_a_fill_are_noted_in_order_with_their_pictures() {
 async fn a_failing_action_is_noted_with_its_error_and_still_fails() {
     let (page, mock) = tab();
     script(&mock, json!([]), "Cart", false);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("create temp directory");
     let dir = temp.path().join("trace");
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
 
     let result = page.locator("#missing").click().await;
-    recorder.stop().await.unwrap();
+    recorder.stop().await.expect("stop session or service");
 
     assert!(result.is_err());
     let file = json_file(&dir, "trace.json");
     let action = &file["actions"][0];
     assert_eq!(action["ok"], false);
-    assert_ne!(action["error"].as_str().unwrap(), "");
+    assert_ne!(
+        action["error"]
+            .as_str()
+            .expect("JSON value should be a string"),
+        ""
+    );
     assert_eq!(action["selector"], "#missing");
 }
 
@@ -183,8 +202,11 @@ async fn with_no_trace_an_action_sends_nothing_for_it() {
     let (page, mock, _temp, _dir) = traced_tab(json!([]));
     let before = mock.calls().len();
 
-    page.locator("#go").click().await.unwrap();
-    page.locator("#name").fill(SECRET).await.unwrap();
+    page.locator("#go").click().await.expect("click element");
+    page.locator("#name")
+        .fill(SECRET)
+        .await
+        .expect("fill should succeed");
 
     let calls = mock.calls();
     assert!(calls.len() > before, "the actions sent nothing at all");
@@ -199,8 +221,11 @@ async fn with_no_trace_an_action_sends_nothing_for_it() {
 #[tokio::test]
 async fn a_stopped_trace_leaves_nothing_behind() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
-    recorder.stop().await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
+    recorder.stop().await.expect("stop session or service");
 
     let removed = mock.calls_to("Page.removeScriptToEvaluateOnNewDocument");
     assert_eq!(removed.len(), 1);
@@ -211,7 +236,7 @@ async fn a_stopped_trace_leaves_nothing_behind() {
             .any(|call| call.params["expression"] == RELEASE_EXPRESSION)
     );
     let shots = mock.calls_to("Page.captureScreenshot").len();
-    page.locator("#go").click().await.unwrap();
+    page.locator("#go").click().await.expect("click element");
     assert_eq!(mock.calls_to("Page.captureScreenshot").len(), shots);
     assert!(page.core().running_trace().is_none());
 }
@@ -219,10 +244,13 @@ async fn a_stopped_trace_leaves_nothing_behind() {
 #[tokio::test]
 async fn dropping_the_recorder_ends_the_trace() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
     drop(recorder);
 
-    page.locator("#go").click().await.unwrap();
+    page.locator("#go").click().await.expect("click element");
 
     assert_eq!(mock.calls_to("Page.captureScreenshot").len(), 0);
     assert!(page.core().running_trace().is_none());
@@ -231,7 +259,10 @@ async fn dropping_the_recorder_ends_the_trace() {
 #[tokio::test]
 async fn a_second_trace_on_the_tab_is_refused() {
     let (page, _mock, temp, dir) = traced_tab(json!([]));
-    let _first = page.start_trace(&dir).await.unwrap();
+    let _first = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
 
     let second = page.start_trace(temp.path().join("other")).await;
 
@@ -245,14 +276,23 @@ async fn a_second_trace_on_the_tab_is_refused() {
 #[tokio::test]
 async fn typed_text_is_in_no_file_though_the_page_received_it() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
     let field = page.locator("#pw");
 
-    field.fill(SECRET).await.unwrap();
-    field.type_text(SECRET).await.unwrap();
-    field.send_keys(SECRET).await.unwrap();
-    field.set_value(SECRET).await.unwrap();
-    recorder.stop().await.unwrap();
+    field.fill(SECRET).await.expect("fill should succeed");
+    field
+        .type_text(SECRET)
+        .await
+        .expect("type text should succeed");
+    field.send_keys(SECRET).await.expect("send keys");
+    field
+        .set_value(SECRET)
+        .await
+        .expect("set value should succeed");
+    recorder.stop().await.expect("stop session or service");
 
     let typed = format!("{:?}", mock.calls());
     assert!(typed.contains(SECRET), "the text never reached the page");
@@ -260,9 +300,14 @@ async fn typed_text_is_in_no_file_though_the_page_received_it() {
     let file = json_file(&dir, "trace.json");
     let details: Vec<_> = file["actions"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|action| action["detail"].as_str().unwrap().to_owned())
+        .map(|action| {
+            action["detail"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(details, vec![MASKED_TEXT; 4]);
 }
@@ -270,7 +315,10 @@ async fn typed_text_is_in_no_file_though_the_page_received_it() {
 #[tokio::test]
 async fn request_bodies_and_credentials_are_not_in_the_har() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
     mock.emit(
         "Network.requestWillBeSent",
         json!({
@@ -303,13 +351,13 @@ async fn request_bodies_and_credentials_are_not_in_the_har() {
         Some("S1"),
     );
 
-    let trace = recorder.stop().await.unwrap();
+    let trace = recorder.stop().await.expect("stop session or service");
 
     let text = all_text(&dir);
     assert!(!text.contains(SECRET), "a request body is in the trace");
     assert!(!text.contains("top-secret-token"));
     assert!(!text.contains("cHJveHk6c2VjcmV0"));
-    let har = std::fs::read_to_string(dir.join("network.har")).unwrap();
+    let har = std::fs::read_to_string(dir.join("network.har")).expect("read file to string");
     assert!(har.contains(MASKED_BODY));
     assert!(har.contains(REMOVED));
     assert!(har.contains("Accept"));
@@ -323,7 +371,10 @@ async fn request_bodies_and_credentials_are_not_in_the_har() {
 #[tokio::test]
 async fn a_very_long_request_address_is_cut_in_the_har() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
     let long = "A".repeat(100_000);
     mock.emit(
         "Network.requestWillBeSent",
@@ -352,17 +403,21 @@ async fn a_very_long_request_address_is_cut_in_the_har() {
         Some("S1"),
     );
 
-    let trace = recorder.stop().await.unwrap();
+    let trace = recorder.stop().await.expect("stop session or service");
 
     assert_eq!(trace.requests, 1);
     let har = json_file(&dir, "network.har");
     let request = &har["log"]["entries"][0]["request"];
-    let url = request["url"].as_str().unwrap();
+    let url = request["url"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(url.starts_with("https://shop.test/search?q=AAAA"));
     assert!(url.chars().count() <= MAX_URL_CHARS + 3, "{}", url.len());
     // The decoded query would repeat the whole address.
     assert_eq!(request["queryString"], json!([]));
-    let size = std::fs::metadata(dir.join("network.har")).unwrap().len();
+    let size = std::fs::metadata(dir.join("network.har"))
+        .expect("read file metadata")
+        .len();
     assert!(size < 50_000, "network.har is {size} bytes");
 }
 
@@ -372,14 +427,20 @@ async fn the_action_limit_notes_the_first_actions_and_runs_the_rest() {
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().max_actions(1))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    page.locator("#b").click().await.unwrap();
-    recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    page.locator("#b").click().await.expect("click element");
+    recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
-    assert_eq!(file["actions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        file["actions"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        1
+    );
     assert_eq!(file["limits"]["actions_skipped"], 1);
 }
 
@@ -389,10 +450,10 @@ async fn the_byte_limit_keeps_the_actions_and_drops_their_pictures() {
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().max_bytes(0))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
     let action = &file["actions"][0];
@@ -411,10 +472,10 @@ async fn the_byte_limit_also_bounds_the_pictures_of_one_action() {
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().max_bytes(20))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     assert!(trace.picture_bytes <= 20, "{}", trace.picture_bytes);
     assert_eq!(
@@ -435,13 +496,15 @@ async fn console_messages_are_kept_up_to_the_limit_and_the_rest_counted() {
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().max_console_messages(2))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
-    let messages = file["console"].as_array().unwrap();
+    let messages = file["console"]
+        .as_array()
+        .expect("JSON value should be an array");
     assert_eq!(messages.len(), 2);
     assert_eq!(messages[0]["level"], "warn");
     assert_eq!(
@@ -465,17 +528,20 @@ async fn a_hostile_page_and_selector_cannot_open_a_script_in_the_viewer() {
         "</title><script>alert('title')</script>",
         true,
     );
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("create temp directory");
     let dir = temp.path().join("trace");
-    let recorder = page.start_trace(&dir).await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
 
     page.locator("#a\"></script><script>alert('selector')</script>")
         .click()
         .await
-        .unwrap();
-    recorder.stop().await.unwrap();
+        .expect("click element");
+    recorder.stop().await.expect("stop session or service");
 
-    let html = std::fs::read_to_string(dir.join("index.html")).unwrap();
+    let html = std::fs::read_to_string(dir.join("index.html")).expect("read file to string");
     // The data element and the viewer script, and no other.
     assert_eq!(count(&html, "<script"), 2, "{html}");
     assert_eq!(count(&html, "</script"), 2);
@@ -487,7 +553,7 @@ async fn a_hostile_page_and_selector_cannot_open_a_script_in_the_viewer() {
     assert!(
         file["actions"][0]["selector"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("alert('selector')")
     );
 }
@@ -495,16 +561,19 @@ async fn a_hostile_page_and_selector_cannot_open_a_script_in_the_viewer() {
 #[tokio::test]
 async fn the_viewer_carries_the_pictures_and_the_folder_has_them_too() {
     let (page, _mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
-    page.locator("#a").click().await.unwrap();
-    recorder.stop().await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
+    page.locator("#a").click().await.expect("click element");
+    recorder.stop().await.expect("stop session or service");
 
-    let html = std::fs::read_to_string(dir.join("index.html")).unwrap();
+    let html = std::fs::read_to_string(dir.join("index.html")).expect("read file to string");
     let jpeg = base64::engine::general_purpose::STANDARD.encode(b"\xff\xd8jpeg\xff\xd9");
     assert!(html.contains(&jpeg), "the screenshot is not in the viewer");
     assert!(html.contains("Hello"), "the snapshot is not in the viewer");
     assert_eq!(
-        std::fs::read(dir.join("screenshots/0001.jpg")).unwrap(),
+        std::fs::read(dir.join("screenshots/0001.jpg")).expect("read file bytes"),
         b"\xff\xd8jpeg\xff\xd9"
     );
 }
@@ -512,9 +581,12 @@ async fn the_viewer_carries_the_pictures_and_the_folder_has_them_too() {
 #[tokio::test]
 async fn a_trace_enables_none_of_the_domains_a_page_can_feel() {
     let (page, mock, _temp, dir) = traced_tab(json!([]));
-    let recorder = page.start_trace(&dir).await.unwrap();
-    page.locator("#a").click().await.unwrap();
-    recorder.stop().await.unwrap();
+    let recorder = page
+        .start_trace(&dir)
+        .await
+        .expect("start trace should succeed");
+    page.locator("#a").click().await.expect("click element");
+    recorder.stop().await.expect("stop session or service");
 
     for domain in ["Runtime", "DOM", "Log", "Debugger", "Profiler"] {
         let method = format!("{domain}.enable");
@@ -531,12 +603,12 @@ async fn a_trace_enables_none_of_the_domains_a_page_can_feel() {
 async fn a_trace_path_that_is_not_a_fresh_folder_is_refused_and_sends_nothing() {
     let (page, mock) = tab();
     script(&mock, json!([]), "Cart", true);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().expect("create temp directory");
     let file = temp.path().join("file");
-    std::fs::write(&file, "x").unwrap();
+    std::fs::write(&file, "x").expect("write test file");
     let full = temp.path().join("full");
-    std::fs::create_dir(&full).unwrap();
-    std::fs::write(full.join("keep.txt"), "x").unwrap();
+    std::fs::create_dir(&full).expect("create directory");
+    std::fs::write(full.join("keep.txt"), "x").expect("write test file");
     let mut refused = vec![
         PathBuf::new(),
         file,
@@ -568,10 +640,13 @@ async fn a_trace_path_that_is_not_a_fresh_folder_is_refused_and_sends_nothing() 
 async fn an_existing_empty_folder_is_accepted() {
     let (page, _mock, temp, _dir) = traced_tab(json!([]));
     let empty = temp.path().join("empty");
-    std::fs::create_dir(&empty).unwrap();
+    std::fs::create_dir(&empty).expect("create directory");
 
-    let recorder = page.start_trace(&empty).await.unwrap();
-    recorder.stop().await.unwrap();
+    let recorder = page
+        .start_trace(&empty)
+        .await
+        .expect("start trace should succeed");
+    recorder.stop().await.expect("stop session or service");
 
     assert!(empty.join("index.html").is_file());
 }
@@ -663,11 +738,11 @@ async fn the_viewers_budget_keeps_the_pictures_of_an_action_whole_or_not_at_all(
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().with_viewer_bytes(one_action))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    page.locator("#b").click().await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    page.locator("#b").click().await.expect("click element");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
     assert_eq!(file["actions"][0]["screenshot"], "screenshots/0001.jpg");
@@ -688,10 +763,10 @@ async fn pictures_that_do_not_fit_the_viewers_budget_are_not_kept() {
     let recorder = page
         .start_trace_with(&dir, TraceOptions::new().with_viewer_bytes(10))
         .await
-        .unwrap();
+        .expect("start trace with should succeed");
 
-    page.locator("#a").click().await.unwrap();
-    let trace = recorder.stop().await.unwrap();
+    page.locator("#a").click().await.expect("click element");
+    let trace = recorder.stop().await.expect("stop session or service");
 
     let file = json_file(&dir, "trace.json");
     assert_eq!(file["actions"][0]["screenshot"], Value::Null);

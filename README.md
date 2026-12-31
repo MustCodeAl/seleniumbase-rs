@@ -7,8 +7,8 @@
 [![Release](https://img.shields.io/github/v/release/MustCodeAl/seleniumbase-rs?label=release)](https://github.com/MustCodeAl/seleniumbase-rs/releases)
 [![Rust 1.101](https://img.shields.io/badge/rust-1.101-orange?logo=rust)](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/rust-toolchain.toml)
 [![Docs](https://img.shields.io/badge/docs-docs7.io-1a85d4)](https://mustcodeal-seleniumbase-rs.docs7.io)
-[![Parity](https://img.shields.io/badge/SeleniumBase%204.60.4-parity-199f43)](https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE)
+[![Parity](https://img.shields.io/badge/SeleniumBase%204.60.5-parity-199f43)](https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/parity)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-MIT)
 [![MCP Badge](https://lobehub.com/badge/mcp/mustcodeal-seleniumbase-rs?style=flat)](https://lobehub.com/mcp/mustcodeal-seleniumbase-rs)
 
 [Quick start](#quick-start) · [Install](#installation) · [CLI](#cli-and-test-importers) · [MCP & AI agents](#ai-agents-and-mcp) · [Docs](https://mustcodeal-seleniumbase-rs.docs7.io) · [Status](#project-status)
@@ -68,14 +68,14 @@ Add the crate from GitHub with a release tag (not yet on crates.io). Building re
 ```toml
 [dependencies]
 # Both BaseCase (WebDriver) and Pure CDP (sb_cdp)
-seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 If you only want Pure CDP and do not want to compile `thirtyfour` or driver downloaders, depend on the lean facade crate instead:
 
 ```toml
 [dependencies]
-seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.19.1" }
+seleniumbase-rs-cdp = { git = "https://github.com/MustCodeAl/seleniumbase-rs", tag = "v0.20.0" }
 ```
 
 ### CLI (`sbrs`, `sbrs-mcp`, `sbrs-dev`)
@@ -89,7 +89,7 @@ brew install mustcodeal/tap/sbrs
 Or build from GitHub with Cargo ([prebuilt archives, `cargo binstall`, and `mise`](https://mustcodeal-seleniumbase-rs.docs7.io/guides/get-started/building#install-without-a-checkout) are available too):
 
 ```bash
-cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.19.1 seleniumbase-rs-cli --locked
+cargo install --git https://github.com/MustCodeAl/seleniumbase-rs --tag v0.20.0 seleniumbase-rs-cli --locked
 ```
 
 ## Pick the crate you need
@@ -180,9 +180,9 @@ Most projects only touch a handful of Cargo features: `webdriver` (on by default
 | `mcp-client` | `mcp-server`, `rmcp/client`, `rmcp/transport-child-process`, `rmcp/transport-streamable-http-client-reqwest` | `mcp::client`: an MCP client (`McpClient`) for the servers of this crate and any other one, over a child process's stdio or streamable HTTP. `sbrs-mcp tools\|call\|...` is built on it. The first two of rmcp's features are the client and the child process; the third is the HTTP client on the reqwest of this crate (its TLS provider is the one `install_tls_provider` sets). |
 | `test-util` | *(no extra dependencies)* | Scripted mock browser for testing code that drives pages without Chrome. |
 | `turso` | `dep:turso` | Embedded Turso database: `ResultStore` (test-run reporting, `sbrs report`) and `ProfileVault` (encrypted browser-profile storage). |
-| `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
+| `plugins`, `plugin-*`, `plugins-builtin` | `dep:seleniumbase-rs-plugin` | Browser plugins (ADR 004) for both engines: `LaunchOptionsBuilder::plugins` (pure CDP) and `BrowserConfigBuilder::plugins` (WebDriver), with hooks at launch, connect, every new tab or window and close. The API is re-exported as `seleniumbase_rs::plugin_api`. Individual built-ins: `plugin-shield`, `plugin-block-resources`, `plugin-crx`, `plugin-fetcher`, `plugin-extractor`, `plugin-batcher`, `plugin-crawler`, `plugin-browser`, `plugin-json-capture`, `plugin-proxy-health`, `plugin-renderer`, `plugin-response-cache`, `plugin-imap`, `plugin-tor`; `plugins-builtin` enables all of them. |
 | `visual` | `dep:image-compare`, `dep:image` | Visual regression testing (`visual::VisualBaseline`, `BaseCase::assert_visual_match`): screenshots compared with a saved baseline by structural similarity, with a diff image on a mismatch. Pure Rust. |
-| `pdf` | `dep:pdf-extract` | PDF text extraction: the module `api::pdf`, `BaseCase::pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. It is optional because pdf-extract (lopdf, fonts, ciphers) is 34 of the crates of a default build. |
+| `pdf` | `dep:pdf_oxide` | PDF text extraction: the module `api::pdf`, `BaseCase::pdf_text` and `assert_pdf_text`, and `sbrs pdf-text` / `assert-pdf-text`. Pure Rust via `pdf_oxide` (`default-features = false`), optional so default builds skip PDF parsing. |
 | `testing` | `dep:rstest` | Test fixtures for `cargo test`: `testing::{sb, sb_cdp}` (rstest), the per-test lifecycle that reads the run configuration (reruns, time limit, evidence on failure, debug prompts) and the test id. See `docs/guides/write-tests/rust-test-tooling.mdx`. |
 | `bdd` | `testing`, `dep:rstest-bdd`, `dep:rstest-bdd-macros` | Gherkin features as cargo tests (rstest-bdd; replaces the removed `behave` module): `testing::bdd::{sb, sb_cdp, SbCase, SbCdpCase}`. The crates are optional and the macros' own dependency tree (i18n, rust-embed, gherkin) comes with them. The harness crates are not used: an async step cannot run on that path. |
 | `allure` | *(no extra dependencies)* | Allure results (`core::allure`, `SB_ALLURE_DIR`). The feature has no dependency on purpose: the results are written with serde, and allure-rust-commons would add a crate for a sink that is told the duration of each test afterwards (its facade stamps the time of its own calls). |
@@ -212,11 +212,11 @@ See [SECURITY.md](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/SECURI
 ## Project status
 
 <!-- auto-sync:START version-summary -->
-Release `0.19.1` (Rust `1.101`), tracking Python SeleniumBase `4.60.4`: 6 workspace crates (3 binaries), 995 indexed API methods, 113 CLI commands, and 183 default MCP tools across 3 servers. Installed from GitHub (not on crates.io).
+Release `0.20.0` (Rust `1.101`), tracking Python SeleniumBase `4.60.5`: 6 workspace crates (3 binaries), 1001 indexed API methods, 113 CLI commands, and 183 default MCP tools across 3 servers. Installed from GitHub (not on crates.io).
 <!-- auto-sync:END version-summary -->
 
 <!-- auto-sync:START parity-summary -->
-Tracked upstream release: SeleniumBase **`4.60.4`** (synced `2026-12-21`, `1377` total upstream entries).
+Tracked upstream release: SeleniumBase **`4.60.5`** (synced `2026-12-30`, `1377` total upstream entries).
 
 | Implemented | Composed from other calls | Not applicable (with the reason) | Still planned | Total |
 | ---: | ---: | ---: | ---: | ---: |
@@ -229,4 +229,9 @@ See [Benchmarks](https://mustcodeal-seleniumbase-rs.docs7.io/why-rust/benchmarks
 
 ## License
 
-MIT. See [LICENSE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE).
+Licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](https://github.com/MustCodeAl/seleniumbase-rs/blob/main/LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option.

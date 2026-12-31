@@ -61,18 +61,22 @@ impl BaseCase {
 
     /// Checks now that `css` is in the page, visible or not, and records a
     /// failure for [`process_deferred_asserts`](Self::process_deferred_asserts)
-    /// to report. Corresponds to Python's `deferred_assert_element_present`.
+    /// to report. Returns `Ok(true)` if the check held or `Ok(false)` if a
+    /// failure was recorded. Corresponds to Python's `deferred_assert_element_present`.
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
-    pub async fn deferred_assert_element_present(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    /// Currently records assertion failures and returns `Ok(false)`; returns
+    /// `Result` for async API consistency.
+    pub async fn deferred_assert_element_present(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
-        deferred.check_element_present(self, css).await;
+        let passed = deferred.check_element_present(self, css).await;
         self.deferred = deferred;
-        Ok(())
+        Ok(passed)
     }
 
     /// Checks now that the text of `css` is exactly `text`, and records a
@@ -82,15 +86,18 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
-    pub async fn deferred_assert_exact_text(&mut self,
-    text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    /// Currently records assertion failures and returns `Ok(false)`; returns
+    /// `Result` for async API consistency.
+    pub async fn deferred_assert_exact_text(
+        &mut self,
+        text: &str,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
-        deferred.check_exact_text(self, text, css).await;
+        let passed = deferred.check_exact_text(self, text, css).await;
         self.deferred = deferred;
-        Ok(())
+        Ok(passed)
     }
 
     /// Checks now that `css` shows some text, and records a failure for
@@ -99,23 +106,28 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
-    pub async fn deferred_assert_non_empty_text(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    /// Currently records assertion failures and returns `Ok(false)`; returns
+    /// `Result` for async API consistency.
+    pub async fn deferred_assert_non_empty_text(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         let mut deferred = std::mem::take(&mut self.deferred);
-        deferred.check_non_empty_text(self, css).await;
+        let passed = deferred.check_non_empty_text(self, css).await;
         self.deferred = deferred;
-        Ok(())
+        Ok(passed)
     }
 
     /// Alias for `deferred_assert_element`.
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
-    pub async fn delayed_assert_element(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    /// Returns the errors of [`deferred_assert_element`](Self::deferred_assert_element).
+    pub async fn delayed_assert_element(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_element(css).await
     }
@@ -125,7 +137,10 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`deferred_assert_element_present`](Self::deferred_assert_element_present).
-    pub async fn delayed_assert_element_present(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    pub async fn delayed_assert_element_present(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_element_present(css).await
     }
@@ -136,8 +151,11 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`deferred_assert_exact_text`](Self::deferred_assert_exact_text).
-    pub async fn delayed_assert_exact_text(&mut self,
-    text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    pub async fn delayed_assert_exact_text(
+        &mut self,
+        text: &str,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_exact_text(text, css).await
     }
@@ -147,7 +165,10 @@ impl BaseCase {
     /// # Errors
     ///
     /// Returns the errors of [`deferred_assert_non_empty_text`](Self::deferred_assert_non_empty_text).
-    pub async fn delayed_assert_non_empty_text(&mut self, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    pub async fn delayed_assert_non_empty_text(
+        &mut self,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_non_empty_text(css).await
     }
@@ -157,10 +178,12 @@ impl BaseCase {
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
-    pub async fn delayed_assert_text(&mut self,
-    text: &str, selector: impl Into<Selector>) -> Result<(), SeleniumBaseError> {
+    /// Returns the errors of [`deferred_assert_text`](Self::deferred_assert_text).
+    pub async fn delayed_assert_text(
+        &mut self,
+        text: &str,
+        selector: impl Into<Selector>,
+    ) -> Result<bool, SeleniumBaseError> {
         let css: &Selector = &selector.into();
         self.deferred_assert_text(text, css).await
     }
@@ -178,17 +201,19 @@ impl BaseCase {
     /// Runs [`check_window`](Self::check_window) and, if the window differs
     /// from its baseline, records the failure, with the page's URL, for
     /// [`process_deferred_asserts`](Self::process_deferred_asserts) to report
-    /// instead of returning it. Corresponds to Python's `deferred_check_window`.
+    /// instead of returning it. Returns `Ok(true)` if the window matched or
+    /// `Ok(false)` if a failure was recorded. Corresponds to Python's
+    /// `deferred_check_window`.
     ///
     /// # Errors
     ///
-    /// Currently always returns `Ok(())`; any failure is queued for
-    /// [`process_deferred_asserts`](Self::process_deferred_asserts).
+    /// Currently records assertion failures and returns `Ok(false)`; returns
+    /// `Result` for async API consistency.
     pub async fn deferred_check_window(
         &mut self,
         name: &str,
         level: u8,
-    ) -> Result<(), SeleniumBaseError> {
+    ) -> Result<bool, SeleniumBaseError> {
         if let Err(error) = self.check_window(name, level).await {
             let url = match self.current_url().await {
                 Ok(url) => Some(url),
@@ -198,8 +223,9 @@ impl BaseCase {
                 }
             };
             self.deferred.record_failure(url, error.to_string());
+            return Ok(false);
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Alias for `deferred_check_window`.
@@ -211,7 +237,7 @@ impl BaseCase {
         &mut self,
         name: &str,
         level: u8,
-    ) -> Result<(), SeleniumBaseError> {
+    ) -> Result<bool, SeleniumBaseError> {
         self.deferred_check_window(name, level).await
     }
 
@@ -288,19 +314,19 @@ impl BaseCase {
         if !start_page.is_empty() {
             require_page_url(start_page, "start_page")?;
             self.open(start_page).await?;
-            self.sleep(0.08).await;
+            self.sleep(Duration::from_millis(80)).await;
             self.wait_for_ready_state_complete().await?;
         }
         self.execute_script(&referral_link_script(destination_page))
             .await?;
         self.click(REFERRAL_LINK).await?;
-        self.sleep(0.15).await;
+        self.sleep(Duration::from_millis(150)).await;
         // Python moves on after a pause; waiting for the page the click led to
         // keeps the next hop of a chain from running on the page being left.
         self.wait_for_ready_state_complete().await?;
         if let Some(selector) = selector {
             self.click(selector).await?;
-            self.sleep(0.15).await;
+            self.sleep(Duration::from_millis(150)).await;
         }
         Ok(())
     }
@@ -323,7 +349,7 @@ impl BaseCase {
         for _ in 0..loops {
             self.generate_referral(start_page, destination_page, selector)
                 .await?;
-            self.sleep(0.05).await;
+            self.sleep(Duration::from_millis(50)).await;
         }
         Ok(())
     }
@@ -340,14 +366,23 @@ impl BaseCase {
     /// Returns [`ErrorKind::InvalidConfig`] if fewer than two pages are
     /// given and [`ErrorKind::Parse`] if any is not a valid URL; both
     /// are checked before the first click.
-    pub async fn generate_referral_chain(&mut self, pages: &[&str]) -> Result<(), SeleniumBaseError> {
+    pub async fn generate_referral_chain(
+        &mut self,
+        pages: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<(), SeleniumBaseError> {
+        let pages: Vec<String> = pages
+            .into_iter()
+            .map(|page| page.as_ref().to_owned())
+            .collect();
         if pages.len() < 2 {
-            return Err(SeleniumBaseError::invalid_config("a referral chain needs at least two website pages".to_owned()));
+            return Err(SeleniumBaseError::invalid_config(
+                "a referral chain needs at least two website pages".to_owned(),
+            ));
         }
-        for page in pages {
+        for page in &pages {
             require_page_url(page, "a page of the chain")?;
         }
-        for page in pages {
+        for page in &pages {
             self.generate_referral("", page, None).await?;
         }
         Ok(())
@@ -362,12 +397,16 @@ impl BaseCase {
     /// first loop that fails ends the run.
     pub async fn generate_traffic_chain(
         &mut self,
-        pages: &[&str],
+        pages: impl IntoIterator<Item = impl AsRef<str>>,
         loops: u32,
     ) -> Result<(), SeleniumBaseError> {
+        let pages: Vec<String> = pages
+            .into_iter()
+            .map(|page| page.as_ref().to_owned())
+            .collect();
         for _ in 0..loops {
-            self.generate_referral_chain(pages).await?;
-            self.sleep(0.05).await;
+            self.generate_referral_chain(&pages).await?;
+            self.sleep(Duration::from_millis(50)).await;
         }
         Ok(())
     }
@@ -633,8 +672,8 @@ mod tests_check_window {
 
     #[test]
     fn tests_of_the_same_function_in_other_modules_keep_separate_baselines() {
-        let cart = check_window_folder(Some("shop::cart::tests::renders"), "home").unwrap();
-        let blog = check_window_folder(Some("blog::tests::renders"), "home").unwrap();
+        let cart = check_window_folder(Some("shop::cart::tests::renders"), "home").expect("check window folder should succeed");
+        let blog = check_window_folder(Some("blog::tests::renders"), "home").expect("check window folder should succeed");
         assert_ne!(cart, blog);
         assert_eq!(
             cart,
@@ -646,23 +685,23 @@ mod tests_check_window {
 
     #[test]
     fn a_test_name_cannot_name_a_folder_outside_the_baselines() {
-        let folder = check_window_folder(Some("../../etc/passwd"), "home").unwrap();
+        let folder = check_window_folder(Some("../../etc/passwd"), "home").expect("check window folder should succeed");
         assert_eq!(
             folder,
             Path::new("visual_baseline")
                 .join("______etc_passwd")
                 .join("home")
         );
-        check_window_folder(Some("shop::cart"), "../home").unwrap_err();
-        check_window_folder(Some("shop::cart"), "a/b").unwrap_err();
+        check_window_folder(Some("shop::cart"), "../home").expect_err("check window folder should fail");
+        check_window_folder(Some("shop::cart"), "a/b").expect_err("check window folder should fail");
     }
 
     #[test]
     fn any_selector_converts_to_css_where_css_can_say_it() {
         let sb = BaseCase::without_session(BrowserConfig::default());
         let css = |selector: &str| sb.convert_to_css_selector(selector);
-        assert_eq!(css("#a > .b").unwrap(), "#a > .b");
-        assert_eq!(css("//ul/li[2]").unwrap(), "ul > li:nth-of-type(2)");
+        assert_eq!(css("#a > .b").expect("css should succeed"), "#a > .b");
+        assert_eq!(css("//ul/li[2]").expect("css should succeed"), "ul > li:nth-of-type(2)");
         // A link text has no CSS; so does XPath that CSS cannot say.
         assert!(matches!(css("link=Home").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
         assert!(matches!(css("//a[text()='Home']").map_err(SeleniumBaseError::into_kind), Err(ErrorKind::InvalidSelector(_)) ));
@@ -670,14 +709,14 @@ mod tests_check_window {
 
     #[test]
     fn an_empty_check_name_is_the_default_one() {
-        let folder = check_window_folder(Some("shop::cart"), "").unwrap();
+        let folder = check_window_folder(Some("shop::cart"), "").expect("check window folder should succeed");
         assert!(folder.ends_with("shop__cart/default"), "{folder:?}");
     }
 
     #[test]
     fn without_a_test_name_the_folder_is_named_after_the_running_test_function() {
         // The test harness names this thread `…::tests_check_window::without_a_…`.
-        let folder = check_window_folder(None, "home").unwrap();
+        let folder = check_window_folder(None, "home").expect("check window folder should succeed");
         assert_eq!(
             folder,
             Path::new("visual_baseline")
@@ -706,12 +745,22 @@ mod tests_check_window {
     }
 
     #[test]
-    fn a_default_timeout_of_the_run_settings_is_the_timeout_of_the_case_rounded_up() {
-        let config = BrowserConfig::builder().run_settings(RunSettings::builder().default_timeout(Duration::from_millis(7_500)).build(),).build().expect("a valid config");
-        assert_eq!(BaseCase::without_session(config).timeout_secs(), 8);
+    fn a_default_timeout_of_the_run_settings_is_preserved_exactly() {
+        let config = BrowserConfig::builder()
+            .run_settings(
+                RunSettings::builder()
+                    .default_timeout(Duration::from_millis(7_500))
+                    .build(),
+            )
+            .build()
+            .expect("a valid config");
+        assert_eq!(
+            BaseCase::without_session(config).timeout(),
+            Duration::from_millis(7_500)
+        );
         // Without one the case keeps Python's ten seconds.
         let plain = BaseCase::without_session(BrowserConfig::default());
-        assert_eq!(plain.timeout_secs(), 10);
+        assert_eq!(plain.timeout(), Duration::from_secs(10));
     }
 
     #[test]

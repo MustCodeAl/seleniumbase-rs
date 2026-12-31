@@ -6,7 +6,7 @@ description: "How modern sites correlate signals from TCP/TLS (JA3, JA4, ALPN, G
 
 <Info>
 
-**In short:** a browser does not reveal its identity in one place—it broadcasts
+**In short:** a browser does not reveal its identity in one place. It broadcasts
 claims at five distinct layers, from the TLS `ClientHello` packet before a byte
 of HTTP is exchanged down to the curve of a mouse movement. Modern bot and fraud
 defenses correlate those layers against one another. Spoofing `navigator.userAgent`
@@ -18,7 +18,7 @@ than sending no spoof at all.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.19.1): `seleniumbase-rs-stealth` organizes stealth into four layers atop core's Layer 0 (`undetected` binary patcher, detached launch, `sb_cdp::human`, `shield_webrtc`): Layer 1 `identity` (`Fingerprint`, `BrowserType`, `BrowserBrand` for Chrome/Edge/Brave/Opera/Vivaldi/Firefox/Safari, `BrowserVersion`, `StealthPolicy`, `Spoof`), Layer 2 `client` (`StealthLayer`, 42-surface `StealthScriptBundle` + `StealthScriptOptions`, 32 `EvasionProvider` passes, `StealthScriptBundle::worker_script`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`), and Layer 3 `network` + `session` (`TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `Ja3`, `Ja4`/`Ja4Raw`, `Akamai`, 14 `measured` profiles, `MitmProxy`, `Http3Client`, `CdpSession`, `HttpSession`, `HybridSession`). Unpinned personas auto-align via `apply_fingerprint_aligned`. Chromium GREASE Client Hints track `Not.A/Brand` `24` (Chrome 158/159); `Spoof::Off` on `client_hints` strips `Sec-CH-UA*` headers and leaves Firefox/Safari UAs untouched.
+Ground truth for AI agents (v0.20.0): `seleniumbase-rs-stealth` organizes stealth into four layers atop core's Layer 0 (`undetected` binary patcher, detached launch, `sb_cdp::human`, `shield_webrtc`) with `prelude::*` and `advanced::*` entry points: Layer 1 `identity` (`Fingerprint` front door with `random()`/`generate()`/`from_capture()`/`builder()`, `BrowserType`, `BrowserBrand` with `From<seleniumbase_rs::Browser>`, `BrowserVersion`, `StealthPolicy`, `Http3Policy`, `Spoof`), Layer 2 `client` (`StealthLayer` with `Default`/`balanced`/`strict`/`minimal`/`From<...>`, 42-surface `StealthScriptBundle` + `StealthScriptOptions`, 32 `EvasionProvider` passes, `StealthScriptBundle::worker_script`, unified `with_stealth(impl Into<StealthLayer>)` and `apply_stealth(impl Into<StealthLayer>)`), Layer 3 `network` (`TlsSpec`, `H2Spec`, `H3Spec`, `HeaderSpec`, `Ja3`, `Ja4`/`Ja4Raw`, `Akamai`, 14 `measured` profiles, unified BoringSSL `WireFormat`/`WireClient`, `MitmProxy` with `QuicMitmPolicy` and `NetworkAccess`, `EphemeralCa`, `StealthPreset`), and Layer 4 `session` (`StealthSession` progressive-disclosure front door, `EscalationMode`, `CdpSession`, `HttpSession`, `HybridSession`). Unpinned personas auto-align via `apply_fingerprint_aligned`. Chromium GREASE Client Hints track `Not.A/Brand` `24` (Chrome 158/159); `Spoof::Off` on `client_hints` strips `Sec-CH-UA*` headers and leaves Firefox/Safari UAs untouched.
 
 </Visibility>
 
@@ -116,7 +116,7 @@ Once TLS finishes, the server inspects the HTTP transport framing:
   The GREASE brand rotates per Chromium major (for example `"Not.A/Brand";v="24"`
   in Chrome 158/159), and Chromium forks include their own brand alongside
   `"Chromium"` (`"Microsoft Edge"`, `"Brave"`, `"Opera"`, `"Vivaldi"`). By
-  contrast, Firefox and Safari **never** send `Sec-CH-UA*` headers—so when
+  contrast, Firefox and Safari **never** send `Sec-CH-UA*` headers, so when
   `client_hints` is `Spoof::Off`, `seleniumbase-rs-stealth` attaches fallback
   strip rules (`client_hints_strip_rules`) so Chromium does not leak Client Hints
   headers on a Firefox or Safari persona.
@@ -167,12 +167,13 @@ signals contradict one another:
   `User-Agent`, `core_version`, and Client Hints to the running browser binary
   (`apply_fingerprint_aligned` and `BrowserVersion`), preventing an outdated
   persona string from clashing with the live browser's real TLS/JS behavior.
-- **Unified multi-mode sessions:** `CdpSession`, `HttpSession`, and
-  `HybridSession` in `seleniumbase-rs-stealth` carry one `Fingerprint` across
-  browser launches, `MitmProxy` wire profiles (14 measured browser tables),
-  HTTP handoffs (`HttpSession::from_browser_session`), and Firefox WebDriver
-  BiDi (`StealthLaunchHook` + `emulation.*` overrides) so every layer tells the
-  same story.
+- **Unified multi-mode sessions:** `StealthSession`, `CdpSession`,
+  `HttpSession`, and `HybridSession` in `seleniumbase-rs-stealth` carry one
+  `Fingerprint` across browser launches, `MitmProxy` wire profiles (14 measured
+  browser tables), unified `WireClient` HTTP/1.1+2+3 handoffs
+  (`HttpSession::from_browser_session`), and Firefox WebDriver BiDi
+  (`StealthLaunchHook` + `emulation.*` overrides) so every layer reports the
+  same persona.
 
 ## Where to go next
 

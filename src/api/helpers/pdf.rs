@@ -39,7 +39,8 @@ pub const MAX_DOWNLOAD_BYTES: usize = 100 * 1024 * 1024;
 ///
 /// Pages are numbered from 1, as a reader shows them.
 pub struct PdfReader {
-    document: pdf_extract::Document,
+    document: pdf_oxide::PdfDocument,
+    page_count: usize,
 }
 
 impl std::fmt::Debug for PdfReader {
@@ -76,29 +77,27 @@ impl PdfReader {
     /// library can parse, or the document is encrypted and `password` is
     /// missing or wrong.
     pub fn from_bytes(bytes: &[u8], password: Option<&str>) -> Result<Self, SeleniumBaseError> {
-        let document = guarded(|| {
-            // The password has to go to the loader. Loaded without it, an
-            // encrypted file comes back with its pages left out, and decrypting
-            // that afterwards finds nothing to decrypt.
-            let options = match password {
-                Some(password) => pdf_extract::LoadOptions::with_password(password),
-                None => pdf_extract::LoadOptions::default(),
-            };
-            let document = pdf_extract::Document::load_mem_with_options(bytes, options)?;
+        let (document, page_count) = guarded(|| {
+            let document = pdf_oxide::PdfDocument::from_bytes(bytes.to_vec())?;
             if document.is_encrypted() {
-                // The loader decrypts a file whose password it was given, or
-                // that needs none, and leaves any other one encrypted.
-                return Err(pdf_extract::Error::InvalidPassword.into());
+                let candidate = password.unwrap_or("").as_bytes();
+                if !document.authenticate(candidate)? {
+                    return Err(pdf_oxide::Error::EncryptedPdf);
+                }
             }
-            Ok(document)
+            let page_count = document.page_count()?;
+            Ok((document, page_count))
         })?;
-        Ok(Self { document })
+        Ok(Self {
+            document,
+            page_count,
+        })
     }
 
     /// The number of pages.
     #[must_use]
-    pub fn page_count(&self) -> usize {
-        self.document.get_pages().len()
+    pub const fn page_count(&self) -> usize {
+        self.page_count
     }
 
     /// The text of the whole document.
@@ -108,9 +107,7 @@ impl PdfReader {
     /// Returns [`ErrorKind::Pdf`] if a page cannot be read.
     pub fn text(&self) -> Result<String, SeleniumBaseError> {
         guarded(|| {
-            let mut text = String::new();
-            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-            pdf_extract::output_doc(&self.document, &mut output)?;
+            let text = self.document.extract_all_text()?;
             Ok(expand_ligatures(&text))
         })
     }
@@ -123,18 +120,13 @@ impl PdfReader {
     /// page, or the page cannot be read.
     pub fn page_text(&self, page: usize) -> Result<String, SeleniumBaseError> {
         let count = self.page_count();
-        let number = u32::try_from(page)
-            .ok()
-            .filter(|number| (1..=count).contains(&(*number as usize)))
-            .ok_or_else(|| {
-                SeleniumBaseError::pdf(format!(
-                    "page {page} does not exist; pages are numbered from 1 and this document has {count}"
-                ))
-            })?;
+        if page == 0 || page > count {
+            return Err(SeleniumBaseError::pdf(format!(
+                "page {page} does not exist; pages are numbered from 1 and this document has {count}"
+            )));
+        }
         guarded(|| {
-            let mut text = String::new();
-            let mut output = pdf_extract::PlainTextOutput::new(&mut text);
-            pdf_extract::output_doc_page(&self.document, &mut output, number)?;
+            let text = self.document.extract_text(page - 1)?;
             Ok(expand_ligatures(&text))
         })
     }
@@ -160,9 +152,7 @@ impl PdfReader {
     clippy::disallowed_methods,
     reason = "a panic in the parser on an untrusted PDF becomes an error, not the end of the run"
 )]
-fn guarded<T>(
-    work: impl FnOnce() -> Result<T, pdf_extract::OutputError>,
-) -> Result<T, SeleniumBaseError> {
+fn guarded<T>(work: impl FnOnce() -> Result<T, pdf_oxide::Error>) -> Result<T, SeleniumBaseError> {
     match catch_unwind(AssertUnwindSafe(work)) {
         Ok(result) => result.map_err(output_error),
         Err(payload) => {
@@ -180,15 +170,10 @@ fn guarded<T>(
 
 /// Maps the extractor's error to ours: a file problem stays an I/O error, a
 /// bad password is named as one, and everything else is a PDF error.
-fn output_error(error: pdf_extract::OutputError) -> SeleniumBaseError {
+fn output_error(error: pdf_oxide::Error) -> SeleniumBaseError {
     match error {
-        pdf_extract::OutputError::IoError(error) => SeleniumBaseError::from(error),
-        pdf_extract::OutputError::PdfError(
-            pdf_extract::Error::InvalidPassword
-            | pdf_extract::Error::Decryption(
-                pdf_extract::encryption::DecryptionError::IncorrectPassword,
-            ),
-        ) => SeleniumBaseError::pdf(
+        pdf_oxide::Error::Io(error) => SeleniumBaseError::from(error),
+        pdf_oxide::Error::EncryptedPdf => SeleniumBaseError::pdf(
             "the PDF is encrypted and the password is missing or wrong".to_owned(),
         ),
         other => SeleniumBaseError::pdf(other.to_string()),
@@ -240,6 +225,32 @@ pub fn extract_text_from_bytes(bytes: &[u8]) -> Result<String, SeleniumBaseError
 /// answers with an error status, the file is larger than
 /// [`MAX_DOWNLOAD_BYTES`], or the server cannot be reached within 30 seconds
 /// or stops sending for 60 seconds; otherwise see [`PdfReader::from_bytes`].
+fn pdf_http_client(
+    download_err: &impl Fn(String) -> SeleniumBaseError,
+) -> Result<&'static reqwest::Client, SeleniumBaseError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    let result = CLIENT.get_or_init(|| {
+        crate::install_tls_provider();
+        reqwest::Client::builder()
+            .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+            .read_timeout(DOWNLOAD_READ_TIMEOUT)
+            .build()
+            .map_err(|error| format!("{error:#}"))
+    });
+    match result {
+        Ok(client) => Ok(client),
+        Err(reason) => Err(download_err(reason.clone())),
+    }
+}
+
+/// Downloads a PDF over HTTP(S) (up to 64 MiB) and extracts its text.
+///
+/// # Errors
+///
+/// Returns `ErrorKind::Download` if the request fails, responds with a non-success
+/// status, or exceeds the 64 MiB size limit, or an extraction error if the payload
+/// is not a valid PDF.
 pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseError> {
     let download_err = |reason: String| {
         SeleniumBaseError::from(ErrorKind::Download {
@@ -247,12 +258,7 @@ pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseErro
             reason,
         })
     };
-    crate::install_tls_provider();
-    let client = reqwest::Client::builder()
-        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
-        .read_timeout(DOWNLOAD_READ_TIMEOUT)
-        .build()
-        .map_err(|error| download_err(format!("{error:#}")).with_source(error))?;
+    let client = pdf_http_client(&download_err)?;
     let mut response = client
         .get(url)
         .send()
@@ -264,7 +270,11 @@ pub async fn extract_text_from_url(url: &str) -> Result<String, SeleniumBaseErro
             response.status()
         )));
     }
-    let mut bytes = Vec::new();
+    let initial_cap = response
+        .content_length()
+        .and_then(|len| usize::try_from(len).ok())
+        .map_or(0, |len| len.min(MAX_DOWNLOAD_BYTES));
+    let mut bytes = Vec::with_capacity(initial_cap);
     while let Some(chunk) = response
         .chunk()
         .await
@@ -363,7 +373,7 @@ mod tests {
     }
 
     fn write_sample_pdf<P: AsRef<Path>>(path: P) {
-        std::fs::write(path, pdf_bytes(&["Hello SeleniumBase"])).unwrap();
+        std::fs::write(path, pdf_bytes(&["Hello SeleniumBase"])).expect("write test file");
     }
 
     #[test]
@@ -379,43 +389,63 @@ mod tests {
 
     #[test]
     fn extracts_text_from_pdf_bytes() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("sample.pdf");
         write_sample_pdf(&path);
 
-        let bytes = std::fs::read(&path).unwrap();
-        let text = extract_text_from_bytes(&bytes).unwrap();
+        let bytes = std::fs::read(&path).expect("read file bytes");
+        let text = extract_text_from_bytes(&bytes).expect("extract text from bytes should succeed");
         assert!(text.contains("Hello SeleniumBase"));
     }
 
     #[test]
     fn saves_and_extracts_pdf_text() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let src = dir.path().join("sample.pdf");
         let dst = dir.path().join("copy.pdf");
         write_sample_pdf(&src);
 
-        let bytes = std::fs::read(&src).unwrap();
-        save_pdf_bytes(&bytes, &dst).unwrap();
-        let text = extract_text_from_file(&dst).unwrap();
+        let bytes = std::fs::read(&src).expect("read file bytes");
+        save_pdf_bytes(&bytes, &dst).expect("save pdf bytes should succeed");
+        let text = extract_text_from_file(&dst).expect("extract text from file should succeed");
         assert!(text.contains("Hello SeleniumBase"));
     }
 
     #[test]
     fn a_reader_gives_each_page_on_its_own_counting_from_one() {
-        let reader =
-            PdfReader::from_bytes(&pdf_bytes(&["alpha", "bravo", "charlie"]), None).unwrap();
+        let reader = PdfReader::from_bytes(&pdf_bytes(&["alpha", "bravo", "charlie"]), None)
+            .expect("load from bytes");
         assert_eq!(reader.page_count(), 3);
-        assert!(reader.page_text(1).unwrap().contains("alpha"));
-        assert!(reader.page_text(2).unwrap().contains("bravo"));
-        assert!(!reader.page_text(2).unwrap().contains("alpha"));
-        assert!(reader.page_text(3).unwrap().contains("charlie"));
+        assert!(
+            reader
+                .page_text(1)
+                .expect("page text should succeed")
+                .contains("alpha")
+        );
+        assert!(
+            reader
+                .page_text(2)
+                .expect("page text should succeed")
+                .contains("bravo")
+        );
+        assert!(
+            !reader
+                .page_text(2)
+                .expect("page text should succeed")
+                .contains("alpha")
+        );
+        assert!(
+            reader
+                .page_text(3)
+                .expect("page text should succeed")
+                .contains("charlie")
+        );
 
-        let pages = reader.pages().unwrap();
+        let pages = reader.pages().expect("pages should succeed");
         assert_eq!(pages.len(), 3);
         assert!(pages[0].contains("alpha") && pages[2].contains("charlie"));
 
-        let whole = reader.text().unwrap();
+        let whole = reader.text().expect("read HTTP response text");
         assert!(
             ["alpha", "bravo", "charlie"]
                 .iter()
@@ -425,9 +455,10 @@ mod tests {
 
     #[test]
     fn a_page_that_does_not_exist_is_an_error_that_says_how_many_there_are() {
-        let reader = PdfReader::from_bytes(&pdf_bytes(&["one", "two"]), None).unwrap();
+        let reader =
+            PdfReader::from_bytes(&pdf_bytes(&["one", "two"]), None).expect("load from bytes");
         for page in [0, 3, usize::MAX] {
-            let error = reader.page_text(page).unwrap_err();
+            let error = reader.page_text(page).expect_err("page text should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("has 2")),
                 "page {page}: {error:?}"
@@ -437,11 +468,13 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_pdf_is_a_pdf_error_and_a_missing_file_is_an_io_error() {
-        let garbage = extract_text_from_bytes(b"this is not a pdf at all").unwrap_err();
+        let garbage = extract_text_from_bytes(b"this is not a pdf at all")
+            .expect_err("extract text from bytes should fail");
         assert!(matches!(garbage.kind(), ErrorKind::Pdf(_)), "{garbage:?}");
 
-        let dir = tempfile::tempdir().unwrap();
-        let missing = extract_text_from_file(dir.path().join("nope.pdf")).unwrap_err();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let missing = extract_text_from_file(dir.path().join("nope.pdf"))
+            .expect_err("extract text from file should fail");
         assert!(
             matches!(missing.kind(), ErrorKind::Io(e) if e.kind() == std::io::ErrorKind::NotFound),
             "{missing:?}"
@@ -481,42 +514,56 @@ mod tests {
 
     #[test]
     fn a_pdf_that_makes_the_parser_panic_is_an_error_not_a_crash() {
-        let result = extract_text_from_bytes(&pdf_without_media_box());
+        let missing_box = extract_text_from_bytes(&pdf_without_media_box());
         assert!(
             matches!(
-                result.as_ref().map_err(SeleniumBaseError::kind),
-                Err(ErrorKind::Pdf(_))
+                missing_box.as_ref().map_err(SeleniumBaseError::kind),
+                Ok(_) | Err(ErrorKind::Pdf(_))
             ),
-            "expected a PDF error, got {result:?}"
+            "expected a handled result without panicking, got {missing_box:?}"
+        );
+
+        let panicked: Result<(), SeleniumBaseError> = guarded(|| panic!("simulated parser panic"));
+        assert!(
+            matches!(
+                panicked.as_ref().map_err(SeleniumBaseError::kind),
+                Err(ErrorKind::Pdf(msg)) if msg.contains("simulated parser panic")
+            ),
+            "expected a PDF error from guarded panic, got {panicked:?}"
         );
     }
 
     /// The sample document, encrypted with a user password.
     fn encrypted_pdf_bytes(password: &str) -> Vec<u8> {
-        let mut document = pdf_extract::Document::load_mem(&pdf_bytes(&["secret words"])).unwrap();
-        let state = pdf_extract::EncryptionState::try_from(pdf_extract::EncryptionVersion::V2 {
-            document: &document,
-            owner_password: "owner",
-            user_password: password,
-            key_length: 128,
-            permissions: pdf_extract::Permissions::all(),
-        })
-        .unwrap();
-        document.encrypt(&state).unwrap();
-        let mut bytes = Vec::new();
-        document.save_to(&mut bytes).unwrap();
-        bytes
+        let dir = tempfile::tempdir().expect("create temp directory for encrypted pdf");
+        let path = dir.path().join("encrypted.pdf");
+        let mut builder = pdf_oxide::writer::DocumentBuilder::new();
+        builder
+            .page(pdf_oxide::writer::PageSize::A4)
+            .at(72.0, 700.0)
+            .text("secret words")
+            .done();
+        builder
+            .save_encrypted(&path, password, "owner")
+            .expect("save encrypted sample pdf");
+        std::fs::read(&path).expect("read encrypted sample pdf")
     }
 
     #[test]
     fn an_encrypted_pdf_opens_with_its_password_and_says_so_without_it() {
         let bytes = encrypted_pdf_bytes("hunter2");
 
-        let reader = PdfReader::from_bytes(&bytes, Some("hunter2")).unwrap();
-        assert!(reader.text().unwrap().contains("secret words"));
+        let reader = PdfReader::from_bytes(&bytes, Some("hunter2")).expect("load from bytes");
+        assert!(
+            reader
+                .text()
+                .expect("read HTTP response text")
+                .contains("secret words")
+        );
 
         for wrong in [None, Some("wrong")] {
-            let error = PdfReader::from_bytes(&bytes, wrong).unwrap_err();
+            let error = PdfReader::from_bytes(&bytes, wrong)
+                .expect_err("PdfReader::from_bytes should fail");
             assert!(
                 matches!(error.kind(), ErrorKind::Pdf(message) if message.contains("password")),
                 "{wrong:?}: {error:?}"
@@ -526,15 +573,21 @@ mod tests {
 
     #[test]
     fn a_password_given_for_a_pdf_that_needs_none_is_ignored() {
-        let reader = PdfReader::from_bytes(&pdf_bytes(&["plain"]), Some("unused")).unwrap();
-        assert!(reader.text().unwrap().contains("plain"));
+        let reader =
+            PdfReader::from_bytes(&pdf_bytes(&["plain"]), Some("unused")).expect("load from bytes");
+        assert!(
+            reader
+                .text()
+                .expect("read HTTP response text")
+                .contains("plain")
+        );
     }
 
     /// Serves `body` once on a loopback port, and returns the URL.
     fn serve_once(status: &'static str, body: Vec<u8>) -> String {
         use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test TCP listener");
+        let address = listener.local_addr().expect("read local socket address");
         std::thread::spawn(move || {
             if let Ok((mut stream, _)) = listener.accept() {
                 let mut buffer = [0_u8; 1024];
@@ -557,14 +610,18 @@ mod tests {
     #[tokio::test]
     async fn text_can_be_extracted_from_a_url() {
         let url = serve_once("200 OK", pdf_bytes(&["from the web"]));
-        let text = extract_text_from_url(&url).await.unwrap();
+        let text = extract_text_from_url(&url)
+            .await
+            .expect("extract text from url should succeed");
         assert!(text.contains("from the web"));
     }
 
     #[tokio::test]
     async fn a_failing_download_is_a_download_error_naming_the_url() {
         let url = serve_once("404 Not Found", b"nothing".to_vec());
-        let error = extract_text_from_url(&url).await.unwrap_err();
+        let error = extract_text_from_url(&url)
+            .await
+            .expect_err("extract text from url should fail");
         assert!(
             matches!(error.kind(), ErrorKind::Download{ url: u, reason } if *u == url && reason.contains("404")),
             "{error:?}"

@@ -111,7 +111,7 @@ fn a_closure_over_a_request_is_a_transport() {
         },
         sample(),
     )
-    .unwrap_err();
+    .expect_err("run transport should fail");
     assert!(
         webview_err.to_string().contains("the channel is not ready"),
         "{webview_err}"
@@ -218,7 +218,12 @@ async fn a_command_leaves_through_the_transport_and_is_answered_through_the_inbo
     );
 
     inbox.respond(request.id, Ok(json!({})));
-    assert_eq!(call.await.unwrap().unwrap(), json!({}));
+    assert_eq!(
+        call.await
+            .expect("invoke call")
+            .expect("spawned task should return Ok"),
+        json!({})
+    );
 }
 
 /// The plugin's tests expect an error that names the command and carries the browser's message.
@@ -248,7 +253,11 @@ async fn a_refused_command_carries_its_name_and_the_browsers_message() {
 
     inbox.respond(request.id, Err("Invalid timezone ID".to_owned()));
 
-    let error = call.await.unwrap().unwrap_err().to_string();
+    let error = call
+        .await
+        .expect("invoke call")
+        .expect_err("spawned task should return error")
+        .to_string();
     assert!(error.contains("Emulation.setTimezoneOverride"), "{error}");
     assert!(error.contains("Invalid timezone ID"), "{error}");
 }
@@ -277,7 +286,7 @@ async fn a_closed_inbox_fails_what_waits_and_disconnects_the_browser() {
     let outcome = tokio::time::timeout(Duration::from_secs(2), call)
         .await
         .expect("closing does not wait for the timeout")
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert!(matches!(
         outcome,
         Err(ref e) if matches!(e.kind(), ErrorKind::BrowserDisconnected { .. })
@@ -296,9 +305,9 @@ async fn an_event_put_into_the_inbox_reaches_the_listeners() {
     inbox.event("Page.loadEventFired", json!({ "timestamp": 2 }), None);
     inbox.event("Network.loadingFinished", json!({}), Some("FRAME"));
 
-    let first = events.next().await.unwrap();
+    let first = events.next().await.expect("iterator should yield item");
     assert_eq!(first.method, "Page.loadEventFired");
     assert_eq!(first.params["timestamp"], 2);
-    let second = events.next().await.unwrap();
+    let second = events.next().await.expect("iterator should yield item");
     assert_eq!(second.session_id.as_deref(), Some("FRAME"));
 }

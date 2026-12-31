@@ -1359,39 +1359,43 @@ mod page_cli_tests {
     #[test]
     fn a_start_page_gets_a_scheme() {
         assert_eq!(
-            start_page_url("https://example.test/a").unwrap(),
+            start_page_url("https://example.test/a").expect("start page url should succeed"),
             "https://example.test/a"
         );
         assert_eq!(
-            start_page_url("example.test").unwrap(),
+            start_page_url("example.test").expect("start page url should succeed"),
             "https://example.test"
         );
-        assert_eq!(start_page_url("about:blank").unwrap(), "about:blank");
         assert_eq!(
-            start_page_url("file:///tmp/a.html").unwrap(),
+            start_page_url("about:blank").expect("start page url should succeed"),
+            "about:blank"
+        );
+        assert_eq!(
+            start_page_url("file:///tmp/a.html").expect("start page url should succeed"),
             "file:///tmp/a.html"
         );
-        let here = std::env::current_dir().unwrap();
-        let local = start_page_url(&here.display().to_string()).unwrap();
+        let here = std::env::current_dir().expect("read current directory");
+        let local =
+            start_page_url(&here.display().to_string()).expect("start page url should succeed");
         assert!(local.starts_with("file://"), "{local}");
     }
 
     #[test]
     fn firefox_with_fingerprint_enables_bidi_and_vivaldi_uses_cdp() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let config_path = dir.path().join("settings.toml");
-        std::fs::write(&config_path, "").unwrap();
+        std::fs::write(&config_path, "").expect("write test file");
         let fingerprint_path = dir.path().join("fingerprint.json");
-        std::fs::write(&fingerprint_path, "{}").unwrap();
+        std::fs::write(&fingerprint_path, "{}").expect("write test file");
 
         let firefox_args = parse(&[
             "sbrs",
             "--config",
-            config_path.to_str().unwrap(),
+            config_path.to_str().expect("convert to UTF-8 string"),
             "--browser",
             "firefox",
             "--fingerprint",
-            fingerprint_path.to_str().unwrap(),
+            fingerprint_path.to_str().expect("convert to UTF-8 string"),
             "open",
             "https://example.test/",
         ]);
@@ -1406,11 +1410,11 @@ mod page_cli_tests {
         let vivaldi_args = parse(&[
             "sbrs",
             "--config",
-            config_path.to_str().unwrap(),
+            config_path.to_str().expect("convert to UTF-8 string"),
             "--browser",
             "vivaldi",
             "--fingerprint",
-            fingerprint_path.to_str().unwrap(),
+            fingerprint_path.to_str().expect("convert to UTF-8 string"),
             "open",
             "https://example.test/",
         ]);
@@ -1483,19 +1487,19 @@ mod page_cli_tests {
         assert_eq!(
             CompletionFormat::Zsh
                 .install_path_in(home, Some(cfg), Some(data), Some(brew))
-                .unwrap(),
+                .expect("install path in should succeed"),
             brew.join("_sbrs")
         );
         assert_eq!(
             CompletionFormat::Zsh
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             data.join("zsh").join("site-functions").join("_sbrs")
         );
         assert_eq!(
             CompletionFormat::Bash
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             data.join("bash-completion")
                 .join("completions")
                 .join("sbrs")
@@ -1503,13 +1507,13 @@ mod page_cli_tests {
         assert_eq!(
             CompletionFormat::Fish
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             cfg.join("fish").join("completions").join("sbrs.fish")
         );
         assert_eq!(
             CompletionFormat::Warp
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             home.join(".fig")
                 .join("autocomplete")
                 .join("src")
@@ -1518,25 +1522,25 @@ mod page_cli_tests {
         assert_eq!(
             CompletionFormat::WarpWorkflows
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             home.join(".warp").join("workflows").join("sbrs.yaml")
         );
         assert_eq!(
             CompletionFormat::Inshellisense
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             home.join(".inshellisense").join("specs").join("sbrs.ts")
         );
         assert_eq!(
             CompletionFormat::InshellisenseJson
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             home.join(".inshellisense").join("specs").join("sbrs.json")
         );
         assert_eq!(
             CompletionFormat::Man
                 .install_path_in(home, Some(cfg), Some(data), None)
-                .unwrap(),
+                .expect("install path in should succeed"),
             data.join("man").join("man1").join("sbrs.1")
         );
         assert!(

@@ -19,6 +19,7 @@
   var MAX_NODES = 20000;
   // Attributes that tests hang their hooks on, best first (bound from selector_core.js).
   var TEST_ATTRIBUTES = SB_TESTID_ATTRIBUTES;
+  var INTERACTIVE_ROLES = SB_INTERACTIVE_ROLES;
 
   // Shared DOM/a11y helpers (bound from dom_a11y.js) and selector helpers (selector_core.js)
   var normal = sbNormal;
@@ -29,6 +30,7 @@
   var quote = sbCssQuote;
   var xpathLiteral = sbXpathLiteral;
   var looksGenerated = sbLooksGenerated;
+  var textOfIds = sbTextOfIds;
   function isVisible(el) { return sbIsVisible(el, false); }
   function roleOf(el) { return sbRoleOf(el); }
   function isInteractive(el) { return sbIsInteractive(el, false); }
@@ -57,8 +59,6 @@
     var allowed = Math.max(1, Math.ceil(wanted.length / 4));
     return distance(wanted.toLowerCase(), found.toLowerCase()) <= Math.min(allowed, 3);
   }
-
-  // Elements
 
   function inViewport(el) {
     var r = el.getBoundingClientRect();
@@ -121,8 +121,6 @@
     var name = nameOf(el);
     return name ? text + " " + quote(clip(name, 40)) : text;
   }
-
-  // Selectors for an element
 
   function count(selector, root) {
     try { return query(selector, root); } catch (e) { return []; }

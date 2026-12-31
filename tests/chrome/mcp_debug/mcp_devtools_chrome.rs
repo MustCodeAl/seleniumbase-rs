@@ -136,7 +136,7 @@ async fn diagnose(host: &Host<Cdp>, selector: &str) -> Value {
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn the_page_tools_understand_a_real_page() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, base) = started(dir.path()).await;
 
     // An outline with working selectors, frames and shadow hosts.
@@ -144,7 +144,9 @@ async fn the_page_tools_understand_a_real_page() {
     assert_eq!(outline["title"], "DevTools Fixture");
     assert_eq!(outline["counts"]["iframes"], 1, "{outline}");
     assert_eq!(outline["counts"]["shadow_hosts"], 1, "{outline}");
-    let controls = outline["interactive"].as_array().unwrap();
+    let controls = outline["interactive"]
+        .as_array()
+        .expect("JSON value should be an array");
     let submit = controls
         .iter()
         .find(|control| control["name"] == "Place order")
@@ -168,12 +170,18 @@ async fn the_page_tools_understand_a_real_page() {
     let disabled = controls
         .iter()
         .find(|control| control["name"] == "Disabled")
-        .unwrap();
+        .expect("matching item should exist");
     assert_eq!(disabled["enabled"], false);
     assert_eq!(outline["headings"][0]["text"], "Shop");
     assert_eq!(outline["truncated"], false);
     let short = json_of(&host, "inspect_page", json!({ "limit": 1 })).await;
-    assert_eq!(short["interactive"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        short["interactive"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        1
+    );
     assert_eq!(short["truncated"], true);
 
     // Ranked selectors, each checked.
@@ -191,7 +199,7 @@ async fn the_page_tools_understand_a_real_page() {
     assert!(
         hidden["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("display: none"),
         "{hidden}"
     );
@@ -199,25 +207,31 @@ async fn the_page_tools_understand_a_real_page() {
     assert!(
         covered["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("covered by div#overlay.cookie-banner"),
         "{covered}"
     );
     let disabled = diagnose(&host, "#disabled-btn").await;
     assert!(
-        disabled["verdict"].as_str().unwrap().contains("disabled"),
+        disabled["verdict"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("disabled"),
         "{disabled}"
     );
     let framed = diagnose(&host, "#card-number").await;
     assert!(
-        framed["verdict"].as_str().unwrap().contains("frame"),
+        framed["verdict"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("frame"),
         "{framed}"
     );
     let shadowed = diagnose(&host, "#shadow-btn").await;
     assert!(
         shadowed["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("shadow root"),
         "{shadowed}"
     );
@@ -229,7 +243,7 @@ async fn the_page_tools_understand_a_real_page() {
     assert!(
         fine["verdict"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .starts_with("The selector works"),
         "{fine}"
     );
@@ -241,7 +255,7 @@ async fn the_page_tools_understand_a_real_page() {
             arguments(json!({ "selector": "#nope", "timeout": 0.5 })),
         )
         .await
-        .unwrap_err();
+        .expect_err("call explained should fail");
     assert_eq!(report.kind, "element_not_found");
     let page = report.page.clone().expect("the page was read");
     assert_eq!(page["title"], "DevTools Fixture");
@@ -256,7 +270,9 @@ async fn the_page_tools_understand_a_real_page() {
 
     // The audit finds the defects the fixture has.
     let audit = json_of(&host, "audit_page", json!({})).await;
-    let rules = audit["by_rule"].as_object().unwrap();
+    let rules = audit["by_rule"]
+        .as_object()
+        .expect("JSON value should be an object");
     for rule in [
         "image-alt",
         "duplicate-id",
@@ -266,14 +282,16 @@ async fn the_page_tools_understand_a_real_page() {
         assert!(rules.contains_key(rule), "{rule} missing from {audit}");
     }
 
-    call(&host, "close_browser", json!({})).await.unwrap();
+    call(&host, "close_browser", json!({}))
+        .await
+        .expect("invoke call");
 }
 
 #[tokio::test]
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn console_messages_and_failed_requests_are_collected() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, _base) = started(dir.path()).await;
 
     let errors = json_of(&host, "get_console_messages", json!({})).await;
@@ -291,7 +309,7 @@ async fn console_messages_and_failed_requests_are_collected() {
         json!({ "expression": "console.error('saved in the cart'); 1" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
     let messages = json_of(&host, "get_console_messages", json!({ "level": "error" })).await;
     assert_eq!(
         messages["entries"][0]["text"], "saved in the cart",
@@ -307,7 +325,7 @@ async fn console_messages_and_failed_requests_are_collected() {
     );
     call(&host, "manage_history", json!({ "action": "reload" }))
         .await
-        .unwrap();
+        .expect("invoke call");
     let recorded = match tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let recorded = json_of(&host, "get_failed_requests", json!({})).await;
@@ -329,14 +347,16 @@ async fn console_messages_and_failed_requests_are_collected() {
         "{recorded}"
     );
 
-    call(&host, "close_browser", json!({})).await.unwrap();
+    call(&host, "close_browser", json!({}))
+        .await
+        .expect("invoke call");
 }
 
 #[tokio::test]
 #[ignore = "launches a real Chrome"]
 #[serial_test::serial(chrome)]
 async fn a_session_becomes_a_bundle_and_a_test() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let (host, base) = started(dir.path()).await;
     call(
         &host,
@@ -344,15 +364,19 @@ async fn a_session_becomes_a_bundle_and_a_test() {
         json!({ "selector": "#email", "text": "buyer@example.test" }),
     )
     .await
-    .unwrap();
+    .expect("invoke call");
 
     let saved = json_of(&host, "capture_debug_bundle", json!({ "name": "fixture" })).await;
-    let folder = Path::new(saved["folder"].as_str().unwrap());
-    let png = std::fs::read(folder.join("screenshot.png")).unwrap();
+    let folder = Path::new(
+        saved["folder"]
+            .as_str()
+            .expect("JSON value should be a string"),
+    );
+    let png = std::fs::read(folder.join("screenshot.png")).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG"), "a real screenshot");
-    let bundle = std::fs::read_to_string(folder.join("bundle.json")).unwrap();
+    let bundle = std::fs::read_to_string(folder.join("bundle.json")).expect("read file to string");
     assert!(!bundle.contains("buyer@example.test"), "typed text leaked");
-    let source = std::fs::read_to_string(folder.join("page.html")).unwrap();
+    let source = std::fs::read_to_string(folder.join("page.html")).expect("read file to string");
     assert!(source.contains("DevTools Fixture"));
 
     let exported = json_of(
@@ -361,7 +385,9 @@ async fn a_session_becomes_a_bundle_and_a_test() {
         json!({ "test_name": "fixture_session" }),
     )
     .await;
-    let code = exported["code"].as_str().unwrap();
+    let code = exported["code"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(
         code.contains("sb.type_text(\"#email\", \"buyer@example.test\").await?;"),
         "{code}"
@@ -371,5 +397,7 @@ async fn a_session_becomes_a_bundle_and_a_test() {
         "start_browser's own URL is not a step"
     );
 
-    call(&host, "close_browser", json!({})).await.unwrap();
+    call(&host, "close_browser", json!({}))
+        .await
+        .expect("invoke call");
 }

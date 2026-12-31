@@ -122,7 +122,9 @@ mod tests {
             "Fetch.failRequest",
             "Network.setRequestInterception",
         ] {
-            let error = refuse_interception(method).unwrap_err().to_string();
+            let error = refuse_interception(method)
+                .expect_err("refuse interception should fail")
+                .to_string();
             assert!(error.contains(method), "{error}");
             assert!(error.contains("Network.setBlockedURLs"), "{error}");
         }
@@ -173,8 +175,10 @@ mod tests {
     fn urls_are_added_in_arrival_order_without_repeats() {
         let mut known = Vec::new();
 
-        let first = merge_blocked_urls(&mut known, &json!({ "urls": ["a", "b"] })).unwrap();
-        let second = merge_blocked_urls(&mut known, &json!({ "urls": ["b", "c"] })).unwrap();
+        let first = merge_blocked_urls(&mut known, &json!({ "urls": ["a", "b"] }))
+            .expect("merge blocked urls should succeed");
+        let second = merge_blocked_urls(&mut known, &json!({ "urls": ["b", "c"] }))
+            .expect("merge blocked urls should succeed");
 
         assert_eq!(first, json!({ "urls": ["a", "b"] }));
         assert_eq!(second, json!({ "urls": ["a", "b", "c"] }));
@@ -185,12 +189,14 @@ mod tests {
     fn an_empty_list_blocks_what_is_already_known_and_nothing_more() {
         let mut known = vec!["a".to_owned()];
         assert_eq!(
-            merge_blocked_urls(&mut known, &json!({ "urls": [] })).unwrap(),
+            merge_blocked_urls(&mut known, &json!({ "urls": [] }))
+                .expect("merge blocked urls should succeed"),
             json!({ "urls": ["a"] })
         );
         let mut nothing = Vec::new();
         assert_eq!(
-            merge_blocked_urls(&mut nothing, &json!({ "urls": [] })).unwrap(),
+            merge_blocked_urls(&mut nothing, &json!({ "urls": [] }))
+                .expect("merge blocked urls should succeed"),
             json!({ "urls": [] })
         );
     }
@@ -205,7 +211,8 @@ mod tests {
             json!({ "urlPatterns": [{ "urlPattern": "b", "block": true }] }),
             Value::Null,
         ] {
-            let error = merge_blocked_urls(&mut known, &params).unwrap_err();
+            let error = merge_blocked_urls(&mut known, &params)
+                .expect_err("merge blocked urls should fail");
             assert!(
                 error.to_string().contains("Network.setBlockedURLs"),
                 "{params}: {error}"

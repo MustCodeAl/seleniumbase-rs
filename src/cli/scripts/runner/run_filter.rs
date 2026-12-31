@@ -604,14 +604,15 @@ mod tests {
     #[test]
     fn a_marker_is_a_module_path_segment() {
         let NameFilter::Libtest { filters, skips } =
-            translate(None, Some("smoke or slow"), Runner::Cargo).unwrap()
+            translate(None, Some("smoke or slow"), Runner::Cargo)
+                .expect("translate should succeed")
         else {
             panic!("not libtest")
         };
         assert_eq!(filters, strings(&["smoke::", "slow::"]));
         assert!(skips.is_empty());
         let NameFilter::Libtest { filters, skips } =
-            translate(None, Some("not slow"), Runner::Cargo).unwrap()
+            translate(None, Some("not slow"), Runner::Cargo).expect("translate should succeed")
         else {
             panic!("not libtest")
         };
@@ -629,14 +630,16 @@ mod tests {
         );
         // One positive group and skips from both stay libtest.
         let NameFilter::Libtest { filters, skips } =
-            translate(Some("login"), Some("not slow"), Runner::Cargo).unwrap()
+            translate(Some("login"), Some("not slow"), Runner::Cargo)
+                .expect("translate should succeed")
         else {
             panic!("not libtest")
         };
         assert_eq!(filters, strings(&["login"]));
         assert_eq!(skips, strings(&["slow::"]));
         // Two positive groups cannot be ANDed by libtest.
-        let error = translate(Some("login"), Some("smoke"), Runner::Cargo).unwrap_err();
+        let error = translate(Some("login"), Some("smoke"), Runner::Cargo)
+            .expect_err("translate should fail");
         assert_eq!(
             error,
             FilterError::NeedsNextest {
@@ -683,7 +686,7 @@ mod tests {
         }
         assert_eq!(
             translate(None, Some("a and"), Runner::Cargo)
-                .unwrap_err()
+                .expect_err("translate should fail")
                 .to_string(),
             "invalid -m expression: expected a name at the end"
         );

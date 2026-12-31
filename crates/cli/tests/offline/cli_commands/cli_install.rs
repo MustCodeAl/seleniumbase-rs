@@ -21,13 +21,14 @@ fn sbrs_in(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
 
 /// Puts an executable-looking file at `path`, with its folders.
 fn place(path: &Path, body: &[u8]) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, body).unwrap();
+    fs::create_dir_all(path.parent().expect("path should have parent directory"))
+        .expect("create directory");
+    fs::write(path, body).expect("write test file");
 }
 
 #[test]
 fn the_help_names_every_program_the_version_words_and_both_flags() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for command in ["install", "get"] {
         let output = sbrs_in(dir.path(), &[], &[command, "--help"]);
         assert!(output.status.success(), "{}", stderr(&output));
@@ -52,7 +53,7 @@ fn the_help_names_every_program_the_version_words_and_both_flags() {
 
 #[test]
 fn a_program_is_required_as_it_is_in_python() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for command in ["install", "get"] {
         let output = sbrs_in(dir.path(), &[], &[command]);
         let error = stderr(&output);
@@ -67,7 +68,7 @@ fn a_program_is_required_as_it_is_in_python() {
 fn the_names_python_takes_are_accepted() {
     // Each of these is refused for what it asks, not for its name: a name the parser did not
     // know would say so in its own words.
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for name in [
         "uc_driver",
         "uc-driver",
@@ -90,7 +91,7 @@ fn the_names_python_takes_are_accepted() {
 
 #[test]
 fn a_request_that_contradicts_itself_is_refused_before_any_download() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     for (args, said) in [
         (
             &["install", "chromedriver", "--revision", "1725796"][..],
@@ -124,7 +125,7 @@ fn a_request_that_contradicts_itself_is_refused_before_any_download() {
 
 #[test]
 fn chromium_takes_a_revision_not_a_version_and_a_bad_version_names_the_word() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let output = sbrs_in(dir.path(), &[], &["install", "chromium", "150"]);
     assert!(!output.status.success());
     let error = stderr(&output);
@@ -142,13 +143,16 @@ fn chromium_takes_a_revision_not_a_version_and_a_bad_version_names_the_word() {
 
 #[test]
 fn a_build_that_is_already_downloaded_is_reported_and_copied_with_path() {
-    let dir = tempfile::tempdir().unwrap();
-    let drivers = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let drivers = tempfile::tempdir().expect("create temp directory");
     let driver = dir
         .path()
         .join("downloaded_drivers/chromedriver-150.0.7500.0/chromedriver");
     place(&driver, b"a driver");
-    let env = [("SB_DRIVER_PATH_DIR", drivers.path().to_str().unwrap())];
+    let env = [(
+        "SB_DRIVER_PATH_DIR",
+        drivers.path().to_str().expect("convert to UTF-8 string"),
+    )];
 
     let output = sbrs_in(
         dir.path(),
@@ -177,25 +181,28 @@ fn a_build_that_is_already_downloaded_is_reported_and_copied_with_path() {
             .any(|line| line == format!("copied to {}", copied.display())),
         "{text}"
     );
-    assert_eq!(fs::read(&copied).unwrap(), b"a driver");
+    assert_eq!(fs::read(&copied).expect("read file bytes"), b"a driver");
 }
 
 #[cfg(unix)]
 #[test]
 fn path_never_writes_through_a_symbolic_link() {
-    let dir = tempfile::tempdir().unwrap();
-    let drivers = tempfile::tempdir().unwrap();
-    let elsewhere = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let drivers = tempfile::tempdir().expect("create temp directory");
+    let elsewhere = tempfile::tempdir().expect("create temp directory");
     place(
         &dir.path()
             .join("downloaded_drivers/chromedriver-150.0.7500.0/chromedriver"),
         b"a driver",
     );
     let precious = elsewhere.path().join("precious");
-    fs::write(&precious, b"keep me").unwrap();
+    fs::write(&precious, b"keep me").expect("write test file");
     let link = drivers.path().join("chromedriver");
-    std::os::unix::fs::symlink(&precious, &link).unwrap();
-    let env = [("SB_DRIVER_PATH_DIR", drivers.path().to_str().unwrap())];
+    std::os::unix::fs::symlink(&precious, &link).expect("fs::symlink should succeed");
+    let env = [(
+        "SB_DRIVER_PATH_DIR",
+        drivers.path().to_str().expect("convert to UTF-8 string"),
+    )];
 
     let output = sbrs_in(
         dir.path(),
@@ -208,10 +215,10 @@ fn path_never_writes_through_a_symbolic_link() {
         "{}",
         stderr(&output)
     );
-    assert_eq!(fs::read(&precious).unwrap(), b"keep me");
+    assert_eq!(fs::read(&precious).expect("read file bytes"), b"keep me");
     assert!(
         fs::symlink_metadata(&link)
-            .unwrap()
+            .expect("fs::symlink_metadata should succeed")
             .file_type()
             .is_symlink()
     );
@@ -219,9 +226,12 @@ fn path_never_writes_through_a_symbolic_link() {
 
 #[test]
 fn a_path_folder_that_does_not_exist_is_refused_before_any_download() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let missing = dir.path().join("no-such-folder");
-    let env = [("SB_DRIVER_PATH_DIR", missing.to_str().unwrap())];
+    let env = [(
+        "SB_DRIVER_PATH_DIR",
+        missing.to_str().expect("convert to UTF-8 string"),
+    )];
     place(
         &dir.path()
             .join("downloaded_drivers/chromedriver-150.0.7500.0/chromedriver"),
@@ -240,7 +250,7 @@ fn a_path_folder_that_does_not_exist_is_refused_before_any_download() {
 
 #[test]
 fn keep_reuses_the_browser_that_was_downloaded() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     place(
         &dir.path()
             .join("downloaded_drivers/chromium/chrome-linux/chrome"),
@@ -274,7 +284,7 @@ fn keep_reuses_the_browser_that_was_downloaded() {
 
 #[test]
 fn keep_uses_the_geckodriver_already_downloaded() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     place(
         &dir.path()
             .join("downloaded_drivers/geckodriver-v0.37.1/geckodriver"),
@@ -291,7 +301,7 @@ fn keep_uses_the_geckodriver_already_downloaded() {
 
 #[test]
 fn browser_flag_routes_install_and_drivers_clean_manages_downloads() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     // --browser firefox install chromedriver routes to geckodriver (reusing kept download).
     place(
         &dir.path()
@@ -338,8 +348,20 @@ fn browser_flag_routes_install_and_drivers_clean_manages_downloads() {
     assert!(listed.status.success(), "{}", stderr(&listed));
     let parsed: serde_json::Value =
         serde_json::from_str(&stdout(&listed)).expect("valid JSON output from sbrs drivers list");
-    assert_eq!(parsed["browsers"].as_array().unwrap().len(), 11);
-    assert_eq!(parsed["downloaded_drivers"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        parsed["browsers"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        11
+    );
+    assert_eq!(
+        parsed["downloaded_drivers"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
+        3
+    );
 
     let dry = sbrs_in(dir.path(), &[], &["drivers", "clean", "--dry-run"]);
     assert!(dry.status.success(), "{}", stderr(&dry));
@@ -372,13 +394,13 @@ mod network {
     #[test]
     #[ignore = "downloads chromedriver and patches it"]
     fn uc_driver_is_a_patched_copy_of_the_chromedriver() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let output = sbrs_in(dir.path(), &[], &["install", "uc_driver", "stable"]);
         assert!(output.status.success(), "{}", stderr(&output));
         let text = stdout(&output);
         assert!(text.contains("uc_driver"), "{text}");
         let folder = fs::read_dir(dir.path().join("downloaded_drivers"))
-            .unwrap()
+            .expect("read directory")
             .filter_map(Result::ok)
             .find(|entry| {
                 entry
@@ -393,7 +415,7 @@ mod network {
     #[test]
     #[ignore = "downloads chrome-headless-shell"]
     fn chs_is_unpacked_where_a_session_looks() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let output = sbrs_in(dir.path(), &[], &["install", "chs", "stable"]);
         assert!(output.status.success(), "{}", stderr(&output));
         assert!(dir.path().join("downloaded_drivers/chs").is_dir());
@@ -402,7 +424,7 @@ mod network {
     #[test]
     #[ignore = "downloads Chromium, about 200 MB"]
     fn a_chromium_snapshot_and_its_driver_are_unpacked() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let output = sbrs_in(dir.path(), &[], &["install", "chromium"]);
         assert!(output.status.success(), "{}", stderr(&output));
         let text = stdout(&output);

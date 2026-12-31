@@ -61,7 +61,12 @@ sb_steps! {
 
     /// Waits for an element's text to contain the text.
     fn wait_for_text_in_element(sb, text: String, selector: String) {
-        sb.wait_for_text(&normalize_text(&text), &selector, WAIT_SECONDS).await
+        sb.wait_for_text(
+            &normalize_text(&text),
+            &selector,
+            std::time::Duration::from_secs(WAIT_SECONDS),
+        )
+        .await
     }
         "Wait for text {text:string} in {selector:string}",
         "User waits for text {text:string} in {selector:string}";
@@ -70,14 +75,24 @@ sb_steps! {
     fn wait_for_text_in_element_selector_first as wait_for_text_in_element(
         sb, selector: String, text: String
     ) {
-        sb.wait_for_text(&normalize_text(&text), &selector, WAIT_SECONDS).await
+        sb.wait_for_text(
+            &normalize_text(&text),
+            &selector,
+            std::time::Duration::from_secs(WAIT_SECONDS),
+        )
+        .await
     }
         "Wait for {selector:string} to have text {text:string}",
         "User waits for {selector:string} to have text {text:string}";
 
     /// Waits for an element's text to be exactly the text.
     fn wait_for_exact_text_in_element(sb, text: String, selector: String) {
-        sb.wait_for_exact_text(&normalize_text(&text), &selector, WAIT_SECONDS).await
+        sb.wait_for_exact_text(
+            &normalize_text(&text),
+            &selector,
+            std::time::Duration::from_secs(WAIT_SECONDS),
+        )
+        .await
     }
         "Wait for exact text {text:string} in {selector:string}",
         "User waits for exact text {text:string} in {selector:string}";
@@ -86,14 +101,20 @@ sb_steps! {
     fn wait_for_exact_text_in_element_selector_first as wait_for_exact_text_in_element(
         sb, selector: String, text: String
     ) {
-        sb.wait_for_exact_text(&normalize_text(&text), &selector, WAIT_SECONDS).await
+        sb.wait_for_exact_text(
+            &normalize_text(&text),
+            &selector,
+            std::time::Duration::from_secs(WAIT_SECONDS),
+        )
+        .await
     }
         "Wait for {selector:string} to have exact text {text:string}",
         "User waits for {selector:string} to have exact text {text:string}";
 
     /// Waits for an element to have some text.
     fn wait_for_non_empty_text_in_element(sb, selector: String) {
-        sb.wait_for_non_empty_text(&selector, WAIT_SECONDS).await
+        sb.wait_for_non_empty_text(&selector, std::time::Duration::from_secs(WAIT_SECONDS))
+            .await
     }
         "Wait for non-empty text in {selector:string}",
         "Wait for {selector:string} to have non-empty text",
@@ -106,7 +127,12 @@ sb_steps! {
 
     /// Waits for the page to show the text.
     fn wait_for_text(sb, text: String) {
-        sb.wait_for_text(&normalize_text(&text), "html", WAIT_SECONDS).await
+        sb.wait_for_text(
+            &normalize_text(&text),
+            "html",
+            std::time::Duration::from_secs(WAIT_SECONDS),
+        )
+        .await
     }
         "Wait for text {text:string}", "User waits for text {text:string}";
 

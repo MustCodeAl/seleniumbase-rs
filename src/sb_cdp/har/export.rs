@@ -779,7 +779,10 @@ mod tests {
             Some("2026-12-23T12:00:00.000Z")
         );
 
-        let item = root.children().find(|n| n.has_tag_name("item")).unwrap();
+        let item = root
+            .children()
+            .find(|n| n.has_tag_name("item"))
+            .expect("matching item should exist");
         let text_of = |tag: &str| {
             item.children()
                 .find(|n| n.has_tag_name(tag))
@@ -798,15 +801,17 @@ mod tests {
         assert_eq!(text_of("mimetype"), "application/json");
         assert_eq!(text_of("comment"), "xml <comment> & test");
 
-        let req_bytes = STANDARD.decode(text_of("request")).unwrap();
-        let req_text = String::from_utf8(req_bytes).unwrap();
+        let req_bytes = STANDARD.decode(text_of("request")).expect("decode payload");
+        let req_text = String::from_utf8(req_bytes).expect("decode UTF-8");
         assert!(req_text.starts_with("POST /v1/items?q=a&b=1 HTTP/1.1\r\n"));
         assert!(req_text.contains("Host: api.example.test:8443\r\n"));
         assert!(!req_text.contains(":authority"));
         assert!(req_text.ends_with(r#"{"msg":"o'clock"}"#));
 
-        let resp_bytes = STANDARD.decode(text_of("response")).unwrap();
-        let resp_text = String::from_utf8(resp_bytes).unwrap();
+        let resp_bytes = STANDARD
+            .decode(text_of("response"))
+            .expect("decode payload");
+        let resp_text = String::from_utf8(resp_bytes).expect("decode UTF-8");
         assert!(resp_text.starts_with("HTTP/1.1 201 Created\r\n"));
         assert!(resp_text.ends_with(r#"{"ok":true}"#));
     }
@@ -815,8 +820,8 @@ mod tests {
     fn postman_collection_v2_1_contains_schema_headers_query_and_body() {
         let json_text = sample_har()
             .to_postman_collection_v2_1("Audit Suite")
-            .unwrap();
-        let parsed: Value = serde_json::from_str(&json_text).unwrap();
+            .expect("to postman collection v2 1 should succeed");
+        let parsed: Value = serde_json::from_str(&json_text).expect("parse JSON string");
         assert_eq!(parsed["info"]["name"], "Audit Suite");
         assert_eq!(parsed["info"]["schema"], POSTMAN_SCHEMA_V2_1);
         let item = &parsed["item"][0];
@@ -863,25 +868,26 @@ mod tests {
     #[test]
     fn format_from_str_and_export_round_trip() {
         assert_eq!(
-            "har".parse::<HarExportFormat>().unwrap(),
+            "har".parse::<HarExportFormat>().expect("parse value"),
             HarExportFormat::Har
         );
         assert_eq!(
-            "burp-xml".parse::<HarExportFormat>().unwrap(),
+            "burp-xml".parse::<HarExportFormat>().expect("parse value"),
             HarExportFormat::BurpXml
         );
         assert_eq!(
-            "postman".parse::<HarExportFormat>().unwrap(),
+            "postman".parse::<HarExportFormat>().expect("parse value"),
             HarExportFormat::Postman
         );
         assert_eq!(
-            "curl".parse::<HarExportFormat>().unwrap(),
+            "curl".parse::<HarExportFormat>().expect("parse value"),
             HarExportFormat::Curl
         );
         assert!("unknown".parse::<HarExportFormat>().is_err());
 
         let har = sample_har();
-        let re_parsed = Har::from_json(&har.export(HarExportFormat::Har).unwrap()).unwrap();
+        let re_parsed = Har::from_json(&har.export(HarExportFormat::Har).expect("export data"))
+            .expect("parse from JSON");
         assert_eq!(re_parsed.log.entries.len(), 1);
     }
 }

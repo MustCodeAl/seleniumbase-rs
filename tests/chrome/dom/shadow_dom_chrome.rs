@@ -76,7 +76,7 @@ async fn the_regular_methods_read_a_shadow_selector() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
 
         sb.assert_element("app-shell::shadow #title").await?;
         sb.assert_element_present("app-shell::shadow #go").await?;
@@ -128,15 +128,18 @@ async fn the_regular_methods_read_a_shadow_selector() -> Result<()> {
                 .await?
         );
 
-        sb.wait_for_element_visible("app-shell::shadow #go", 2)
+        sb.wait_for_element_visible("app-shell::shadow #go", std::time::Duration::from_secs(2))
             .await?;
-        sb.wait_for_element_present("app-shell::shadow #hidden-button", 2)
-            .await?;
+        sb.wait_for_element_present(
+            "app-shell::shadow #hidden-button",
+            std::time::Duration::from_secs(2),
+        )
+        .await?;
 
         // The light DOM is untouched by all of this.
         sb.assert_exact_text("Shadow DOM fixture", "#light").await?;
         // A host with no shadow root, and an element that is not there, fail.
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
         assert!(sb.click("#light::shadow #go").await.is_err());
         assert!(sb.click("app-shell::shadow #nope").await.is_err());
         assert!(sb.text("nope-host::shadow #go").await.is_err());
@@ -152,7 +155,7 @@ async fn a_chain_crosses_three_shadow_roots() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         let two = "app-shell::shadow user-card::shadow span.badge";
         let three = "app-shell::shadow user-card::shadow badge-pill::shadow b.pill";
 
@@ -187,7 +190,7 @@ async fn an_element_found_through_a_shadow_root_is_an_element_of_ours() -> Resul
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
 
         // `find_element` reads `host::shadow inner`, and the `Element` reads like the
         // pure CDP engine's `Locator`.
@@ -212,7 +215,10 @@ async fn an_element_found_through_a_shadow_root_is_an_element_of_ours() -> Resul
 
         // A search from an element does not enter a shadow root: the whole selector is
         // written instead, and the attempt is refused at once.
-        let error = badge.find("inner::shadow b").await.unwrap_err();
+        let error = badge
+            .find("inner::shadow b")
+            .await
+            .expect_err("find should fail");
         assert!(error.to_string().contains("find_element"), "{error}");
         Ok(())
     })
@@ -226,7 +232,7 @@ async fn a_container_that_only_slots_its_content_gives_its_rendered_text() -> Re
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         // Python's get_text reads what the browser shows, slotted text
         // included; the container's own textContent is empty.
         assert_eq!(
@@ -251,7 +257,7 @@ async fn the_checks_wait_for_content_that_arrives_late() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(5).await?;
+        sb.set_timeout(std::time::Duration::from_secs(5)).await?;
         // The status says "Loading" for the first 800 ms, and the shadow root
         // of the late host does not exist before then.
         sb.assert_text("Ready", "app-shell::shadow #status").await?;
@@ -270,13 +276,13 @@ async fn the_shadow_helpers_wait_with_the_timeout_of_the_case() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(5).await?;
+        sb.set_timeout(std::time::Duration::from_secs(5)).await?;
         sb.assert_shadow_text("Ready", "app-shell::shadow #status")
             .await?;
         sb.assert_shadow_element("late-host::shadow #late").await?;
 
         // And they give up when the timeout is out.
-        sb.set_timeout(1).await?;
+        sb.set_timeout(std::time::Duration::from_secs(1)).await?;
         let started = jiff::Timestamp::now();
         assert!(
             sb.assert_shadow_text("Never", "app-shell::shadow #status")
@@ -303,7 +309,7 @@ async fn the_shadow_helpers_still_act_on_the_page() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         sb.shadow_type("app-shell ::shadow #name", "Grace").await?;
         sb.shadow_click("app-shell ::shadow #go").await?;
         assert_eq!(
@@ -328,7 +334,7 @@ async fn a_selector_that_ends_on_a_shadow_root_is_refused_at_once() -> Result<()
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(5).await?;
+        sb.set_timeout(std::time::Duration::from_secs(5)).await?;
         let error = tokio::time::timeout(Duration::from_secs(3), sb.text("app-shell ::shadow"))
             .await
             .expect("it waited")
@@ -348,7 +354,7 @@ async fn a_closed_root_is_reached_the_way_python_reaches_it() -> Result<()> {
     let url = serve();
     run_browser_test(headless(), async |sb| {
         sb.open(&url).await?;
-        sb.set_timeout(3).await?;
+        sb.set_timeout(std::time::Duration::from_secs(3)).await?;
         // WebDriver's Get Element Shadow Root gives a closed root too.
         sb.assert_exact_text("Closed text", "closed-host::shadow #secret")
             .await?;

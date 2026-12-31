@@ -57,7 +57,8 @@ fn serve() -> (String, Arc<Mutex<String>>) {
                 .lines()
                 .find(|line| line.to_ascii_lowercase().starts_with("accept-language:"))
             {
-                *seen.lock().unwrap() = line["accept-language:".len()..].trim().to_owned();
+                *seen.lock().expect("acquire mutex lock") =
+                    line["accept-language:".len()..].trim().to_owned();
             }
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{FIXTURE}",
@@ -78,10 +79,15 @@ async fn open() -> (Browser, Page, String, Arc<Mutex<String>>) {
         .no_sandbox(std::env::var_os("CI").is_some())
         .window_size(1000, 800)
         .build()
-        .unwrap();
+        .expect("build instance");
     let browser = Browser::launch(options).await.expect("Chrome starts");
-    let page = browser.default_page().await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
     (
         browser,
         page.with_timeout(Duration::from_secs(3)),
@@ -100,32 +106,50 @@ async fn text_selectors_find_any_element_and_contains_works_as_css() {
         page.locator("button:contains(\"Go on\")")
             .count()
             .await
-            .unwrap(),
+            .expect("count should succeed"),
         1
     );
     assert_eq!(
         page.locator("a:contains(\"Sign in\")")
             .count()
             .await
-            .unwrap(),
+            .expect("count should succeed"),
         2
     );
     let links = Selector::containing_text("Sign in", Some("a"));
-    assert_eq!(page.locator(links).count().await.unwrap(), 2);
+    assert_eq!(
+        page.locator(links)
+            .count()
+            .await
+            .expect("count should succeed"),
+        2
+    );
     let help = Selector::containing_text("Sign in help", Some("a"));
-    assert_eq!(page.locator(help).count().await.unwrap(), 1);
+    assert_eq!(
+        page.locator(help)
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
 
     // Without a tag only the innermost element that holds the text matches, so
     // <html> and <body> do not.
     let heading = page.locator(Selector::containing_text("Welcome", None));
-    assert_eq!(heading.count().await.unwrap(), 1);
-    assert_eq!(heading.info().await.unwrap().tag, "h1");
+    assert_eq!(heading.count().await.expect("count should succeed"), 1);
+    assert_eq!(heading.info().await.expect("info should succeed").tag, "h1");
 
     // White space in the page and in the text counts as one space.
     let note = Selector::containing_text("Plain note text", Some("span"));
-    assert_eq!(page.locator(note).count().await.unwrap(), 1);
+    assert_eq!(
+        page.locator(note)
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -135,17 +159,19 @@ async fn evaluate_drops_the_return_of_the_last_line_like_python() {
     let (browser, page, ..) = open().await;
 
     assert_eq!(
-        page.evaluate("return document.title").await.unwrap(),
+        page.evaluate("return document.title")
+            .await
+            .expect("evaluate script on page"),
         "Parity"
     );
     assert_eq!(
         page.evaluate("const a = 2;\n  return a * 3;\n")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         6
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -163,34 +189,77 @@ async fn a_step_below_a_locator_finds_only_what_is_inside_it() {
             '<button id="outside" type="button">Save</button>')"#,
     )
     .await
-    .unwrap();
+    .expect("evaluate script on page");
     let panel = page.locator("#panel");
 
     // The selectors that name a role, a text or a label start at the context node:
     // from the page that is the whole document, from the container only itself.
     let role = Selector::role("button", Some("Save"), TextMatching::Contains);
-    assert_eq!(page.locator(role.clone()).count().await.unwrap(), 2);
-    assert_eq!(panel.locator(role).count().await.unwrap(), 1);
+    assert_eq!(
+        page.locator(role.clone())
+            .count()
+            .await
+            .expect("count should succeed"),
+        2
+    );
+    assert_eq!(
+        panel
+            .locator(role)
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
     for selector in [
         Selector::containing_text("Save", Some("button")),
         Selector::text("Save", TextMatching::Contains),
     ] {
         let name = selector.to_string();
         assert_eq!(
-            page.locator(selector.clone()).count().await.unwrap(),
+            page.locator(selector.clone())
+                .count()
+                .await
+                .expect("count should succeed"),
             2,
             "{name}"
         );
-        assert_eq!(panel.locator(selector).count().await.unwrap(), 1, "{name}");
+        assert_eq!(
+            panel
+                .locator(selector)
+                .count()
+                .await
+                .expect("count should succeed"),
+            1,
+            "{name}"
+        );
     }
     // The label names its field from anywhere in the document.
     let nick = Selector::label("Nick", TextMatching::Contains);
-    assert_eq!(panel.locator(nick).count().await.unwrap(), 1);
+    assert_eq!(
+        panel
+            .locator(nick)
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
     // Nothing in the <head> shows text: the <title> says "Parity".
     let title = Selector::text("Parity", TextMatching::Contains);
-    assert_eq!(page.locator(title).count().await.unwrap(), 0);
+    assert_eq!(
+        page.locator(title)
+            .count()
+            .await
+            .expect("count should succeed"),
+        0
+    );
     let heading = Selector::text("Welcome", TextMatching::Contains);
-    assert_eq!(page.locator(heading).count().await.unwrap(), 1);
+    assert_eq!(
+        page.locator(heading)
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
 
     // An XPath evaluated from the root of the document, whatever the container
     // is, a union with such a branch and a call of `id()` keep what is inside it.
@@ -203,13 +272,20 @@ async fn a_step_below_a_locator_finds_only_what_is_inside_it() {
         ("id('inside')", 1),
         (".//p | .//button", 2),
     ] {
-        let found = panel.locator(Selector::xpath(xpath)).count().await.unwrap();
+        let found = panel
+            .locator(Selector::xpath(xpath))
+            .count()
+            .await
+            .expect("count should succeed");
         assert_eq!(found, expected, "{xpath}");
     }
     // A path that starts at the context node may lead out of it.
-    assert_eq!(panel.parent().count().await.unwrap(), 1);
+    assert_eq!(
+        panel.parent().count().await.expect("count should succeed"),
+        1
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -218,26 +294,39 @@ async fn a_step_below_a_locator_finds_only_what_is_inside_it() {
 async fn goto_if_not_url_only_navigates_to_another_page() {
     let (browser, page, base, _) = open().await;
     // A reload would put the fixture's own value (1) back.
-    page.evaluate("window.marker = 2").await.unwrap();
+    page.evaluate("window.marker = 2")
+        .await
+        .expect("evaluate script on page");
 
-    page.goto_if_not_url(format!("{base}/")).await.unwrap();
+    page.goto_if_not_url(format!("{base}/"))
+        .await
+        .expect("goto if not url should succeed");
     assert_eq!(
-        page.evaluate("window.marker").await.unwrap(),
+        page.evaluate("window.marker")
+            .await
+            .expect("evaluate script on page"),
         2,
         "the page was reloaded although it was already there"
     );
 
     page.goto_if_not_url(format!("{base}/elsewhere"))
         .await
-        .unwrap();
+        .expect("goto if not url should succeed");
     assert_eq!(
-        page.evaluate("window.marker").await.unwrap(),
+        page.evaluate("window.marker")
+            .await
+            .expect("evaluate script on page"),
         1,
         "the other address is a new page"
     );
-    assert!(page.url().await.unwrap().ends_with("/elsewhere"));
+    assert!(
+        page.url()
+            .await
+            .expect("read page URL")
+            .ends_with("/elsewhere")
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -246,16 +335,31 @@ async fn goto_if_not_url_only_navigates_to_another_page() {
 async fn the_active_element_is_named_and_found_again() {
     let (browser, page, ..) = open().await;
 
-    page.locator("#user").focus().await.unwrap();
+    page.locator("#user")
+        .focus()
+        .await
+        .expect("focus should succeed");
 
-    assert_eq!(page.active_element_css().await.unwrap(), "input#user");
-    let active = page.active_element().await.unwrap();
     assert_eq!(
-        active.attribute("name").await.unwrap().as_deref(),
+        page.active_element_css()
+            .await
+            .expect("active element css should succeed"),
+        "input#user"
+    );
+    let active = page
+        .active_element()
+        .await
+        .expect("active element should succeed");
+    assert_eq!(
+        active
+            .attribute("name")
+            .await
+            .expect("attribute should succeed")
+            .as_deref(),
         Some("user")
     );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -264,11 +368,22 @@ async fn the_active_element_is_named_and_found_again() {
 async fn the_viewport_rect_ignores_how_far_the_page_is_scrolled() {
     let (browser, page, ..) = open().await;
     let button = page.locator("#go");
-    let at_top = button.viewport_rect().await.unwrap();
+    let at_top = button
+        .viewport_rect()
+        .await
+        .expect("viewport rect should succeed");
 
-    page.evaluate("window.scrollTo(0, 400)").await.unwrap();
-    let scrolled = button.viewport_rect().await.unwrap();
-    let document = button.bounding_box().await.unwrap();
+    page.evaluate("window.scrollTo(0, 400)")
+        .await
+        .expect("evaluate script on page");
+    let scrolled = button
+        .viewport_rect()
+        .await
+        .expect("viewport rect should succeed");
+    let document = button
+        .bounding_box()
+        .await
+        .expect("bounding box should succeed");
 
     assert!(
         (at_top.y - scrolled.y - 400.0).abs() < 1.0,
@@ -280,7 +395,7 @@ async fn the_viewport_rect_ignores_how_far_the_page_is_scrolled() {
     );
     assert!((scrolled.width - at_top.width).abs() < 0.01);
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -292,14 +407,17 @@ async fn click_and_hold_keeps_the_button_down_for_the_time_asked() {
     page.locator("#hold")
         .click_and_hold(Duration::from_millis(400))
         .await
-        .unwrap();
+        .expect("click and hold should succeed");
 
-    let held = page.evaluate("window.holdMs").await.unwrap();
+    let held = page
+        .evaluate("window.holdMs")
+        .await
+        .expect("evaluate script on page");
     assert!(
-        held.as_f64().unwrap() >= 350.0,
+        held.as_f64().expect("JSON value should be f64") >= 350.0,
         "the page saw the button held for {held} ms"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -308,19 +426,26 @@ async fn click_and_hold_keeps_the_button_down_for_the_time_asked() {
 async fn all_waiting_waits_for_a_list_that_renders_after_the_page_loads() {
     let (browser, page, ..) = open().await;
 
-    let found = page.locator(".late").all_waiting().await.unwrap();
+    let found = page
+        .locator(".late")
+        .all_waiting()
+        .await
+        .expect("all waiting should succeed");
 
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].text().await.unwrap(), "arrived");
+    assert_eq!(
+        found[0].text().await.expect("read HTTP response text"),
+        "arrived"
+    );
     let none = page
         .with_timeout(Duration::from_millis(300))
         .locator(".nothing")
         .all_waiting()
         .await
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert!(none.is_empty());
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -332,17 +457,20 @@ async fn flash_with_outlines_the_element_in_the_colour_asked() {
     page.locator("#title")
         .flash_with("#44CC88", Duration::from_secs(5))
         .await
-        .unwrap();
+        .expect("flash with should succeed");
 
     let outline = page
         .evaluate("document.getElementById('title').style.outline")
         .await
-        .unwrap();
+        .expect("evaluate script on page");
     assert!(
-        outline.as_str().unwrap().contains("rgb(68, 204, 136)"),
+        outline
+            .as_str()
+            .expect("JSON value should be a string")
+            .contains("rgb(68, 204, 136)"),
         "{outline}"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -351,19 +479,25 @@ async fn flash_with_outlines_the_element_in_the_colour_asked() {
 async fn chrome_grants_every_permission_python_grants_and_one_for_an_origin() {
     let (browser, page, base, _) = open().await;
 
-    browser.grant_all_permissions().await.unwrap();
-    browser.reset_permissions().await.unwrap();
+    browser
+        .grant_all_permissions()
+        .await
+        .expect("grant all permissions should succeed");
+    browser
+        .reset_permissions()
+        .await
+        .expect("reset permissions should succeed");
     browser
         .grant_permissions_for(&base, &[Permission::Geolocation])
         .await
-        .unwrap();
+        .expect("grant permissions for should succeed");
 
     let state = page
         .evaluate("navigator.permissions.query({ name: 'geolocation' }).then(s => s.state)")
         .await
-        .unwrap();
+        .expect("evaluate script on page");
     assert_eq!(state, "granted");
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -372,34 +506,50 @@ async fn chrome_grants_every_permission_python_grants_and_one_for_an_origin() {
 async fn setting_the_locale_changes_the_language_the_page_and_the_server_see() {
     let (browser, page, base, language) = open().await;
 
-    page.emulation().locale("de-DE").await.unwrap();
-    page.goto(format!("{base}/")).await.unwrap();
+    page.emulation()
+        .locale("de-DE")
+        .await
+        .expect("locale should succeed");
+    page.goto(format!("{base}/"))
+        .await
+        .expect("goto should succeed");
 
-    assert_eq!(page.evaluate("navigator.language").await.unwrap(), "de-DE");
+    assert_eq!(
+        page.evaluate("navigator.language")
+            .await
+            .expect("evaluate script on page"),
+        "de-DE"
+    );
     assert_eq!(
         page.evaluate("new Intl.DateTimeFormat().resolvedOptions().locale")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         "de-DE"
     );
     assert!(
-        language.lock().unwrap().starts_with("de-DE"),
+        language
+            .lock()
+            .expect("acquire mutex lock")
+            .starts_with("de-DE"),
         "Accept-Language was {:?}",
-        language.lock().unwrap()
+        language.lock().expect("acquire mutex lock")
     );
     // The client hints the page had are still there.
     let brands = page
         .evaluate("navigator.userAgentData ? navigator.userAgentData.brands.length : -1")
         .await
-        .unwrap();
-    assert!(brands.as_i64().unwrap() > 0, "brands: {brands}");
+        .expect("evaluate script on page");
+    assert!(
+        brands.as_i64().expect("JSON value should be i64") > 0,
+        "brands: {brands}"
+    );
     assert_eq!(
         page.evaluate("navigator.userAgent.includes('Chrome')")
             .await
-            .unwrap(),
+            .expect("evaluate script on page"),
         json!(true)
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -410,7 +560,9 @@ async fn a_browser_attached_by_name_reports_the_host_it_was_reached_on() {
     let port = browser.debugging_port();
 
     assert_eq!(browser.debugging_host(), "127.0.0.1");
-    let attached = Browser::connect("localhost", port).await.unwrap();
+    let attached = Browser::connect("localhost", port)
+        .await
+        .expect("connect to endpoint");
 
     assert_eq!(attached.debugging_host(), "localhost");
     assert_eq!(attached.http_url(), format!("http://localhost:{port}"));
@@ -418,11 +570,11 @@ async fn a_browser_attached_by_name_reports_the_host_it_was_reached_on() {
     let pages = tokio::time::timeout(Duration::from_secs(5), attached.list_pages())
         .await
         .expect("list_pages answered within 5 s")
-        .unwrap();
+        .expect("operation should complete before timeout");
     assert!(!pages.is_empty());
 
-    attached.close().await.unwrap();
-    browser.close().await.unwrap();
+    attached.close().await.expect("close handle");
+    browser.close().await.expect("close handle");
 }
 
 #[tokio::test]
@@ -431,9 +583,18 @@ async fn a_browser_attached_by_name_reports_the_host_it_was_reached_on() {
 async fn origin_locale_screen_and_the_active_element_click() {
     let (browser, page, base, _) = open().await;
 
-    assert_eq!(page.origin().await.unwrap(), base);
-    assert!(!page.locale_code().await.unwrap().is_empty());
-    let screen = page.screen_rect().await.unwrap();
+    assert_eq!(page.origin().await.expect("origin should succeed"), base);
+    assert!(
+        !page
+            .locale_code()
+            .await
+            .expect("locale code should succeed")
+            .is_empty()
+    );
+    let screen = page
+        .screen_rect()
+        .await
+        .expect("screen rect should succeed");
     assert!(screen.width > 0.0 && screen.height > 0.0, "{screen:?}");
     assert!(screen.avail_width <= screen.width, "{screen:?}");
 
@@ -444,9 +605,16 @@ async fn origin_locale_screen_and_the_active_element_click() {
          go.focus();",
     )
     .await
-    .unwrap();
-    page.click_active_element().await.unwrap();
-    assert_eq!(page.evaluate("window.clicked").await.unwrap(), 1);
+    .expect("evaluate script on page");
+    page.click_active_element()
+        .await
+        .expect("click active element should succeed");
+    assert_eq!(
+        page.evaluate("window.clicked")
+            .await
+            .expect("evaluate script on page"),
+        1
+    );
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }

@@ -6,7 +6,7 @@ description: "API reference for seleniumbase_rs::error, seleniumbase_rs::config,
 
 <Visibility for="agents">
 
-Summary for AI exports (Errors, Config, Browser, Drivers & Utils): API reference for seleniumbase_rs::error, seleniumbase_rs::config, seleniumbase_rs::browser, seleniumbase_rs::drivers, seleniumbase_rs::utils, seleniumbase_rs::common, and seleniumbase_rs::tracing_util. Topics covered: Errors (`error`); Configuration & settings (`config`, `api::run_settings`); Browser, session, elements & escape hatches (`browser`, `drivers`); Selectors, cookies, colors, keys & translation (`utils`, `cookie`, `js_code`, `json`); Common utilities & tracing (`common`, `tracing_util`, `artifacts`, `resources`). Key APIs/items on this page: `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `DriverError`, `DriverErrorKind`, `ResultExt`, `BrowserDisconnected`, `Network`. Crate: `seleniumbase-rs` v0.18.3 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
+Summary for AI exports (Errors, Config, Browser, Drivers & Utils): API reference for seleniumbase_rs::error, seleniumbase_rs::config, seleniumbase_rs::browser, seleniumbase_rs::drivers, seleniumbase_rs::utils, seleniumbase_rs::common, and seleniumbase_rs::tracing_util. Topics covered: Errors (`error`); Configuration & settings (`config`, `api::run_settings`); Browser, session, elements & escape hatches (`browser`, `drivers`); Selectors, cookies, colors, keys & translation (`utils`, `cookie`, `js_code`, `json`); Common utilities & tracing (`common`, `tracing_util`, `artifacts`, `resources`). Key APIs/items on this page: `SeleniumBaseError`, `ErrorKind`, `ErrorRemediation`, `DriverError`, `DriverErrorKind`, `ResultExt`, `BrowserDisconnected`, `Network`. Crate: `seleniumbase-rs` v0.19.1 (`use seleniumbase_rs::prelude::*;`; import `tokio`, `json`, `drivers`, and `testing` through `seleniumbase_rs::`). Zero `get_*` getters exist (`text()`, `title()`, `current_url()`, `url()`, `attribute()`, `html()`, `cookies()`). Fallible constructors use `try_new`; errors are opaque `SeleniumBaseError` (inspect `error.kind()` and `error.remediation()`). Builders and local state getters (`is_headless()`, `browser_name()`, `timeout()`) are sync; browser/DOM/assertion calls take `.await?`; `sb.sleep(secs).await` takes bare `.await`.
 
 </Visibility>
 
@@ -42,7 +42,7 @@ Structured cause inside `ErrorKind::WebDriver`: `DriverErrorKind` maps WebDriver
 | `RuntimeConfig`, `LogFormat` | Logging level and format (`Pretty` \| `Json`), shutdown grace timeout, driver environment config. |
 | `RunSettings`, `RunSettingsBuilder`, `PauseKind` | Demo/slow/highlight execution timing (`PauseKind::Full` \| `Short`). |
 
-Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_list, runtime, settings, test_options, test_settings}`.
+Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_list, runtime, settings, test_options, test_settings}`. Network helpers under `config::net` / `foundation::base::options::net`: `is_loopback_ip`, `is_loopback_host`, `is_public_ip`, and `ProxySettings::parsed_address()`. Shared driver cache helpers under `resources::assets`: `DRIVERS_CACHE_DIR_VAR` (`"SB_DRIVERS_CACHE_DIR"`), `global_drivers_cache_dir()`, `lookup_chromedriver_with_cache(...)`, and `lookup_driver_for_with_cache(...)`.
 
 ---
 
@@ -55,7 +55,7 @@ Submodules: `config::{ad_block_list, browser_options, env_vars, plugins, proxy_l
 | `browser::element` | `Element` wrapper for WebDriver nodes or attached CDP `Locator` (`as_webdriver_element()`, `as_locator()`). |
 | `browser::options` | `StealthOptions`, `CapabilityOverrides`, `NetworkThrottle`, `WebRtcPolicy`, `DeviceMetrics`, `plugins::BrowserPlugins`. |
 | `browser::devtools` & `driver_access` | `CdpClient`, `DETECTABLE_DOMAINS`, `is_detectable_enable`, `make_runnable`, `CodeSignature`, `Repairs`, `spawn_repairing`. See [Stealth API: core](/stealth/api/core/overview). |
-| `browser::{binaries, chrome_for_testing, chromium_snapshots, downloader, downloads, driver_install, driver_version, launcher, reuse, virtual_display}` | Automatic driver/browser resolution, version checks (`driver_version`), installation (`driver_install`, `downloader`), CfT/Chromium snapshots, process launching, `shutdown_reused_sessions()`, and `Xvfb` support. |
+| `browser::{binaries, chrome_for_testing, chromium_snapshots, downloader, downloads, driver_install, driver_version, launcher, reuse, virtual_display}` | Automatic driver/browser resolution (`driver_version::driver_major_for(binary, browser)`), installation (`driver_install`, `downloader`), CfT/Chromium snapshots, process launching, `shutdown_reused_sessions()`, and `Xvfb` support. |
 | `drivers` | Raw `thirtyfour` escape hatches only: `drivers::{WebDriver, WebElement, WebDriverError}`. |
 
 ### WebDriver BiDi (`browser::session::bidi`, default feature `webdriver`)
@@ -83,7 +83,7 @@ scripts, emulation overrides, network interception, and HTTP auth:
 | `utils::keys::Keys` & `sb_cdp::Key` | Special key constants (`Keys::ENTER`, `Keys::TAB`, etc., `Keys::to_key`). See [Keys](/api/keys). |
 | `utils::{extensions, shadow, translate, urls}` | Shadow-DOM helpers, multi-language scenario translation dictionaries, Chrome extension unpacking helpers, URL utilities. |
 | `Cookie`, `SameSite` | Unified cookie type across WebDriver and Pure CDP (`Cookie::new(name, value)`, builders, masked `Debug`). |
-| `json`, `js_code`, `macros`, `tokio` | Re-exported `serde_json` (`json!`, `Value`), embedded browser JS snippets, `selector!` & `sb_test!`, and re-exported `tokio` runtime. |
+| `json`, `js_code`, `macros`, `tokio` | Re-exported `serde_json` (`json!`, `Value`), embedded browser JS helpers (`js_code::selector_core::SELECTOR_CORE_JS`, `js_code::dom_a11y::{DOM_A11Y_JS, SnapshotScope, snapshot_script}`), `selector!` & `sb_test!`, and re-exported `tokio` runtime. |
 
 ---
 

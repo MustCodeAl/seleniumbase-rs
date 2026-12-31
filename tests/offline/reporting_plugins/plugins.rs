@@ -72,7 +72,11 @@ fn boom() -> SeleniumBaseError {
 
 fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut files: Vec<_> = std::fs::read_dir(dir)
-        .map(|entries| entries.map(|e| e.unwrap().path()).collect())
+        .map(|entries| {
+            entries
+                .map(|e| e.expect("e should succeed").path())
+                .collect()
+        })
         .unwrap_or_default();
     files.sort();
     files
@@ -93,7 +97,7 @@ impl TestPlugin for Recorder {
     async fn test_started(&mut self, test: &str) -> Result<(), SeleniumBaseError> {
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("{}:started:{test}", self.name));
         Ok(())
     }
@@ -107,7 +111,7 @@ impl TestPlugin for Recorder {
         let png = page.screenshot_png().await.map(|b| b.len()).unwrap_or(0);
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("{}:failed:{test}:{error}:png={png}", self.name));
         Ok(())
     }
@@ -118,7 +122,7 @@ impl TestPlugin for Recorder {
         _elapsed: Duration,
         outcome: &Result<(), SeleniumBaseError>,
     ) -> Result<(), SeleniumBaseError> {
-        self.log.lock().unwrap().push(format!(
+        self.log.lock().expect("acquire mutex lock").push(format!(
             "{}:finished:{test}:ok={}",
             self.name,
             outcome.is_ok()
@@ -165,7 +169,7 @@ impl TestPlugin for Broken {
 
 #[tokio::test]
 async fn a_failing_test_gets_a_real_screenshot_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut plugins = Plugins::new().with(ScreenshotOnFailurePlugin::new(dir.path()));
 
     plugins
@@ -174,17 +178,24 @@ async fn a_failing_test_gets_a_real_screenshot_file() {
 
     let files = files_in(dir.path());
     assert_eq!(files.len(), 1, "{files:?}");
-    let name = files[0].file_name().unwrap().to_string_lossy().into_owned();
+    let name = files[0]
+        .file_name()
+        .expect("path should have file name")
+        .to_string_lossy()
+        .into_owned();
     assert!(
         name.starts_with("login_works_") && name.ends_with(".png"),
         "{name}"
     );
-    assert_eq!(std::fs::read(&files[0]).unwrap(), b"\x89PNG-bytes");
+    assert_eq!(
+        std::fs::read(&files[0]).expect("read file bytes"),
+        b"\x89PNG-bytes"
+    );
 }
 
 #[tokio::test]
 async fn a_failing_test_gets_its_page_source_saved() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut plugins = Plugins::new().with(PageSourceOnFailurePlugin::new(dir.path()));
 
     plugins
@@ -195,14 +206,14 @@ async fn a_failing_test_gets_its_page_source_saved() {
     assert_eq!(files.len(), 1, "{files:?}");
     assert!(files[0].extension().is_some_and(|e| e == "html"));
     assert_eq!(
-        std::fs::read_to_string(&files[0]).unwrap(),
+        std::fs::read_to_string(&files[0]).expect("read file to string"),
         "<html><body>broken page</body></html>"
     );
 }
 
 #[tokio::test]
 async fn no_file_is_written_when_the_browser_cannot_give_evidence() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut plugins = Plugins::new()
         .with(ScreenshotOnFailurePlugin::new(dir.path()))
         .with(PageSourceOnFailurePlugin::new(dir.path()));
@@ -214,7 +225,7 @@ async fn no_file_is_written_when_the_browser_cannot_give_evidence() {
 
 #[tokio::test]
 async fn two_failures_of_the_same_test_keep_both_screenshots() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut plugins = Plugins::new().with(ScreenshotOnFailurePlugin::new(dir.path()));
 
     for _ in 0..3 {
@@ -226,7 +237,7 @@ async fn two_failures_of_the_same_test_keep_both_screenshots() {
 
 #[tokio::test]
 async fn a_hostile_test_name_cannot_write_outside_the_directory() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let out = root.path().join("out");
     let mut plugins = Plugins::new().with(ScreenshotOnFailurePlugin::new(&out));
 
@@ -236,7 +247,12 @@ async fn a_hostile_test_name_cannot_write_outside_the_directory() {
 
     let files = files_in(&out);
     assert_eq!(files.len(), 1, "{files:?}");
-    assert_eq!(files[0].parent().unwrap(), out);
+    assert_eq!(
+        files[0]
+            .parent()
+            .expect("path should have parent directory"),
+        out
+    );
     assert!(
         files_in(root.path()).iter().all(|p| p == &out),
         "nothing beside `out`"
@@ -251,7 +267,10 @@ async fn evidence_comes_through_the_pure_cdp_page_too() {
     use serde_json::json;
 
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     let png = b"\x89PNG\r\n real screenshot bytes";
     mock.reply(
         "Page.captureScreenshot",
@@ -261,7 +280,7 @@ async fn evidence_comes_through_the_pure_cdp_page_too() {
         "Runtime.evaluate",
         json!({ "result": { "value": "<html><body>cdp page</body></html>" } }),
     );
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let mut plugins = Plugins::new()
         .with(ScreenshotOnFailurePlugin::new(dir.path()))
         .with(PageSourceOnFailurePlugin::new(dir.path()));
@@ -272,14 +291,14 @@ async fn evidence_comes_through_the_pure_cdp_page_too() {
     let png_file = files
         .iter()
         .find(|p| p.extension().is_some_and(|e| e == "png"))
-        .unwrap();
+        .expect("matching item should exist");
     let html_file = files
         .iter()
         .find(|p| p.extension().is_some_and(|e| e == "html"))
-        .unwrap();
-    assert_eq!(std::fs::read(png_file).unwrap(), png);
+        .expect("matching item should exist");
+    assert_eq!(std::fs::read(png_file).expect("read file bytes"), png);
     assert_eq!(
-        std::fs::read_to_string(html_file).unwrap(),
+        std::fs::read_to_string(html_file).expect("read file to string"),
         "<html><body>cdp page</body></html>"
     );
 }
@@ -309,7 +328,7 @@ async fn plugins_hear_about_a_test_in_order_and_in_the_order_they_were_added() {
         .await;
 
     assert_eq!(
-        *log.lock().unwrap(),
+        *log.lock().expect("acquire mutex lock"),
         [
             "first:started:t",
             "second:started:t",
@@ -334,7 +353,7 @@ async fn a_plugin_that_fails_does_not_stop_the_others() {
     plugins.finished("t", Duration::ZERO, &Ok(())).await;
 
     assert_eq!(
-        log.lock().unwrap().len(),
+        log.lock().expect("acquire mutex lock").len(),
         3,
         "the plugin after the broken one still ran"
     );
@@ -362,7 +381,7 @@ async fn a_plugin_set_describes_itself() {
 
 #[tokio::test]
 async fn the_json_report_is_complete_after_every_test() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("out").join("report.json");
     let mut plugins = Plugins::new().with(ReportPlugin::json(&path));
 
@@ -370,37 +389,49 @@ async fn the_json_report_is_complete_after_every_test() {
         .finished("login", Duration::from_millis(1500), &Ok(()))
         .await;
     let after_one: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read file to string"))
+            .expect("parse JSON string");
     plugins
         .finished("checkout", Duration::from_millis(250), &Err(boom()))
         .await;
     let after_two: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read file to string"))
+            .expect("parse JSON string");
 
     assert_eq!(
-        after_one.as_array().unwrap().len(),
+        after_one
+            .as_array()
+            .expect("JSON value should be an array")
+            .len(),
         1,
         "valid after the first test"
     );
-    let rows = after_two.as_array().unwrap();
+    let rows = after_two.as_array().expect("JSON value should be an array");
     assert_eq!(rows.len(), 2);
     assert_eq!(
         (rows[0]["name"].clone(), rows[0]["status"].clone()),
         ("login".into(), "passed".into())
     );
-    assert!((rows[0]["duration_secs"].as_f64().unwrap() - 1.5).abs() < 1e-9);
+    assert!(
+        (rows[0]["duration_secs"]
+            .as_f64()
+            .expect("JSON value should be f64")
+            - 1.5)
+            .abs()
+            < 1e-9
+    );
     assert_eq!(rows[1]["status"], "failed");
     assert!(
         rows[1]["message"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .contains("expected 'a'")
     );
 }
 
 #[tokio::test]
 async fn the_html_report_escapes_what_a_test_printed() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("report.html");
     let mut plugins = Plugins::new().with(ReportPlugin::html(&path));
     let hostile = Err(SeleniumBaseError::assertion_failed(
@@ -411,7 +442,7 @@ async fn the_html_report_escapes_what_a_test_printed() {
         .finished("<b>name</b>", Duration::ZERO, &hostile)
         .await;
 
-    let html = std::fs::read_to_string(&path).unwrap();
+    let html = std::fs::read_to_string(&path).expect("read file to string");
     assert!(!html.contains("<script>alert(1)</script>"), "{html}");
     assert!(
         html.contains("&lt;script&gt;") && html.contains("&lt;b&gt;name"),
@@ -421,7 +452,7 @@ async fn the_html_report_escapes_what_a_test_printed() {
 
 #[tokio::test]
 async fn a_failed_test_is_reported_with_its_page_its_hint_and_linked_evidence() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("report.html");
     let mut plugins = Plugins::new().with(ReportPlugin::html(&path).evidence());
 
@@ -432,7 +463,7 @@ async fn a_failed_test_is_reported_with_its_page_its_hint_and_linked_evidence() 
         .finished("checkout", Duration::from_secs(2), &Err(boom()))
         .await;
 
-    let html = std::fs::read_to_string(&path).unwrap();
+    let html = std::fs::read_to_string(&path).expect("read file to string");
     assert!(
         html.contains("<span class=\"kind\">assertion_failed</span>"),
         "{html}"
@@ -448,13 +479,21 @@ async fn a_failed_test_is_reported_with_its_page_its_hint_and_linked_evidence() 
     let files = files_in(dir.path());
     let names: Vec<String> = files
         .iter()
-        .map(|file| file.file_name().unwrap().to_string_lossy().into_owned())
+        .map(|file| {
+            file.file_name()
+                .expect("path should have file name")
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
-    let png = names.iter().find(|name| name.ends_with(".png")).unwrap();
+    let png = names
+        .iter()
+        .find(|name| name.ends_with(".png"))
+        .expect("matching item should exist");
     let source = names
         .iter()
         .find(|name| name.ends_with(".html") && name.starts_with("checkout_"))
-        .unwrap();
+        .expect("matching item should exist");
     assert!(
         html.contains(&format!("<a href=\"{png}\">Screenshot</a>")),
         "{html}"
@@ -467,7 +506,7 @@ async fn a_failed_test_is_reported_with_its_page_its_hint_and_linked_evidence() 
 
 #[tokio::test]
 async fn a_failure_on_a_page_that_has_gone_is_still_explained() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let path = dir.path().join("report.json");
     let mut plugins = Plugins::new().with(ReportPlugin::json(&path).evidence());
 
@@ -477,7 +516,8 @@ async fn a_failure_on_a_page_that_has_gone_is_still_explained() {
         .await;
 
     let rows: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("read file to string"))
+            .expect("parse JSON string");
     let failure = &rows[0]["failure"];
     assert_eq!(failure["kind"], "assertion_failed");
     assert!(failure["hint"].is_string());
@@ -492,10 +532,10 @@ async fn a_failure_on_a_page_that_has_gone_is_still_explained() {
 
 #[tokio::test]
 async fn an_unwritable_report_is_logged_not_fatal() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     // The report's "directory" is a file, so it can never be written.
     let blocker = dir.path().join("blocker");
-    std::fs::write(&blocker, "x").unwrap();
+    std::fs::write(&blocker, "x").expect("write test file");
     let mut plugins = Plugins::new().with(ReportPlugin::json(blocker.join("report.json")));
 
     // Returns normally: the test result is not the plugin's to change.
@@ -508,8 +548,13 @@ async fn the_result_store_plugin_records_each_test() {
     use seleniumbase_rs::plugins::reports::ResultStorePlugin;
     use seleniumbase_rs::storage::{ResultStore, RunInfo};
 
-    let store = ResultStore::in_memory().await.unwrap();
-    let run = store.start_run(&RunInfo::new("ci")).await.unwrap();
+    let store = ResultStore::in_memory()
+        .await
+        .expect("ResultStore::in_memory should succeed");
+    let run = store
+        .start_run(&RunInfo::new("ci"))
+        .await
+        .expect("start run should succeed");
     let mut plugins = Plugins::new().with(ResultStorePlugin::new(store.clone(), run));
 
     plugins
@@ -519,9 +564,13 @@ async fn the_result_store_plugin_records_each_test() {
         .finished("fails", Duration::from_millis(20), &Err(boom()))
         .await;
 
-    let summary = store.run(run).await.unwrap().unwrap();
+    let summary = store
+        .run(run)
+        .await
+        .expect("run operation")
+        .expect("inner value should be present");
     assert_eq!((summary.passed, summary.failed), (1, 1));
-    let results = store.results(run).await.unwrap();
+    let results = store.results(run).await.expect("results should succeed");
     assert_eq!(results[1].name, "fails");
     assert!(results[1].message.contains("expected 'a'"));
 }

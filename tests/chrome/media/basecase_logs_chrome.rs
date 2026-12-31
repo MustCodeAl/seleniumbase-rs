@@ -34,20 +34,28 @@ fn config() -> BrowserConfig {
 #[ignore = "requires a local Chrome/chromedriver"]
 #[serial_test::serial(chrome)]
 async fn the_screenshot_and_the_source_land_in_the_folder_of_the_recorded_test() {
-    let root = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().expect("create temp directory");
     let run = TestRun::open(
         root.path(),
         ReportSettings::default(),
         RunKey::new("chrome"),
     )
-    .unwrap();
-    let recorder = run.start(TestId::named("shop::logs")).unwrap();
+    .expect("open file or resource");
+    let recorder = run
+        .start(TestId::named("shop::logs"))
+        .expect("start session or service");
     let folder = recorder.log_dir().to_path_buf();
     let mut sb = BaseCase::new(config()).await.expect("connect to browser");
     sb.open(PAGE).await.expect("open the page");
 
-    let screenshot = sb.save_screenshot_to_logs().await.unwrap();
-    let source = sb.save_page_source_to_logs().await.unwrap();
+    let screenshot = sb
+        .save_screenshot_to_logs()
+        .await
+        .expect("save screenshot to logs should succeed");
+    let source = sb
+        .save_page_source_to_logs()
+        .await
+        .expect("save page source to logs should succeed");
 
     assert_eq!(
         screenshot.parent(),
@@ -55,9 +63,13 @@ async fn the_screenshot_and_the_source_land_in_the_folder_of_the_recorded_test()
         "{screenshot:?}"
     );
     assert_eq!(source.parent(), Some(folder.as_path()), "{source:?}");
-    let png = fs::read(&screenshot).unwrap();
+    let png = fs::read(&screenshot).expect("read file bytes");
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a real PNG");
-    assert!(fs::read_to_string(&source).unwrap().contains("hello logs"));
+    assert!(
+        fs::read_to_string(&source)
+            .expect("read file to string")
+            .contains("hello logs")
+    );
     sb.quit().await.expect("quit");
-    recorder.finish(&Ok(())).unwrap();
+    recorder.finish(&Ok(())).expect("finish writer");
 }

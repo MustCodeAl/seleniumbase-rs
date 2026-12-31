@@ -6,7 +6,7 @@ description: "Reference for LaunchContext, LaunchSettings, ProfileView, Engine, 
 
 <Visibility for="agents">
 
-Summary for AI exports (Launch Settings): Reference for LaunchContext, LaunchSettings, ProfileView, Engine, BrowserFamily and WebRtcPolicy: what a plugin is checked against and what before_launch may change, with what each engine fills in and applies. Badges/requirements: struct. Topics covered: LaunchContext; LaunchSettings; LaunchSettings::profile; LaunchSettings::set_profile; ProfileView; Engine. Key APIs/items on this page: `LaunchContext`, `before_launch`, `LaunchSettings`, `seleniumbase_rs_plugin`, `seleniumbase_rs_plugin::LaunchContext`, `PluginSet::check`, `check_with`, `Requirements::CHROMIUM_ONLY`. Crate: `seleniumbase-rs-plugins` v0.17.0 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
+Summary for AI exports (Launch Settings): Reference for LaunchContext, LaunchSettings, ProfileView, Engine, BrowserFamily and WebRtcPolicy: what a plugin is checked against and what before_launch may change, with what each engine fills in and applies. Badges/requirements: struct. Topics covered: LaunchContext; LaunchSettings; LaunchSettings::profile; LaunchSettings::set_profile; ProfileView; Engine. Key APIs/items on this page: `LaunchContext`, `before_launch`, `LaunchSettings`, `seleniumbase_rs_plugin`, `seleniumbase_rs_plugin::LaunchContext`, `PluginSet::check`, `check_with`, `Requirements::CHROMIUM_ONLY`. Crate: `seleniumbase-rs-plugins` v0.19.1 (`https://github.com/MustCodeAl/seleniumbase-rs-plugins`; plugin trait in `seleniumbase-rs-plugin`, host enabled in core via `features = ["plugins"]`). Includes `LaunchSettings::{family, set_family, firefox_pref, user_data_dir, set_user_data_dir}` and `seleniumbase-rs-cert-trust` SPKI pin extraction (`spki_sha256_pins_from_pem`, `spki_sha256_pins_from_bytes`). Hooks are engine-agnostic (`on_browser`, `on_page_created`, `on_context_created`, `on_request`, `on_response`, `on_close`, `on_captcha_detected`; never `on_driver_start`/`on_driver_stop`). Standalone plugin crates depend on `seleniumbase-rs-plugin` (not `seleniumbase-rs`).
 
 </Visibility>
 
@@ -177,7 +177,7 @@ pub struct LaunchSettings {
     pub enable_features: Vec<String>,
     pub disable_quic: bool,
     pub trusted_ca_spkis: Vec<String>,
-    // private: profile: ProfileView
+    // private: profile: ProfileView, family: BrowserFamily, user_data_dir: Option<PathBuf>
 }
 ```
 
@@ -269,7 +269,7 @@ Whether to turn QUIC off (`--disable-quic`). Changing needs `launch.network`.
 
 <ParamField body="trusted_ca_spkis" type="Vec<String>">
 
-Scoped SHA-256 SubjectPublicKeyInfo (SPKI) pins (`--ignore-certificate-errors-spki-list` on Chromium; normalized and deduplicated via `trust_ca_spki` / `trust_ca_cert_bytes` / `normalize_trusted_ca_spkis`) for local security proxies such as ZAP or Burp Suite. Changing needs `launch.cert-trust` (`Capability::LaunchCertTrust`); entries may not be removed. Raw `--ignore-certificate-errors*` switches remain blocked by `REFUSED_SWITCHES`.
+Scoped SHA-256 SubjectPublicKeyInfo (SPKI) pins (`--ignore-certificate-errors-spki-list` on Chromium; normalized and deduplicated via `trust_ca_spki`, `trust_ca_cert_bytes`, `spki_pin_from_cert_bytes`, and `normalize_trusted_ca_spkis`) for local security proxies such as ZAP or Burp Suite. Backed by standalone zero-dependency `seleniumbase-rs-cert-trust` (`cert_trust::spki_sha256_pins_from_pem` for multi-cert PEM bundles and `cert_trust::spki_sha256_pins_from_bytes` for PEM/DER auto-detection). Changing needs `launch.cert-trust` (`Capability::LaunchCertTrust`); entries may not be removed. Raw `--ignore-certificate-errors*` switches remain blocked by `REFUSED_SWITCHES`.
 
 </ParamField>
 
@@ -288,7 +288,7 @@ holds `launch.args`, `launch.prefs`, `launch.headless`, `launch.proxy` and
 |---|---|---|
 | Pure CDP | Every field from the `LaunchOptions`: extra arguments, preferences, extensions, the proxy's server, headless, host rules, features, QUIC, WebRTC policy, and the profile | Every field back into the options. A proxy that does not parse is `ErrorKind::InvalidConfig`. `WebRtcPolicy::Default` adds no switch |
 | WebDriver, Chromium | `extra_args`; the `prefs` of `goog:chromeOptions` (`ms:edgeOptions` for Edge); the folders of `extension_dir`; the proxy without its password; headless. The other fields start empty | `args` become `extra_args`; host rules, features, WebRTC policy and QUIC become one switch each, merged with one already there; extensions become `extension_dir` (each path UTF-8 and without a comma) |
-| WebDriver, Firefox | The arguments and preferences of the Firefox options; headless | Arguments and preferences. Host rules, WebRTC policy, features, QUIC, extensions and a proxy are refused; a preference must be a boolean, a whole number or text |
+| WebDriver, Firefox | `family` (`BrowserFamily::Firefox`), Firefox arguments and preferences (`firefox_pref`), `user_data_dir`, headless | Arguments, Firefox preferences (such as `network.proxy.allow_hijacking_localhost` set by `burp`/`zap` via `seleniumbase-rs-security-common`, privacy prefs set by `shield`, and geo/locale prefs set by `browser`), and `user_data_dir`. Chromium-only fields (`host_resolver_rules`, `webrtc_policy`, `disable_features`, `enable_features`, `disable_quic`) and Chromium extensions are refused; a preference must be a boolean, a whole number or text |
 | WebDriver, Safari | Headless only, always `false` | Any change of arguments, preferences, extensions, proxy, headless or the Chromium-only fields is refused |
 
 A refusal on Firefox or Safari is `ErrorKind::Plugin` (`a plugin's
@@ -330,6 +330,42 @@ The profile of the launch.
 For the host, before the plugins run. A plugin that calls it is refused after
 its hook: `PluginError::Capability` on `profile`, `the profile is read-only for
 plugins`.
+
+## LaunchSettings::family and set_family
+
+<Badge color="green">fn</Badge> `seleniumbase_rs_plugin::LaunchSettings::{family, set_family}`
+
+```rust
+#[must_use]
+pub const fn family(&self) -> BrowserFamily
+
+pub fn set_family(&mut self, family: BrowserFamily)
+```
+
+`family()` returns the `BrowserFamily` being launched (read-only for plugins, defaulting to `BrowserFamily::Chromium`). Multi-browser plugins (`shield`, `browser`, `burp`, `zap`) branch on `launch.family()` inside `before_launch` to emit Chromium switches vs. Firefox preferences (`firefox_pref`) vs. Safari no-ops. `set_family()` is called by the host (or tests) before plugins run.
+
+## LaunchSettings::firefox_pref
+
+<Badge color="green">fn</Badge> `seleniumbase_rs_plugin::LaunchSettings::firefox_pref`
+
+```rust
+pub fn firefox_pref(&mut self, name: impl Into<String>, value: impl Into<Value>)
+```
+
+Inserts a Firefox `about:config` preference into `LaunchSettings::prefs` (requires `Capability::LaunchPrefs`).
+
+## LaunchSettings::user_data_dir and set_user_data_dir
+
+<Badge color="green">fn</Badge> `seleniumbase_rs_plugin::LaunchSettings::{user_data_dir, set_user_data_dir}`
+
+```rust
+#[must_use]
+pub fn user_data_dir(&self) -> Option<&Path>
+
+pub fn set_user_data_dir(&mut self, dir: impl Into<PathBuf>)
+```
+
+Reads or requests a custom browser profile directory to launch with. Calling `set_user_data_dir` requires `Capability::LaunchProfile` (`launch.profile`) and avoids passing the blocked `--user-data-dir` switch through `args`.
 
 ## ProfileView
 

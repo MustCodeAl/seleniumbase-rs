@@ -8,16 +8,16 @@ description: "Quick-start guide for Layers 1 and 2 (identity and client) of sele
 
 Core `seleniumbase-rs` ships lightweight stealth primitives (`undetected::patcher`, `undetected::dprocess`, `undetected::uc`, and `sb_cdp::human`). When a target needs full fingerprint synthesis, multi-surface JavaScript masking, or coherent protocol overrides beyond core UC mode, import [seleniumbase-rs-stealth](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
 
-`seleniumbase-rs-stealth` is a single layered library crate (plus the standalone `h3d/` binary for HTTP/3). It re-exports all of `seleniumbase-rs` alongside four layers:
+`seleniumbase-rs-stealth` (`v0.20.0`) is a single layered library crate providing curated `prelude::*` and `advanced::*` entry points plus explicit feature-gated re-exports of `seleniumbase-rs` alongside four layers:
 
-1. `identity` (always enabled, `--no-default-features`, zero BoringSSL): pure persona and fingerprint data.
-2. `client` (`features = ["client"]`, pure Rust, zero BoringSSL): browser-side JS/CDP masking and engine extension traits.
-3. `network` (`features = ["network-spec"]` zero BoringSSL; `features = ["network"]` and `features = ["http3"]` opt into BoringSSL/wreq + `sbrs-h3d`): wire specs, proxy routing, capture tools, `WireFormat`, `MitmProxy`, `EphemeralCa`, and HTTP/3.
-4. `session` (`default = ["session"]`, zero BoringSSL; `HttpSession` and `HybridSession` unlock with `network`): `CdpSession`, `HttpSession`, `HybridSession`, challenge detection/mitigation, cookie jar, ledger, and passport persistence.
+1. `identity` (always enabled, `--no-default-features`, zero BoringSSL): pure persona and fingerprint data (`Fingerprint` front door with `random`/`generate`/`from_capture`/`builder`, `BrowserBrand` with `From<seleniumbase_rs::Browser>`, `ProfileFingerprint`, `UserAgentInfo::parse`, `Spoof`, `StealthPolicy`, unified `Http3Policy`).
+2. `client` (`features = ["client"]`, pure Rust, zero BoringSSL): browser-side JS/CDP masking (`StealthLayer` with `Default`/`balanced`/`strict`/`minimal`/`From<...>`, 42-surface `StealthScriptBundle` backed by the 32-pass `EvasionRegistry`, unified `with_stealth` and `apply_stealth` extension traits).
+3. `network` (`features = ["network-spec"]` zero BoringSSL; `features = ["network"]` opts into unified BoringSSL HTTP/1.1+2+3 and QUIC MITM): wire specs, proxy routing, capture tools, `WireFormat`, `WireClient`, `MitmProxy` (`QuicMitmPolicy`, `NetworkAccess`), `EphemeralCa`, and `StealthPreset`.
+4. `session` (`default = ["session", "webdriver"]`, zero BoringSSL; `StealthSession`, `HttpSession`, and `HybridSession` enable with `network`): progressive-disclosure `StealthSession` (`start`/`fast`/`balanced`/`strict`, `EscalationMode`), `CdpSession`, `HttpSession`, `HybridSession`, challenge detection via `antibot-detector::challenge`, cookie jar, ledger, and passport persistence.
 
 <Visibility for="agents">
 
-Summary for AI exports: `seleniumbase-rs-stealth` is a single layered companion crate (not a user-facing plugin) re-exporting all of `seleniumbase-rs` alongside `identity`, `client`, `network`, and `session`. Layer 1 (`identity`, always on with `default-features = false`) owns the unified `fingerprint` module (`Fingerprint`, `FingerprintBuilder`, `ProfileFingerprint`, `FingerprintGenerator`, `FingerprintOptions`, `GeneratedFingerprint`, `BayesianSampler`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `CoherenceReport`, `CoherenceAudit`, `FingerprintComparison`, `Contradiction`, `schemas/fingerprint.schema.json`), `spoof` (`Spoof`), `policy` (`StealthPolicy`), `mimic` (`Specimen`), `profile_payloads::ProfileParams`, `capture` (`CapturedFingerprint`), and the `fingerprint!` macro. Layer 2 (`client`, pure Rust, zero BoringSSL) owns 42-surface `script` (`StealthScriptBundle`, `StealthScriptOptions`), 32 `providers` (`EvasionRegistry`, `default_registry`, `session_registry`), `evasions` (`bootstrap_script`, `session_script`, `safe_cdp_overrides`, `launch_args`), `uc`, `apply` (`StealthPlan`, `StealthLayer` with `Default`/`balanced`/`strict`/`minimal`, `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`), and core Layer-0 re-exports (`patcher`, `dprocess`, `behavior`, `humanize`, `cdp`).
+Summary for AI exports: `seleniumbase-rs-stealth` v0.20.0 is a single layered companion crate with `prelude::*`, `advanced::*`, and explicit feature-gated re-exports of `seleniumbase-rs` alongside `identity`, `client`, `network`, and `session`. Layer 1 (`identity`, always on with `default-features = false`) owns `fingerprint` (`Fingerprint` front door with `random`/`generate`/`from_capture`/`randomized`/`builder`, `BrowserBrand` with `From<seleniumbase_rs::Browser>`, `FingerprintBuilder`, `ProfileFingerprint`, `FingerprintGenerator`, `FingerprintOptions`, `GeneratedFingerprint`, `BayesianSampler`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `CoherenceReport`, `CoherenceAudit`, `FingerprintComparison`, `Contradiction`, `schemas/fingerprint.schema.json`), `ua` (`UserAgentInfo::parse`), `spoof` (`Spoof`), `policy` (`StealthPolicy`, unified `Http3Policy`), `mimic` (`Specimen`), `profile_payloads::ProfileParams`, `capture` (`CapturedFingerprint`), and the `fingerprint!` macro. Layer 2 (`client`, pure Rust, zero BoringSSL) owns `script` (`StealthScriptBundle`, `StealthScriptOptions` backed by the 32-pass `EvasionRegistry`), `providers` (`EvasionRegistry`, `default_registry`, `session_registry`), `evasions` (`bootstrap_script`, `session_script`, `safe_cdp_overrides`, `launch_args`), `apply` (`StealthPlan`, `StealthLayer` with `Default`/`balanced`/`strict`/`minimal`/`From<...>`, unified `LaunchOptionsFingerprintExt::with_stealth(impl Into<StealthLayer>)`, `BrowserConfigFingerprintExt::with_stealth(...)`, `PageFingerprintExt::apply_stealth(impl Into<StealthLayer>)`, `BaseCaseFingerprintExt::apply_stealth(...)`), and core Layer-0 re-exports.
 
 </Visibility>
 
@@ -58,6 +58,7 @@ If you also list `seleniumbase-rs` directly in your manifest (for example to ena
 |---|---|
 | `identity::fingerprint` | Unified fingerprint module: core v2 `Fingerprint`, `FingerprintBuilder`, `FingerprintError`, `CoherenceReport`, `OsType`, `BrowserType`, `SpeechVoice`, `ProxyConfig`, `ClientHints`, `BrandVersion`, JSON file I/O, comparison/consistency diagnostics, JSON Schema (`schemas/fingerprint.schema.json`), plus submodules `spoof` (`Spoof<T>`), `policy` (`StealthPolicy`, `CanvasNoise`, `AudioNoise`), `settings` (`ScreenSize`, `Geolocation`, `WebGl`, `WebRtcAddresses`, `MediaDevices`, `MediaFeatures`, `ColorGamut`, `ColorScheme`, `DynamicRange`, `KeyboardLayout`, `PointerType`, `HoverType`), `mimic` (`Specimen`, `Build`, `Machine`, `Place`, `Rendering`), `randomize` (seeded persona synthesis tables), `profile` (`ProfileFingerprint`), `generator` (`FingerprintGenerator`, `FingerprintOptions`, `GeneratedFingerprint`), and `bayesian` (`BayesianSampler`, `HeaderGenerator`, `FingerprintConverter`, `audit_coherence`, `CoherenceAudit`) |
 | `identity::capture` | `CapturedFingerprint`, `ProbeInfo`, `capture_expression()`, `capture_async_script()` |
+| `identity::ua` | Unified User-Agent parser (`UserAgentInfo::parse`) consolidating browser brand, engine, OS, and version detection |
 | `identity::profile_payloads` | `ProfileParams` external profile JSON parser (`to_fingerprint()`, `to_browser_config(url)`, `browser()`) |
 
 The crate also exports the `fingerprint!` macro (`windows`, `macos`, `linux`, `android`, `ios`, `safari`, `safari_macos`, `edge`, `brave`, `opera`, `vivaldi`, `firefox`, `firefox_android`).
@@ -66,12 +67,11 @@ The crate also exports the `fingerprint!` macro (`windows`, `macos`, `linux`, `a
 
 | Module | Contents |
 |---|---|
-| `client::apply` | Module-native engine integration: `StealthPlan`, `StealthLayer` (`Default`, `balanced`, `strict`, `minimal`), `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`, and `PageScriptTarget` |
-| `client::script` | 42-surface `StealthScriptBundle` and selective `StealthScriptOptions` (`all()`, `strict()`, `balanced()`, `minimal()`) |
-| `client::providers` | 32 built-in JS `EvasionProvider` passes (`EvasionRegistry`, `default_registry()`, `session_registry(&fp)`, `SESSION_OMITTED_PROVIDERS`) |
+| `client::apply` | Module-native engine integration: `StealthPlan`, `StealthLayer` (`Default`, `balanced`, `strict`, `minimal`, `From<Fingerprint\|ProfileFingerprint\|GeneratedFingerprint\|StealthScriptBundle\|StealthPreset>`), unified `with_stealth`/`apply_stealth` on `LaunchOptionsFingerprintExt`, `BrowserConfigFingerprintExt`, `PageFingerprintExt`, `BaseCaseFingerprintExt`, and `PageScriptTarget` |
+| `client::script` | `StealthScriptBundle` (backed by the 32-pass `EvasionRegistry`) and selective `StealthScriptOptions` (`all()`, `strict()`, `balanced()`, `minimal()`) |
+| `client::providers` | 32 built-in JS `EvasionProvider` passes in nine submodules (`EvasionRegistry`, `default_registry()`, `session_registry()`, `SESSION_OMITTED_PROVIDERS`) |
 | `client::evasions` | `bootstrap_script(&fp)`, `session_script(&fp)`, `safe_cdp_overrides(&fp)`, `launch_args(&fp)` |
-| `client::uc` | Undetected-Chrome helpers layered with fingerprint support |
-| Core re-exports | `patcher`, `dprocess`, `reactor` (from `seleniumbase_rs::undetected`), `behavior`, `humanize` (from `seleniumbase_rs::sb_cdp::human`), and `cdp` (from `seleniumbase_rs::browser::devtools`) |
+| Core re-exports | `patcher`, `dprocess` (from `seleniumbase_rs::undetected`), `behavior`, `humanize` (from `seleniumbase_rs::sb_cdp::human`), and `cdp` (feature `webdriver`, from `seleniumbase_rs::browser::devtools`) |
 
 ## Applying stealth (`client::apply`)
 
@@ -149,5 +149,5 @@ One unified extension trait per engine covers direct injection, capture, and com
 
 | Trait | Methods |
 |---|---|
-| `PageFingerprintExt` (on `sb_cdp::Page`) | `apply_fingerprint(&fp)`, `apply_profile(&profile)`, `apply_generated(&generated)`, `apply_stealth(&bundle)`, `apply_stealth_layer(&layer)`, `capture_fingerprint()`, `compare_fingerprint(&expected)` |
-| `BaseCaseFingerprintExt` (on `BaseCase`) | `apply_fingerprint(&fp)`, `apply_profile(&profile)`, `apply_generated(&generated)`, `apply_stealth(&bundle)`, `apply_stealth_layer(&layer)`, `capture_fingerprint()`, `compare_fingerprint(&expected)` |
+| `PageFingerprintExt` (on `sb_cdp::Page`) | `apply_stealth(impl Into<StealthLayer>)`, `apply_stealth_layer(&layer)`, `apply_fingerprint(&fp)`, `apply_profile(&profile)`, `apply_generated(&generated)`, `detect_browser_version()`, `apply_fingerprint_aligned(&fp)`, `capture_fingerprint()`, `compare_fingerprint(&expected)` |
+| `BaseCaseFingerprintExt` (on `BaseCase`) | `apply_stealth(impl Into<StealthLayer>)`, `apply_stealth_layer(&layer)`, `apply_fingerprint(&fp)`, `apply_profile(&profile)`, `apply_generated(&generated)`, `detect_browser_version()`, `apply_fingerprint_aligned(&fp)`, `capture_fingerprint()`, `compare_fingerprint(&expected)` |

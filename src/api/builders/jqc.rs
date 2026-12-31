@@ -274,16 +274,24 @@ mod tests {
             .build()
             .expect("a valid config");
         config.session.auto_start_driver = false;
-        let sb = Box::pin(BaseCase::new(config)).await.unwrap();
+        let sb = Box::pin(BaseCase::new(config))
+            .await
+            .expect("Box::pin should succeed");
 
         let button = sb
             .jqc_button_input("Sure?", [("A", "red"), ("B", "green")])
             .await
-            .unwrap();
+            .expect("jqc button input should succeed");
         assert_eq!(button, "B");
-        let text = sb.jqc_text_input("Name?").await.unwrap();
+        let text = sb
+            .jqc_text_input("Name?")
+            .await
+            .expect("jqc text input should succeed");
         assert_eq!(text, "");
-        let form = sb.jqc_form_inputs("Why?", ["First", "Last"]).await.unwrap();
+        let form = sb
+            .jqc_form_inputs("Why?", ["First", "Last"])
+            .await
+            .expect("jqc form inputs should succeed");
         assert_eq!(form, (String::new(), "Last".to_owned()));
 
         let scripted: Vec<_> = driver
@@ -352,7 +360,9 @@ mod tests {
             .build()
             .expect("a valid config");
         config.session.auto_start_driver = false;
-        Box::pin(BaseCase::new(config)).await.unwrap()
+        Box::pin(BaseCase::new(config))
+            .await
+            .expect("Box::pin should succeed")
     }
 
     fn scripts(driver: &MockWebDriver) -> Vec<String> {
@@ -372,7 +382,7 @@ mod tests {
             .jqc_form_inputs("Why?", [("A", "green"), ("B", "red")])
             .theme(JqcTheme::Seamless)
             .await
-            .unwrap();
+            .expect("theme should succeed");
         assert_eq!((text.as_str(), button.as_str()), ("typed", "B"));
 
         let sent = scripts(&driver);
@@ -402,13 +412,15 @@ mod tests {
         let driver = dialog_driver(vec![0], json!({ "button": "OK", "input": "" }));
         let mut sb = watched_case(&driver).await;
         sb.set_jqc_theme("Material", Some("red"), Some("52"))
-            .unwrap();
+            .expect("set jqc theme should succeed");
 
-        sb.jqc_button_input("Hi", ["OK"]).await.unwrap();
+        sb.jqc_button_input("Hi", ["OK"])
+            .await
+            .expect("jqc button input should succeed");
         let script = scripts(&driver)
             .into_iter()
             .find(|script| script.contains("jconfirm({"))
-            .unwrap();
+            .expect("contains should succeed");
         assert!(script.contains(r#"theme: "material""#), "{script}");
         assert!(script.contains(r#"type: "red""#), "{script}");
         assert!(script.contains(r#"boxWidth: "52%""#), "{script}");
@@ -417,10 +429,12 @@ mod tests {
         sb.jqc_button_input("Hi", ["OK"])
             .options([("theme", "dark")])
             .await
-            .unwrap();
+            .expect("parse plugin options");
         sb.reset_jqc_theme();
         assert_eq!(*sb.jqc_defaults(), JqcDefaults::default());
-        sb.jqc_button_input("Hi", ["OK"]).await.unwrap();
+        sb.jqc_button_input("Hi", ["OK"])
+            .await
+            .expect("jqc button input should succeed");
         let opened: Vec<_> = scripts(&driver)
             .into_iter()
             .filter(|script| script.contains("jconfirm({"))

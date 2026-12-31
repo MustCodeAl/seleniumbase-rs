@@ -188,12 +188,23 @@ fn finish_json_says_what_was_done() {
     assert!(
         done["dashboard"]
             .as_str()
-            .unwrap()
+            .expect("JSON value should be a string")
             .ends_with("dashboard.html")
     );
-    assert!(done["junit_xml"].as_str().unwrap().ends_with("x.xml"));
+    assert!(
+        done["junit_xml"]
+            .as_str()
+            .expect("JSON value should be a string")
+            .ends_with("x.xml")
+    );
     assert!(done["html"].is_null());
-    assert!(done["warnings"].as_array().unwrap().is_empty(), "{done}");
+    assert!(
+        done["warnings"]
+            .as_array()
+            .expect("JSON value should be an array")
+            .is_empty(),
+        "{done}"
+    );
 }
 
 #[test]

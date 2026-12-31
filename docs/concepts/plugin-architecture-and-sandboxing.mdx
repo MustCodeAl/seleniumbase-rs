@@ -6,9 +6,9 @@ description: "How browser automation plugins hook the lifecycle (before_launch t
 
 <Info>
 
-**In short:** plugins let you package cross-cutting automation behavior—proxy
+**In short:** plugins let you package cross-cutting automation behavior, proxy
 routing, ad/tracker blocking, extension loading, JSON capture, security proxy
-integration, or cloud visual uploads—without hardcoding it into every test.
+integration, or cloud visual uploads, without hardcoding it into every test.
 Every plugin implements one `Plugin` trait whose async hooks run at fixed
 points from before launch to teardown, declares scoped capabilities checked by
 `PluginSet` before a browser starts, and calls engine-agnostic handles
@@ -20,7 +20,7 @@ modules inside a zero-import `wasmi` interpreter.
 
 <Visibility for="agents">
 
-Ground truth for AI agents (v0.19.1): `seleniumbase-rs-plugin` (`v0.17.0`) defines `Plugin`, `PluginSet`, `Capability`, `CapabilitySet`, `HostScope` (`Hosts`/`Everywhere`), `NetScope` (`Loopback`/`Any`), `PathScope` (`Temp`/`RunOutput`/`Declared`), `Risk` (`Low`/`Medium`/`High`/`Critical`), `Enforcement` (`Enforced` vs `DeclaredOnly`), `REFUSED_SWITCHES` (40+ blocked Chromium switches + `REFUSED_FEATURES`), `cert_trust` + `Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, non-WASM-grantable), and optional `wasm` (`wasmi` 2.x, zero host imports, ABI v1: `sbrs_abi_version`, `sbrs_name`, `sbrs_launch_args`, `sbrs_scripts`, `sbrs_blocked_urls`; default 4 MiB module, 16 MiB memory, 20,000,000 fuel/call, read once at load and dropped). Capabilities are API-enforced on browser handles/network/switches, and host-I/O-enforced for WASM, while native Rust plugins share the process (`Enforcement::DeclaredOnly` for `HostNet`/`HostFsRead`/`HostFsWrite`/`HostProcess`). Core bridges hooks via `src/sb_cdp/hooks/plugin_hooks.rs` (Pure CDP) and `src/browser/plugin_hooks/mod.rs` (WebDriver + BiDi). Built-in plugins live behind `plugin-*` / `plugins-builtin`; community plugins include `block-resources`, `burp`, `zap`, `owasp`, `imap`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, and `cloud-logging`.
+Ground truth for AI agents (v0.20.0): `seleniumbase-rs-plugin` (`v0.19.1`) defines `Plugin`, `PluginSet`, `Capability` (including `Capability::Bidi(&'static str)` for W3C WebDriver BiDi modules), `CapabilitySet`, `HostScope` (`Hosts`/`Everywhere`), `NetScope` (`Loopback`/`Any`), `PathScope` (`Temp`/`RunOutput`/`Declared`), `Risk` (`Low`/`Medium`/`High`/`Critical`), `RuntimeKind` (`Native`/`Wasm`), `Enforcement` (`Enforced` vs `DeclaredOnly`), `HostKind::WebDriverFirefoxBidi` / `HostInfo::webdriver_firefox_bidi()`, `PageHandle::family(&self) -> BrowserFamily`, `LaunchSettings::{family, set_family, firefox_pref, user_data_dir, set_user_data_dir}`, `REFUSED_SWITCHES` (40+ blocked Chromium switches + `REFUSED_FEATURES`), standalone zero-dependency `seleniumbase-rs-cert-trust` (`crates/cert-trust`, re-exported as `cert_trust`, including `spki_sha256_pins_from_pem` and `spki_sha256_pins_from_bytes`) + `Capability::LaunchCertTrust` (`launch.cert-trust`, `Risk::High`, non-WASM-grantable), shared `seleniumbase-rs-security-common` (`crates/security-common`), WASM-safe helpers (`http_origin`, `url_origin`, `glob_match`, `try_join_all`, `write_atomic_private`), and optional `wasm` (`wasmi` 2.x, zero host imports, ABI v1: `sbrs_abi_version`, `sbrs_name`, `sbrs_launch_args`, `sbrs_scripts`, `sbrs_blocked_urls`; default 4 MiB module, 16 MiB memory, 20,000,000 fuel/call, read once at load and dropped). Capabilities are API-enforced on browser handles/network/switches, and host-I/O-enforced for WASM, while native Rust plugins share the process (`Enforcement::DeclaredOnly` for `HostNet`/`HostFsRead`/`HostFsWrite`/`HostProcess`). Core bridges hooks via `src/sb_cdp/hooks/plugin_hooks.rs` (Pure CDP) and `src/browser/plugin_hooks/mod.rs` (WebDriver + BiDi). Built-in plugins live in `seleniumbase-rs-plugins-builtin` (`shield` with `tor`, `browser` with `crx`, `fetcher`, `extractor`, `batcher`, `crawler`, `json-capture`, `proxy-health`, `response-cache`, and `renderer`); community plugins include `block-resources`, `burp`, `zap`, `owasp`, `imap`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, and `cloud-logging`.
 
 </Visibility>
 
@@ -102,9 +102,11 @@ typed, scoped enum assembled into a `CapabilitySet`:
   `PathScope::RunOutput`, or `PathScope::Declared` (`Risk::High`).
 - **Network & storage:** `NetObserve` (`Low`), `NetIntercept` (`Medium`),
   `NetSensitive` / `NetBodies` / `NetFulfill` (`High`), `CookiesRead` / `CookiesWrite` (`High`).
+- **Protocol modules:** `Cdp(domain)` (`Medium`, except `Cdp("Target" | "Browser")` at `Critical`) and `Bidi(module)` (`Medium`, except `Bidi("browser")` at `Critical`, covering `browser`, `browsingContext`, `emulation`, `input`, `log`, `network`, `script`, `session`, `storage`, `webExtension`).
 - **Launch & critical powers:** `LaunchArgs` (`Low`), `LaunchPrefs` / `LaunchHeadless`
   (`Medium`), `LaunchProxy` / `LaunchCertTrust` / `LaunchExtensions` / `LaunchNetwork` (`High`),
-  and `Raw(RawKind::Cdp | RawKind::Switches)`, `HostProcess`, `Cdp("Target" | "Browser")` (`Critical`).
+  and `Raw(RawKind::Cdp | RawKind::Switches)`, `HostProcess`, `Cdp("Target" | "Browser")`, `Bidi("browser")` (`Critical`).
+- **Standalone cert trust & security primitives:** X.509 PEM/DER SPKI SHA-256 extraction lives in the zero-dependency, WASM-safe `seleniumbase-rs-cert-trust` crate (`crates/cert-trust`, re-exported as `seleniumbase_rs_plugin::cert_trust`), while proxy launch/loopback and SARIF v2.1.0 helpers live in `seleniumbase-rs-security-common` (`crates/security-common`, shared by `burp`, `zap`, and `owasp`).
 
 `PluginSet` enforces grants when the set is constructed: `PluginSet::with`
 rejects `Risk::Critical` capabilities unless explicitly named via
@@ -142,7 +144,7 @@ inside the pure-Rust **`wasmi`** WebAssembly interpreter (`WasmPlugin::from_file
 / `from_bytes`):
 
 - **Zero host imports:** The module receives no WASI, filesystem, network,
-  clock, randomness, or host-callback imports—only pure functions cross the ABI.
+  clock, randomness, or host-callback imports, only pure functions cross the ABI.
 - **Load-once extraction:** At load time, the host invokes ABI v1 exports
   (`sbrs_abi_version() -> i32`, `sbrs_name()`, `sbrs_launch_args()`,
   `sbrs_scripts()`, `sbrs_blocked_urls()`), validates every string and URL
@@ -160,8 +162,8 @@ inside the pure-Rust **`wasmi`** WebAssembly interpreter (`WasmPlugin::from_file
 
 | Kind | Examples | How distributed | Capability enforcement |
 |---|---|---|---|
-| **Built-in (`plugins-builtin`)** | `shield` (with `tor`), `crx`, `browser`, `fetcher`, `extractor`, `batcher`, `crawler` | Compiled into `seleniumbase-rs` / `sbrs` behind `plugin-*` features | API-enforced handles; `DeclaredOnly` host I/O |
-| **Community (`seleniumbase-rs-plugins`)** | `block-resources`, `burp`, `zap`, `owasp`, `imap`, `proxy-health`, `response-cache`, `json-capture`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, `cloud-logging` | Separate Rust crates added to `PluginSet` at compile time | API-enforced handles; `DeclaredOnly` host I/O |
+| **Built-in (`seleniumbase-rs-plugins-builtin`)** | `shield` (with `tor`), `browser` (with `crx`), `fetcher`, `extractor`, `batcher`, `crawler`, `json-capture`, `proxy-health`, `renderer`, `response-cache` | Compiled into `seleniumbase-rs` / `sbrs` behind per-plugin `plugin-*` features (or `plugins-builtin`) | API-enforced handles; `DeclaredOnly` host I/O |
+| **Community (`seleniumbase-rs-plugins`)** | `block-resources`, `burp`, `zap`, `owasp`, `imap`, `visual-cloud`, `ocr`, `langchain`, `checkout`, `behavior-dataset`, `antibot-detector`, `cloud-logging` | Separate Rust crates added to `PluginSet` at compile time (`block-resources` and `imap` also have `plugin-*` feature hooks) | API-enforced handles; `DeclaredOnly` host I/O |
 | **WebAssembly (`WasmPlugin`)** | Custom third-party `.wasm` plugins (Rust, C, Zig, Go, AssemblyScript, WAT) | Loaded dynamically at runtime via `wasmi` | **Full sandbox**: zero host imports, fuel/memory caps, non-WASM capabilities refused |
 
 ## Engine-agnostic hook translation across engines
@@ -175,11 +177,13 @@ browser:
   browser's WebSocket. `Target.setAutoAttach` prepares newly opened tabs and
   `target="_blank"` popups before `Runtime.runIfWaitingForDebugger` resumes them.
 - **Chromium WebDriver:** `DriverBrowser` and `DriverPage` forward guarded CDP
-  commands through `chromedriver`'s `goog/cdp/execute` side-channel.
-- **Firefox with WebDriver BiDi:** `DriverPage::add_init_script` installs
+  commands through `chromedriver`'s `goog/cdp/execute` side-channel. `PageHandle::family()`
+  returns `BrowserFamily::Chromium`, allowing plugins such as `shield` to retain CDP hooks
+  on Chromium WebDriver tabs while degrading cleanly on other browsers.
+- **Firefox with WebDriver BiDi (`HostKind::WebDriverFirefoxBidi`):** `HostInfo::webdriver_firefox_bidi()`
+  accepts `Capability::Bidi(...)` while refusing CDP-only capabilities. `DriverPage::add_init_script` installs
   `script.addPreloadScript` so scripts execute before page scripts on every
-  navigation, while raw CDP `send` returns a clean unsupported error and
-  unauthenticated proxy prefs map to Firefox options.
+  navigation, `LaunchSettings::firefox_pref` writes Firefox profile prefs, and raw CDP `send` returns a clean unsupported error.
 - **Safari & non-BiDi Firefox:** Raw CDP `send` is refused cleanly and preload
   scripts fall back to post-navigation execution, while plugins declaring
   `CHROMIUM_ONLY` requirements are rejected upfront with a clear diagnostic.

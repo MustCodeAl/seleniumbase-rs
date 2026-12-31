@@ -81,7 +81,7 @@ async fn run(test: impl AsyncFnOnce(&mut BaseCase, &str) -> Result<()>) -> Resul
             .expect("a valid config"),
     )
     .await?;
-    sb.set_timeout(5).await?;
+    sb.set_timeout(std::time::Duration::from_secs(5)).await?;
     let outcome = test(&mut sb, &url).await;
     let _ = sb.quit().await;
     browser.close().await?;
@@ -115,19 +115,24 @@ async fn a_case_reads_the_page_and_moves_through_its_history() -> Result<()> {
         assert!(sb.is_element_present("#hidden").await?);
         assert!(!sb.is_element_visible("#hidden").await?);
         sb.click("#reveal").await?;
-        sb.wait_for_element_visible("#hidden", 3).await?;
+        sb.wait_for_element_visible("#hidden", std::time::Duration::from_secs(3))
+            .await?;
         sb.assert_text("Now shown", "#hidden").await?;
 
         // A link, the history and a reload.
         sb.click_link("Docs link").await?;
-        sb.wait_for_title("Second", 5).await?;
+        sb.wait_for_title("Second", std::time::Duration::from_secs(5))
+            .await?;
         assert!(sb.current_url().await?.ends_with("/?page=2"));
         sb.go_back().await?;
-        sb.wait_for_title("BaseCase", 5).await?;
+        sb.wait_for_title("BaseCase", std::time::Duration::from_secs(5))
+            .await?;
         sb.go_forward().await?;
-        sb.wait_for_title("Second", 5).await?;
+        sb.wait_for_title("Second", std::time::Duration::from_secs(5))
+            .await?;
         sb.refresh().await?;
-        sb.wait_for_title("Second", 5).await?;
+        sb.wait_for_title("Second", std::time::Duration::from_secs(5))
+            .await?;
         Ok(())
     })
     .await
@@ -251,8 +256,8 @@ async fn a_case_opens_switches_and_closes_tabs_and_resizes_the_window() -> Resul
         assert_eq!(sb.title().await?, "BaseCase over CDP");
 
         sb.set_window_size(900, 700).await?;
-        let (_, _, width, height) = sb.window_rect().await?;
-        assert_eq!((width, height), (900, 700));
+        let rect = sb.window_rect().await?;
+        assert_eq!((rect.width, rect.height), (900, 700));
         Ok(())
     })
     .await
@@ -333,7 +338,11 @@ async fn a_case_has_the_browser_save_a_download_and_finds_it() -> Result<()> {
 
         // The browser itself saves the file, in a tab of its own; the case is back on its page.
         let saved = sb
-            .download_file_in_browser(&format!("{url}report.csv"), "report.csv", 10)
+            .download_file_in_browser(
+                &format!("{url}report.csv"),
+                "report.csv",
+                std::time::Duration::from_secs(10),
+            )
             .await?;
         assert_eq!(std::fs::read_to_string(&saved)?, "a,b\n1,2\n");
         assert_eq!(sb.title().await?, "BaseCase over CDP");

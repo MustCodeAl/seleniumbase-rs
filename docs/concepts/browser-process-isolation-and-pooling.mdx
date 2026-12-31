@@ -22,7 +22,7 @@ Ground truth for AI agents:
 - Pure CDP context isolation uses `Browser::new_context()` and `Browser::new_context_with(ContextOptions)` (`ContextOptions::builder().proxy(...).bypass(...)`), producing `BrowserContext` (`new_page`, `new_page_at`, `grant_permissions`, `grant_permissions_for`, `reset_permissions`, `set_download_dir`, `dispose`).
 - Bounded worker pooling uses `sb_cdp::BrowserPool` (`new`, `with_launcher`, `acquire`, `acquire_with`, `stats`, `sessions`, `close`), `PoolOptions` (`max_browsers`, `contexts_per_browser`, `retire_after`, `acquire_timeout`), `Lease`, and `PoolStats`.
 - On Linux, `virtual_display` on `LaunchOptionsBuilder` / `BrowserConfig` starts `Xvfb` for headed runs (minimum 1024×768).
-- Orphan process cleanup in `seleniumbase-rs` is implemented by `OrphanGuard` (`src/foundation/common/orphan_guard.rs`, Unix `/bin/sh` watcher in `process_group(0)` sending `SIGTERM` then `SIGKILL`) alongside `common::shutdown::Shutdown`—never claim `process-wrap` is used.
+- Orphan process cleanup in `seleniumbase-rs` is implemented by `OrphanGuard` (`src/foundation/common/orphan_guard.rs`, Unix `/bin/sh` watcher in `process_group(0)` sending `SIGTERM` then `SIGKILL`) alongside `common::shutdown::Shutdown`, never claim `process-wrap` is used.
 
 </Visibility>
 
@@ -94,7 +94,7 @@ Isolated service worker`")
 Every **new `Browser` launch** duplicates the coordinator, GPU, network, and
 storage processes. By contrast, adding a **new `BrowserContext`** inside an
 already running browser reuses the coordinator, GPU, and binary memory mappings
-while isolating cookies, storage, cache, and permissions—cutting per-test
+while isolating cookies, storage, cache, and permissions, cutting per-test
 memory overhead by roughly an order of magnitude.
 
 ## Persistent profiles vs ephemeral `BrowserContext`s
@@ -188,15 +188,15 @@ async fn run_pooled_jobs() -> seleniumbase_rs::Result<()> {
   up to `acquire_timeout` instead of spawning unbounded Chromium processes.
 - **Periodic browser retirement (`retire_after`):** After a browser serves *N*
   leases, `BrowserPool` marks it for retirement and closes it once its active
-  leases drain—preventing long-running V8 heap fragmentation from crashing
+  leases drain, preventing long-running V8 heap fragmentation from crashing
   workers.
 - **Built-in `SessionStore`:** `pool.sessions()` and `Lease::{save_session, load_session}`
   share authenticated `Session` snapshots across leases safely in memory.
 
 ## Headless mode vs Linux `Xvfb` (`virtual_display`)
 
-Some workflows—headful-only extensions, WebGL rendering quirks, or visual checks
-that behave differently under `--headless=new`—require a headed browser window
+Some workflows, headful-only extensions, WebGL rendering quirks, or visual checks
+that behave differently under `--headless=new`, require a headed browser window
 inside a headless Linux CI container with no physical monitor.
 
 Setting `.virtual_display(true)` on `LaunchOptionsBuilder` (or `BrowserConfig`)
@@ -207,7 +207,7 @@ when launching a headed browser (enforcing a minimum screen geometry of
 ## Process-group cleanup and orphan prevention
 
 When an async test times out, panics, or receives `Ctrl+C` (`SIGINT` /
-`SIGTERM`), a normal `Drop` destructor might never run—leaving behind headless
+`SIGTERM`), a normal `Drop` destructor might never run, leaving behind headless
 `chrome` renderers and `chromedriver` processes holding open ports and locked
 `--user-data-dir` directories.
 
@@ -218,7 +218,7 @@ When an async test times out, panics, or receives `Ctrl+C` (`SIGINT` /
   watcher as the leader of a new process group (`process_group(0)`), holding an
   open stdin pipe to it. Every driver and browser child is enrolled in that
   process group (`ProcessGroup::enroll`). If the Rust test runner exits, drops
-  the guard, or gets `SIGKILL`ed, the kernel closes the pipe—waking the watcher,
+  the guard, or gets `SIGKILL`ed, the kernel closes the pipe, waking the watcher,
   which immediately sends `SIGTERM` to the entire process group (`kill -s TERM 0`),
   waits 2 seconds, and sends `SIGKILL` to any stragglers.
 - **`common::shutdown::Shutdown`:** Coordinates graceful signal handling

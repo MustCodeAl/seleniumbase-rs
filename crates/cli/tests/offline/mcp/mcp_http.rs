@@ -99,19 +99,20 @@ async fn a_foreign_origin_is_403() {
         .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
         .send()
         .await
-        .unwrap();
+        .expect("send message");
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]
 async fn a_token_file_wins_over_the_environment_and_its_newline_is_not_part_of_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("token");
-    std::fs::write(&file, "the-token-in-the-file\n").unwrap();
+    std::fs::write(&file, "the-token-in-the-file\n").expect("write test file");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
+            .expect("set file permissions");
     }
     let server = Server::start(
         &[
@@ -120,7 +121,7 @@ async fn a_token_file_wins_over_the_environment_and_its_newline_is_not_part_of_i
             "--listen",
             "127.0.0.1:0",
             "--token-file",
-            file.to_str().unwrap(),
+            file.to_str().expect("convert to UTF-8 string"),
         ],
         &[("SB_MCP_TOKEN", TOKEN)],
     )
@@ -142,10 +143,11 @@ async fn a_token_file_wins_over_the_environment_and_its_newline_is_not_part_of_i
 #[tokio::test]
 async fn a_token_file_other_users_can_read_is_reported() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("token");
-    std::fs::write(&file, "shared-token").unwrap();
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::fs::write(&file, "shared-token").expect("write test file");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644))
+        .expect("set file permissions");
 
     let server = Server::start(
         &[
@@ -154,7 +156,7 @@ async fn a_token_file_other_users_can_read_is_reported() {
             "--listen",
             "127.0.0.1:0",
             "--token-file",
-            file.to_str().unwrap(),
+            file.to_str().expect("convert to UTF-8 string"),
         ],
         &[],
     )
@@ -181,10 +183,13 @@ async fn an_address_others_can_reach_needs_a_token_and_exits_2_without_one() {
 
 #[tokio::test]
 async fn a_loopback_server_without_a_token_makes_one_and_requires_it() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let server = Server::start_as_given(
         &["--server", "dev", "--listen", "127.0.0.1:0"],
-        &[("SB_MCP_OUTPUT_DIR", dir.path().to_str().unwrap())],
+        &[(
+            "SB_MCP_OUTPUT_DIR",
+            dir.path().to_str().expect("convert to UTF-8 string"),
+        )],
     )
     .await;
     let line = server
@@ -211,7 +216,7 @@ async fn a_loopback_server_without_a_token_makes_one_and_requires_it() {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(dir.path().join("mcp-token"))
-            .unwrap()
+            .expect("read file metadata")
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o600, "readable by the operator only");

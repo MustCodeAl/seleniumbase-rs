@@ -24,7 +24,7 @@ fn pool(fleet: &Fleet, browsers: usize) -> BrowserPool {
         .contexts_per_browser(1)
         .acquire_timeout(Duration::from_secs(60))
         .build()
-        .unwrap();
+        .expect("operation should complete before timeout");
     let fleet = Arc::clone(fleet);
     BrowserPool::with_launcher(options, move || {
         let fleet = Arc::clone(&fleet);
@@ -40,7 +40,10 @@ fn pool(fleet: &Fleet, browsers: usize) -> BrowserPool {
                 let id = targets.fetch_add(1, Ordering::SeqCst) + 10;
                 Ok(json!({ "targetId": format!("T{id}") }))
             });
-            fleet.lock().unwrap().push(browser.clone());
+            fleet
+                .lock()
+                .expect("acquire mutex lock")
+                .push(browser.clone());
             Ok::<_, SeleniumBaseError>(browser)
         }
     })
@@ -53,14 +56,20 @@ async fn a_signal_closes_every_pooled_browser_and_wakes_waiting_workers() {
     let (mut shutdown, trigger) = Shutdown::manual();
 
     // Two workers hold both browsers; a third waits for one to come free.
-    let first = pool.acquire().await.unwrap();
-    let second = pool.acquire().await.unwrap();
+    let first = pool.acquire().await.expect("acquire should succeed");
+    let second = pool.acquire().await.expect("acquire should succeed");
     let waiter = {
         let pool = pool.clone();
         tokio::spawn(async move { pool.acquire().await.map(drop) })
     };
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(fleet.lock().unwrap().iter().all(Browser::is_connected));
+    assert!(
+        fleet
+            .lock()
+            .expect("acquire mutex lock")
+            .iter()
+            .all(Browser::is_connected)
+    );
 
     // The process is told to stop while the workers are busy.
     trigger.fire(Signal::Terminate);
@@ -69,16 +78,16 @@ async fn a_signal_closes_every_pooled_browser_and_wakes_waiting_workers() {
     let closed = cleanup_within(Duration::from_secs(30), pool.close()).await;
 
     assert!(closed, "the pool did not close within the grace period");
-    assert_eq!(fleet.lock().unwrap().len(), 2);
+    assert_eq!(fleet.lock().expect("acquire mutex lock").len(), 2);
     assert!(
         fleet
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .iter()
             .all(|browser| !browser.is_connected()),
         "a browser was left running"
     );
-    let waited = waiter.await.unwrap();
+    let waited = waiter.await.expect("waiter should succeed");
     assert!(
         matches!(
             waited.as_ref().map_err(SeleniumBaseError::kind),

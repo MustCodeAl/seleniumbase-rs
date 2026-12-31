@@ -26,11 +26,11 @@ use serde_json::json;
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn note(log: &Log, entry: impl Into<String>) {
-    log.lock().unwrap().push(entry.into());
+    log.lock().expect("acquire mutex lock").push(entry.into());
 }
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 /// Launch options with these plugins, headless so a `HEADFUL` check has
@@ -40,7 +40,7 @@ fn options_with(plugins: PluginSet) -> LaunchOptions {
         .headless(true)
         .plugins(plugins)
         .build()
-        .unwrap()
+        .expect("build instance")
 }
 
 /// Runs the launch steps against `mock` with these plugins.
@@ -100,9 +100,14 @@ impl Plugin for Marker {
 #[test_log::test(tokio::test)]
 async fn a_plugins_packages_then_its_hook_reach_every_new_tab_in_order() {
     let mock = MockCtrl::new();
-    let browser = launch(PluginSet::new().with(Marker).unwrap(), &mock)
-        .await
-        .unwrap();
+    let browser = launch(
+        PluginSet::new()
+            .with(Marker)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await
+    .expect("launch instance");
 
     let calls = mock.calls();
     let helpers = position(&calls, 0, |call| adds_script(call, "__sbcdp")).expect("the helpers");
@@ -129,7 +134,7 @@ async fn a_plugins_packages_then_its_hook_reach_every_new_tab_in_order() {
         );
     }
 
-    browser.new_page().await.unwrap();
+    browser.new_page().await.expect("create browser page");
     let packages = mock
         .calls()
         .iter()
@@ -166,15 +171,15 @@ fn fails_from(fail_from: usize) -> PluginSet {
             seen: AtomicUsize::new(0),
             fail_from,
         })
-        .unwrap()
+        .expect("register plugin in PluginSet")
 }
 
 #[test_log::test(tokio::test)]
 async fn a_failing_on_page_created_fails_the_new_tab_and_closes_it() {
     let mock = MockCtrl::new();
-    let browser = launch(fails_from(2), &mock).await.unwrap();
+    let browser = launch(fails_from(2), &mock).await.expect("launch instance");
 
-    let error = browser.new_page().await.unwrap_err();
+    let error = browser.new_page().await.expect_err("new page should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "fails-on-tab"),
@@ -185,7 +190,12 @@ async fn a_failing_on_page_created_fails_the_new_tab_and_closes_it() {
         message.contains("on_page_created") && message.contains("no stealth for this tab"),
         "{message}"
     );
-    assert!(error.hint().unwrap().contains("fails-on-tab"));
+    assert!(
+        error
+            .hint()
+            .expect("hint should succeed")
+            .contains("fails-on-tab")
+    );
     let closed = mock.calls_to("Target.closeTarget");
     assert_eq!(closed.len(), 1, "the unprepared tab is closed");
     assert_eq!(closed[0].params["targetId"], "T2");
@@ -195,7 +205,9 @@ async fn a_failing_on_page_created_fails_the_new_tab_and_closes_it() {
 async fn a_plugin_that_fails_on_the_first_tab_fails_the_launch() {
     let mock = MockCtrl::new();
 
-    let error = launch(fails_from(1), &mock).await.unwrap_err();
+    let error = launch(fails_from(1), &mock)
+        .await
+        .expect_err("launch should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin { .. }),
@@ -256,16 +268,17 @@ async fn on_browser_runs_before_the_first_tab_and_talks_to_the_browser() {
     let log = Log::default();
     let plugins = PluginSet::new()
         .with(Lifecycle { log: log.clone() })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
-    let browser = launch(plugins, &mock).await.unwrap();
+    let browser = launch(plugins, &mock).await.expect("launch instance");
 
     assert_eq!(
         entries(&log),
         ["on_browser Chrome/155.0", "on_page_created false"]
     );
     let calls = mock.calls();
-    let first_tab = position(&calls, 0, |call| call.method == "Page.enable").unwrap();
+    let first_tab = position(&calls, 0, |call| call.method == "Page.enable")
+        .expect("matching element position should exist");
     let before_tab: Vec<_> = calls[..first_tab]
         .iter()
         .filter(|call| call.method == "Browser.getVersion")
@@ -293,9 +306,11 @@ async fn a_script_error_in_a_plugins_evaluate_fails_the_tab() {
         .with(Lifecycle {
             log: Log::default(),
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
-    let error = launch(plugins, &mock).await.unwrap_err();
+    let error = launch(plugins, &mock)
+        .await
+        .expect_err("launch should fail");
 
     assert!(
         error.to_string().contains("ReferenceError: boom"),
@@ -309,11 +324,11 @@ async fn on_close_runs_once_and_its_errors_do_not_fail_close() {
     let log = Log::default();
     let plugins = PluginSet::new()
         .with(Lifecycle { log: log.clone() })
-        .unwrap();
-    let browser = launch(plugins, &mock).await.unwrap();
+        .expect("register plugin in PluginSet");
+    let browser = launch(plugins, &mock).await.expect("launch instance");
 
-    browser.close().await.unwrap();
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
+    browser.close().await.expect("close handle");
     drop(browser);
     tokio::task::yield_now().await;
 
@@ -359,9 +374,12 @@ async fn dropping_the_last_handle_runs_on_close() {
             Arc::clone(&closes),
             Arc::clone(&notified),
         ))
-        .unwrap();
-    let browser = launch(plugins, &mock).await.unwrap();
-    let page = browser.default_page().await.unwrap();
+        .expect("register plugin in PluginSet");
+    let browser = launch(plugins, &mock).await.expect("launch instance");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
 
     drop(browser);
     tokio::task::yield_now().await;
@@ -388,14 +406,16 @@ async fn a_failed_launch_tells_the_plugins_once_that_it_ended() {
     let notified = Arc::new(tokio::sync::Notify::new());
     let plugins = PluginSet::new()
         .with(CountsCloses::new(Arc::clone(&closes), notified))
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(FailsOnTab {
             seen: AtomicUsize::new(0),
             fail_from: 1,
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
-    let error = launch(plugins, &mock).await.unwrap_err();
+    let error = launch(plugins, &mock)
+        .await
+        .expect_err("launch should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin { .. }),
@@ -435,16 +455,22 @@ impl Plugin for AddsExtension {
 async fn an_extension_a_plugin_adds_in_before_launch_is_loaded_before_the_first_tab() {
     let mock = MockCtrl::new();
 
-    launch(PluginSet::new().with(AddsExtension).unwrap(), &mock)
-        .await
-        .unwrap();
+    launch(
+        PluginSet::new()
+            .with(AddsExtension)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await
+    .expect("launch instance");
 
     let calls = mock.calls();
     let loaded = position(&calls, 0, |call| call.method == "Extensions.loadUnpacked")
         .expect("the extension is loaded over the protocol");
     assert_eq!(calls[loaded].params["path"], "/opt/extensions/helper");
     assert_eq!(calls[loaded].session_id, None);
-    let first_tab = position(&calls, 0, |call| call.method == "Page.enable").unwrap();
+    let first_tab = position(&calls, 0, |call| call.method == "Page.enable")
+        .expect("matching element position should exist");
     assert!(loaded < first_tab);
 }
 
@@ -466,9 +492,14 @@ impl Plugin for NeedsWindow {
 async fn a_requirement_the_launch_does_not_meet_stops_it_before_any_command() {
     let mock = MockCtrl::new();
 
-    let error = launch(PluginSet::new().with(NeedsWindow).unwrap(), &mock)
-        .await
-        .unwrap_err();
+    let error = launch(
+        PluginSet::new()
+            .with(NeedsWindow)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await
+    .expect_err("launch should fail");
 
     assert!(
         matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "needs-window"),
@@ -497,12 +528,17 @@ impl Plugin for NeedsOther {
 async fn a_missing_dependency_stops_the_launch_and_says_what_to_add() {
     let mock = MockCtrl::new();
 
-    let error = launch(PluginSet::new().with(NeedsOther).unwrap(), &mock)
-        .await
-        .unwrap_err();
+    let error = launch(
+        PluginSet::new()
+            .with(NeedsOther)
+            .expect("register plugin in PluginSet"),
+        &mock,
+    )
+    .await
+    .expect_err("launch should fail");
 
     assert!(error.to_string().contains("`missing`"), "{error}");
-    let hint = error.hint().unwrap();
+    let hint = error.hint().expect("hint should succeed");
     assert!(hint.contains("needs-other"), "{hint}");
 }
 
@@ -512,8 +548,8 @@ async fn without_plugins_a_launch_sends_no_plugin_commands() {
 
     let browser = Browser::launch_mocked(LaunchOptions::default(), &mock)
         .await
-        .unwrap();
-    browser.close().await.unwrap();
+        .expect("Browser::launch_mocked should succeed");
+    browser.close().await.expect("close handle");
 
     let methods: Vec<String> = mock.calls().into_iter().map(|call| call.method).collect();
     assert!(
@@ -532,7 +568,10 @@ async fn without_plugins_a_launch_sends_no_plugin_commands() {
 #[test_log::test(tokio::test)]
 async fn a_page_is_a_page_handle_that_works_on_its_own_tab() {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     let handle: &dyn PageHandle = &page;
     assert_eq!(handle.engine(), Engine::Cdp);
 
@@ -542,7 +581,7 @@ async fn a_page_is_a_page_handle_that_works_on_its_own_tab() {
             json!({ "timezoneId": "Asia/Tokyo" }),
         )
         .await
-        .unwrap();
+        .expect("send message");
     assert_eq!(sent, json!({}));
     let timezone = mock.calls_to("Emulation.setTimezoneOverride");
     assert_eq!(timezone.len(), 1);
@@ -551,7 +590,7 @@ async fn a_page_is_a_page_handle_that_works_on_its_own_tab() {
     handle
         .add_init_script("window.viaHandle = 1;")
         .await
-        .unwrap();
+        .expect("add init script to page");
     let calls = mock.calls();
     let added = position(&calls, 0, |call| {
         adds_script(call, "viaHandle") && call.session_id.as_deref() == Some("S1")
@@ -561,8 +600,17 @@ async fn a_page_is_a_page_handle_that_works_on_its_own_tab() {
         .expect("and run in the current one, as the plugin API says");
 
     mock.reply("Runtime.evaluate", json!({ "result": { "value": 42 } }));
-    assert_eq!(handle.evaluate("6 * 7").await.unwrap(), json!(42));
-    let evaluation = mock.calls_to("Runtime.evaluate").pop().unwrap();
+    assert_eq!(
+        handle
+            .evaluate("6 * 7")
+            .await
+            .expect("evaluate script on page"),
+        json!(42)
+    );
+    let evaluation = mock
+        .calls_to("Runtime.evaluate")
+        .pop()
+        .expect("collection should be non-empty");
     assert_eq!(evaluation.params["expression"], "6 * 7");
     assert_eq!(evaluation.params["returnByValue"], true);
     assert_eq!(evaluation.params["awaitPromise"], true);
@@ -571,13 +619,16 @@ async fn a_page_is_a_page_handle_that_works_on_its_own_tab() {
         "Runtime.evaluate",
         json!({ "exceptionDetails": { "exception": { "description": "TypeError: nope" } } }),
     );
-    let error = handle.evaluate("nope()").await.unwrap_err();
+    let error = handle
+        .evaluate("nope()")
+        .await
+        .expect_err("evaluate should fail");
     assert!(error.to_string().contains("TypeError: nope"), "{error}");
     mock.fail("Emulation.setTimezoneOverride", "not allowed");
     let error = handle
         .send("Emulation.setTimezoneOverride", json!({}))
         .await
-        .unwrap_err();
+        .expect_err("send should fail");
     assert!(
         matches!(&error, PluginError::Other(message) if message.contains("not allowed")),
         "{error:?}"
@@ -632,13 +683,17 @@ async fn each_launch_of_a_shared_set_gets_its_own_instance_of_a_per_launch_plugi
             issued: Arc::new(AtomicUsize::new(0)),
             log: log.clone(),
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     // Two browsers from one set, as a pool launches them.
-    let first = launch(shared.clone(), &MockCtrl::new()).await.unwrap();
-    let second = launch(shared.clone(), &MockCtrl::new()).await.unwrap();
-    first.close().await.unwrap();
-    second.close().await.unwrap();
+    let first = launch(shared.clone(), &MockCtrl::new())
+        .await
+        .expect("launch instance");
+    let second = launch(shared.clone(), &MockCtrl::new())
+        .await
+        .expect("launch instance");
+    first.close().await.expect("close handle");
+    second.close().await.expect("close handle");
 
     assert_eq!(
         entries(&log),
@@ -707,11 +762,11 @@ async fn raw_blocklists_of_several_plugins_are_merged_into_one_per_tab() {
     let mock = MockCtrl::new();
     let plugins = PluginSet::new()
         .with(Blocks::of("images", &["*://a.example/*", "*.png"]))
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Blocks::of("hosts", &["*://b.example/*", "*.png"]))
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
-    let _browser = launch(plugins, &mock).await.unwrap();
+    let _browser = launch(plugins, &mock).await.expect("launch instance");
 
     assert_eq!(
         blocked_on(&mock, "S1"),
@@ -729,17 +784,17 @@ async fn each_tab_keeps_its_own_blocklist() {
     };
     let plugins = PluginSet::new()
         .with(tabs)
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(Blocks::of("hosts", &["*://b.example/*"]))
-        .unwrap();
-    let browser = launch(plugins, &mock).await.unwrap();
+        .expect("register plugin in PluginSet");
+    let browser = launch(plugins, &mock).await.expect("launch instance");
     assert_eq!(
         blocked_on(&mock, "S1"),
         ["*.png", "*://tab1.example/*", "*://b.example/*"]
     );
 
     mock.reply("Target.attachToTarget", json!({ "sessionId": "S2" }));
-    browser.new_page().await.unwrap();
+    browser.new_page().await.expect("create browser page");
 
     assert_eq!(
         blocked_on(&mock, "S2"),
@@ -762,12 +817,14 @@ async fn the_ad_block_list_of_the_launch_stays_when_a_plugin_blocks_urls() {
         .plugins(
             PluginSet::new()
                 .with(Blocks::of("hosts", &["*://b.example/*"]))
-                .unwrap(),
+                .expect("register plugin in PluginSet"),
         )
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let _browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let _browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
 
     let blocked = blocked_on(&mock, "S1");
     assert!(
@@ -816,9 +873,13 @@ async fn a_plugin_cannot_take_over_request_interception() {
     ] {
         for on_tab in [true, false] {
             let mock = MockCtrl::new();
-            let plugins = PluginSet::new().with(SendsRaw { method, on_tab }).unwrap();
+            let plugins = PluginSet::new()
+                .with(SendsRaw { method, on_tab })
+                .expect("register plugin in PluginSet");
 
-            let error = launch(plugins, &mock).await.unwrap_err();
+            let error = launch(plugins, &mock)
+                .await
+                .expect_err("launch should fail");
 
             assert!(
                 matches!(error.kind(), ErrorKind::Plugin{ plugin, .. } if plugin == "sends-raw"),
@@ -839,11 +900,17 @@ async fn the_librarys_own_fetch_for_proxy_passwords_is_not_a_plugins() {
     let options = LaunchOptions::builder()
         .headless(true)
         .proxy("alice:s3cret@proxy.example.com:8080")
-        .plugins(PluginSet::new().with(Marker).unwrap())
+        .plugins(
+            PluginSet::new()
+                .with(Marker)
+                .expect("register plugin in PluginSet"),
+        )
         .build()
-        .unwrap();
+        .expect("build instance");
 
-    let _browser = Browser::launch_mocked(options, &mock).await.unwrap();
+    let _browser = Browser::launch_mocked(options, &mock)
+        .await
+        .expect("Browser::launch_mocked should succeed");
 
     assert_eq!(
         mock.calls_to("Fetch.enable").len(),
@@ -860,9 +927,9 @@ async fn a_non_fetch_domain_with_a_similar_name_is_not_refused() {
             method: "FetchLikeDomain.enable",
             on_tab: true,
         })
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
-    launch(plugins, &mock).await.unwrap();
+    launch(plugins, &mock).await.expect("launch instance");
 
     assert_eq!(mock.calls_to("FetchLikeDomain.enable").len(), 1);
 }

@@ -6,7 +6,7 @@ description: "HTTP/3 and QUIC specification parameters: transport parameters, SE
 
 <Visibility for="agents">
 
-Summary for AI exports (network::spec::h3_spec): HTTP/3 and QUIC specification parameters: transport parameters, SETTINGS frame entries, and pseudo-header ordering. Badges/requirements: Experimental, Layer: network::spec. Topics covered: Specification Model. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::h3_spec`, `H3Spec`, `pseudo_headers`, `H3SpecError::EmptyPseudoHeaders`, `initial_packet_size`, `chrome_156_macos()`, `chrome_157_macos()`, `current_stable()`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::spec::h3_spec): HTTP/3 and QUIC specification parameters: transport parameters, SETTINGS frame entries, and pseudo-header ordering. Badges/requirements: Experimental, Layer: network::spec. Topics covered: Specification Model. Key APIs/items on this page: `seleniumbase_rs_stealth::network::spec::h3_spec`, `H3Spec`, `pseudo_headers`, `H3SpecError::EmptyPseudoHeaders`, `initial_packet_size`, `chrome_156_macos()`, `chrome_157_macos()`, `current_stable()`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -90,4 +90,4 @@ let param = TransportParam { id: 0x01, value: vec![0x80, 0x00, 0x75, 0x30] };
 assert_eq!(param.id, 0x01);
 ```
 
-See [HTTP/3 client & capture](/stealth/api/network/http3) for `Http3Client`, `Http3Pool`, `Http3Options`, `Http3Request`, `Http3Response`, and wire capture parsers.
+See [HTTP/3 client & capture](/stealth/api/network/http3) for `WireClient`, `Http3Policy`, and `network::http3::capture` wire capture parsers.

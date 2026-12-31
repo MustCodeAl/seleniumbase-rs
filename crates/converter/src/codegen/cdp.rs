@@ -62,11 +62,11 @@ fn emit_change(lines: &mut Vec<String>, loc: Option<&str>, step: &Step) {
         return;
     };
     if step.sensitive == Some(true) {
-        let (variable, comment) = secret_note(step);
-        lines.push(comment);
+        let note = secret_note(step);
+        lines.push(note.comment);
         lines.push(format!(
             "{l}.type_text(std::env::var({}).unwrap_or_default()).await?;",
-            rust_str(&variable)
+            rust_str(&note.env_var)
         ));
     } else {
         let val = step.value.as_deref().unwrap_or("");

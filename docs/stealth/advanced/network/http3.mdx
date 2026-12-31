@@ -1,249 +1,155 @@
 ---
-title: "HTTP/3 through a Helper Program"
+title: "Unified HTTP/3 and QUIC"
 sidebarTitle: "HTTP/3"
-description: "Send a request over HTTP/3 with Chrome's TLS, QUIC transport parameters, SETTINGS and headers, through the sbrs-h3d helper of the stealth repository. Experimental and off by default."
+description: "Configure unified in-process HTTP/3 negotiation with Http3Policy, loopback QUIC MITM via QuicMitmPolicy, WireClient protocol pins, H3Spec, and RFC 9001/9369 capture parsers in seleniumbase-rs-stealth."
 ---
 
 <Badge color="orange">Experimental</Badge>
 
 <Visibility for="agents">
 
-Summary for AI exports: HTTP/3 lives in `seleniumbase_rs_stealth::network::http3` behind the `http3` feature (off by default; it turns `network` on) alongside pure specs in `seleniumbase_rs_stealth::network::spec::h3_spec` and `Http3Mode` / `ParseHttp3ModeError` (available with `network`). The QUIC stack is `phantom-http = "=0.7.1"` (29 `phantom-profile` selectors) in a standalone helper binary `sbrs-h3d` (`cargo install --path h3d`) driven over stdin/stdout by `Http3Client` or pooled via `Http3Pool`. `Http3Options` supports `for_browser(browser, major, os)`, `for_browser_brand(brand, major, os)`, `for_version(major, os)`, `for_fingerprint(&fp)`, `request_kind(Http3RequestKind::Navigation | Subresource)`, `proxy`, `socks5`, `connect_udp`, `default_header`, `default_headers`, `user_agent`, `default_timeout`, `root_cert_der`, `resolve`, and `pool(max_idle)`. `Http3Client` and `Http3Pool` provide `send`, `get`, `post_json`, and `is_alive`; `Http3Request` adds `headers`, `bearer_auth`, `basic_auth`, `referer`, `origin`, `accept_language`, `cookie`, `query`, `form`, `text_body`, `json`; `Http3Response` adds `headers_all`, `cookies`, `content_type`, status helpers, `text`, `text_lossy`, `json`. `session::HttpSession` and `network::mitm::MitmOptions` support `Http3Mode` (`Disabled`, `AltSvc`, `PreferHttp3`, `StrictHttp3`), `http3_alt_svc(bool)`, `http3_cooldown(Duration)` (RFC 7838 negative cooldown, default 300 s), `http3_helper(path)`, and `root_cert_der(path)`, alongside explicit `WireProtocol::Http3`. `sbrs-h3d` routes proxies through `socks5://` / `socks5h://` UDP relay and `connect-udp://` / MASQUE `https://` and accepts `--request-kind navigation|subresource`.
+Summary for AI exports: In `seleniumbase-rs-stealth` v0.20.0, HTTP/1.1, HTTP/2, and HTTP/3 share one unified in-process BoringSSL transport inside `WireClient` behind `features = ["network"]` (there is no separate `http3` Cargo feature). `Http3Policy` (`Auto` default, `Prefer`, `Force`, `Disabled`) unifies HTTP/3 behavior across `StealthPolicy::quic`, `WireClientBuilder::http3`, `HttpSessionOptions::http3`, `MitmOptions::http3`, and `StealthSessionBuilder::http3`. `HttpSessionOptions::http3_cooldown(Duration)` defaults to 300 seconds for negative UDP-block cooldowns; explicit `WireProtocol::Http3` pins on `WireRequest`, `HttpRequest`, or `StealthRequest` stay strict without silent HTTP/2 fallback. `MitmProxy` supports optional loopback QUIC/HTTP/3 interception via `QuicMitmPolicy` (`Auto` default, `Required`, `Disabled`), exposing `is_quic_active()` and `quic_addr()`. Pure specs live in `network::spec::H3Spec` (`network-spec`, zero BoringSSL), and RFC 9001/9369 Initial packet decryption + QPACK/SETTINGS capture parsers live in `network::http3::capture` (`network`).
 
 </Visibility>
 
-The [wire formats](/stealth/advanced/network/wire-formats) client sends HTTP/1.1 and
-HTTP/2 with Chrome's TLS and HTTP/2 settings through wreq and BoringSSL.
-HTTP/3 needs a QUIC stack. The one used here is
-[phantom-http](https://crates.io/crates/phantom-http) `=0.7.1`, which brings
-its own BoringSSL. The two BoringSSL builds cannot be linked into one binary:
-on macOS arm64 the linker crashes, and they export 6,047 of the same symbol
-names. So HTTP/3 runs in a separate program, `sbrs-h3d`, and the wire crate
-talks to it over stdin and stdout, one JSON object per line.
+In `seleniumbase-rs-stealth` `v0.20.0`, HTTP/1.1, HTTP/2, and HTTP/3 run inside one unified BoringSSL transport (`WireClient`, behind `features = ["network"]`) with zero subprocess IPC and no separate `http3` feature flag. `Http3Policy` controls negotiation consistently across client requests, `HttpSession`, `MitmProxy`, `StealthSession`, and browser launch flags (`StealthPolicy::quic`).
 
 <Note>
 
-This page covers HTTP/3 sent by the stealth crates without a browser. Whether
-a *browser* may use QUIC is a launch setting: see the `quic` setting of
-[Proxies and network](/stealth/network/proxies), and
-[HTTP/3 and QUIC](/concepts/modern-web#http3-and-quic) for the background.
+For protocol fundamentals (QUIC Initial encryption, QPACK, `Alt-Svc`, SOCKS5 UDP relay, and MASQUE), see [HTTP/3, QUIC and Alt-Svc](/concepts/http3-and-quic). For browser launch flags outside `MitmProxy`, see [Proxies and network](/stealth/network/proxies#quic).
 
 </Note>
 
-## Using it
+## Enabling HTTP/3
 
-<Steps>
-
-<Step title="Install the helper" icon="download">
-
-`sbrs-h3d` is the standalone package in `h3d/` of the
-[stealth repository](https://github.com/MustCodeAl/seleniumbase-rs-stealth).
-From a clone of it:
-
-```bash
-cargo install --path h3d                   # builds sbrs-h3d (phantom and its BoringSSL)
-```
-
-</Step>
-
-<Step title="Turn the feature on" icon="toggle-on">
-
-The `http3` feature turns `network` on too, so it builds BoringSSL and
-needs cmake and a C/C++ toolchain.
+Enable `features = ["network"]` (requires `cmake` and a C/C++ toolchain on the first build to compile BoringSSL):
 
 ```toml Cargo.toml
-seleniumbase-rs-stealth = { git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["http3"] }
+[dependencies]
+seleniumbase-rs-stealth = { version = "0.20.0", git = "https://github.com/MustCodeAl/seleniumbase-rs-stealth", features = ["network"] }
 ```
 
-</Step>
+## Unified `Http3Policy`
 
-<Step title="Send a request" icon="paper-plane">
+One `Http3Policy` enum governs HTTP/3 across all four layers:
 
-```rust
-use seleniumbase_rs_stealth::identity::OsType;
-use seleniumbase_rs_stealth::network::http3::{Http3Client, Http3Options, Http3Request};
-use seleniumbase_rs_stealth::network::spec::H3Spec;
+| Variant | Wire transport (`WireClient` / `HttpSession` / `MitmProxy` upstream) | Browser launch (`StealthPolicy::quic`) |
+|---|---|---|
+| `Http3Policy::Auto` *(default)* | Discovers HTTP/3 via `Alt-Svc` and DNS `HTTPS` records; falls back to HTTP/2 over TCP on UDP failure. | Leaves browser default QUIC behavior unchanged. |
+| `Http3Policy::Prefer` | Attempts HTTP/3 eagerly when eligible; falls back to HTTP/2 over TCP on UDP failure. | Passes `--enable-quic`. |
+| `Http3Policy::Force` | Dials QUIC only and returns a typed error when HTTP/3 cannot connect. | Passes `--enable-quic`. |
+| `Http3Policy::Disabled` | Stays strictly on TCP (HTTP/2 or HTTP/1.1); never dials UDP. | Passes `--disable-quic`. |
 
-async fn demo() -> Result<(), Box<dyn std::error::Error>> {
-    // Inspect the current stable Chromium HTTP/3 specification (or chrome_156_macos / chrome(major, os))
+<CodeGroup>
+
+```rust StealthSession (Tier 2 + per-request pin)
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn fetch_h3() -> Result<(), HybridError> {
+    let mut session = StealthSession::balanced()
+        .http3(Http3Policy::Auto)
+        .quic_mitm(QuicMitmPolicy::Auto)
+        .build()
+        .await?;
+
+    // Auto-negotiated HTTP/3 with HTTP/2 fallback
+    let auto_reply = session.get("https://example.com/").send().await?;
+    println!("auto status={}", auto_reply.status);
+
+    // Pin a single request strictly to HTTP/3
+    let pinned = session
+        .get("https://example.com/api/health")
+        .via_http()
+        .protocol(WireProtocol::Http3)
+        .send()
+        .await?;
+    println!("h3 status={}", pinned.status);
+
+    session.close().await
+}
+```
+
+```rust Direct WireClient + H3Spec
+use std::time::Duration;
+use http::Method;
+use seleniumbase_rs_stealth::advanced::{H3Spec, WireFormat, WireRequest};
+use seleniumbase_rs_stealth::network::spec::header_spec::RequestShape;
+use seleniumbase_rs_stealth::prelude::*;
+
+async fn wire_h3() -> Result<(), Box<dyn std::error::Error>> {
     let spec = H3Spec::current_stable();
     assert_eq!(spec.pseudo_headers(), &[":method", ":authority", ":scheme", ":path"]);
 
-    // sbrs-h3d on the PATH, or the program named in SBRS_H3D.
-    let options = Http3Options::new().for_version(157, OsType::Macos);
-    let mut client = Http3Client::start(&options)?;
-    let response = client.send(Http3Request::get("https://example.com/")).await?;
-    assert_eq!(response.protocol(), "h3");
-    println!("{} {} bytes", response.status(), response.body().len());
+    let profile = WireFormat::measured(Browser::Chrome)?;
+    let client = profile
+        .client_builder()?
+        .http3(Http3Policy::Force)
+        .timeout(Duration::from_secs(15))
+        .build()?;
+
+    let headers = profile.headers_for(RequestShape::Document, None, WireProtocol::Http3)?;
+    let response = client
+        .send(
+            WireRequest {
+                method: Method::GET,
+                url: "https://example.com/".to_owned(),
+                headers,
+                body: None,
+                protocol: Some(WireProtocol::Http3),
+            },
+            16 * 1024 * 1024,
+            None,
+        )
+        .await?;
+    println!("status={} version={:?} bytes={}", response.status, response.version, response.body.len());
     Ok(())
 }
 ```
 
-## Connection Pooling, Proxies, and Request Helpers
-
-Spawning `sbrs-h3d` per request incurs process creation overhead. `Http3Options::pool(max_idle)` (or `Http3Pool::new(options)`) manages a pool of warm helper processes, reusing live workers (`Http3Client::is_alive`) across requests:
-
-```rust
+```rust HttpSession with negative cooldown
 use std::time::Duration;
-use seleniumbase_rs_stealth::identity::{BrowserType, OsType};
-use seleniumbase_rs_stealth::network::http3::{Http3Options, Http3RequestKind};
+use seleniumbase_rs_stealth::advanced::{HttpSession, HttpSessionOptions};
+use seleniumbase_rs_stealth::prelude::*;
 
-async fn demo() -> Result<(), Box<dyn std::error::Error>> {
-    let pool = Http3Options::new()
-        .for_browser(BrowserType::Chrome, 157, OsType::Macos)
-        .request_kind(Http3RequestKind::Subresource)
-        .socks5("socks5h://127.0.0.1:1080")
-        .default_timeout(Duration::from_secs(15))
-        .pool(4);
-
-    let res = pool.get("https://example.com/api").await?;
-    assert!(res.is_success());
-    let _text = res.text()?;
-    Ok(())
+fn build_options() -> HttpSessionOptions {
+    HttpSessionOptions::new()
+        .http3(Http3Policy::Prefer)
+        .http3_cooldown(Duration::from_secs(300))
 }
 ```
 
-### Proxy routing and request kinds
+</CodeGroup>
 
-`Http3Options` and `Http3Request` support UDP-capable proxies and browser request shapes (`sbrs-h3d --request-kind navigation|subresource`):
+### Fallback, negative cooldown, and proxy rules
 
-- **SOCKS5 UDP relay**: `.socks5("socks5://127.0.0.1:1080")` or `socks5h://...` (also via `.proxy(...)`).
-- **CONNECT-UDP / MASQUE**: `.connect_udp("connect-udp://proxy.example.com:443")` or MASQUE `https://` URI template.
-- **TCP-only HTTP proxies rejected**: Classic `http://` CONNECT tunnels cannot carry QUIC UDP datagrams and return a typed error.
-- **Request/Response ergonomics**:
-  - `Http3Options`: `for_browser`, `for_version`, `for_fingerprint`, `request_kind`, `default_header`, `default_headers`, `user_agent`, `default_timeout`, `root_cert_der`, `resolve`, `pool(max_idle)`.
-  - `Http3Client` and `Http3Pool`: `send`, `get`, `post_json`.
-  - `Http3Request`: `headers`, `bearer_auth`, `basic_auth`, `referer`, `origin`, `accept_language`, `cookie`, `query`, `form`, `text_body`, `json`.
-  - `Http3Response`: `headers_all`, `cookies`, `content_type`, `is_success`, `is_redirect`, `is_client_error`, `is_server_error`, `text`, `text_lossy`, `json`.
+- **Opportunistic fallback vs. strict pin:** Under `Http3Policy::Auto` and `Http3Policy::Prefer`, a UDP block or QUIC handshake timeout falls back to HTTP/2 over TCP and records a per-origin negative cooldown (`HttpSessionOptions::http3_cooldown`, default `300s`). Explicit `Http3Policy::Force` or per-request `.protocol(WireProtocol::Http3)` stays strict and returns a typed error instead of downgrading.
+- **UDP-capable proxies:** `WireClientBuilder::proxy(&route)` routes QUIC over `socks5://`, `socks5h://`, or MASQUE (`connect-udp://` / `https://`). Forcing HTTP/3 through a TCP-only `http://` `CONNECT` proxy returns `WireClientError` upfront (under `Auto`/`Prefer`, HTTP/3 is skipped and the request travels over TCP).
+- **Local test servers:** Configure custom DER roots with `WireClientBuilder::add_root_cert_der` / `root_cert_path` or `HttpSessionOptions::trust_der` / `root_cert_der`, and pin test hostnames with `.resolve(host, addr)`.
 
-## Dynamic Profile Resolution, `Http3Mode`, and `Alt-Svc` Discovery
+## Loopback QUIC/HTTP/3 MITM (`QuicMitmPolicy`)
 
-`Http3Options::for_browser`, `for_browser_brand`, `for_version`, and `for_fingerprint` resolve across 29 compiled `phantom-profile` selectors spanning Chrome (`154`–`158`), Edge (`153`–`157`), Firefox (`156`–`157`), Brave (`153`–`158`), Opera (`102`/`136`/`139`), and Safari (`26` macOS/iOS), falling back to the closest browser and OS match for newer majors (for example Chrome `159` -> `chrome-158-macos`).
+When driving a real Chromium browser behind `MitmProxy`, `MitmOptions::quic_mitm(QuicMitmPolicy)` controls whether `MitmProxy` also intercepts browser-originated QUIC/HTTP/3 traffic on a loopback UDP listener:
 
-In `HttpSession` (`HttpSessionOptions`) and `MitmProxy` (`MitmOptions`), configure `Http3Mode` with `.http3_mode(Http3Mode::...)` (or `.http3_alt_svc(true)`):
+| Variant | Behavior | Chrome `--disable-quic` flag |
+|---|---|---|
+| `QuicMitmPolicy::Auto` *(default)* | Binds a loopback UDP QUIC/HTTP/3 MITM listener; falls back cleanly to TCP-only MITM if UDP binding fails. | Omitted when QUIC MITM starts (`mitm.is_quic_active() == true`); added on TCP fallback. |
+| `QuicMitmPolicy::Required` | Requires the loopback UDP QUIC MITM listener and fails `MitmProxy::start` if UDP binding fails. | Always omitted. |
+| `QuicMitmPolicy::Disabled` | Runs TCP MITM only (HTTP/1.1, HTTP/2, WebSocket). | Always added so Chrome stays inside the TCP proxy. |
 
-- `Http3Mode::Disabled` *(default)*: never upgrade automatically (explicit `HttpRequest::protocol(WireProtocol::Http3)` still forces HTTP/3).
-- `Http3Mode::AltSvc`: parse RFC 7838 `Alt-Svc` headers (`h3` / `h3-29`, `ma=`, `clear`, `persist`), upgrade matching origins via pooled `sbrs-h3d` workers, and fall back to HTTP/2 with negative cooldown (`http3_cooldown`, default `300s`) when HTTP/3 or UDP fails.
-- `Http3Mode::PreferHttp3`: attempt HTTP/3 on the first `https://` hop without waiting for `Alt-Svc`, falling back to HTTP/2 with negative cooldown on failure.
-- `Http3Mode::StrictHttp3`: require HTTP/3 on every `https://` hop and propagate errors without HTTP/2 fallback.
+When QUIC MITM is active, `MitmProxy` demultiplexes UDP datagrams under admission limits, peeks incoming QUIC `ClientHello` packets to extract SNI, enforces `NetworkAccess` at the DNS layer before dialing upstream UDP, mints per-host certificates from `EphemeralCa`, and relays HTTP/3 streams upstream inside the proxy's graceful drain scope.
 
-Use `.http3_helper(path)` to override the `sbrs-h3d` binary path (and `.root_cert_der(path)` on `HttpSessionOptions` for local test roots). On `MitmProxy`, the browser-to-MITM leg stays over TCP (`--disable-quic`) while the upstream leg can upgrade to HTTP/3 transparently.
+## Wire specs and QUIC capture (`network::http3::capture`)
 
-</Step>
-
-</Steps>
-
-### Wire specs, `HttpSession` routing, and QUIC capture (`network::http3::capture`)
-
-Beyond standalone `sbrs-h3d` calls, HTTP/3 integrates across `network` and `session`:
-
-- **`seleniumbase_rs_stealth::network::spec::H3Spec`**: Pure data representation of QUIC transport parameters (`transport_param_id`), HTTP/3 `SETTINGS` (`setting_id`), and pseudo-header order (`:method`, `:authority`, `:scheme`, `:path`). Provides `H3Spec::current_stable()`, `chrome_157_macos()`, `chrome_156_macos()`, `chrome(major, os)`, `new(...)`, and `new_with_version(...)`.
-- **`Http3Options` persona matching**: `Http3Options::for_version(major, os)` and `Http3Options::for_fingerprint(&fp)` pass `--profile chrome-<major>-<os>` to `sbrs-h3d`.
-- **`session::HttpSession` routing (`WireProtocol::Http3`)**: Calling `session.request(Method::GET, url).protocol(WireProtocol::Http3).send().await?` sends the request over `sbrs-h3d` with `CookieJar` cookies attached, stores `Set-Cookie` responses back into the session jar, and records `WireProtocol::Http3` for that origin.
-- **RFC 9001 / RFC 9369 capture decoding (`network::http3::capture`)**: `seleniumbase_rs_stealth::network::http3::capture` derives client Initial packet keys (`client_initial_keys`, `parse_long_header` for QUIC `VERSION_1` and `VERSION_2`), parses QUIC variable-length integers and HTTP/3 frames (`parse_frames`, `parse_settings`), and decodes static-table / Huffman QPACK field sections (`decode_field_section`) without needing keylog secrets for Initial flights.
-
-What to know:
-
-- **Standalone vs. `HttpSession` fallback.** Calling `Http3Client` or `Http3Pool` directly sends HTTP/3 only (with UDP blocked, a request fails at its timeout: 30 seconds by default). Through [`HttpSession`](/stealth/advanced/session/http-session) with `HttpSessionOptions::http3_alt_svc(true)`, opportunistic HTTP/3 failures fall back to HTTP/2 automatically.
-- **Errors, not panics.** A helper that cannot be started is
-  `Http3Error::HelperMissing`, whose message says how to install it; a helper
-  that ended is `Http3Error::HelperEnded`. A request the helper could not send,
-  or that got no response, is `Http3Error::Failed` with the helper's kind
-  (`request`, `send`, `timeout` or `body`).
-- **The profile.** `Http3Options::new()` uses the active Chrome profile, and `Http3Options::for_browser`, `for_version`, or `for_fingerprint` resolves the closest matching catalog profile (capping above the highest `phantom-http` release). Headers follow the chosen `Http3RequestKind` (`Navigation` or `Subresource`) template.
-- **UDP proxies only.** `sbrs-h3d` routes `socks5://`, `socks5h://`, `connect-udp://`, and MASQUE `https://` proxies (on `Http3Options` or per-request on `Http3Request`). Classic TCP-only `http://` CONNECT proxies are refused with a clear error.
-- **Local test servers.** `Http3Options::root_cert_der` (and `HttpSessionOptions::root_cert_der`) trusts one more
-  certificate and `Http3Options::resolve` pins a host to an address, for a
-  server on `127.0.0.1`.
-
-## What matches Chrome, and what does not
-
-`h3d/` pins `phantom-http = "=0.7.1"`, defaulting to `chrome-158-macos` (with
-verified Chrome 157/158, Edge 157, Brave 157/158, and Opera 139 catalog entries;
-Chrome 159 maps to `chrome-158-macos` until a 159 capture ships). The original
-HTTP/3 spike in the stealth repository's
-[design note](https://github.com/MustCodeAl/seleniumbase-rs-stealth/blob/main/docs/design/http3.md)
-compared `chrome-156-macos` against headless Chrome 156.0.8078.76 on macOS
-against a local server that logged what it received.
-
-<Tabs>
-
-<Tab title="Measured the same" icon="circle-check">
-
-- the TLS ClientHello inside QUIC: cipher suites, the extension set, groups,
-  key-share group ids and key lengths, signature algorithms, ALPN `h3`, ALPS,
-  the ECH header fields, and the length and first 32 bytes of extension
-  `0xca34`;
-- the QUIC transport parameters: the 11 fixed values, and the shape of the
-  other two;
-- the HTTP/3 SETTINGS: ids, values and order;
-- the request header names and the pseudo-header order;
-- QUIC version 1.
-
-</Tab>
-
-<Tab title="Measured different" icon="circle-xmark">
-
-A server can see each of these in the first flight:
-
-- the Initial packets: 1200 bytes, not 1250; a 20-byte destination connection
-  id, not 8 bytes; packet number 0, not 1; no "chaos protection" layout;
-- the control stream: no GREASE frame and no `PRIORITY_UPDATE`;
-- the QPACK streams: not seen from phantom when the server's table is 0, and
-  different use of the dynamic table on the first request;
-- Huffman coding of short header values.
-
-</Tab>
-
-<Tab title="Not measured" icon="circle-question">
-
-Not measured, so not known to match: acknowledgements and their timing,
-flow-control updates, loss recovery and probe timers, congestion control,
-pacing, path MTU discovery, short-header packet sizes, key updates, connection
-close, 0-RTT and session resumption, Retry and tokens, connection migration,
-QUIC v2, the spin bit, later requests on a warm connection, long-lived
-connections, any real network or site, and Chrome on Windows or Linux.
-
-</Tab>
-
-</Tabs>
-
-<Warning>
-
-In short, this is "Chrome 156 TLS, transport parameters, SETTINGS and headers
-over QUIC", not "Chrome's QUIC". The wire crate's own HTTP/2 entry is Chrome
-155, and HTTP/3 uses phantom's 156 profile, so a session that uses both
-presents two majors until the two entries are measured at one version.
-
-</Warning>
-
-## Version pin
-
-`h3d/` pins `phantom-http = "=0.7.1"` and commits its own `Cargo.lock`.
-phantom is pre-1.0 and changes fast. An upgrade is a pull request that runs the
-capture again and updates the lists above.
+- **`network::spec::H3Spec`** (`network-spec`, zero BoringSSL): pure data model for QUIC transport parameters (`TransportParam`), HTTP/3 `SETTINGS` (`setting_id`), and pseudo-header ordering (`:method`, `:authority`, `:scheme`, `:path`), with `H3Spec::current_stable()`, `chrome_157_macos()`, `chrome_156_macos()`, and `chrome(major, os)`.
+- **`network::http3::capture`** (`network`): decodes RFC 9001 (QUIC v1) and RFC 9369 (QUIC v2) Initial packets (`client_initial_keys`, `parse_long_header`) without TLS keylogs, extracts the embedded `ClientHello` and `quic_transport_parameters`, parses HTTP/3 frames and `SETTINGS` (`parse_frames`, `parse_settings`), and decodes QPACK static-table and Huffman header sections (`decode_field_section`).
 
 ## Tests
 
-`h3d/tests/local_h3.rs` starts a local HTTP/3 server (quinn and h3 on
-`127.0.0.1`, a fresh self-signed certificate) and drives `sbrs-h3d` against it:
-
-- a GET over `h3`, with the profile's Chrome `User-Agent`;
-- a POST body and a caller header;
-- a server that never answers, which gives an error within the time limit;
-- a line that is not a request, which gets an answer while the next request
-  still works.
-
-The library's tests check the line format against a stand-in script. Run
-them from the stealth repository's root:
+Run HTTP/3 unit and capture tests from the `seleniumbase-rs-stealth` repository root:
 
 ```bash
-cd h3d && cargo test
-cargo test --features http3 --lib network::http3
+cargo nextest run --features "network test-util test-fixtures" --lib network::http3
 ```
-
-The root crate never builds `h3d/`, so its usual gate does not
-build phantom.
 
 ## Where to go next
 

@@ -703,7 +703,11 @@ mod tests {
             "日本語.png",
             "with:colon.png",
         ] {
-            assert_eq!(bare_file_name(ok).unwrap(), Path::new(ok), "{ok}");
+            assert_eq!(
+                bare_file_name(ok).expect("bare file name should succeed"),
+                Path::new(ok),
+                "{ok}"
+            );
         }
     }
 
@@ -732,14 +736,19 @@ mod tests {
 
     #[test]
     fn a_refused_name_is_quoted_in_the_error() {
-        let message = bare_file_name("../x").unwrap_err().to_string();
+        let message = bare_file_name("../x")
+            .expect_err("bare file name should fail")
+            .to_string();
         assert!(message.contains(r#""../x""#), "{message}");
     }
 
     #[test]
     fn a_confined_path_stays_in_its_folder() {
         let dir = Path::new("logs");
-        assert_eq!(confined_path(dir, "a.png").unwrap(), dir.join("a.png"));
+        assert_eq!(
+            confined_path(dir, "a.png").expect("confined path should succeed"),
+            dir.join("a.png")
+        );
         assert!(confined_path(dir, "../a.png").is_err());
         assert!(confined_path(dir, "/tmp/a.png").is_err());
     }
@@ -748,22 +757,33 @@ mod tests {
     fn a_file_name_may_be_a_str_a_string_or_a_path() {
         let dir = Path::new("logs");
         let expected = dir.join("a.png");
-        assert_eq!(confined_path(dir, "a.png").unwrap(), expected);
-        assert_eq!(confined_path(dir, String::from("a.png")).unwrap(), expected);
-        assert_eq!(confined_path(dir, Path::new("a.png")).unwrap(), expected);
         assert_eq!(
-            confined_path(dir, PathBuf::from("a.png")).unwrap(),
+            confined_path(dir, "a.png").expect("confined path should succeed"),
             expected
         );
         assert_eq!(
-            bare_file_name(&String::from("a.png")).unwrap(),
+            confined_path(dir, String::from("a.png")).expect("confined path should succeed"),
+            expected
+        );
+        assert_eq!(
+            confined_path(dir, Path::new("a.png")).expect("confined path should succeed"),
+            expected
+        );
+        assert_eq!(
+            confined_path(dir, PathBuf::from("a.png")).expect("confined path should succeed"),
+            expected
+        );
+        assert_eq!(
+            bare_file_name(&String::from("a.png")).expect("bare file name should succeed"),
             Path::new("a.png")
         );
         for bad in [Path::new("../a.png"), Path::new("sub/a.png"), Path::new("")] {
             assert!(confined_path(dir, bad).is_err(), "accepted {bad:?}");
             assert!(bare_file_name(bad).is_err(), "accepted {bad:?}");
         }
-        let message = bare_file_name(Path::new("../x")).unwrap_err().to_string();
+        let message = bare_file_name(Path::new("../x"))
+            .expect_err("bare file name should fail")
+            .to_string();
         assert!(message.contains(r#""../x""#), "{message}");
     }
 
@@ -811,12 +831,14 @@ mod tests {
 
     #[test]
     fn an_artifact_path_skips_a_file_that_exists() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("shot_5.png"), "old").unwrap();
-        std::fs::write(dir.path().join("shot_5_1.png"), "old").unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::write(dir.path().join("shot_5.png"), "old").expect("write test file");
+        std::fs::write(dir.path().join("shot_5_1.png"), "old").expect("write test file");
         let mut stamps = [(5, 0), (5, 1), (5, 2), (5, 3)].into_iter();
 
-        let path = pick_unused_path(dir.path(), "shot", "png", || stamps.next().unwrap());
+        let path = pick_unused_path(dir.path(), "shot", "png", || {
+            stamps.next().expect("iterator should yield item")
+        });
 
         assert_eq!(path, dir.path().join("shot_5_2.png"));
     }
@@ -831,22 +853,22 @@ mod tests {
 
     #[test]
     fn a_missing_folder_is_created_with_its_parents() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let nested = root.path().join("a").join("b");
 
-        ensure_dir(&nested).unwrap();
-        ensure_dir(&nested).unwrap();
+        ensure_dir(&nested).expect("ensure dir should succeed");
+        ensure_dir(&nested).expect("ensure dir should succeed");
 
         assert!(nested.is_dir());
     }
 
     #[test]
     fn a_folder_that_cannot_be_created_says_which() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let file = root.path().join("file");
-        std::fs::write(&file, "x").unwrap();
+        std::fs::write(&file, "x").expect("write test file");
 
-        let error = ensure_dir(&file.join("logs")).unwrap_err();
+        let error = ensure_dir(&file.join("logs")).expect_err("ensure dir should fail");
 
         assert!(matches!(error.kind(), ErrorKind::Io(_)), "{error:?}");
         assert!(error.to_string().contains("failed to create"), "{error}");
@@ -861,7 +883,7 @@ mod tests {
 
     #[test]
     fn the_folder_of_a_test_recorded_on_another_thread_is_found_by_its_id() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let id = unique_id("elsewhere");
         let folder = root.path().join(&id);
         let _recorded = test_support::Active::elsewhere(&folder);
@@ -869,13 +891,16 @@ mod tests {
         // The calling thread records nothing, so only the id leads to it.
         assert_eq!(active_test_logs(None), None);
         assert_eq!(active_test_logs(Some(&id)), Some(folder.clone()));
-        assert_eq!(ensure_test_logs_dir_for(&id).unwrap(), folder);
+        assert_eq!(
+            ensure_test_logs_dir_for(&id).expect("ensure test logs dir for should succeed"),
+            folder
+        );
         assert!(folder.is_dir(), "the folder is made when it is asked for");
     }
 
     #[test]
     fn the_folder_of_this_thread_answers_when_no_id_matches() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let folder = root.path().join(unique_id("here"));
         let _recorded = test_support::Active::here(&folder);
 
@@ -884,12 +909,15 @@ mod tests {
             active_test_logs(Some("an-id-nothing-records")),
             Some(folder.clone())
         );
-        assert_eq!(ensure_test_logs_dir().unwrap(), folder);
+        assert_eq!(
+            ensure_test_logs_dir().expect("ensure test logs dir should succeed"),
+            folder
+        );
     }
 
     #[test]
     fn a_folder_that_matches_the_id_beats_the_one_of_this_thread() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let own = root.path().join(unique_id("own"));
         let id = unique_id("named");
         let named = root.path().join(&id);
@@ -902,7 +930,7 @@ mod tests {
 
     #[test]
     fn the_folder_of_this_thread_wins_when_two_tests_share_an_id() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let id = unique_id("shared");
         let other = root.path().join("a").join(&id);
         let own = root.path().join("b").join(&id);
@@ -914,7 +942,7 @@ mod tests {
 
     #[test]
     fn a_test_that_has_ended_leaves_no_folder_behind() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let id = unique_id("ended");
         let folder = root.path().join(&id);
         drop(test_support::Active::elsewhere(&folder));
@@ -926,40 +954,47 @@ mod tests {
 
     #[tokio::test]
     async fn written_files_never_replace_each_other() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         let first = write_new_file(dir.path(), "t", "png", b"one")
             .await
-            .unwrap();
+            .expect("write new file should succeed");
         let second = write_new_file(dir.path(), "t", "png", b"two")
             .await
-            .unwrap();
+            .expect("write new file should succeed");
 
         assert_eq!(first, dir.path().join("t.png"));
         assert_eq!(second, dir.path().join("t_1.png"));
-        assert_eq!(std::fs::read(first).unwrap(), b"one");
-        assert_eq!(std::fs::read(second).unwrap(), b"two");
+        assert_eq!(std::fs::read(first).expect("read file bytes"), b"one");
+        assert_eq!(std::fs::read(second).expect("read file bytes"), b"two");
     }
 
     #[tokio::test]
     async fn a_written_file_cannot_leave_its_folder() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let out = root.path().join("out");
 
         let path = write_new_file(&out, "../../escaped", "p/../ng", b"x")
             .await
-            .unwrap();
+            .expect("write new file should succeed");
 
         assert_eq!(path.parent(), Some(out.as_path()));
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(root.path())
+                .expect("read directory")
+                .count(),
+            1
+        );
     }
 
     #[tokio::test]
     async fn the_folder_is_created_when_it_is_missing() {
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let nested = root.path().join("a").join("b");
 
-        let path = write_new_file(&nested, "t", "html", b"x").await.unwrap();
+        let path = write_new_file(&nested, "t", "html", b"x")
+            .await
+            .expect("write new file should succeed");
 
         assert!(path.starts_with(&nested));
     }

@@ -45,6 +45,31 @@ pub struct ExtractReport {
     pub added: usize,
 }
 
+/// Whether `inject` / `revert` appends or strips inline `// "selector"` comments.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum SelectorComments {
+    /// Do not add (on inject) or remove (on revert) trailing selector comments.
+    #[default]
+    Omit,
+    /// Append (on inject) or strip (on revert) trailing `// "selector"` comments.
+    Keep,
+}
+
+impl SelectorComments {
+    /// Converts a boolean CLI flag into [`SelectorComments`].
+    #[must_use]
+    pub const fn from_flag(enabled: bool) -> Self {
+        if enabled { Self::Keep } else { Self::Omit }
+    }
+
+    /// Returns `true` when inline selector comments should be handled.
+    #[must_use]
+    pub const fn is_kept(self) -> bool {
+        matches!(self, Self::Keep)
+    }
+}
+
 /// What `inject-objects` or `revert-objects` did to the test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RewriteReport {
@@ -52,6 +77,15 @@ pub struct RewriteReport {
     pub test_file: PathBuf,
     /// How many selectors were replaced by page objects, or page objects by selectors.
     pub changed: usize,
+}
+
+/// Combined extraction and rewrite summary returned by [`objectify`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObjectifyReport {
+    /// Extraction summary for `page_objects.rs`.
+    pub extract: ExtractReport,
+    /// Rewrite summary for the test source file.
+    pub rewrite: RewriteReport,
 }
 
 /// The page objects file that belongs to `test_file`: `page_objects.rs` in the same folder.
@@ -126,13 +160,15 @@ pub fn extract_text(source: &str, existing: Option<&str>) -> Result<Extraction, 
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::cli::scripts::sb_objectify::{extract_text, inject_text};
+/// use seleniumbase_rs::cli::scripts::sb_objectify::{
+///     SelectorComments, extract_text, inject_text,
+/// };
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = "fn t() {\n    sb.click(\"#go\");\n}\n";
 /// let objects = extract_text(source, None)?.page_objects;
 ///
-/// let rewrite = inject_text(source, &objects, false)?;
+/// let rewrite = inject_text(source, &objects, SelectorComments::Omit)?;
 ///
 /// assert_eq!(
 ///     rewrite.source,
@@ -144,7 +180,7 @@ pub fn extract_text(source: &str, existing: Option<&str>) -> Result<Extraction, 
 pub fn inject_text(
     source: &str,
     page_objects: &str,
-    comments: bool,
+    comments: SelectorComments,
 ) -> Result<Rewrite, SeleniumBaseError> {
     let objects = read_objects(page_objects)?;
     let lexed = lex(source);
@@ -177,7 +213,7 @@ pub fn inject_text(
             changed,
         });
     }
-    if comments {
+    if comments.is_kept() {
         for (end, literals) in &by_line {
             if !lexed.spans_line_break(*end) {
                 let at = text_end(source, *end);
@@ -211,14 +247,16 @@ pub fn inject_text(
 /// # Examples
 ///
 /// ```
-/// use seleniumbase_rs::cli::scripts::sb_objectify::{extract_text, inject_text, revert_text};
+/// use seleniumbase_rs::cli::scripts::sb_objectify::{
+///     SelectorComments, extract_text, inject_text, revert_text,
+/// };
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = "fn t() {\n    sb.click(\"#go\");\n}\n";
 /// let objects = extract_text(source, None)?.page_objects;
-/// let injected = inject_text(source, &objects, true)?;
+/// let injected = inject_text(source, &objects, SelectorComments::Keep)?;
 ///
-/// let reverted = revert_text(&injected.source, &objects, true)?;
+/// let reverted = revert_text(&injected.source, &objects, SelectorComments::Keep)?;
 ///
 /// assert_eq!(reverted.source, source);
 /// # Ok(())
@@ -227,7 +265,7 @@ pub fn inject_text(
 pub fn revert_text(
     source: &str,
     page_objects: &str,
-    comments: bool,
+    comments: SelectorComments,
 ) -> Result<Rewrite, SeleniumBaseError> {
     let objects = read_objects(page_objects)?;
     let lexed = lex(source);
@@ -264,7 +302,7 @@ pub fn revert_text(
             changed,
         });
     }
-    if comments {
+    if comments.is_kept() {
         for (end, (literals, last_restored)) in &by_line {
             let suffix = format!("{COMMENT_START}{}", literals.join(", "));
             let at = text_end(source, *end);
@@ -496,7 +534,7 @@ pub fn extract_objects(test_file: &Path) -> Result<ExtractReport, SeleniumBaseEr
 /// `page_objects.rs` yet.
 pub fn inject_objects(
     test_file: &Path,
-    comments: bool,
+    comments: SelectorComments,
 ) -> Result<RewriteReport, SeleniumBaseError> {
     check_test_file(test_file)?;
     let source = read(test_file)?;
@@ -520,19 +558,19 @@ pub fn inject_objects(
 /// As [`extract_objects`] and [`inject_objects`].
 pub fn objectify(
     test_file: &Path,
-    comments: bool,
-) -> Result<(ExtractReport, RewriteReport), SeleniumBaseError> {
-    let extracted = extract_objects(test_file)?;
-    if extracted.found == 0 {
+    comments: SelectorComments,
+) -> Result<ObjectifyReport, SeleniumBaseError> {
+    let extract = extract_objects(test_file)?;
+    if extract.found == 0 {
         // No page objects file was made, so there is nothing to inject.
-        let untouched = RewriteReport {
+        let rewrite = RewriteReport {
             test_file: test_file.to_owned(),
             changed: 0,
         };
-        return Ok((extracted, untouched));
+        return Ok(ObjectifyReport { extract, rewrite });
     }
-    let injected = inject_objects(test_file, comments)?;
-    Ok((extracted, injected))
+    let rewrite = inject_objects(test_file, comments)?;
+    Ok(ObjectifyReport { extract, rewrite })
 }
 
 /// `sbrs revert-objects`: replaces the page objects of `test_file` by the selectors they stand
@@ -545,7 +583,7 @@ pub fn objectify(
 /// As [`inject_objects`].
 pub fn revert_objects(
     test_file: &Path,
-    comments: bool,
+    comments: SelectorComments,
 ) -> Result<RewriteReport, SeleniumBaseError> {
     check_test_file(test_file)?;
     let source = read(test_file)?;

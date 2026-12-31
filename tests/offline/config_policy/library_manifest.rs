@@ -297,7 +297,7 @@ fn publishable_workspace_crates_have_required_crates_io_metadata_and_assets() {
     );
     assert_eq!(
         ws_pkg.get("license").and_then(toml::Value::as_str),
-        Some("MIT")
+        Some("MIT OR Apache-2.0")
     );
 
     for (dir, raw) in [
@@ -328,12 +328,14 @@ fn publishable_workspace_crates_have_required_crates_io_metadata_and_assets() {
             readme_path.display()
         );
         if !dir.is_empty() {
-            let license_path = root.join(dir).join("LICENSE");
-            assert!(
-                license_path.is_file(),
-                "{dir}: LICENSE missing at {}",
-                license_path.display()
-            );
+            for license_file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+                let license_path = root.join(dir).join(license_file);
+                assert!(
+                    license_path.is_file(),
+                    "{dir}: {license_file} missing at {}",
+                    license_path.display()
+                );
+            }
         }
     }
 

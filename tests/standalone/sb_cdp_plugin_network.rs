@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn entries(log: &Log) -> Vec<String> {
-    log.lock().unwrap().clone()
+    log.lock().expect("acquire mutex lock").clone()
 }
 
 /// A plugin with a network declaration, canned answers and a log of what it saw.
@@ -87,7 +87,7 @@ impl Plugin for Net {
 
     async fn on_request(&self, request: &RequestView) -> PluginResult<RequestDecision> {
         let cookie = request.headers.get("Cookie").cloned().unwrap_or_default();
-        self.log.lock().unwrap().push(format!(
+        self.log.lock().expect("acquire mutex lock").push(format!(
             "{}:request {} cookie={cookie}",
             self.name, request.url
         ));
@@ -102,7 +102,7 @@ impl Plugin for Net {
             || "none".to_owned(),
             |bytes| String::from_utf8_lossy(bytes).into_owned(),
         );
-        self.log.lock().unwrap().push(format!(
+        self.log.lock().expect("acquire mutex lock").push(format!(
             "{}:response {} {:?} body={body} truncated={} {:?}",
             self.name, response.status, response.mime, response.truncated, response.outcome
         ));
@@ -128,12 +128,15 @@ async fn launch(plugins: PluginSet) -> (Browser, Page, MockCtrl) {
             .headless(true)
             .plugins(plugins)
             .build()
-            .unwrap(),
+            .expect("build instance"),
         &mock,
     )
     .await
     .expect("the mocked launch");
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (browser, page, mock)
 }
 
@@ -182,19 +185,29 @@ fn only(mock: &MockCtrl, method: &str) -> Value {
 fn header_names(command: &Value) -> Vec<String> {
     command["headers"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
-        .map(|header| header["name"].as_str().unwrap().to_owned())
+        .map(|header| {
+            header["name"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect()
 }
 
 fn header(command: &Value, name: &str) -> Option<String> {
     command["headers"]
         .as_array()
-        .unwrap()
+        .expect("JSON value should be an array")
         .iter()
         .find(|header| header["name"] == name)
-        .map(|header| header["value"].as_str().unwrap().to_owned())
+        .map(|header| {
+            header["value"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
 }
 
 // ----------------------------------------------------------------------
@@ -206,7 +219,7 @@ async fn plugins_with_no_network_interest_get_no_router() {
     let log = Log::default();
     let plugins = PluginSet::new()
         .with(Net::new("quiet", &log).caps(INTERCEPT))
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let (_browser, _page, mock) = launch(plugins).await;
 
@@ -228,7 +241,11 @@ async fn the_patterns_are_the_union_of_what_the_plugins_declared() {
                 .intercept(RequestFilter::any().url("https://api.test/*"))
                 .observe(RequestFilter::any().url("*.json")),
         );
-    let plugins = PluginSet::new().with(blocker).unwrap().with(api).unwrap();
+    let plugins = PluginSet::new()
+        .with(blocker)
+        .expect("register plugin in PluginSet")
+        .with(api)
+        .expect("register plugin in PluginSet");
 
     let (_browser, _page, mock) = launch(plugins).await;
 
@@ -253,7 +270,7 @@ async fn the_response_stage_is_paused_only_when_an_observe_filter_asks() {
                 .caps(INTERCEPT)
                 .interest(intercept_all()),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
 
     let (_browser, _page, mock) = launch(plugins).await;
 
@@ -276,7 +293,7 @@ async fn a_request_nobody_objects_to_goes_on_untouched() {
                 .caps(INTERCEPT)
                 .interest(intercept_all()),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://a.test/", "Document");
@@ -306,15 +323,15 @@ async fn any_block_wins_whatever_the_order() {
         let plugins = if blocker_first {
             PluginSet::new()
                 .with(blocker)
-                .unwrap()
+                .expect("register plugin in PluginSet")
                 .with(friend)
-                .unwrap()
+                .expect("register plugin in PluginSet")
         } else {
             PluginSet::new()
                 .with(friend)
-                .unwrap()
+                .expect("register plugin in PluginSet")
                 .with(blocker)
-                .unwrap()
+                .expect("register plugin in PluginSet")
         };
         let (_browser, _page, mock) = launch(plugins).await;
 
@@ -339,7 +356,7 @@ async fn a_blocking_rule_fails_the_request_without_calling_the_plugin() {
                     RequestFilter::any().kinds([ResourceKind::Image]),
                 ))),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://a.test/logo.png", "Image");
@@ -363,7 +380,7 @@ async fn the_headers_of_the_rules_are_added_to_the_request() {
                     [("X-Run", "42"), ("Accept", "text/plain")],
                 ))),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://a.test/", "Document");
@@ -374,7 +391,7 @@ async fn the_headers_of_the_rules_are_added_to_the_request() {
     let changed = calls
         .iter()
         .find(|c| c.params["requestId"] == "R1")
-        .unwrap();
+        .expect("matching item should exist");
     assert_eq!(header(&changed.params, "X-Run").as_deref(), Some("42"));
     assert_eq!(
         header(&changed.params, "Accept").as_deref(),
@@ -389,7 +406,7 @@ async fn the_headers_of_the_rules_are_added_to_the_request() {
     let untouched = calls
         .iter()
         .find(|c| c.params["requestId"] == "R2")
-        .unwrap();
+        .expect("matching item should exist");
     assert_eq!(untouched.params, json!({ "requestId": "R2" }));
 }
 
@@ -402,7 +419,11 @@ async fn plugins_see_sensitive_headers_only_with_the_capability() {
     let trusted = Net::new("trusted", &log)
         .caps([Capability::NetIntercept, Capability::NetSensitive])
         .interest(intercept_all());
-    let plugins = PluginSet::new().with(blind).unwrap().with(trusted).unwrap();
+    let plugins = PluginSet::new()
+        .with(blind)
+        .expect("register plugin in PluginSet")
+        .with(trusted)
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://a.test/", "Document");
@@ -429,7 +450,7 @@ async fn a_plugin_that_never_decides_fails_the_request_instead_of_leaving_it_pau
                 .interest(intercept_all())
                 .hanging(),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://a.test/", "Document");
@@ -451,7 +472,7 @@ struct Events(Arc<Mutex<Vec<String>>>);
 impl Events {
     /// The recorded reasons that contain `needle`.
     fn reasons_like(&self, needle: &str) -> Vec<String> {
-        let mut found = self.0.lock().unwrap().clone();
+        let mut found = self.0.lock().expect("acquire mutex lock").clone();
         found.retain(|reason| reason.contains(needle));
         found
     }
@@ -495,7 +516,10 @@ impl tracing::Subscriber for Events {
         if event.metadata().name() == "cdp.plugin.request.failed" {
             let mut reason = Reason(None);
             event.record(&mut reason);
-            self.0.lock().unwrap().push(reason.0.unwrap_or_default());
+            self.0
+                .lock()
+                .expect("acquire mutex lock")
+                .push(reason.0.unwrap_or_default());
         }
     }
     fn enter(&self, _: &tracing::span::Id) {}
@@ -515,7 +539,7 @@ async fn a_block_raises_an_event_whose_reason_starts_with_the_plugin() {
                 .interest(intercept_all())
                 .decide(RequestDecision::Block("tracker-event".into())),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://t.test/pixel", "Image");
@@ -541,7 +565,7 @@ fn gate_that_blocks(log: &Log) -> PluginSet {
                 .interest(intercept_all())
                 .decide(RequestDecision::Block("closed".into())),
         )
-        .unwrap()
+        .expect("register plugin in PluginSet")
 }
 
 #[tokio::test(start_paused = true)]
@@ -553,7 +577,7 @@ async fn a_fulfilment_of_the_program_wins_and_the_plugins_are_not_asked() {
             Rule::fulfill(Response::json(200, &json!({"plan": "pro"}))).url("*/api/account"),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R1", "https://a.test/api/account", "Fetch");
     pause(&mock, "R2", "https://a.test/other", "Fetch");
@@ -593,16 +617,24 @@ async fn an_interception_pauses_everything_and_stopping_it_narrows_the_patterns_
         .with(Net::new("api", &log).caps(INTERCEPT).interest(
             NetworkInterest::none().intercept(RequestFilter::any().url("https://api.test/*")),
         ))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, page, mock) = launch(plugins).await;
 
     let interception = page
         .intercept(vec![Rule::block().url("*.png")])
         .await
-        .unwrap();
-    let during = mock.calls_to("Fetch.enable").pop().unwrap().params;
-    interception.stop().await.unwrap();
-    let after = mock.calls_to("Fetch.enable").pop().unwrap().params;
+        .expect("intercept should succeed");
+    let during = mock
+        .calls_to("Fetch.enable")
+        .pop()
+        .expect("collection should be non-empty")
+        .params;
+    interception.stop().await.expect("stop session or service");
+    let after = mock
+        .calls_to("Fetch.enable")
+        .pop()
+        .expect("collection should be non-empty")
+        .params;
 
     assert_eq!(
         during["patterns"],
@@ -632,7 +664,7 @@ async fn the_headers_of_a_program_rule_win_over_those_of_the_plugins() {
                     [("X-Plugin", "p"), ("X-Both", "p"), ("X-Gone", "p")],
                 ))),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, page, mock) = launch(plugins).await;
     let _interception = page
         .intercept(vec![
@@ -641,7 +673,7 @@ async fn the_headers_of_a_program_rule_win_over_those_of_the_plugins() {
                 .remove_header("X-Gone"),
         ])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
     pause(&mock, "R1", "https://a.test/", "Document");
     settle().await;
@@ -661,13 +693,13 @@ async fn a_later_interception_keeps_its_rules_when_an_earlier_one_stops() {
     let first = page
         .intercept(vec![Rule::block().url("*.gif")])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
     let _second = page
         .intercept(vec![Rule::fulfill(Response::new(204, "")).url("*.png")])
         .await
-        .unwrap();
+        .expect("intercept should succeed");
 
-    first.stop().await.unwrap();
+    first.stop().await.expect("stop session or service");
     pause(&mock, "R1", "https://a.test/x.png", "Image");
     settle().await;
 
@@ -683,7 +715,7 @@ async fn a_browser_that_does_not_know_continue_response_still_gets_its_response_
     let log = Log::default();
     let plugins = PluginSet::new()
         .with(observer(&log, [Capability::NetObserve], 10))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
     mock.fail(
         "Fetch.continueResponse",
@@ -720,7 +752,7 @@ async fn an_observer_gets_the_status_the_type_and_the_body_up_to_its_limit() {
             [Capability::NetObserve, Capability::NetBodies],
             5,
         ))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
     mock.reply(
         "Fetch.getResponseBody",
@@ -749,7 +781,12 @@ async fn an_observer_gets_the_status_the_type_and_the_body_up_to_its_limit() {
     let released: Vec<_> = mock
         .calls_to("Fetch.continueResponse")
         .iter()
-        .map(|call| call.params["requestId"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call.params["requestId"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     assert_eq!(released, ["R1", "R2"], "every paused response goes on");
 }
@@ -759,7 +796,7 @@ async fn an_observer_without_the_bodies_capability_never_has_a_body_read_for_it(
     let log = Log::default();
     let plugins = PluginSet::new()
         .with(observer(&log, [Capability::NetObserve], 100))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause_response(
@@ -787,7 +824,7 @@ async fn a_request_the_network_failed_is_reported_as_failed() {
             [Capability::NetObserve, Capability::NetBodies],
             100,
         ))
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     mock.emit(
@@ -819,13 +856,13 @@ async fn a_blocked_request_is_reported_to_the_observers_with_who_blocked_it() {
         .decide(RequestDecision::Block("tracker".into()));
     let plugins = PluginSet::new()
         .with(blocker)
-        .unwrap()
+        .expect("register plugin in PluginSet")
         .with(
             Net::new("watcher", &log)
                 .caps([Capability::NetObserve])
                 .interest(NetworkInterest::none().observe(RequestFilter::any())),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
 
     pause(&mock, "R1", "https://t.test/pixel", "Image");
@@ -854,7 +891,7 @@ async fn a_router_that_fell_behind_releases_what_it_may_have_missed() {
                 .caps(INTERCEPT)
                 .interest(intercept_all()),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (_browser, _page, mock) = launch(plugins).await;
     assert_eq!(mock.calls_to("Fetch.enable").len(), 1);
 
@@ -883,17 +920,22 @@ async fn a_proxied_tab_with_a_router_is_answered_once_and_still_gets_its_passwor
                 .caps(INTERCEPT)
                 .interest(intercept_all()),
         )
-        .unwrap();
+        .expect("register plugin in PluginSet");
     let (browser, _page, mock) = launch(plugins).await;
     let context = browser
         .new_context_with(
-            ContextOptions::new().proxy(Proxy::parse("alice:s3cret@proxy.test:8080").unwrap()),
+            ContextOptions::new()
+                .proxy(Proxy::parse("alice:s3cret@proxy.test:8080").expect("parse value")),
         )
         .await
-        .unwrap();
-    context.new_page().await.unwrap();
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
-    let enable = mock.calls_to("Fetch.enable").pop().unwrap().params;
+    let enable = mock
+        .calls_to("Fetch.enable")
+        .pop()
+        .expect("collection should be non-empty")
+        .params;
     assert_eq!(enable["handleAuthRequests"], true);
     assert_eq!(
         enable["patterns"],

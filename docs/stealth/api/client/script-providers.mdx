@@ -6,13 +6,13 @@ description: "Complete API reference for seleniumbase_rs_stealth::client::{scrip
 
 <Visibility for="agents">
 
-Summary for AI exports (42-Surface Script Bundle & 34 Evasion Providers): Complete API reference for seleniumbase_rs_stealth::client::(script, providers): StealthScriptBundle, all 43 StealthScriptOptions setters, EvasionProvider, EvasionRegistry, EvasionContext, EvasionConfig, default_registry, session_registry, and 34 built-in providers. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthScriptBundle` (`client::script`); `StealthScriptOptions` (`client::script`); Pluggable evasion passes (`client::providers`). Key APIs/items on this page: `client::script`, `client::providers`, `StealthScriptBundle`, `StealthScriptOptions::all()`, `Fingerprint`, `GeneratedFingerprint`, `ProfileFingerprint`, `StealthScriptOptions`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (42-Surface Script Bundle & 34 Evasion Providers): Complete API reference for seleniumbase_rs_stealth::client::(script, providers): StealthScriptBundle, all 43 StealthScriptOptions setters, EvasionProvider, EvasionRegistry, EvasionContext, EvasionConfig, default_registry, session_registry, and 34 built-in providers. Badges/requirements: Layer 2: client, Pure Rust (zero BoringSSL), no unsafe. Topics covered: `StealthScriptBundle` (`client::script`); `StealthScriptOptions` (`client::script`); Pluggable evasion passes (`client::providers`). Key APIs/items on this page: `client::script`, `client::providers`, `StealthScriptBundle`, `StealthScriptOptions::all()`, `Fingerprint`, `GeneratedFingerprint`, `ProfileFingerprint`, `StealthScriptOptions`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="blue">Layer 2: client</Badge> <Badge color="green">Pure Rust (zero BoringSSL)</Badge> <Badge color="green">no unsafe</Badge>
 
-`client::script` and `client::providers` assemble self-contained IIFE stealth scripts with native `Function.prototype.toString` masking and deterministic per-seed noise.
+In `v0.19.0`, `StealthScriptBundle` and `StealthScriptOptions` (`client::script`) compile directly through the single-source 34-pass `EvasionRegistry` pipeline (`client::providers`), assembling self-contained document and `WorkerGlobalScope` IIFE stealth scripts with native `Function.prototype.toString` masking and deterministic per-seed noise.
 
 ```rust
 use seleniumbase_rs_stealth::client::{StealthScriptBundle, StealthScriptOptions};
@@ -33,12 +33,15 @@ assert!(owned_js.contains("navigator"));
 
 | Signature | Behavior |
 |---|---|
-| `pub fn new(fingerprint: &Fingerprint) -> Self` | Compiles a full bundle (`StealthScriptOptions::all()`) from a core `Fingerprint`. |
-| `pub fn from_generated(generated: &GeneratedFingerprint) -> Self` | Compiles a full bundle (`StealthScriptOptions::all()`) from a `GeneratedFingerprint`. |
+| `pub fn new(fingerprint: &Fingerprint) -> Self` | Compiles a full bundle (`StealthScriptOptions::default()`) from a core `Fingerprint`. |
+| `pub fn from_fingerprint_with(fingerprint: &Fingerprint, options: &StealthScriptOptions) -> Self` | Compiles a `Fingerprint` bundle filtered by `options`. |
+| `pub fn from_generated(generated: &GeneratedFingerprint) -> Self` | Compiles a full bundle from a `GeneratedFingerprint`. |
 | `pub fn from_generated_with(generated: &GeneratedFingerprint, options: &StealthScriptOptions) -> Self` | Compiles a `GeneratedFingerprint` bundle filtered by `options`. |
 | `pub fn from_profile(profile: &ProfileFingerprint) -> Self` | Compiles a full bundle from a flat `ProfileFingerprint`. |
 | `pub fn from_profile_with(profile: &ProfileFingerprint, options: &StealthScriptOptions) -> Self` | Compiles a `ProfileFingerprint` bundle filtered by `options`. |
-| `pub fn script(&self) -> &str` | Borrows the generated self-contained JavaScript IIFE. |
+| `pub fn worker_script_for_fingerprint(fingerprint: &Fingerprint) -> String` | Renders only the `WorkerGlobalScope`-safe bootstrap script without compiling the full page script. |
+| `pub fn script(&self) -> &str` | Borrows the generated self-contained document JavaScript IIFE. |
+| `pub fn worker_script(&self) -> &str` | Borrows the `WorkerGlobalScope`-safe JavaScript bootstrap for dedicated and shared workers. |
 | `pub fn into_script(self) -> String` | Consumes the bundle and returns the owned JavaScript string. |
 | `pub fn to_script(&self) -> String` | Returns a cloned owned JavaScript string (alias for callers keeping the bundle). |
 
@@ -88,7 +91,8 @@ pub trait EvasionProvider: Send + Sync {
     fn name(&self) -> &str;
     fn priority(&self) -> i32 { 100 }
     fn applies(&self, fingerprint: &Fingerprint) -> bool { true }
-    fn script(&self, ctx: &EvasionContext) -> Option<String>;
+    fn script(&self, ctx: &EvasionContext<'_>) -> Option<String>;
+    fn worker_script(&self, _ctx: &EvasionContext<'_>) -> Option<String> { None }
 }
 ```
 
@@ -100,7 +104,7 @@ pub trait EvasionProvider: Send + Sync {
 | `EvasionContext::with_config` | `pub fn with_config(fingerprint: &'a Fingerprint, config: EvasionConfig) -> Self` |
 | `EvasionContext::escape` | `pub fn escape(value: &str) -> String` (escapes `'`, `\`, line breaks, U+2028/U+2029 for single-quoted JS literals). |
 | `EvasionContext::number` | `pub fn number(value: f64) -> String` (valid finite JS numeric formatting). |
-| `SB_PREAMBLE` | `pub const SB_PREAMBLE: &str` — puts `sb.native`, `sb.ctor`, and `sb.getter` in snippet scope. |
+| `SB_PREAMBLE` | `pub const SB_PREAMBLE: &str`, puts `sb.native`, `sb.ctor`, and `sb.getter` in snippet scope. |
 
 ### `EvasionRegistry` & factory functions
 
@@ -112,13 +116,14 @@ pub trait EvasionProvider: Send + Sync {
 | `pub fn provider_names(&self) -> Vec<String>` | Returns priority-ordered names of all registered providers. |
 | `pub fn applicable_names(&self, fingerprint: &Fingerprint) -> Vec<String>` | Returns ordered names of providers where `applies(fingerprint)` is `true`. |
 | `pub fn scripts(&self, ctx: &EvasionContext) -> Vec<(String, String)>` | Builds `(name, snippet)` pairs for applicable providers returning `Some(snippet)`. |
-| `pub fn bootstrap(&self, ctx: &EvasionContext) -> String` | Wraps ordered scripts in an isolated strict IIFE with shared `__sb` native helpers. |
+| `pub fn bootstrap(&self, ctx: &EvasionContext<'_>) -> String` | Wraps ordered scripts in an isolated strict IIFE with shared `__sb` native helpers (`bootstrap_filtered` filters by provider name). |
+| `pub fn worker_bootstrap(&self, ctx: &EvasionContext<'_>) -> String` | Assembles a `WorkerGlobalScope`-safe bootstrap from applicable providers (`worker_bootstrap_filtered` filters by name). |
 | `pub fn default_registry() -> EvasionRegistry` | Registry holding all 34 built-in providers (`builtin::all()`). |
-| `pub fn session_registry(_fingerprint: &Fingerprint) -> EvasionRegistry` | Session registry omitting `SESSION_OMITTED_PROVIDERS` (`["plugins", "connection"]`) so a real Chrome uses its native `navigator.plugins`, `mimeTypes`, `pdfViewerEnabled`, and `navigator.connection`. |
+| `pub fn session_registry() -> EvasionRegistry` | Session registry omitting `SESSION_OMITTED_PROVIDERS` (`["plugins", "connection"]`) so a real Chrome uses its native `navigator.plugins`, `mimeTypes`, `pdfViewerEnabled`, and `navigator.connection`. |
 
 ### Built-in providers (`client::providers::builtin::all()`)
 
-`pub fn all() -> Vec<Box<dyn EvasionProvider>>` returns these 34 built-in `EvasionProvider` structs in priority order:
+Organized into nine focused submodules (`runtime`, `navigator`, `layout`, `graphics`, `noise`, `connectivity`, `media_fonts`, `locale`, `dom_guards`), `pub fn all() -> Vec<Box<dyn EvasionProvider>>` returns these 34 built-in `EvasionProvider` structs in priority order (including mobile empty `PluginArray`/`MimeTypeArray` with `Symbol.iterator` and `pdfViewerEnabled = false`, `navigator.globalPrivacyControl`, secure-context presence guards, and non-Chromium Blink-only API cleanup):
 
 - **Core & protocol**: `NativeToStringProvider`, `WebdriverProvider`, `CdpMarkerProvider`, `ChromeRuntimeProvider`, `PrepareStackTraceProvider`
 - **Navigator & Client Hints**: `NavigatorPropsProvider`, `PermissionsProvider`, `PluginsProvider`, `ApiPresenceProvider`, `ClientHintsProvider`, `KeyboardLayoutProvider`

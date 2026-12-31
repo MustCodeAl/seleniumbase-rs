@@ -790,20 +790,23 @@ mod tests {
     /// instead of hanging the launch that asked for the driver.
     #[tokio::test]
     async fn a_server_that_stops_answering_ends_the_download() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let address = listener.local_addr().expect("read local socket address");
         let silent = tokio::spawn(async move {
-            let (_stream, _) = listener.accept().await.unwrap();
+            let (_stream, _) = listener.accept().await.expect("accept incoming connection");
             // Held open, never answered.
             std::future::pending::<()>().await;
         });
 
-        let client = http_client_with(None, Duration::from_millis(300)).unwrap();
+        let client = http_client_with(None, Duration::from_millis(300))
+            .expect("http client with should succeed");
         let url = format!("http://{address}/listing.json");
         let fetched = tokio::time::timeout(Duration::from_secs(10), fetch_json(&client, &url))
             .await
             .expect("the read timeout ends the request");
-        let error = fetched.unwrap_err().to_string();
+        let error = fetched.expect_err("fetched should fail").to_string();
         assert!(error.contains(&url), "{error}");
         silent.abort();
     }
@@ -814,7 +817,7 @@ mod tests {
 
     /// An archive of Chrome for Testing: the `program` in a folder of its own, as Google packs it.
     fn archive_with(program: &str) -> Vec<u8> {
-        let platform = platform_label().unwrap();
+        let platform = platform_label().expect("platform label should succeed");
         zip_of(&[(
             &format!("{program}-{platform}/{program}"),
             b"#!/bin/sh\n",
@@ -826,7 +829,7 @@ mod tests {
     fn stable_listing_with(artifact: Artifact, version: &str, url: &str) -> Value {
         json!({
             "channels": { "Stable": { "version": version, "downloads": {
-                artifact.as_str(): [{ "platform": platform_label().unwrap(), "url": url }]
+                artifact.as_str(): [{ "platform": platform_label().expect("platform label should succeed"), "url": url }]
             } } }
         })
     }
@@ -834,7 +837,7 @@ mod tests {
     #[test_log::test(tokio::test)]
     async fn an_exact_chromedriver_is_downloaded_from_the_storage_once() {
         let server = MockServer::start_async().await;
-        let platform = platform_label().unwrap();
+        let platform = platform_label().expect("platform label should succeed");
         let archive = server
             .mock_async(|when, then| {
                 when.method(GET)
@@ -848,15 +851,15 @@ mod tests {
             milestone_listing: &unused,
             storage_root: &base,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let version = DriverVersion::Exact("126.0.1.1".into());
 
         let found = install_chromedriver_from(&sources, root.path(), &version, None, None)
             .await
-            .unwrap();
+            .expect("install chromedriver from should succeed");
         let again = install_chromedriver_from(&sources, root.path(), &version, None, None)
             .await
-            .unwrap();
+            .expect("install chromedriver from should succeed");
 
         assert_eq!(
             found,
@@ -897,7 +900,7 @@ mod tests {
             milestone_listing: &unused,
             storage_root: &unused,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let found = install_chromedriver_from(
             &sources,
@@ -907,11 +910,11 @@ mod tests {
             None,
         )
         .await
-        .unwrap();
+        .expect("install chromedriver from should succeed");
 
         listing.assert_async().await;
         archive.assert_async().await;
-        let platform = platform_label().unwrap();
+        let platform = platform_label().expect("platform label should succeed");
         assert_eq!(
             found,
             root.path().join(format!(
@@ -930,7 +933,7 @@ mod tests {
                 then.status(200).json_body(json!({
                     "milestones": { "126": { "version": "126.0.6478.182", "downloads": {
                         "chromedriver": [{
-                            "platform": platform_label().unwrap(),
+                            "platform": platform_label().expect("platform label should succeed"),
                             "url": download,
                         }]
                     } } }
@@ -949,7 +952,7 @@ mod tests {
             milestone_listing: &milestones,
             storage_root: &unused,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         // A browser of major 126, and nothing downloaded yet.
         let found = install_chromedriver_from(
@@ -960,7 +963,7 @@ mod tests {
             None,
         )
         .await
-        .unwrap();
+        .expect("install chromedriver from should succeed");
 
         listing.assert_async().await;
         archive.assert_async().await;
@@ -974,7 +977,7 @@ mod tests {
     #[test_log::test(tokio::test)]
     async fn a_headless_shell_replaces_the_folder_of_the_earlier_one() {
         let server = MockServer::start_async().await;
-        let platform = platform_label().unwrap();
+        let platform = platform_label().expect("platform label should succeed");
         let archive = server
             .mock_async(|when, then| {
                 when.method(GET).path(format!(
@@ -989,10 +992,11 @@ mod tests {
             milestone_listing: &unused,
             storage_root: &base,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
         let old = root.path().join(CHROME_HEADLESS_SHELL_DIR).join("old.txt");
-        fs::create_dir_all(old.parent().unwrap()).unwrap();
-        fs::write(&old, b"an earlier download").unwrap();
+        fs::create_dir_all(old.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(&old, b"an earlier download").expect("write test file");
 
         let program = install_browser_from(
             &sources,
@@ -1002,7 +1006,7 @@ mod tests {
             None,
         )
         .await
-        .unwrap();
+        .expect("install browser from should succeed");
 
         archive.assert_async().await;
         assert_eq!(
@@ -1043,7 +1047,7 @@ mod tests {
             milestone_listing: &unused,
             storage_root: &unused,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let program = install_browser_from(
             &sources,
@@ -1053,11 +1057,14 @@ mod tests {
             None,
         )
         .await
-        .unwrap();
+        .expect("install browser from should succeed");
 
         archive.assert_async().await;
         assert!(program.starts_with(root.path().join(CHROME_FOR_TESTING_DIR)));
-        assert_eq!(program.file_name().unwrap(), "chrome");
+        assert_eq!(
+            program.file_name().expect("path should have file name"),
+            "chrome"
+        );
     }
 
     #[test_log::test(tokio::test)]
@@ -1078,7 +1085,7 @@ mod tests {
             milestone_listing: &unused,
             storage_root: &unused,
         };
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().expect("create temp directory");
 
         let error = install_chromedriver_from(
             &sources,
@@ -1088,14 +1095,17 @@ mod tests {
             None,
         )
         .await
-        .unwrap_err()
+        .expect_err("install chromedriver from should fail")
         .to_string();
 
         assert!(
             error.contains("/last-known-good.json") && error.contains("503"),
             "{error}"
         );
-        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+        assert_eq!(
+            fs::read_dir(root.path()).expect("read directory").count(),
+            0
+        );
     }
 
     fn last_known_good() -> Value {
@@ -1158,7 +1168,7 @@ mod tests {
             Artifact::Chromedriver,
             "mac-arm64",
         )
-        .unwrap();
+        .expect("channel build should succeed");
         assert_eq!(build.version, "126.0.6478.126");
         assert_eq!(build.url, "https://x.test/126/chromedriver-mac-arm64.zip");
     }
@@ -1172,13 +1182,13 @@ mod tests {
             Artifact::Chrome,
             "linux64",
         )
-        .unwrap_err();
+        .expect_err("channel build should fail");
         assert!(canary.to_string().contains("Canary"), "{canary}");
-        let empty =
-            channel_build(&listing, ReleaseChannel::Beta, Artifact::Chrome, "linux64").unwrap_err();
+        let empty = channel_build(&listing, ReleaseChannel::Beta, Artifact::Chrome, "linux64")
+            .expect_err("channel build should fail");
         assert!(empty.to_string().contains("Beta"), "{empty}");
-        let platform =
-            channel_build(&listing, ReleaseChannel::Stable, Artifact::Chrome, "win32").unwrap_err();
+        let platform = channel_build(&listing, ReleaseChannel::Stable, Artifact::Chrome, "win32")
+            .expect_err("channel build should fail");
         assert!(platform.to_string().contains("win32"), "{platform}");
         let shell = channel_build(
             &listing,
@@ -1186,7 +1196,7 @@ mod tests {
             Artifact::ChromeHeadlessShell,
             "linux64",
         )
-        .unwrap_err();
+        .expect_err("channel build should fail");
         assert!(
             shell.to_string().contains("chrome-headless-shell"),
             "{shell}"
@@ -1195,11 +1205,12 @@ mod tests {
 
     #[test]
     fn a_milestone_gives_its_newest_build() {
-        let build = milestone_build(&milestones(), 114, Artifact::Chromedriver, "linux64").unwrap();
+        let build = milestone_build(&milestones(), 114, Artifact::Chromedriver, "linux64")
+            .expect("milestone build should succeed");
         assert_eq!(build.version, "114.0.5735.90");
         assert!(
             milestone_build(&milestones(), 99, Artifact::Chromedriver, "linux64")
-                .unwrap_err()
+                .expect_err("milestone build should fail")
                 .to_string()
                 .contains("Chrome 99")
         );
@@ -1214,7 +1225,8 @@ mod tests {
 
     #[test]
     fn a_proxy_the_client_cannot_use_is_an_error_that_hides_the_password() {
-        let error = http_client(Some("http://user:hunter2@[bad")).unwrap_err();
+        let error =
+            http_client(Some("http://user:hunter2@[bad")).expect_err("http client should fail");
         assert!(!error.to_string().contains("hunter2"), "{error}");
         assert!(http_client(None).is_ok());
         assert!(http_client(Some("127.0.0.1:3128")).is_ok());
@@ -1224,15 +1236,17 @@ mod tests {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, data, mode) in entries {
             let options = SimpleFileOptions::default().unix_permissions(*mode);
-            writer.start_file(*name, options).unwrap();
-            writer.write_all(data).unwrap();
+            writer
+                .start_file(*name, options)
+                .expect("start archive entry");
+            writer.write_all(data).expect("write bytes to stream");
         }
-        writer.finish().unwrap().into_inner()
+        writer.finish().expect("finish writer").into_inner()
     }
 
     #[test]
     fn unpacking_keeps_the_executable_bit_and_finds_the_driver() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("chromedriver-1.2.3.4");
         let archive = zip_of(&[
             ("chromedriver-linux64/chromedriver", b"#!/bin/sh\n", 0o755),
@@ -1242,24 +1256,30 @@ mod tests {
                 0o644,
             ),
         ]);
-        replace_with_unpacked(&archive, &dest).unwrap();
+        replace_with_unpacked(&archive, &dest).expect("replace with unpacked should succeed");
 
-        let found = crate::base::binaries::find_executable(&dest, &CHROMEDRIVER_NAMES).unwrap();
+        let found = crate::base::binaries::find_executable(&dest, &CHROMEDRIVER_NAMES)
+            .expect("binaries::find_executable should succeed");
         assert_eq!(found, dest.join("chromedriver-linux64/chromedriver"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&found).unwrap().permissions().mode();
+            let mode = fs::metadata(&found)
+                .expect("read file metadata")
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o111, 0o111, "{mode:o}");
         }
     }
 
     #[test]
     fn a_new_unpack_replaces_the_old_folder_and_a_bad_archive_leaves_it_alone() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("cft");
-        replace_with_unpacked(&zip_of(&[("old.txt", b"old", 0o644)]), &dest).unwrap();
-        replace_with_unpacked(&zip_of(&[("new.txt", b"new", 0o644)]), &dest).unwrap();
+        replace_with_unpacked(&zip_of(&[("old.txt", b"old", 0o644)]), &dest)
+            .expect("replace with unpacked should succeed");
+        replace_with_unpacked(&zip_of(&[("new.txt", b"new", 0o644)]), &dest)
+            .expect("replace with unpacked should succeed");
         assert!(!dest.join("old.txt").exists());
         assert!(dest.join("new.txt").is_file());
         assert!(!sibling(&dest, ".partial").exists());
@@ -1271,7 +1291,7 @@ mod tests {
 
     #[test]
     fn an_entry_that_climbs_out_of_the_folder_is_not_written_outside_it() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let dest = dir.path().join("inner");
         let archive = zip_of(&[("../escaped.txt", b"x", 0o644)]);
         if let Err(error) = replace_with_unpacked(&archive, &dest) {
@@ -1282,17 +1302,17 @@ mod tests {
 
     #[test]
     fn a_driver_of_the_wanted_major_on_disk_is_found_newest_first() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for version in ["126.0.1.1", "126.0.2.2", "127.0.0.1"] {
             let folder = dir.path().join(format!("chromedriver-{version}"));
-            fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("chromedriver"), b"x").unwrap();
+            fs::create_dir_all(&folder).expect("create directory");
+            fs::write(folder.join("chromedriver"), b"x").expect("write test file");
         }
         // A folder with no driver in it is passed over.
-        fs::create_dir_all(dir.path().join("chromedriver-126.9.9.9")).unwrap();
+        fs::create_dir_all(dir.path().join("chromedriver-126.9.9.9")).expect("create directory");
 
-        let found =
-            downloaded_for_major(dir.path(), "chromedriver", 126, &CHROMEDRIVER_NAMES).unwrap();
+        let found = downloaded_for_major(dir.path(), "chromedriver", 126, &CHROMEDRIVER_NAMES)
+            .expect("downloaded for major should succeed");
         assert_eq!(
             found,
             dir.path().join("chromedriver-126.0.2.2/chromedriver")
@@ -1314,10 +1334,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_driver_that_is_already_downloaded_needs_no_network() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let folder = dir.path().join("chromedriver-126.0.1.1");
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("chromedriver"), b"x").unwrap();
+        fs::create_dir_all(&folder).expect("create directory");
+        fs::write(folder.join("chromedriver"), b"x").expect("write test file");
         let expected = folder.join("chromedriver");
 
         // None of these may reach the network: an unroutable proxy would fail.
@@ -1329,14 +1349,14 @@ mod tests {
         ] {
             let found = install_chromedriver_in(dir.path(), &version, major, dead_proxy)
                 .await
-                .unwrap();
+                .expect("install chromedriver in should succeed");
             assert_eq!(found, expected, "{version}");
         }
     }
 
     #[tokio::test]
     async fn a_browser_download_needs_a_build_to_name() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let error = install_browser_in(
             dir.path(),
             Browser::ChromeForTesting,
@@ -1344,7 +1364,7 @@ mod tests {
             None,
         )
         .await
-        .unwrap_err();
+        .expect_err("install browser in should fail");
         assert!(error.to_string().contains("browser"), "{error}");
         let error = install_browser_in(
             dir.path(),
@@ -1353,7 +1373,7 @@ mod tests {
             None,
         )
         .await
-        .unwrap_err();
+        .expect_err("install browser in should fail");
         assert!(error.to_string().contains("brave"), "{error}");
     }
 
@@ -1363,14 +1383,19 @@ mod tests {
     async fn downloads_go_through_the_proxy_with_its_credentials() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let port = listener
+            .local_addr()
+            .expect("read local socket address")
+            .port();
         let proxy = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
+            let (mut stream, _) = listener.accept().await.expect("accept incoming connection");
             let mut seen = Vec::new();
             let mut chunk = [0_u8; 1024];
             while !seen.windows(4).any(|window| window == b"\r\n\r\n") {
-                let read = stream.read(&mut chunk).await.unwrap();
+                let read = stream.read(&mut chunk).await.expect("read from stream");
                 assert!(read > 0, "the client hung up before sending a request");
                 seen.extend_from_slice(&chunk[..read]);
             }
@@ -1379,24 +1404,28 @@ mod tests {
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
-            stream.write_all(reply.as_bytes()).await.unwrap();
+            stream
+                .write_all(reply.as_bytes())
+                .await
+                .expect("write bytes to stream");
             String::from_utf8_lossy(&seen).into_owned()
         });
 
-        let client = http_client(Some(&format!("user:s3cret@127.0.0.1:{port}"))).unwrap();
+        let client = http_client(Some(&format!("user:s3cret@127.0.0.1:{port}")))
+            .expect("http client should succeed");
         let listing = fetch_json(&client, "http://listing.invalid/versions.json")
             .await
-            .unwrap();
+            .expect("fetch json should succeed");
         let build = channel_build(
             &listing,
             ReleaseChannel::Stable,
             Artifact::Chromedriver,
             "linux64",
         )
-        .unwrap();
+        .expect("channel build should succeed");
         assert_eq!(build.version, "9.9.9.9");
 
-        let request = proxy.await.unwrap();
+        let request = proxy.await.expect("proxy should succeed");
         assert!(
             request.starts_with("GET http://listing.invalid/versions.json HTTP/1.1"),
             "{request}"
@@ -1410,10 +1439,10 @@ mod tests {
 
     #[tokio::test]
     async fn keep_takes_the_newest_driver_that_is_downloaded_without_the_network() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for folder in ["chromedriver-120.0.1.1", "chromedriver-126.0.1.1"] {
-            fs::create_dir_all(dir.path().join(folder)).unwrap();
-            fs::write(dir.path().join(folder).join("chromedriver"), b"x").unwrap();
+            fs::create_dir_all(dir.path().join(folder)).expect("create directory");
+            fs::write(dir.path().join(folder).join("chromedriver"), b"x").expect("write test file");
         }
         // Whatever major the browser has, and with a proxy that would fail.
         let found = install_chromedriver_in(
@@ -1423,7 +1452,7 @@ mod tests {
             Some("127.0.0.1:1"),
         )
         .await
-        .unwrap();
+        .expect("install chromedriver in should succeed");
         assert_eq!(
             found,
             dir.path().join("chromedriver-126.0.1.1/chromedriver")
@@ -1432,7 +1461,7 @@ mod tests {
 
     #[tokio::test]
     async fn keep_downloads_only_when_no_driver_is_there() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         // With nothing downloaded the build is asked for, and the dead proxy
         // refuses: the download was tried.
         let tried = install_chromedriver_in(
@@ -1455,7 +1484,7 @@ mod tests {
                 then.status(200).json_body(json!({
                     "milestones": {
                         "134": { "version": "134.0.6998.178", "downloads": {
-                            "chromedriver": [{ "platform": platform_label().unwrap(), "url": "https://unused.invalid/134.zip" }]
+                            "chromedriver": [{ "platform": platform_label().expect("platform label should succeed"), "url": "https://unused.invalid/134.zip" }]
                         } }
                     }
                 }));
@@ -1481,7 +1510,7 @@ mod tests {
             milestone_listing: &milestone_listing,
             storage_root: &unused,
         };
-        let client = http_client(None).unwrap();
+        let client = http_client(None).expect("http client should succeed");
 
         // MatchBrowser with an unlisted/non-CfT milestone (e.g., 7 or 112) must
         // gracefully fall back to Stable instead of failing with Unsupported.
@@ -1490,7 +1519,7 @@ mod tests {
             &client,
             &DriverVersion::MatchBrowser,
             Artifact::Chromedriver,
-            platform_label().unwrap(),
+            platform_label().expect("platform label should succeed"),
             Some(7),
         )
         .await
@@ -1507,7 +1536,7 @@ mod tests {
             &client,
             &DriverVersion::Milestone(7),
             Artifact::Chromedriver,
-            platform_label().unwrap(),
+            platform_label().expect("platform label should succeed"),
             None,
         )
         .await

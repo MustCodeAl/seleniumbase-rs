@@ -128,8 +128,8 @@ pub(crate) trait MiscHost: Send + Sync + std::fmt::Debug {
 #[derive(Debug)]
 pub struct HoverAndClick<'a> {
     sb: &'a mut dyn MiscHost,
-    hover_selector: &'a str,
-    click_selector: &'a str,
+    hover_selector: Selector,
+    click_selector: Selector,
     kind: HoverClick,
     timeout: Option<Duration>,
 }
@@ -137,14 +137,14 @@ pub struct HoverAndClick<'a> {
 impl<'a> HoverAndClick<'a> {
     pub(crate) fn new(
         sb: &'a mut dyn MiscHost,
-        hover_selector: &'a str,
-        click_selector: &'a str,
+        hover_selector: impl Into<Selector>,
+        click_selector: impl Into<Selector>,
         kind: HoverClick,
     ) -> Self {
         Self {
             sb,
-            hover_selector,
-            click_selector,
+            hover_selector: hover_selector.into(),
+            click_selector: click_selector.into(),
             kind,
             timeout: None,
         }
@@ -175,13 +175,8 @@ impl<'a> IntoFuture for HoverAndClick<'a> {
                 kind,
                 timeout,
             } = self;
-            sb.run_hover_and_click(
-                Selector::from(hover_selector),
-                Selector::from(click_selector),
-                kind,
-                timeout,
-            )
-            .await
+            sb.run_hover_and_click(hover_selector, click_selector, kind, timeout)
+                .await
         })
     }
 }
@@ -198,17 +193,21 @@ impl<'a> IntoFuture for HoverAndClick<'a> {
 #[derive(Debug)]
 pub struct ClickNth<'a> {
     sb: &'a mut dyn MiscHost,
-    selector: &'a str,
+    selector: Selector,
     number: usize,
     timeout: Option<Duration>,
     scroll: bool,
 }
 
 impl<'a> ClickNth<'a> {
-    pub(crate) fn new(sb: &'a mut dyn MiscHost, selector: &'a str, number: usize) -> Self {
+    pub(crate) fn new(
+        sb: &'a mut dyn MiscHost,
+        selector: impl Into<Selector>,
+        number: usize,
+    ) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             number,
             timeout: None,
             scroll: true,
@@ -247,8 +246,7 @@ impl<'a> IntoFuture for ClickNth<'a> {
                 timeout,
                 scroll,
             } = self;
-            sb.run_click_nth(Selector::from(selector), number, timeout, scroll)
-                .await
+            sb.run_click_nth(selector, number, timeout, scroll).await
         })
     }
 }
@@ -264,7 +262,7 @@ impl<'a> IntoFuture for ClickNth<'a> {
 pub struct PressArrow<'a> {
     sb: &'a dyn MiscHost,
     arrow: Arrow,
-    selector: &'a str,
+    selector: Selector,
     times: u32,
 }
 
@@ -273,14 +271,14 @@ impl<'a> PressArrow<'a> {
         Self {
             sb,
             arrow,
-            selector: "body",
+            selector: Selector::css("body"),
             times: 1,
         }
     }
 
     /// The element that gets the key (default `body`). Python's `selector`.
-    pub fn selector(mut self, selector: &'a str) -> Self {
-        self.selector = selector;
+    pub fn selector(mut self, selector: impl Into<Selector>) -> Self {
+        self.selector = selector.into();
         self
     }
 
@@ -303,7 +301,7 @@ impl<'a> IntoFuture for PressArrow<'a> {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             self.sb
-                .run_press_arrow(self.arrow, Selector::from(self.selector), self.times)
+                .run_press_arrow(self.arrow, self.selector, self.times)
                 .await
         })
     }
@@ -369,17 +367,22 @@ impl<'a> IntoFuture for Scroll<'a> {
 #[derive(Debug)]
 pub struct DragByOffset<'a> {
     sb: &'a mut dyn MiscHost,
-    selector: &'a str,
+    selector: Selector,
     x: i64,
     y: i64,
     timeout: Option<Duration>,
 }
 
 impl<'a> DragByOffset<'a> {
-    pub(crate) fn new(sb: &'a mut dyn MiscHost, selector: &'a str, x: i64, y: i64) -> Self {
+    pub(crate) fn new(
+        sb: &'a mut dyn MiscHost,
+        selector: impl Into<Selector>,
+        x: i64,
+        y: i64,
+    ) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             x,
             y,
             timeout: None,
@@ -411,8 +414,7 @@ impl<'a> IntoFuture for DragByOffset<'a> {
                 y,
                 timeout,
             } = self;
-            sb.run_drag_by_offset(Selector::from(selector), x, y, timeout)
-                .await
+            sb.run_drag_by_offset(selector, x, y, timeout).await
         })
     }
 }
@@ -429,8 +431,8 @@ impl<'a> IntoFuture for DragByOffset<'a> {
 #[must_use = "nothing happens until the call is awaited"]
 #[derive(Debug)]
 pub struct WaitForAttribute<'a> {
-    sb: &'a mut dyn MiscHost,
-    selector: &'a str,
+    sb: &'a dyn MiscHost,
+    selector: Selector,
     attribute: &'a str,
     value: Option<&'a str>,
     timeout: Option<Duration>,
@@ -438,10 +440,14 @@ pub struct WaitForAttribute<'a> {
 }
 
 impl<'a> WaitForAttribute<'a> {
-    pub(crate) fn present(sb: &'a mut dyn MiscHost, selector: &'a str, attribute: &'a str) -> Self {
+    pub(crate) fn present(
+        sb: &'a dyn MiscHost,
+        selector: impl Into<Selector>,
+        attribute: &'a str,
+    ) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             attribute,
             value: None,
             timeout: None,
@@ -449,10 +455,14 @@ impl<'a> WaitForAttribute<'a> {
         }
     }
 
-    pub(crate) fn absent(sb: &'a mut dyn MiscHost, selector: &'a str, attribute: &'a str) -> Self {
+    pub(crate) fn absent(
+        sb: &'a dyn MiscHost,
+        selector: impl Into<Selector>,
+        attribute: &'a str,
+    ) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             attribute,
             value: None,
             timeout: None,
@@ -492,7 +502,7 @@ impl<'a> IntoFuture for WaitForAttribute<'a> {
                 timeout,
                 absent,
             } = self;
-            sb.run_wait_for_attribute(Selector::from(selector), attribute, value, timeout, absent)
+            sb.run_wait_for_attribute(selector, attribute, value, timeout, absent)
                 .await
         })
     }
@@ -508,15 +518,15 @@ impl<'a> IntoFuture for WaitForAttribute<'a> {
 #[derive(Debug)]
 pub struct WaitForElement<'a> {
     sb: &'a dyn MiscHost,
-    selector: &'a str,
+    selector: Selector,
     timeout: Option<Duration>,
 }
 
 impl<'a> WaitForElement<'a> {
-    pub(crate) fn new(sb: &'a dyn MiscHost, selector: &'a str) -> Self {
+    pub(crate) fn new(sb: &'a dyn MiscHost, selector: impl Into<Selector>) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             timeout: None,
         }
     }
@@ -544,8 +554,7 @@ impl<'a> IntoFuture for WaitForElement<'a> {
                 selector,
                 timeout,
             } = self;
-            sb.run_wait_for_element(Selector::from(selector), timeout)
-                .await
+            sb.run_wait_for_element(selector, timeout).await
         })
     }
 }
@@ -561,16 +570,16 @@ impl<'a> IntoFuture for WaitForElement<'a> {
 #[derive(Debug)]
 pub struct GetSelectOptions<'a> {
     sb: &'a mut dyn MiscHost,
-    selector: &'a str,
+    selector: Selector,
     attribute: &'a str,
     timeout: Option<Duration>,
 }
 
 impl<'a> GetSelectOptions<'a> {
-    pub(crate) fn new(sb: &'a mut dyn MiscHost, selector: &'a str) -> Self {
+    pub(crate) fn new(sb: &'a mut dyn MiscHost, selector: impl Into<Selector>) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             attribute: "text",
             timeout: None,
         }
@@ -609,7 +618,7 @@ impl<'a> IntoFuture for GetSelectOptions<'a> {
                 attribute,
                 timeout,
             } = self;
-            sb.run_get_select_options(Selector::from(selector), attribute, timeout)
+            sb.run_get_select_options(selector, attribute, timeout)
                 .await
         })
     }
@@ -635,7 +644,7 @@ enum ClickCount {
 #[derive(Debug)]
 pub struct ClickWithOffset<'a> {
     sb: &'a mut dyn MiscHost,
-    selector: &'a str,
+    selector: Selector,
     x: f64,
     y: f64,
     count: ClickCount,
@@ -643,23 +652,31 @@ pub struct ClickWithOffset<'a> {
 }
 
 impl<'a> ClickWithOffset<'a> {
-    pub(crate) fn single(sb: &'a mut dyn MiscHost, selector: &'a str, (x, y): (f64, f64)) -> Self {
+    pub(crate) fn single(
+        sb: &'a mut dyn MiscHost,
+        selector: impl Into<Selector>,
+        (x, y): (f64, f64),
+    ) -> Self {
         Self::with_count(sb, selector, (x, y), ClickCount::Single)
     }
 
-    pub(crate) fn double(sb: &'a mut dyn MiscHost, selector: &'a str, (x, y): (f64, f64)) -> Self {
+    pub(crate) fn double(
+        sb: &'a mut dyn MiscHost,
+        selector: impl Into<Selector>,
+        (x, y): (f64, f64),
+    ) -> Self {
         Self::with_count(sb, selector, (x, y), ClickCount::Double)
     }
 
     fn with_count(
         sb: &'a mut dyn MiscHost,
-        selector: &'a str,
+        selector: impl Into<Selector>,
         (x, y): (f64, f64),
         count: ClickCount,
     ) -> Self {
         Self {
             sb,
-            selector,
+            selector: selector.into(),
             x,
             y,
             count,
@@ -720,7 +737,7 @@ impl<'a> IntoFuture for ClickWithOffset<'a> {
                 options,
             } = self;
             let double = matches!(count, ClickCount::Double);
-            sb.run_click_with_offset(Selector::from(selector), (x, y), double, options)
+            sb.run_click_with_offset(selector, (x, y), double, options)
                 .await
         })
     }

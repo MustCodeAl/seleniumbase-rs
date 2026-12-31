@@ -62,11 +62,21 @@ async fn page_with_widget(presses_needed: u32, fields: u32) -> (Page, MockCtrl, 
             value(Value::Null)
         })
     });
-    (browser.default_page().await.unwrap(), mock, presses)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+        presses,
+    )
 }
 
 fn seeded() -> Behavior {
-    Behavior::builder().seed(21).build().unwrap()
+    Behavior::builder()
+        .seed(21)
+        .build()
+        .expect("build instance")
 }
 
 /// A short wait for a widget that is on its way, so that a longer wait shows.
@@ -121,7 +131,14 @@ async fn page_after_an_interstitial(widget_follows: bool) -> (Page, MockCtrl, Ar
             value(Value::Null)
         })
     });
-    (browser.default_page().await.unwrap(), mock, presses)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+        presses,
+    )
 }
 
 fn options() -> SolveOptions {
@@ -135,7 +152,7 @@ async fn a_widget_that_needs_two_presses_is_pressed_twice_and_then_reported_clea
     let solved = page
         .solve_captcha_with(&options())
         .await
-        .unwrap()
+        .expect("solve captcha with should succeed")
         .expect("a widget");
 
     assert_eq!(solved.captcha, Captcha::Turnstile);
@@ -149,7 +166,10 @@ async fn a_widget_that_never_clears_fails_with_a_typed_error_after_three_presses
     let (page, _mock, presses) = page_with_widget(u32::MAX, 1).await;
     let started = Instant::now();
 
-    let error = page.solve_captcha().await.unwrap_err();
+    let error = page
+        .solve_captcha()
+        .await
+        .expect_err("solve captcha should fail");
 
     match error.kind() {
         ErrorKind::Captcha {
@@ -170,7 +190,12 @@ async fn a_widget_that_never_clears_fails_with_a_typed_error_after_three_presses
         "took {:?}",
         started.elapsed()
     );
-    assert!(error.hint().unwrap().contains("verify_timeout"));
+    assert!(
+        error
+            .hint()
+            .expect("hint should succeed")
+            .contains("verify_timeout")
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -188,7 +213,7 @@ async fn a_second_round_presses_again_after_the_cooldown_and_reports_both_rounds
                 .cooldown(Duration::from_millis(1500)),
         )
         .await
-        .unwrap()
+        .expect("operation should complete before timeout")
         .expect("a widget");
 
     assert_eq!(solved.rounds, 2);
@@ -212,7 +237,10 @@ async fn rotations_set_on_the_options_are_carried_and_the_rounds_run_all_the_sam
         .rotate_proxy_after(1)
         .rotate_fingerprint_after(2);
 
-    let error = page.solve_captcha_with(&options).await.unwrap_err();
+    let error = page
+        .solve_captcha_with(&options)
+        .await
+        .expect_err("solve captcha with should fail");
 
     // A page has no proxy and no fingerprint to change: the rounds run, then the error.
     assert!(matches!(
@@ -231,7 +259,7 @@ async fn a_challenge_page_that_replaces_itself_is_waited_out_before_the_widget_i
     let solved = page
         .solve_captcha_with(&quick_locate())
         .await
-        .unwrap()
+        .expect("solve captcha with should succeed")
         .expect("the widget of the page that is left");
 
     assert_eq!(solved.captcha, Captcha::Turnstile);
@@ -248,7 +276,10 @@ async fn a_challenge_page_that_leaves_the_real_page_is_no_error_and_nothing_is_p
     let (page, mock, presses) = page_after_an_interstitial(false).await;
     let started = Instant::now();
 
-    let result = page.solve_captcha_with(&quick_locate()).await.unwrap();
+    let result = page
+        .solve_captcha_with(&quick_locate())
+        .await
+        .expect("solve captcha with should succeed");
 
     assert_eq!(result, None, "the page that is left shows no widget");
     assert_eq!(presses.load(Ordering::SeqCst), 0);
@@ -268,7 +299,7 @@ async fn a_widget_that_is_already_clear_is_not_pressed() {
     let solved = page
         .solve_captcha_with(&options())
         .await
-        .unwrap()
+        .expect("solve captcha with should succeed")
         .expect("a widget");
 
     assert_eq!(solved.attempts, 0);
@@ -284,7 +315,7 @@ async fn a_page_with_no_response_field_is_pressed_once_and_reported_unverified()
     let solved = page
         .solve_captcha_with(&options())
         .await
-        .unwrap()
+        .expect("solve captcha with should succeed")
         .expect("a widget");
 
     assert_eq!(solved.attempts, 1);
@@ -301,7 +332,9 @@ async fn a_page_with_no_response_field_is_pressed_once_and_reported_unverified()
 async fn the_pointer_starts_in_the_middle_of_the_viewport_and_travels_to_the_widget() {
     let (page, mock, _presses) = page_with_widget(1, 1).await;
 
-    page.solve_captcha_with(&options()).await.unwrap();
+    page.solve_captcha_with(&options())
+        .await
+        .expect("solve captcha with should succeed");
 
     let moves: Vec<Point> = mock
         .calls_to("Input.dispatchMouseEvent")
@@ -309,8 +342,8 @@ async fn the_pointer_starts_in_the_middle_of_the_viewport_and_travels_to_the_wid
         .filter(|call| call.params["type"] == "mouseMoved")
         .map(|call| {
             Point::new(
-                call.params["x"].as_f64().unwrap(),
-                call.params["y"].as_f64().unwrap(),
+                call.params["x"].as_f64().expect("JSON value should be f64"),
+                call.params["y"].as_f64().expect("JSON value should be f64"),
             )
         })
         .collect();
@@ -337,16 +370,22 @@ async fn the_press_and_the_release_are_a_moment_apart() {
     let (page, mock, _presses) = page_with_widget(1, 1).await;
 
     let started = Instant::now();
-    page.solve_captcha_with(&options()).await.unwrap();
+    page.solve_captcha_with(&options())
+        .await
+        .expect("solve captcha with should succeed");
     let calls = mock.calls_to("Input.dispatchMouseEvent");
     let kinds: Vec<&str> = calls
         .iter()
-        .map(|call| call.params["type"].as_str().unwrap())
+        .map(|call| {
+            call.params["type"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     let down = kinds
         .iter()
         .position(|kind| *kind == "mousePressed")
-        .unwrap();
+        .expect("matching element position should exist");
     assert_eq!(kinds[down + 1], "mouseReleased", "released right after");
     assert_eq!(
         kinds[down - 1],
@@ -362,18 +401,24 @@ async fn click_at_presses_near_the_aim_and_remembers_where_the_pointer_is() {
     let person = page.human(seeded());
     let aim = Point::new(640.0, 500.0);
 
-    let landed = person.click_at(aim, 12.0).await.unwrap();
+    let landed = person
+        .click_at(aim, 12.0)
+        .await
+        .expect("click at should succeed");
 
     assert!((landed.x - aim.x).abs() <= 6.0 && (landed.y - aim.y).abs() <= 6.0);
     let before = mock.calls_to("Input.dispatchMouseEvent").len();
     let second = Point::new(200.0, 150.0);
-    person.click_at(second, 12.0).await.unwrap();
+    person
+        .click_at(second, 12.0)
+        .await
+        .expect("click at should succeed");
     let calls = mock.calls_to("Input.dispatchMouseEvent");
     // The next path starts from where the last click ended, not from a corner.
     let first_move = &calls[before].params;
     let (x, y) = (
-        first_move["x"].as_f64().unwrap(),
-        first_move["y"].as_f64().unwrap(),
+        first_move["x"].as_f64().expect("JSON value should be f64"),
+        first_move["y"].as_f64().expect("JSON value should be f64"),
     );
     assert!(
         (x - landed.x).hypot(y - landed.y) < 80.0,
@@ -389,21 +434,25 @@ async fn a_drag_holds_the_button_from_the_handle_to_the_end() {
     person
         .drag(Point::new(100.0, 300.0), Point::new(420.0, 300.0), 12.0)
         .await
-        .unwrap();
+        .expect("drag should succeed");
 
     let calls = mock.calls_to("Input.dispatchMouseEvent");
     let kinds: Vec<&str> = calls
         .iter()
-        .map(|call| call.params["type"].as_str().unwrap())
+        .map(|call| {
+            call.params["type"]
+                .as_str()
+                .expect("JSON value should be a string")
+        })
         .collect();
     let down = kinds
         .iter()
         .position(|kind| *kind == "mousePressed")
-        .unwrap();
+        .expect("matching element position should exist");
     let up = kinds
         .iter()
         .position(|kind| *kind == "mouseReleased")
-        .unwrap();
+        .expect("matching element position should exist");
     assert!(down < up);
     let held = &calls[down + 1..up];
     assert!(held.len() > 5, "dragged in {} moves", held.len());

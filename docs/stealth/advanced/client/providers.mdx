@@ -5,7 +5,7 @@ sidebarTitle: "Evasion providers"
 
 <Visibility for="agents">
 
-Summary for AI exports (Evasion providers): Topics covered: Adding your own evasion; Built-in providers. Key APIs/items on this page: `EvasionProvider`, `EvasionContext`, `EvasionRegistry`, `EvasionConfig`, `session_registry`, `client::providers::SB_PREAMBLE`, `default_registry()`, `Fingerprint::is_masked`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (Evasion providers): Topics covered: Adding your own evasion; Built-in providers. Key APIs/items on this page: `EvasionProvider`, `EvasionContext`, `EvasionRegistry`, `EvasionConfig`, `session_registry`, `client::providers::SB_PREAMBLE`, `default_registry()`, `Fingerprint::is_masked`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
@@ -80,7 +80,7 @@ See [Contributing](/contributing/overview) for adding a built-in provider.
 
 ## Built-in providers
 
-`default_registry()` registers 32 providers, listed here in execution order. "Runs
+`default_registry()` registers all 34 built-in providers (organized into nine submodules and shared directly by `StealthScriptBundle`), listed here in execution order. "Runs
 when" is the provider's `applies` condition. A dimension "is on" when
 `Fingerprint::is_masked` says so: a setting that belongs to it is not `Natural`,
 or, for the dimensions without a setting of their own, the policy switches it on
@@ -136,7 +136,7 @@ the Playwright session use.
 | 130 | `tracker_block` | the policy blocks trackers | Makes `fetch`, `XMLHttpRequest` and `navigator.sendBeacon` to the tracker hosts (and their subdomains) fail like an unreachable host. Scripts, images and frames loaded by markup are not covered. |
 
 List them at runtime with `default_registry().provider_names()` (all 34, including
-the two reserved ones), `session_registry(&fp).provider_names()` (the 32 a
+the two omitted in real-Chrome sessions), `session_registry().provider_names()` (the 32 a
 browser session runs), `applicable_names(&fp)` (those that run for a fingerprint),
 or over MCP with the `list_evasion_providers` tool, which lists the session ones.
 

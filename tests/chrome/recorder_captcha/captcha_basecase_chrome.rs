@@ -110,7 +110,10 @@ async fn a_form_checkbox_beside_the_widget_is_left_alone() {
         .await
         .expect("open the fixture");
     assert_eq!(sb.solve_captcha().await.expect("solve_captcha"), None);
-    let presses = sb.execute_script("return window.__mouse;").await.unwrap();
+    let presses = sb
+        .execute_script("return window.__mouse;")
+        .await
+        .expect("execute script");
     assert_eq!(presses, Value::from(0), "something was pressed");
 
     sb.open(&site.url("/decoy"))
@@ -127,7 +130,7 @@ async fn a_form_checkbox_beside_the_widget_is_left_alone() {
              document.getElementById('terms').checked];",
         )
         .await
-        .unwrap();
+        .expect("execute script");
     assert_eq!(boxes, serde_json::json!([false, false]));
     sb.quit().await.expect("quit");
 }

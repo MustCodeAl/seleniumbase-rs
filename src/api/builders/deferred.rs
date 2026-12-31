@@ -58,6 +58,7 @@ use crate::base::selectors::Selector;
 #[cfg(doc)]
 use crate::error::ErrorKind;
 use crate::error::SeleniumBaseError;
+use std::time::Duration;
 
 pub(crate) mod sealed {
     pub trait Sealed {}
@@ -91,7 +92,7 @@ pub trait AssertTarget: sealed::Sealed + Send {
 }
 
 /// How long a deferred check waits for its element, as Python's `MINI_TIMEOUT`.
-pub(crate) const DEFERRED_WAIT_SECS: u64 = 2;
+pub(crate) const DEFERRED_WAIT: Duration = Duration::from_secs(2);
 
 impl DeferredAsserts {
     /// Checks now that `css` exists and is visible on the current page.
@@ -440,12 +441,16 @@ mod tests {
         assert!(!deferred.run_text(&mut page, "Missing", &"h1".into()).await);
         assert!(deferred.run_text(&mut page, "Other", &"h1".into()).await);
 
-        let error = deferred.report().unwrap_err().to_string();
+        let error = deferred
+            .report()
+            .expect_err("report should fail")
+            .to_string();
         assert!(error.contains("2 deferred assertion(s) failed:"), "{error}");
         assert!(error.contains("(at https://a.test/)"), "{error}");
         assert!(error.contains("(at https://b.test/)"), "{error}");
         assert!(
-            error.find("a.test").unwrap() < error.find("b.test").unwrap(),
+            error.find("a.test").expect("matching item should exist")
+                < error.find("b.test").expect("matching item should exist"),
             "failures keep the order they happened in: {error}"
         );
 
@@ -550,7 +555,10 @@ mod tests {
         let mut deferred = DeferredAsserts::default();
         deferred.record_failure(Some("https://a.test/".to_owned()), "window differs");
         deferred.record_failure(None, "no url here");
-        let error = deferred.report().unwrap_err().to_string();
+        let error = deferred
+            .report()
+            .expect_err("report should fail")
+            .to_string();
         assert!(error.contains("2 deferred assertion(s) failed:"), "{error}");
         assert!(
             error.contains("window differs (at https://a.test/)"),

@@ -67,13 +67,35 @@ impl BrowserSession {
     /// is active, or [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
     /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script execution fails or throws.
     pub async fn execute_script(&self, script: &str) -> Result<Value, SeleniumBaseError> {
+        self.execute_script_with(script, std::iter::empty()).await
+    }
+
+    /// Executes arbitrary JavaScript with positional JSON `args` exposed as
+    /// `arguments[0]`, `arguments[1]`, and so on (W3C WebDriver and Python
+    /// `execute_script(script, *args)` semantics).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::SessionNotStarted`](crate::ErrorKind::SessionNotStarted) if no session
+    /// is active, [`ErrorKind::Json`](crate::ErrorKind::Json) if arguments fail to serialize, or
+    /// [`ErrorKind::WebDriver`](crate::ErrorKind::WebDriver) /
+    /// [`ErrorKind::CdpDriver`](crate::ErrorKind::CdpDriver) if script execution fails or throws.
+    pub async fn execute_script_with(
+        &self,
+        script: &str,
+        args: impl IntoIterator<Item = Value>,
+    ) -> Result<Value, SeleniumBaseError> {
+        let args: Vec<Value> = args.into_iter().collect();
         if let Some(page) = self.external_page.get() {
-            return Box::pin(
-                self.cdp_evaluate(&page, format!("(function() {{\n{script}\n}}).call(window)")),
-            )
-            .await;
+            let expr = if args.is_empty() {
+                format!("(function() {{\n{script}\n}}).call(window)")
+            } else {
+                let encoded = serde_json::to_string(&args)?;
+                format!("(function() {{\n{script}\n}}).apply(window, {encoded})")
+            };
+            return Box::pin(self.cdp_evaluate(&page, expr)).await;
         }
-        let ret = self.webdriver()?.execute(script, Vec::new()).await?;
+        let ret = self.webdriver()?.execute(script, args).await?;
         Ok(ret.json().clone())
     }
 

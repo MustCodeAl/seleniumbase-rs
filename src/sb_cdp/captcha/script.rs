@@ -261,13 +261,15 @@ mod tests {
         for kind in Captcha::ALL {
             for tier in kind.tiers() {
                 for selector in *tier {
-                    let quoted = serde_json::to_string(selector).unwrap();
+                    let quoted = serde_json::to_string(selector).expect("serialize JSON to string");
                     assert!(script.contains(&quoted), "{kind}: {selector} is missing");
                 }
             }
         }
         for marker in MARKERS {
-            assert!(script.contains(&serde_json::to_string(marker).unwrap()));
+            assert!(
+                script.contains(&serde_json::to_string(marker).expect("serialize JSON to string"))
+            );
         }
     }
 
@@ -298,7 +300,9 @@ mod tests {
         let script = probe(false);
         for marker in INTERSTITIAL {
             assert!(MARKERS.contains(&marker), "{marker} is a challenge marker");
-            assert!(script.contains(&serde_json::to_string(marker).unwrap()));
+            assert!(
+                script.contains(&serde_json::to_string(marker).expect("serialize JSON to string"))
+            );
         }
         assert!(script.contains("interstitial: interstitial()"), "{script}");
         // A frame of the vendor is on pages that are no challenge at all, and may be hidden.

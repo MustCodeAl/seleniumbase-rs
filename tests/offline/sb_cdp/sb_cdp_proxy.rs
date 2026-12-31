@@ -65,7 +65,7 @@ fn paused(mock: &MockCtrl, id: &str) {
 
 fn proxied() -> ContextOptions {
     ContextOptions::new()
-        .proxy(Proxy::parse("alice:s3cret@proxy.test:8080").unwrap())
+        .proxy(Proxy::parse("alice:s3cret@proxy.test:8080").expect("parse value"))
         .bypass("*.internal.test")
         .bypass("localhost")
 }
@@ -74,7 +74,10 @@ fn proxied() -> ContextOptions {
 async fn a_context_proxy_is_sent_without_its_password() {
     let (browser, mock) = browser();
 
-    browser.new_context_with(proxied()).await.unwrap();
+    browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
 
     let params = &mock.calls_to("Target.createBrowserContext")[0].params;
     assert_eq!(params["proxyServer"], "proxy.test:8080");
@@ -86,7 +89,7 @@ async fn a_context_proxy_is_sent_without_its_password() {
 async fn a_plain_context_asks_for_no_proxy() {
     let (browser, mock) = browser();
 
-    browser.new_context().await.unwrap();
+    browser.new_context().await.expect("create browser context");
 
     assert_eq!(
         mock.calls_to("Target.createBrowserContext")[0].params,
@@ -97,9 +100,15 @@ async fn a_plain_context_asks_for_no_proxy() {
 #[test_log::test(tokio::test)]
 async fn a_proxied_tab_has_auth_handling_on_before_its_first_request() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
 
-    context.new_page_at("http://t.test/").await.unwrap();
+    context
+        .new_page_at("http://t.test/")
+        .await
+        .expect("new page at should succeed");
 
     let calls = mock.calls();
     let enable = calls
@@ -125,8 +134,11 @@ async fn a_proxied_tab_has_auth_handling_on_before_its_first_request() {
 #[test_log::test(tokio::test)]
 async fn the_proxys_password_prompt_is_answered_with_its_credentials() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
     challenge(&mock);
     settle().await;
@@ -140,8 +152,11 @@ async fn the_proxys_password_prompt_is_answered_with_its_credentials() {
 #[test_log::test(tokio::test)]
 async fn a_websites_password_prompt_never_gets_the_proxys_credentials() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
     website_challenge(&mock, "WEB1");
     settle().await;
@@ -167,8 +182,11 @@ async fn a_websites_password_prompt_never_gets_the_proxys_credentials() {
 #[test_log::test(tokio::test)]
 async fn a_prompt_that_does_not_say_who_asks_is_not_given_the_credentials() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
     mock.emit(
         "Fetch.authRequired",
@@ -198,8 +216,11 @@ async fn a_prompt_that_does_not_say_who_asks_is_not_given_the_credentials() {
 #[test_log::test(tokio::test)]
 async fn the_proxy_is_still_answered_after_a_website_asked_first() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
     website_challenge(&mock, "WEB1");
     challenge(&mock);
@@ -217,8 +238,11 @@ async fn the_proxy_is_still_answered_after_a_website_asked_first() {
 #[test_log::test(tokio::test)]
 async fn requests_paused_by_auth_handling_are_released() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
     paused(&mock, "R1");
     settle().await;
@@ -232,8 +256,14 @@ async fn requests_paused_by_auth_handling_are_released() {
 #[test_log::test(tokio::test)]
 async fn the_password_appears_only_in_the_answer_to_a_prompt() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    let page = context.new_page_at("http://t.test/").await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    let page = context
+        .new_page_at("http://t.test/")
+        .await
+        .expect("new page at should succeed");
     challenge(&mock);
     settle().await;
 
@@ -253,9 +283,9 @@ async fn the_password_appears_only_in_the_answer_to_a_prompt() {
 #[test_log::test(tokio::test)]
 async fn a_tab_in_an_unproxied_context_gets_no_auth_handling() {
     let (browser, mock) = browser();
-    let context = browser.new_context().await.unwrap();
+    let context = browser.new_context().await.expect("create browser context");
 
-    context.new_page().await.unwrap();
+    context.new_page().await.expect("create browser page");
     challenge(&mock);
     settle().await;
 
@@ -269,9 +299,15 @@ async fn a_tab_in_an_unproxied_context_gets_no_auth_handling() {
 #[test_log::test(tokio::test)]
 async fn an_interception_owns_the_requests_but_the_password_is_still_supplied() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    let page = context.new_page().await.unwrap();
-    let interception = page.intercept(vec![Rule::block()]).await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    let page = context.new_page().await.expect("create browser page");
+    let interception = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
 
     paused(&mock, "R2");
     challenge(&mock);
@@ -289,7 +325,7 @@ async fn an_interception_owns_the_requests_but_the_password_is_still_supplied() 
     assert_eq!(mock.calls_to("Fetch.continueWithAuth").len(), 1);
     let enables = mock.calls_to("Fetch.enable");
     assert_eq!(
-        enables.last().unwrap().params["handleAuthRequests"],
+        enables.last().expect("slice should be non-empty").params["handleAuthRequests"],
         true,
         "interception keeps auth on"
     );
@@ -299,11 +335,17 @@ async fn an_interception_owns_the_requests_but_the_password_is_still_supplied() 
 #[test_log::test(tokio::test)]
 async fn stopping_an_interception_restores_the_tabs_password_handling() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    let page = context.new_page().await.unwrap();
-    let interception = page.intercept(vec![Rule::block()]).await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    let page = context.new_page().await.expect("create browser page");
+    let interception = page
+        .intercept(vec![Rule::block()])
+        .await
+        .expect("intercept should succeed");
 
-    interception.stop().await.unwrap();
+    interception.stop().await.expect("stop session or service");
     paused(&mock, "R3");
     challenge(&mock);
     settle().await;
@@ -332,10 +374,13 @@ async fn stopping_an_interception_restores_the_tabs_password_handling() {
 #[test_log::test(tokio::test)]
 async fn disposing_a_context_forgets_its_password() {
     let (browser, mock) = browser();
-    let context = browser.new_context_with(proxied()).await.unwrap();
-    context.new_page().await.unwrap();
+    let context = browser
+        .new_context_with(proxied())
+        .await
+        .expect("new context with should succeed");
+    context.new_page().await.expect("create browser page");
 
-    context.dispose().await.unwrap();
+    context.dispose().await.expect("dispose should succeed");
     challenge(&mock);
     settle().await;
 

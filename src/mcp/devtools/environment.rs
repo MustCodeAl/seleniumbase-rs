@@ -421,7 +421,7 @@ mod tests {
             (fits["chromedriver"].clone(), fits["chrome"].clone()),
             (json!(154), json!(155))
         );
-        let problem = problem.unwrap();
+        let problem = problem.expect("problem should succeed");
         assert!(
             problem.contains("`sbrs install`") && problem.contains("`sbrs doctor`"),
             "{problem}"
@@ -463,7 +463,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_output_folder_is_fine_when_the_folder_it_would_be_made_in_is_writable() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = dir.path().join("out").join("deeper");
         let mut problems = Vec::new();
 
@@ -479,13 +479,15 @@ mod tests {
     async fn a_missing_output_folder_under_a_folder_that_cannot_be_written_is_a_problem() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555))
+            .expect("set file permissions");
         let mut problems = Vec::new();
 
         let (exists, writable, _) = check_output_dir(&dir.path().join("out"), &mut problems).await;
 
-        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         assert!(!exists);
         assert_eq!(writable, Some(false));
         assert!(
@@ -496,9 +498,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_existing_output_folder_that_is_a_file_is_not_writable() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("not-a-folder");
-        std::fs::write(&file, "x").unwrap();
+        std::fs::write(&file, "x").expect("write test file");
         let mut problems = Vec::new();
 
         let (exists, writable, _) = check_output_dir(&file, &mut problems).await;
@@ -513,7 +515,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_driver_cache_lists_what_is_in_it_and_says_when_it_is_not_there() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let cache = dir.path().join("downloaded_drivers");
 
         let missing = driver_cache(&cache).await;
@@ -522,17 +524,19 @@ mod tests {
         assert!(
             missing["path"]
                 .as_str()
-                .unwrap()
+                .expect("JSON value should be a string")
                 .ends_with("downloaded_drivers")
         );
 
-        tokio::fs::create_dir(&cache).await.unwrap();
+        tokio::fs::create_dir(&cache)
+            .await
+            .expect("create directory");
         tokio::fs::write(cache.join("geckodriver"), "")
             .await
-            .unwrap();
+            .expect("write test file");
         tokio::fs::write(cache.join("chromedriver"), "")
             .await
-            .unwrap();
+            .expect("write test file");
         let present = driver_cache(&cache).await;
         assert_eq!(present["exists"], true);
         assert_eq!(present["entries"], json!(["chromedriver", "geckodriver"]));
@@ -543,13 +547,13 @@ mod tests {
         let build = build_info();
         let on: Vec<&str> = build["features"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .filter_map(Value::as_str)
             .collect();
         let off: Vec<&str> = build["features_off"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
             .filter_map(Value::as_str)
             .collect();

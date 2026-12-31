@@ -71,7 +71,10 @@ impl Plugin for Scout {
     }
 
     async fn on_test_start(&self, _test: &TestInfo) -> PluginResult<()> {
-        self.log.lock().unwrap().push("start".to_owned());
+        self.log
+            .lock()
+            .expect("acquire mutex lock")
+            .push("start".to_owned());
         Ok(())
     }
 
@@ -87,7 +90,7 @@ impl Plugin for Scout {
         };
         self.log
             .lock()
-            .unwrap()
+            .expect("acquire mutex lock")
             .push(format!("end {outcome:?} at {at}"));
         Ok(if at.ends_with("/fail") {
             TestVerdict::Fail("scout: the page ended on /fail".to_owned())
@@ -111,7 +114,10 @@ struct Lines(Mutex<Vec<Value>>);
 
 impl Sink for Lines {
     fn record(&self, line: &Value) -> PluginResult<()> {
-        self.0.lock().unwrap().push(line.clone());
+        self.0
+            .lock()
+            .expect("acquire mutex lock")
+            .push(line.clone());
         Ok(())
     }
 }
@@ -146,7 +152,7 @@ async fn a_task_runs_on_a_real_chrome_that_is_closed_afterwards() -> Result<()> 
     .await?;
 
     assert_eq!(outcome, Outcome::Completed(json!({ "extensions": 0 })));
-    let lines = sink.0.lock().unwrap().clone();
+    let lines = sink.0.lock().expect("acquire mutex lock").clone();
     assert_eq!(lines.len(), 1, "{lines:?}");
     let id = lines[0]["browser"].as_str().expect("a browser id");
     assert!(id.starts_with("cdp:127.0.0.1:"), "{id}");
@@ -190,7 +196,7 @@ async fn the_test_hooks_see_the_real_tab_and_a_plugin_fails_a_passed_test() -> R
         "{error}"
     );
     assert_eq!(
-        log.lock().unwrap().clone(),
+        log.lock().expect("acquire mutex lock").clone(),
         [
             "start".to_owned(),
             format!("end Passed at {site}/ok"),

@@ -910,11 +910,26 @@ mod network_throttle_tests {
                 .expect("connects");
 
             for err in [
-                session.clear_browser_cache().await.unwrap_err(),
-                session.cdp_mouse_click(1.0, 2.0).await.unwrap_err(),
-                session.cdp_type_text("x").await.unwrap_err(),
-                session.set_geolocation(1.0, 2.0, 3.0).await.unwrap_err(),
-                session.set_timezone("UTC").await.unwrap_err(),
+                session
+                    .clear_browser_cache()
+                    .await
+                    .expect_err("clear browser cache should fail"),
+                session
+                    .cdp_mouse_click(1.0, 2.0)
+                    .await
+                    .expect_err("cdp mouse click should fail"),
+                session
+                    .cdp_type_text("x")
+                    .await
+                    .expect_err("cdp type text should fail"),
+                session
+                    .set_geolocation(1.0, 2.0, 3.0)
+                    .await
+                    .expect_err("set geolocation should fail"),
+                session
+                    .set_timezone("UTC")
+                    .await
+                    .expect_err("set timezone should fail"),
             ] {
                 assert!(
                     matches!(err.kind(), ErrorKind::Unsupported(msg) if msg.contains(browser_name)),

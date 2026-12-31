@@ -75,11 +75,11 @@ mod tests_highlight {
     async fn a_highlight_plays_one_animation_on_the_element_it_found() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight("#a").await.unwrap();
+        sb.highlight("#a").await.expect("highlight should succeed");
 
         let ran = driver.requests("/execute/sync");
         assert_eq!(ran.len(), 1, "one script, not one request per colour");
-        let script = ran[0].body["script"].as_str().unwrap();
+        let script = ran[0].body["script"].as_str().expect("JSON value should be a string");
         assert!(script.contains("n < 4;"), "four loops by default: {script}");
         assert!(script.contains("behavior: 'smooth'"), "it scrolls: {script}");
         assert!(!script.contains("#a"), "the selector is not in the script: {script}");
@@ -94,7 +94,7 @@ mod tests_highlight {
     async fn a_highlight_changes_nothing_on_the_element_but_its_box_shadow() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight("#a").await.unwrap();
+        sb.highlight("#a").await.expect("highlight should succeed");
 
         // Python's `highlight` draws no outline and sets no other style: it cycles
         // the box shadow and puts the element's own one back, all in one script
@@ -119,7 +119,7 @@ mod tests_highlight {
     async fn the_keywords_change_the_animation() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight("#a").loops(2).scroll(false).await.unwrap();
+        sb.highlight("#a").loops(2).scroll(false).await.expect("scroll should succeed");
         let script = &scripts(&driver)[0];
         assert!(script.contains("n < 2;"), "{script}");
         assert!(!script.contains("scrollIntoView"), "{script}");
@@ -129,8 +129,8 @@ mod tests_highlight {
     async fn the_highlights_setting_wins_over_the_loops_a_call_names() {
         let driver = page();
         let sb = watched(&driver, RunSettings::builder().highlights(7).build()).await;
-        sb.highlight("#a").loops(2).await.unwrap();
-        sb.highlight_if_visible("#a").await.unwrap();
+        sb.highlight("#a").loops(2).await.expect("loops should succeed");
+        sb.highlight_if_visible("#a").await.expect("highlight if visible should succeed");
         let ran = scripts(&driver);
         assert!(ran.iter().all(|script| script.contains("n < 7;")), "{ran:?}");
         assert_eq!(ran.len(), 2);
@@ -146,12 +146,12 @@ mod tests_highlight {
             .await
             .expect_err("the element is not there");
         assert!(matches!(error.kind(), ErrorKind::WaitTimeout(_)), "{error:?}");
-        sb.highlight_if_visible("#nope").await.unwrap();
+        sb.highlight_if_visible("#nope").await.expect("highlight if visible should succeed");
         assert!(scripts(&driver).is_empty());
 
         let hidden = hidden_page();
         let sb = watched(&hidden, RunSettings::default()).await;
-        sb.highlight_if_visible("#a").await.unwrap();
+        sb.highlight_if_visible("#a").await.expect("highlight if visible should succeed");
         assert!(scripts(&hidden).is_empty(), "a hidden element is not highlighted");
     }
 
@@ -159,12 +159,12 @@ mod tests_highlight {
     async fn highlight_elements_stops_at_the_limit() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight_elements("li").loops(1).await.unwrap();
+        sb.highlight_elements("li").loops(1).await.expect("loops should succeed");
         assert_eq!(animations(&driver).len(), 2, "all of them without a limit");
 
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight_elements("li").loops(1).limit(1).await.unwrap();
+        sb.highlight_elements("li").loops(1).limit(1).await.expect("limit should succeed");
         assert_eq!(animations(&driver).len(), 1);
     }
 
@@ -172,7 +172,7 @@ mod tests_highlight {
     async fn a_flash_paints_a_dot_and_refuses_a_colour_that_is_not_hex() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.flash("#a").await.unwrap();
+        sb.flash("#a").await.expect("flash should succeed");
         let script = &scripts(&driver)[0];
         assert!(script.contains("background:#44CC88;"), "{script}");
         assert!(script.contains("show-pointer-ani 1.00s"), "{script}");
@@ -191,7 +191,7 @@ mod tests_highlight {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
         let started = std::time::Instant::now();
-        sb.flash("#a").pause(Duration::from_millis(120)).await.unwrap();
+        sb.flash("#a").pause(Duration::from_millis(120)).await.expect("pause should succeed");
         assert!(started.elapsed() >= Duration::from_millis(120));
     }
 
@@ -199,7 +199,7 @@ mod tests_highlight {
     async fn highlight_click_highlights_with_three_loops_unless_demo_mode_does_it() {
         let driver = page();
         let mut sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight_click("#a").await.unwrap();
+        sb.highlight_click("#a").await.expect("highlight click should succeed");
         let ran = animations(&driver);
         assert_eq!(ran.len(), 1);
         assert!(ran[0].contains("n < 3;"), "{}", ran[0]);
@@ -209,7 +209,7 @@ mod tests_highlight {
         // add a second animation.
         let driver = page();
         let mut sb = watched(&driver, quick().into_builder().demo_mode(true).build()).await;
-        sb.highlight_click("#a").await.unwrap();
+        sb.highlight_click("#a").await.expect("highlight click should succeed");
         let ran = animations(&driver);
         assert_eq!(ran.len(), 1, "{ran:?}");
         assert!(ran[0].contains("n < 4;"), "{}", ran[0]);
@@ -220,7 +220,7 @@ mod tests_highlight {
     async fn highlight_type_types_after_the_highlight() {
         let driver = page();
         let mut sb = watched(&driver, RunSettings::default()).await;
-        sb.highlight_update_text("#a", "hello").loops(1).await.unwrap();
+        sb.highlight_update_text("#a", "hello").loops(1).await.expect("loops should succeed");
         assert_eq!(animations(&driver).len(), 1);
         assert!(
             driver
@@ -235,7 +235,7 @@ mod tests_highlight {
     async fn demo_mode_plays_the_animation_before_the_action() {
         let driver = page();
         let mut sb = watched(&driver, quick().into_builder().demo_mode(true).build()).await;
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         let ran = animations(&driver);
         assert_eq!(ran.len(), 1);
         assert!(ran[0].contains("n < 4;") && ran[0].contains("behavior: 'smooth'"), "{}", ran[0]);
@@ -248,7 +248,7 @@ mod tests_highlight {
         let driver = page();
         let mut sb = watched(&driver, quick().into_builder().slow_mode(true).build()).await;
         let started = std::time::Instant::now();
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         assert!(started.elapsed() >= Duration::from_millis(200), "0.08 s, scroll, 0.12 s");
         let ran = scripts(&driver);
         assert_eq!(ran.len(), 1, "{ran:?}");
@@ -259,7 +259,7 @@ mod tests_highlight {
     async fn neither_mode_adds_a_script_to_an_action() {
         let driver = page();
         let mut sb = watched(&driver, RunSettings::default()).await;
-        sb.click("#a").await.unwrap();
+        sb.click("#a").await.expect("click element");
         assert!(scripts(&driver).is_empty());
     }
 
@@ -267,9 +267,9 @@ mod tests_highlight {
     async fn activating_demo_mode_only_flips_the_setting() {
         let driver = page();
         let mut sb = watched(&driver, RunSettings::default()).await;
-        sb.activate_demo_mode().await.unwrap();
+        sb.activate_demo_mode().await.expect("activate demo mode should succeed");
         assert!(sb.run_settings().demo_mode());
-        sb.deactivate_demo_mode().await.unwrap();
+        sb.deactivate_demo_mode().await.expect("deactivate demo mode should succeed");
         assert!(!sb.run_settings().demo_mode());
         assert!(scripts(&driver).is_empty());
         assert!(driver.requests("/refresh").is_empty(), "no page reload");
@@ -279,7 +279,7 @@ mod tests_highlight {
     async fn a_passed_assertion_announces_itself_in_demo_mode() {
         let driver = page();
         let sb = watched(&driver, quick().into_builder().demo_mode(true).build()).await;
-        sb.assert_text("Hi", "#m").await.unwrap();
+        sb.assert_text("Hi", "#m").await.expect("assert text should succeed");
 
         let ran = scripts(&driver);
         let message = r#""<b>ASSERT TEXT</b>: {Hi} in CSS SELECTOR: #m""#;
@@ -307,10 +307,10 @@ mod tests_highlight {
     async fn the_other_assertions_say_what_python_says() {
         let driver = page();
         let sb = watched(&driver, quick().into_builder().demo_mode(true).build()).await;
-        sb.assert_element("#a").await.unwrap();
-        sb.assert_exact_text("Hi there", "#a").await.unwrap();
-        sb.assert_url("http://example.test/").await.unwrap();
-        sb.assert_url_contains("example").await.unwrap();
+        sb.assert_element("#a").await.expect("assert element should succeed");
+        sb.assert_exact_text("Hi there", "#a").await.expect("assert exact text should succeed");
+        sb.assert_url("http://example.test/").await.expect("assert url should succeed");
+        sb.assert_url_contains("example").await.expect("assert url contains should succeed");
         let ran = scripts(&driver).join("\n");
         for message in [
             r#""<b>ASSERT CSS SELECTOR</b>: #a""#,
@@ -319,7 +319,7 @@ mod tests_highlight {
             r#""<b>ASSERT URL CONTAINS</b>: {example}""#,
         ] {
             // The text is JSON-escaped in the script; the label is not.
-            let label = message.split("</b>").next().unwrap();
+            let label = message.split("</b>").next().expect("iterator should yield item");
             assert!(ran.contains(label), "{label} is not in {ran}");
         }
     }
@@ -328,9 +328,9 @@ mod tests_highlight {
     async fn assertions_send_nothing_extra_outside_demo_mode() {
         let driver = page();
         let sb = watched(&driver, RunSettings::default()).await;
-        sb.assert_text("Hi", "#a").await.unwrap();
-        sb.assert_element("#a").await.unwrap();
-        sb.assert_url_contains("example").await.unwrap();
+        sb.assert_text("Hi", "#a").await.expect("assert text should succeed");
+        sb.assert_element("#a").await.expect("assert element should succeed");
+        sb.assert_url_contains("example").await.expect("assert url contains should succeed");
         assert!(scripts(&driver).is_empty());
     }
 
@@ -343,7 +343,7 @@ mod tests_highlight {
         )
         .await;
         let started = std::time::Instant::now();
-        sb.post_message_and_highlight("<b>Saved</b>", "#a").await.unwrap();
+        sb.post_message_and_highlight("<b>Saved</b>", "#a").await.expect("post message and highlight should succeed");
         assert!(started.elapsed() >= Duration::from_millis(150), "{:?}", started.elapsed());
 
         let ran = scripts(&driver);

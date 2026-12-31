@@ -30,8 +30,8 @@ impl Server {
             .kill_on_drop(true)
             .spawn()
             .expect("start sbrs-mcp");
-        let stdin = child.stdin.take().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let stdin = child.stdin.take().expect("expected Some value to take");
+        let stdout = BufReader::new(child.stdout.take().expect("expected Some value to take"));
         Self {
             child,
             stdin,
@@ -40,9 +40,15 @@ impl Server {
     }
 
     async fn send(&mut self, line: &str) {
-        self.stdin.write_all(line.as_bytes()).await.unwrap();
-        self.stdin.write_all(b"\n").await.unwrap();
-        self.stdin.flush().await.unwrap();
+        self.stdin
+            .write_all(line.as_bytes())
+            .await
+            .expect("write bytes to stream");
+        self.stdin
+            .write_all(b"\n")
+            .await
+            .expect("write bytes to stream");
+        self.stdin.flush().await.expect("flush writer");
     }
 
     async fn read_line(&mut self) -> String {
@@ -50,7 +56,7 @@ impl Server {
         timeout(STEP, self.stdout.read_line(&mut line))
             .await
             .expect("the server answered in time")
-            .unwrap();
+            .expect("operation should complete before timeout");
         line
     }
 
@@ -71,7 +77,7 @@ impl Server {
         timeout(Duration::from_secs(30), self.child.wait())
             .await
             .expect("the server stopped within 30 seconds")
-            .unwrap()
+            .expect("operation should complete before timeout")
             .code()
     }
 }

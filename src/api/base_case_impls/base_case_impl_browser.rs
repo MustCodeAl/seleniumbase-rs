@@ -455,7 +455,7 @@ impl BaseCase {
 
     /// Switches the active session's network state between online and offline.
     ///
-    /// - **Pure CDP**: calls `Emulation::offline`.
+    /// - **Pure CDP**: calls [`Emulation::set_network_state`](crate::sb_cdp::Emulation::set_network_state).
     /// - **Chromium WebDriver**: sends `Network.enable` and `Network.emulateNetworkConditions`.
     /// - **Firefox BiDi**: adds/removes a `beforeRequestSent` intercept that fails requests.
     /// - **Safari / non-CDP non-BiDi drivers**: returns [`ErrorKind::Unsupported`].
@@ -469,10 +469,10 @@ impl BaseCase {
         &self,
         state: crate::api::traits::NetworkState,
     ) -> Result<(), SeleniumBaseError> {
-        let offline = matches!(state, crate::api::traits::NetworkState::Offline);
         if let Some(page) = self.session.pure_cdp_page() {
-            return page.emulation().offline(offline).await;
+            return page.emulation().set_network_state(state).await;
         }
+        let offline = matches!(state, crate::api::traits::NetworkState::Offline);
         let throttle = NetworkThrottle {
             offline,
             ..NetworkThrottle::default()

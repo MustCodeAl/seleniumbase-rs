@@ -7,48 +7,52 @@ mod basic_tests {
 
     #[test]
     fn patches_cdc_marker() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("chromedriver");
         let marker = b"window.cdc_abcdef1234567890abcdef_Array = window.Array;";
-        fs::write(&path, marker).unwrap();
+        fs::write(&path, marker).expect("write test file");
 
-        patch_chromedriver(&path).unwrap();
+        patch_chromedriver(&path).expect("patch chromedriver should succeed");
 
-        let patched = fs::read(&path).unwrap();
+        let patched = fs::read(&path).expect("read file bytes");
         let patched_str = String::from_utf8_lossy(&patched);
         assert!(!patched_str.contains("cdc_abcdef1234567890abcdef_Array"));
     }
 
     #[test]
     fn patcher_detects_markers() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("chromedriver");
         fs::write(
             &path,
             b"window.cdc_abcdef1234567890abcdef_Array = window.Array;",
         )
-        .unwrap();
+        .expect("write test file");
 
         let patcher = ChromedriverPatcher::new(&path);
-        assert!(patcher.needs_patch().unwrap());
+        assert!(patcher.needs_patch().expect("needs patch should succeed"));
 
-        patcher.patch(EnginePatch::balanced()).unwrap();
-        assert!(!patcher.needs_patch().unwrap());
+        patcher
+            .patch(EnginePatch::balanced())
+            .expect("send PATCH request");
+        assert!(!patcher.needs_patch().expect("needs patch should succeed"));
     }
 
     #[test]
     fn patcher_creates_backup_and_restores() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("chromedriver");
         let original = b"window.cdc_abcdef1234567890abcdef_Array = window.Array;";
-        fs::write(&path, original).unwrap();
+        fs::write(&path, original).expect("write test file");
 
         let patcher = ChromedriverPatcher::new(&path);
-        patcher.patch(EnginePatch::all()).unwrap();
+        patcher
+            .patch(EnginePatch::all())
+            .expect("send PATCH request");
         assert!(patcher.backup_path().exists());
 
-        patcher.restore().unwrap();
-        let restored = fs::read(&path).unwrap();
+        patcher.restore().expect("restore should succeed");
+        let restored = fs::read(&path).expect("read file bytes");
         assert_eq!(&restored[..], original);
     }
 
@@ -56,7 +60,10 @@ mod basic_tests {
     fn engine_args_include_automation_switch() {
         let args = engine_spoofing_args();
         assert!(args.contains(&"--disable-blink-features=AutomationControlled".to_owned()));
-        assert!(args.iter().any(|a| a.contains("PrivacySandboxSettings4")));
+        assert!(
+            args.iter()
+                .any(|a| a.contains("IsolateOrigins") && !a.contains("PrivacySandboxSettings4"))
+        );
     }
 }
 
@@ -66,52 +73,69 @@ mod backup_tests {
 
     fn driver_in(dir: &Path) -> PathBuf {
         let path = dir.join("chromedriver");
-        fs::write(&path, b"head __webdriver_evaluate tail").unwrap();
+        fs::write(&path, b"head __webdriver_evaluate tail").expect("write test file");
         path
     }
 
     #[test]
     fn a_second_patch_keeps_the_first_backup_so_restore_returns_the_original() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = driver_in(dir.path());
-        let original = fs::read(&path).unwrap();
+        let original = fs::read(&path).expect("read file bytes");
         let patcher = ChromedriverPatcher::new(&path);
 
-        patcher.patch(EnginePatch::balanced()).unwrap();
-        let patched = fs::read(&path).unwrap();
+        patcher
+            .patch(EnginePatch::balanced())
+            .expect("send PATCH request");
+        let patched = fs::read(&path).expect("read file bytes");
         assert_ne!(patched, original, "the patch changed nothing; test is void");
-        assert_eq!(fs::read(patcher.backup_path()).unwrap(), original);
-
-        patcher.patch(EnginePatch::balanced()).unwrap();
         assert_eq!(
-            fs::read(patcher.backup_path()).unwrap(),
+            fs::read(patcher.backup_path()).expect("read file bytes"),
+            original
+        );
+
+        patcher
+            .patch(EnginePatch::balanced())
+            .expect("send PATCH request");
+        assert_eq!(
+            fs::read(patcher.backup_path()).expect("read file bytes"),
             original,
             "the second patch replaced the backup with a patched file"
         );
 
-        patcher.restore().unwrap();
-        assert_eq!(fs::read(&path).unwrap(), original);
+        patcher.restore().expect("restore should succeed");
+        assert_eq!(fs::read(&path).expect("read file bytes"), original);
     }
 
     #[cfg(unix)]
     #[test]
     fn patching_keeps_the_executable_bit_and_leaves_no_temp_file() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = driver_in(dir.path());
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
 
         ChromedriverPatcher::new(&path)
             .patch(EnginePatch::balanced())
-            .unwrap();
+            .expect("send PATCH request");
 
         assert_eq!(
-            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            fs::metadata(&path)
+                .expect("read file metadata")
+                .permissions()
+                .mode()
+                & 0o777,
             0o755
         );
         let leftovers: Vec<_> = fs::read_dir(dir.path())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .expect("read directory")
+            .map(|e| {
+                e.expect("e should succeed")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .filter(|name| name.ends_with(".patching"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
@@ -119,12 +143,17 @@ mod backup_tests {
 
     #[test]
     fn find_system_chrome_with_lookup_reads_mocked_env() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let fake_chrome = dir.path().join("fake_chrome");
-        fs::write(&fake_chrome, b"binary").unwrap();
+        fs::write(&fake_chrome, b"binary").expect("write test file");
 
         let found = find_system_chrome_with(|name| match name {
-            "CHROME_BIN" => Some(fake_chrome.to_str().unwrap().to_owned()),
+            "CHROME_BIN" => Some(
+                fake_chrome
+                    .to_str()
+                    .expect("convert to UTF-8 string")
+                    .to_owned(),
+            ),
             _ => None,
         });
         assert_eq!(found, Some(fake_chrome));
@@ -155,7 +184,7 @@ mod advanced_patcher_tests {
             ("chrome-binary", PatchPreset::ChromeBinary),
             ("chrome_binary", PatchPreset::ChromeBinary),
         ] {
-            let parsed = raw.parse::<PatchPreset>().unwrap();
+            let parsed = raw.parse::<PatchPreset>().expect("parse value");
             assert_eq!(parsed, expected);
             assert_eq!(parsed.to_patch(), EnginePatch::from_preset(expected));
         }
@@ -184,17 +213,18 @@ mod advanced_patcher_tests {
         assert!(BinaryPatchRule::try_new(b"abc".as_slice(), b"ab".as_slice()).is_err());
         assert!(BinaryPatchRule::neutralize(b"".as_slice()).is_err());
 
-        let rule = BinaryPatchRule::try_new(b"botFlag", b"usrFlag").unwrap();
+        let rule = BinaryPatchRule::try_new(b"botFlag", b"usrFlag").expect("construct instance");
         assert_eq!(rule.needle(), b"botFlag");
         assert_eq!(rule.replacement(), b"usrFlag");
 
-        let spaces = BinaryPatchRule::neutralize(b"botMarker").unwrap();
+        let spaces = BinaryPatchRule::neutralize(b"botMarker")
+            .expect("BinaryPatchRule::neutralize should succeed");
         assert_eq!(spaces.replacement(), b"         ");
     }
 
     #[test]
     fn inspect_and_aggressive_patch_preserve_lengths_and_clear_all_markers() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let bin = dir.path().join("chromedriver");
         let payload = concat!(
             "\x7fELF",
@@ -215,10 +245,10 @@ mod advanced_patcher_tests {
         .as_bytes()
         .to_vec();
         let original_len = payload.len();
-        fs::write(&bin, &payload).unwrap();
+        fs::write(&bin, &payload).expect("write test file");
 
         let patcher = ChromedriverPatcher::new(&bin);
-        let before = patcher.inspect().unwrap();
+        let before = patcher.inspect().expect("inspect should succeed");
         assert_eq!(before.format, BinaryFormat::Elf);
         assert_eq!(before.size_bytes, original_len);
         assert!(before.needs_patch());
@@ -236,11 +266,13 @@ mod advanced_patcher_tests {
         assert_eq!(before.counts.cdp_isolation_markers, 2);
         assert_eq!(before.counts.source_urls, 1);
 
-        let spec = EnginePatch::aggressive()
-            .custom_rule(BinaryPatchRule::try_new(b"customBotToken", b"customAppToken").unwrap());
-        patcher.patch(spec).unwrap();
+        let spec = EnginePatch::aggressive().custom_rule(
+            BinaryPatchRule::try_new(b"customBotToken", b"customAppToken")
+                .expect("construct instance"),
+        );
+        patcher.patch(spec).expect("send PATCH request");
 
-        let patched_bytes = fs::read(&bin).unwrap();
+        let patched_bytes = fs::read(&bin).expect("read file bytes");
         assert_eq!(
             patched_bytes.len(),
             original_len,
@@ -254,19 +286,19 @@ mod advanced_patcher_tests {
         assert!(!patched_text.contains("playwright_evaluation_script"));
         assert!(!patched_text.contains("enable-automation"));
 
-        let after = patcher.inspect().unwrap();
+        let after = patcher.inspect().expect("inspect should succeed");
         assert_ne!(after.sha256, before.sha256);
         assert!(!after.needs_patch(), "core markers still present: {after}");
         assert!(
             !after.has_any_markers(),
             "unexpected residual markers after aggressive patch: {after}"
         );
-        assert!(patcher.verify_clean().unwrap());
+        assert!(patcher.verify_clean().expect("verify clean should succeed"));
     }
 
     #[test]
     fn chrome_binary_patcher_separates_cache_by_spec_and_patches_companions() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let cache = dir.path().join("cache");
         let app_contents = dir.path().join("Google Chrome.app").join("Contents");
         let exe = app_contents.join("MacOS").join("Google Chrome");
@@ -276,45 +308,61 @@ mod advanced_patcher_tests {
             .join("Versions")
             .join("Current")
             .join("Google Chrome Framework");
-        fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        fs::create_dir_all(framework.parent().unwrap()).unwrap();
+        fs::create_dir_all(exe.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::create_dir_all(
+            framework
+                .parent()
+                .expect("path should have parent directory"),
+        )
+        .expect("create directory");
         fs::write(
             &exe,
             b"HeadlessChrome __webdriver __selenium __fxdriver __driver enable-automation",
         )
-        .unwrap();
+        .expect("write test file");
         fs::write(
             &framework,
             b"__playwright_evaluation_script__ domAutomationController //# sourceURL=webdriver\n",
         )
-        .unwrap();
+        .expect("write test file");
 
         let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
         assert_eq!(patcher.find_companion_binary(), Some(framework.clone()));
-        assert_eq!(patcher.inspect_bundle().unwrap().len(), 2);
+        assert_eq!(
+            patcher
+                .inspect_bundle()
+                .expect("inspect bundle should succeed")
+                .len(),
+            2
+        );
 
-        let default_path = patcher.patched_path().unwrap();
+        let default_path = patcher.patched_path().expect("patched path should succeed");
         let agg = EnginePatch::aggressive();
-        let agg_path = patcher.patched_path_for(&agg).unwrap();
+        let agg_path = patcher
+            .patched_path_for(&agg)
+            .expect("patched path for should succeed");
         assert_ne!(
             default_path, agg_path,
             "distinct presets must not collide in patch cache"
         );
 
-        let bundle = patcher.patch_bundle(agg).unwrap();
+        let bundle = patcher
+            .patch_bundle(agg)
+            .expect("patch bundle should succeed");
         assert_eq!(bundle.executable, agg_path);
         assert!(bundle.executable.exists());
         let comp = bundle.companion.expect("macOS framework companion found");
         assert!(comp.exists());
         assert!(
             !BinaryMarkerReport::inspect(&comp)
-                .unwrap()
+                .expect("BinaryMarkerReport::inspect should succeed")
                 .has_any_markers()
         );
         // Source files remain untouched.
         assert!(
             BinaryMarkerReport::inspect(&framework)
-                .unwrap()
+                .expect("BinaryMarkerReport::inspect should succeed")
                 .has_any_markers()
         );
 
@@ -322,27 +370,32 @@ mod advanced_patcher_tests {
         let win_dir = dir.path().join("win");
         let win_exe = win_dir.join("chrome.exe");
         let win_dll = win_dir.join("157.0.0.1").join("chrome.dll");
-        fs::create_dir_all(win_dll.parent().unwrap()).unwrap();
-        fs::write(&win_exe, b"MZ\x90\x00HeadlessChrome").unwrap();
-        fs::write(&win_dll, b"MZ\x90\x00__playwright_evaluation_script__").unwrap();
+        fs::create_dir_all(win_dll.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(&win_exe, b"MZ\x90\x00HeadlessChrome").expect("write test file");
+        fs::write(&win_dll, b"MZ\x90\x00__playwright_evaluation_script__")
+            .expect("write test file");
         let win_patcher = ChromeBinaryPatcher::new(&win_exe).cache_dir(&cache);
         assert_eq!(win_patcher.find_companion_binary(), Some(win_dll));
     }
 
     #[test]
     fn binary_patch_rule_ascii_neutralize_nul_and_from_hex() {
-        let ascii = BinaryPatchRule::ascii("Headless", "Standard").unwrap();
+        let ascii = BinaryPatchRule::ascii("Headless", "Standard")
+            .expect("BinaryPatchRule::ascii should succeed");
         assert_eq!(ascii.needle(), b"Headless");
         assert_eq!(ascii.replacement(), b"Standard");
         assert!(BinaryPatchRule::ascii("", "").is_err());
         assert!(BinaryPatchRule::ascii("abc", "ab").is_err());
 
-        let nul = BinaryPatchRule::neutralize_nul(b"bot\x01").unwrap();
+        let nul = BinaryPatchRule::neutralize_nul(b"bot\x01")
+            .expect("BinaryPatchRule::neutralize_nul should succeed");
         assert_eq!(nul.needle(), b"bot\x01");
         assert_eq!(nul.replacement(), &[0u8, 0, 0, 0]);
         assert!(BinaryPatchRule::neutralize_nul(b"").is_err());
 
-        let hex = BinaryPatchRule::from_hex("de ad_be ef", "00 00_00 00").unwrap();
+        let hex = BinaryPatchRule::from_hex("de ad_be ef", "00 00_00 00")
+            .expect("BinaryPatchRule::from_hex should succeed");
         assert_eq!(hex.needle(), &[0xde, 0xad, 0xbe, 0xef]);
         assert_eq!(hex.replacement(), &[0x00, 0x00, 0x00, 0x00]);
         assert!(BinaryPatchRule::from_hex("", "").is_err());
@@ -353,8 +406,10 @@ mod advanced_patcher_tests {
 
     #[test]
     fn engine_patch_from_rules_and_custom_rules() {
-        let r1 = BinaryPatchRule::ascii("alpha", "ALPHA").unwrap();
-        let r2 = BinaryPatchRule::neutralize_nul(b"beta").unwrap();
+        let r1 = BinaryPatchRule::ascii("alpha", "ALPHA")
+            .expect("BinaryPatchRule::ascii should succeed");
+        let r2 = BinaryPatchRule::neutralize_nul(b"beta")
+            .expect("BinaryPatchRule::neutralize_nul should succeed");
 
         let only_custom = EnginePatch::from_rules([r1.clone(), r2.clone()]);
         assert!(!only_custom.scrub_cdc_props);
@@ -486,7 +541,7 @@ mod advanced_patcher_tests {
 
     #[test]
     fn chrome_binary_patcher_cache_key_tracks_flags_custom_rules_size_and_companion() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let cache = dir.path().join("cache");
         let app_contents = dir.path().join("Google Chrome.app").join("Contents");
         let exe = app_contents.join("MacOS").join("Google Chrome");
@@ -496,62 +551,101 @@ mod advanced_patcher_tests {
             .join("Versions")
             .join("Current")
             .join("Google Chrome Framework");
-        fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        fs::create_dir_all(framework.parent().unwrap()).unwrap();
-        fs::write(&exe, b"HeadlessChrome").unwrap();
-        fs::write(&framework, b"__webdriver").unwrap();
+        fs::create_dir_all(exe.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::create_dir_all(
+            framework
+                .parent()
+                .expect("path should have parent directory"),
+        )
+        .expect("create directory");
+        fs::write(&exe, b"HeadlessChrome").expect("write test file");
+        fs::write(&framework, b"__webdriver").expect("write test file");
 
         let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
         let base_spec = EnginePatch::chrome_binary();
-        let base_path = patcher.patched_path_for(&base_spec).unwrap();
-        assert_eq!(base_path, patcher.patched_path_for(&base_spec).unwrap());
+        let base_path = patcher
+            .patched_path_for(&base_spec)
+            .expect("patched path for should succeed");
+        assert_eq!(
+            base_path,
+            patcher
+                .patched_path_for(&base_spec)
+                .expect("patched path for should succeed")
+        );
 
         // Toggling a single flag changes the cache key.
         let mut toggled = base_spec.clone();
         toggled.neutralize_source_urls = !toggled.neutralize_source_urls;
-        assert_ne!(base_path, patcher.patched_path_for(&toggled).unwrap());
+        assert_ne!(
+            base_path,
+            patcher
+                .patched_path_for(&toggled)
+                .expect("patched path for should succeed")
+        );
 
         // Adding a custom rule changes the cache key.
-        let with_rule = base_spec
-            .clone()
-            .custom_rule(BinaryPatchRule::ascii("HeadlessChrome", "StandardChrome").unwrap());
-        assert_ne!(base_path, patcher.patched_path_for(&with_rule).unwrap());
+        let with_rule = base_spec.clone().custom_rule(
+            BinaryPatchRule::ascii("HeadlessChrome", "StandardChrome")
+                .expect("BinaryPatchRule::ascii should succeed"),
+        );
+        assert_ne!(
+            base_path,
+            patcher
+                .patched_path_for(&with_rule)
+                .expect("patched path for should succeed")
+        );
 
         // Replacing the source binary with a different size (even in the same second) changes the key.
-        fs::write(&exe, b"HeadlessChrome_v2").unwrap();
-        let after_exe_update = patcher.patched_path_for(&base_spec).unwrap();
+        fs::write(&exe, b"HeadlessChrome_v2").expect("write test file");
+        let after_exe_update = patcher
+            .patched_path_for(&base_spec)
+            .expect("patched path for should succeed");
         assert_ne!(base_path, after_exe_update);
 
         // Updating the companion framework alone also invalidates the cache key.
-        fs::write(&framework, b"__webdriver_updated").unwrap();
+        fs::write(&framework, b"__webdriver_updated").expect("write test file");
         assert_ne!(
             after_exe_update,
-            patcher.patched_path_for(&base_spec).unwrap()
+            patcher
+                .patched_path_for(&base_spec)
+                .expect("patched path for should succeed")
         );
     }
 
     #[test]
     fn chrome_binary_patcher_writes_atomically_leaves_no_temp_files_and_sets_executable() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let cache = dir.path().join("cache");
         let exe = dir.path().join("chrome");
-        fs::write(&exe, b"HeadlessChrome __webdriver").unwrap();
+        fs::write(&exe, b"HeadlessChrome __webdriver").expect("write test file");
 
         let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
-        let out = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        let out = patcher
+            .patch(EnginePatch::chrome_binary())
+            .expect("send PATCH request");
         assert!(out.exists());
 
-        let leftovers: Vec<_> = fs::read_dir(out.parent().unwrap())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with(".patching-"))
-            .collect();
+        let leftovers: Vec<_> =
+            fs::read_dir(out.parent().expect("path should have parent directory"))
+                .expect("read directory")
+                .map(|e| {
+                    e.expect("e should succeed")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .filter(|name| name.starts_with(".patching-"))
+                .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
 
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&out).unwrap().permissions().mode();
+            let mode = fs::metadata(&out)
+                .expect("read file metadata")
+                .permissions()
+                .mode();
             assert_ne!(
                 mode & 0o111,
                 0,
@@ -560,27 +654,35 @@ mod advanced_patcher_tests {
         }
 
         // Subsequent calls reuse the cached binary without modifying it.
-        let cached_bytes = fs::read(&out).unwrap();
-        let second = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        let cached_bytes = fs::read(&out).expect("read file bytes");
+        let second = patcher
+            .patch(EnginePatch::chrome_binary())
+            .expect("send PATCH request");
         assert_eq!(second, out);
-        assert_eq!(fs::read(&second).unwrap(), cached_bytes);
+        assert_eq!(fs::read(&second).expect("read file bytes"), cached_bytes);
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn chrome_binary_patcher_ad_hoc_signs_patched_macos_macho_copy() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let cache = dir.path().join("cache");
         let exe = dir.path().join("test-bin-copy");
-        fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        fs::copy(
+            std::env::current_exe().expect("read current executable path"),
+            &exe,
+        )
+        .expect("copy file");
 
         let patcher = ChromeBinaryPatcher::new(&exe).cache_dir(&cache);
-        let patched = patcher.patch(EnginePatch::chrome_binary()).unwrap();
+        let patched = patcher
+            .patch(EnginePatch::chrome_binary())
+            .expect("send PATCH request");
         let verify = std::process::Command::new("codesign")
             .args(["--verify", "--strict"])
             .arg(&patched)
             .output()
-            .unwrap();
+            .expect("run child process");
         assert!(
             verify.status.success(),
             "patched Mach-O must carry a valid ad-hoc signature: {}",
@@ -589,7 +691,7 @@ mod advanced_patcher_tests {
         let run = std::process::Command::new(&patched)
             .arg("--help")
             .output()
-            .unwrap();
+            .expect("run child process");
         assert!(
             run.status.success(),
             "ad-hoc signed patched Mach-O must execute without SIGKILL: {:?}",

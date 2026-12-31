@@ -365,7 +365,7 @@ mod tests {
         run.started_at = date(2026, 10, 22)
             .at(15, 24, 1, 0)
             .to_zoned_datetime(TimeZone::system())
-            .unwrap();
+            .expect("to zoned datetime should succeed");
         run.root = PathBuf::from("/run");
         run
     }
@@ -430,14 +430,14 @@ mod tests {
         let case = doc
             .descendants()
             .find(|n| n.attribute("name") == Some("test_logout"))
-            .unwrap();
+            .expect("matching item should exist");
 
         assert_eq!(case.attribute("classname"), Some("login.tests"));
         assert_eq!(case.attribute("time"), Some("1.250"));
         let nested = doc
             .descendants()
             .find(|n| n.attribute("name") == Some("test_add"))
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(nested.attribute("classname"), Some("cart"));
         assert!(
             xml.contains(
@@ -468,7 +468,7 @@ mod tests {
         let failure = doc
             .descendants()
             .find(|n| n.has_tag_name("failure"))
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(
             failure.attribute("message"),
             Some("element not found: #buy")
@@ -482,7 +482,7 @@ mod tests {
             .descendants()
             .find(|n| n.has_tag_name("system-out"))
             .and_then(|n| n.text())
-            .unwrap();
+            .expect("and then should succeed");
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines[0], "Last Page: https://shop.test/cart");
         assert!(lines[1].starts_with("[[ATTACHMENT|") && lines[1].ends_with("screenshot.png]]"));
@@ -511,7 +511,7 @@ mod tests {
         let failure = doc
             .descendants()
             .find(|n| n.has_tag_name("failure"))
-            .unwrap();
+            .expect("matching item should exist");
 
         assert_eq!(failure.attribute("type"), Some("failure"));
         assert_eq!(failure.text(), Some("the test panicked"));
@@ -568,11 +568,11 @@ mod tests {
         let suite = doc
             .descendants()
             .find(|n| n.has_tag_name("testsuite"))
-            .unwrap();
+            .expect("matching item should exist");
         let case = doc
             .descendants()
             .find(|n| n.has_tag_name("testcase"))
-            .unwrap();
+            .expect("matching item should exist");
 
         assert_eq!(
             suite.attribute("name"),
@@ -630,18 +630,23 @@ mod tests {
         let case = doc
             .descendants()
             .find(|n| n.has_tag_name("testcase"))
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(case.attribute("name"), Some("<script>alert(1)</script>"));
         let failure = doc
             .descendants()
             .find(|n| n.has_tag_name("failure"))
-            .unwrap();
+            .expect("matching item should exist");
         assert_eq!(
             failure.attribute("message"),
             Some("<b>\"q\" & 'a'</b>red]]>")
         );
         assert_eq!(failure.attribute("type"), Some("k\"><x"));
-        assert!(failure.text().unwrap().contains("red]]>\r\ntab\there"));
+        assert!(
+            failure
+                .text()
+                .expect("read HTTP response text")
+                .contains("red]]>\r\ntab\there")
+        );
     }
 
     #[test]
@@ -675,16 +680,21 @@ mod tests {
 
     #[test]
     fn the_written_file_replaces_the_old_one_and_leaves_nothing_behind() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let file = dir.path().join("report.xml");
-        std::fs::write(&file, "old").unwrap();
+        std::fs::write(&file, "old").expect("write test file");
 
-        write_junit_xml(&file, &three()).unwrap();
+        write_junit_xml(&file, &three()).expect("write junit xml should succeed");
 
-        let xml = std::fs::read_to_string(&file).unwrap();
+        let xml = std::fs::read_to_string(&file).expect("read file to string");
         assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites"));
         parse(&xml);
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .expect("read directory")
+                .count(),
+            1
+        );
         assert!(write_junit_xml(dir.path().join("no-such-dir").join("r.xml"), &three()).is_err());
     }
 

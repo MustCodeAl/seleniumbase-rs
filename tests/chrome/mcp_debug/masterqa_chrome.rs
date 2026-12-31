@@ -66,7 +66,8 @@ async fn watched_case(page: &str) -> BaseCase {
         .expect("connect to browser")
         .somebody_watching();
     // A box nobody answers waits for ever; the time limit ends it.
-    sb.set_time_limit(120).expect("set the limit");
+    sb.set_time_limit(std::time::Duration::from_secs(120))
+        .expect("set the limit");
     sb.open(page).await.expect("open the page");
     sb
 }

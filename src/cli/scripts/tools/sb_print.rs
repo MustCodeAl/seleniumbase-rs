@@ -55,35 +55,46 @@ mod tests {
 
     #[test]
     fn valid_text_is_returned_as_written() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("a.txt");
-        std::fs::write(&path, "héllo\nwörld\n").unwrap();
+        std::fs::write(&path, "héllo\nwörld\n").expect("write test file");
 
         assert_eq!(
-            print_file(path.to_str().unwrap()).unwrap(),
+            print_file(path.to_str().expect("convert to UTF-8 string"))
+                .expect("print file should succeed"),
             "héllo\nwörld\n"
         );
     }
 
     #[test]
     fn a_path_a_str_and_a_string_name_the_same_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let path = dir.path().join("a.txt");
-        std::fs::write(&path, "same\n").unwrap();
-        let text = path.to_str().unwrap().to_owned();
+        std::fs::write(&path, "same\n").expect("write test file");
+        let text = path.to_str().expect("convert to UTF-8 string").to_owned();
 
-        assert_eq!(print_file(&path).unwrap(), "same\n");
-        assert_eq!(print_file(text.as_str()).unwrap(), "same\n");
-        assert_eq!(print_file(text).unwrap(), "same\n");
+        assert_eq!(
+            print_file(&path).expect("print file should succeed"),
+            "same\n"
+        );
+        assert_eq!(
+            print_file(text.as_str()).expect("print file should succeed"),
+            "same\n"
+        );
+        assert_eq!(
+            print_file(text).expect("print file should succeed"),
+            "same\n"
+        );
     }
 
     #[test]
 
     fn a_missing_file_is_a_not_found_error() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = dir.path().join("missing.txt");
 
-        let error = print_file(missing.to_str().unwrap()).unwrap_err();
+        let error = print_file(missing.to_str().expect("convert to UTF-8 string"))
+            .expect_err("print file should fail");
 
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }

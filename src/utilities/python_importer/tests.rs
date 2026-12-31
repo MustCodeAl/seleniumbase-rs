@@ -145,7 +145,7 @@ fn a_file_the_lexer_cannot_read_is_one_error_and_a_valid_shell() {
     );
     assert!(!result.is_complete());
     assert_has(&result, &["TODO(source line 1): could not read the file"]);
-    syn::parse_file(&result.rust).unwrap();
+    syn::parse_file(&result.rust).expect("syn::parse_file should succeed");
 }
 
 /// The example of `docs/python-migration.md`.
@@ -318,7 +318,7 @@ fn gap1_waits_and_asserts_with_defaults_are_filled_in() {
             "let text_visible = sb.is_text_visible(\"gone\", \"html\").await?;",
             "sb.assert_false(text_visible)?;",
             "sb.assert_elements(&[\"h1\", \"h2\"]).await?;",
-            "sb.sleep(1.0).await;",
+            "sb.sleep(std::time::Duration::from_secs_f64(1.0)).await;",
         ],
     );
 }
@@ -650,7 +650,9 @@ fn a_sleep_becomes_a_float_literal_that_compiles() {
     assert!(result.is_complete(), "{:?}", result.diagnostics);
     for seconds in ["1.0", "0.5", "2.0"] {
         assert!(
-            result.rust.contains(&format!("sb.sleep({seconds}).await;")),
+            result.rust.contains(&format!(
+                "sb.sleep(std::time::Duration::from_secs_f64({seconds})).await;"
+            )),
             "{seconds}: {}",
             result.rust
         );
@@ -772,7 +774,7 @@ fn keyword_arguments_are_matched_with_python_parameters() {
     for line in [
         "sb.assert_text(\"Welcome\", \"h1\").await?;",
         "sb.assert_exact_text(\"Hi\", \"h2\").await?;",
-        "sb.wait_for_text(\"Done\", \"#status\", 3).await?;",
+        "sb.wait_for_text(\"Done\", \"#status\", std::time::Duration::from_secs(3)).await?;",
         "sb.type_text(\"#user\", \"alice\").await?;",
     ] {
         assert!(result.rust.contains(line), "{line}\n{}", result.rust);
@@ -794,11 +796,11 @@ fn the_waits_and_deferred_checks_are_imported() {
     );
     assert!(result.is_complete(), "{:?}", result.diagnostics);
     for line in [
-        "sb.wait_for_text(\"Ready\", \"#s\", 10).await?;",
-        "sb.wait_for_text(\"Ready\", \"html\", 10).await?;",
-        "sb.wait_for_exact_text(\"Ready\", \"#s\", 4).await?;",
-        "sb.wait_for_element_visible(\"#w\", 7).await?;",
-        "sb.wait_for_element_present(\"#p\", 10).await?;",
+        "sb.wait_for_text(\"Ready\", \"#s\", std::time::Duration::from_secs(10)).await?;",
+        "sb.wait_for_text(\"Ready\", \"html\", std::time::Duration::from_secs(10)).await?;",
+        "sb.wait_for_exact_text(\"Ready\", \"#s\", std::time::Duration::from_secs(4)).await?;",
+        "sb.wait_for_element_visible(\"#w\", std::time::Duration::from_secs(7)).await?;",
+        "sb.wait_for_element_present(\"#p\", std::time::Duration::from_secs(10)).await?;",
         "sb.deferred_assert_element(\"#h\").await?;",
         "sb.deferred_assert_exact_text(\"Ok\", \"#r\").await?;",
         "sb.process_deferred_asserts().await?;",
@@ -897,7 +899,7 @@ fn locator_is_converted_to_find_element() {
         result.rust
     );
     assert!(!result.rust.contains("sb.locator("), "{}", result.rust);
-    syn::parse_file(&result.rust).unwrap();
+    syn::parse_file(&result.rust).expect("syn::parse_file should succeed");
 }
 
 /// `tests/golden/import_python`: the Python examples and what the importer
@@ -911,8 +913,8 @@ fn locator_is_converted_to_find_element() {
 fn the_goldens_are_what_the_converter_writes() {
     use super::{ImportOptions, PythonSource, import_python};
     let mut sources: Vec<std::path::PathBuf> = std::fs::read_dir(golden_dir())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
+        .expect("read directory")
+        .map(|entry| entry.expect("entry should succeed").path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "py"))
         .collect();
     sources.sort();
@@ -924,8 +926,12 @@ fn the_goldens_are_what_the_converter_writes() {
     let update = std::env::var_os("SB_UPDATE_GOLDENS").is_some();
     let mut problems = Vec::new();
     for path in sources {
-        let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let source = std::fs::read_to_string(&path).unwrap();
+        let stem = path
+            .file_stem()
+            .expect("path should have file stem")
+            .to_string_lossy()
+            .into_owned();
+        let source = std::fs::read_to_string(&path).expect("read file to string");
         let result = import_python(
             &source,
             &ImportOptions {
@@ -943,7 +949,7 @@ fn the_goldens_are_what_the_converter_writes() {
         syn::parse_file(&result.rust).unwrap_or_else(|error| panic!("{stem}: {error}"));
         let golden = path.with_extension("rs.golden");
         if update {
-            std::fs::write(&golden, &result.rust).unwrap();
+            std::fs::write(&golden, &result.rust).expect("write test file");
         } else if std::fs::read_to_string(&golden).ok().as_deref() != Some(result.rust.as_str()) {
             problems.push(format!(
                 "{stem}: {} is not what the converter writes",
@@ -1000,14 +1006,17 @@ fn the_upstream_examples_convert_when_they_are_at_hand() {
     let out = std::env::var_os("SBRS_CONVERT_OUT").map(std::path::PathBuf::from);
     for name in UPSTREAM_EXAMPLES {
         // The upstream folder has `cdp_mode/` below it; the golden folder is flat.
-        let flat =
-            std::path::Path::new(&root).join(std::path::Path::new(name).file_name().unwrap());
+        let flat = std::path::Path::new(&root).join(
+            std::path::Path::new(name)
+                .file_name()
+                .expect("path should have file name"),
+        );
         let nested = std::path::Path::new(&root).join(name);
         let path = if nested.exists() { nested } else { flat };
-        let source = std::fs::read_to_string(&path).unwrap();
+        let source = std::fs::read_to_string(&path).expect("read file to string");
         let stem = std::path::Path::new(name)
             .file_stem()
-            .unwrap()
+            .expect("path should have file stem")
             .to_string_lossy();
         let result = import_python(
             &source,
@@ -1032,8 +1041,8 @@ fn the_upstream_examples_convert_when_they_are_at_hand() {
             println!("    line {}: {}", diagnostic.line, diagnostic.message);
         }
         if let Some(out) = &out {
-            std::fs::create_dir_all(out).unwrap();
-            std::fs::write(out.join(format!("{stem}.rs")), &result.rust).unwrap();
+            std::fs::create_dir_all(out).expect("create directory");
+            std::fs::write(out.join(format!("{stem}.rs")), &result.rust).expect("write test file");
         }
     }
 }

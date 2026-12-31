@@ -88,14 +88,14 @@ fn the_name_of_an_element_found_from_another_is_not_a_selector_of_the_failure() 
 
 #[test]
 fn a_source_is_found_under_the_first_root_that_has_the_file() {
-    let first = tempfile::tempdir().unwrap();
-    let second = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(second.path().join("tests")).unwrap();
+    let first = tempfile::tempdir().expect("create temp directory");
+    let second = tempfile::tempdir().expect("create temp directory");
+    std::fs::create_dir_all(second.path().join("tests")).expect("create directory");
     std::fs::write(
         second.path().join("tests/login.rs"),
         "fn a() {}\n\tlet b;\n",
     )
-    .unwrap();
+    .expect("write test file");
 
     let roots = [first.path().to_path_buf(), second.path().to_path_buf()];
     let source = Source::find_in("tests/login.rs", &roots).expect("found in the second root");
@@ -109,11 +109,12 @@ fn a_source_is_found_under_the_first_root_that_has_the_file() {
 
 #[test]
 fn an_absolute_path_needs_no_root() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("x.rs");
-    std::fs::write(&file, "fn x() {}\n").unwrap();
+    std::fs::write(&file, "fn x() {}\n").expect("write test file");
 
-    let source = Source::find_in(file.to_str().unwrap(), &[]).expect("read as given");
+    let source = Source::find_in(file.to_str().expect("convert to UTF-8 string"), &[])
+        .expect("read as given");
 
     assert_eq!(source.line(1), Some("fn x() {}"));
 }
@@ -432,10 +433,10 @@ fn a_word_that_only_starts_like_a_keyword_or_number_is_plain() {
 // ---- the block the banner holds ----
 
 fn on_disk(lines: &[&str]) -> (tempfile::TempDir, String) {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let file = dir.path().join("login.rs");
-    std::fs::write(&file, lines.join("\n")).unwrap();
-    let path = file.to_str().unwrap().to_owned();
+    std::fs::write(&file, lines.join("\n")).expect("write test file");
+    let path = file.to_str().expect("convert to UTF-8 string").to_owned();
     (dir, path)
 }
 

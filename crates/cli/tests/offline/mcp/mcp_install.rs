@@ -36,10 +36,10 @@ struct Machine {
 
 impl Machine {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(dir.path()).unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
+        let root = fs::canonicalize(dir.path()).expect("canonicalize path");
         for folder in ["home", "work", "bin"] {
-            fs::create_dir_all(root.join(folder)).unwrap();
+            fs::create_dir_all(root.join(folder)).expect("create directory");
         }
         Self { _dir: dir, root }
     }
@@ -99,9 +99,9 @@ fn text(bytes: &[u8]) -> String {
 /// The path `install` registers: the running binary, resolved.
 fn registered_exe() -> String {
     fs::canonicalize(env!("CARGO_BIN_EXE_sbrs-mcp"))
-        .unwrap()
+        .expect("canonicalize path")
         .to_str()
-        .unwrap()
+        .expect("convert to UTF-8 string")
         .to_owned()
 }
 
@@ -115,12 +115,12 @@ fn install_registers_the_homebrew_link_and_not_the_cellar_path_an_upgrade_delete
     let machine = Machine::new();
     let cellar = machine.root.join("brew/Cellar/sbrs/0.8.5/bin");
     let bin = machine.root.join("brew/bin");
-    fs::create_dir_all(&cellar).unwrap();
-    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&cellar).expect("create directory");
+    fs::create_dir_all(&bin).expect("create directory");
     let program = cellar.join("sbrs-mcp");
-    fs::copy(env!("CARGO_BIN_EXE_sbrs-mcp"), &program).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_sbrs-mcp"), &program).expect("copy file");
     let link = bin.join("sbrs-mcp");
-    std::os::unix::fs::symlink(&program, &link).unwrap();
+    std::os::unix::fs::symlink(&program, &link).expect("fs::symlink should succeed");
 
     let output = machine
         .command_of(&link, &["install", "--print", "cursor"])
@@ -129,11 +129,11 @@ fn install_registers_the_homebrew_link_and_not_the_cellar_path_an_upgrade_delete
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
     let stdout = text(&output.stdout);
     assert!(
-        stdout.contains(link.to_str().unwrap()),
+        stdout.contains(link.to_str().expect("convert to UTF-8 string")),
         "the link is registered: {stdout}"
     );
     assert!(
-        !stdout.contains(program.to_str().unwrap()),
+        !stdout.contains(program.to_str().expect("convert to UTF-8 string")),
         "the Cellar path an upgrade deletes is not: {stdout}"
     );
 }
@@ -181,7 +181,9 @@ fn install_print_shows_what_would_be_written_and_writes_nothing() {
     );
     assert!(stdout.contains("SB_MCP_OUTPUT_DIR"), "{stdout}");
     assert_eq!(
-        fs::read_dir(machine.home()).unwrap().count(),
+        fs::read_dir(machine.home())
+            .expect("read directory")
+            .count(),
         0,
         "the home folder is untouched"
     );
@@ -199,7 +201,7 @@ fn install_print_with_a_server_a_name_and_an_output_folder() {
         "--name",
         "browser",
         "--output-dir",
-        out.to_str().unwrap(),
+        out.to_str().expect("convert to UTF-8 string"),
         "zed",
     ]);
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
@@ -295,8 +297,8 @@ fn with_no_command_the_server_still_serves() {
         .stderr(Stdio::null())
         .spawn()
         .expect("start sbrs-mcp");
-    let mut stdin = child.stdin.take().unwrap();
-    let stdout = child.stdout.take().unwrap();
+    let mut stdin = child.stdin.take().expect("expected Some value to take");
+    let stdout = child.stdout.take().expect("expected Some value to take");
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
@@ -307,8 +309,8 @@ fn with_no_command_the_server_still_serves() {
         stdin,
         r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"protocolVersion":"2025-06-18","capabilities":{{}},"clientInfo":{{"name":"test","version":"0"}}}}}}"#
     )
-    .unwrap();
-    stdin.flush().unwrap();
+    .expect("write formatted output");
+    stdin.flush().expect("flush writer");
     let reply = receiver.recv_timeout(Duration::from_secs(60));
     drop(stdin);
     let waited = child.wait();
@@ -316,7 +318,7 @@ fn with_no_command_the_server_still_serves() {
     assert!(reply.contains("\"protocolVersion\""), "{reply}");
     assert!(reply.contains("\"id\":1"), "{reply}");
     assert!(
-        waited.unwrap().success(),
+        waited.expect("waited should succeed").success(),
         "the server ends when its client goes"
     );
 }
@@ -332,14 +334,15 @@ mod on_a_temporary_home {
     }
 
     fn read_json(path: &Path) -> Value {
-        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+        serde_json::from_str(&fs::read_to_string(path).expect("read file to string"))
+            .expect("parse JSON string")
     }
 
     #[test]
     fn install_registers_the_absolute_path_and_uninstall_removes_it() {
         let machine = Machine::new();
         let out = machine.output_dir();
-        let out = out.to_str().unwrap();
+        let out = out.to_str().expect("convert to UTF-8 string");
         let output = machine.run(&["install", "--output-dir", out, "cursor"]);
         assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
         let config = read_json(&cursor_config(&machine));
@@ -384,7 +387,7 @@ mod on_a_temporary_home {
     fn a_different_entry_is_exit_2_until_force() {
         let machine = Machine::new();
         let out = machine.output_dir();
-        let out = out.to_str().unwrap();
+        let out = out.to_str().expect("convert to UTF-8 string");
         assert_eq!(
             machine
                 .run(&["install", "--output-dir", out, "--server", "cdp", "cursor"])
@@ -392,10 +395,13 @@ mod on_a_temporary_home {
                 .code(),
             Some(0)
         );
-        let before = fs::read_to_string(cursor_config(&machine)).unwrap();
+        let before = fs::read_to_string(cursor_config(&machine)).expect("read file to string");
         let output = machine.run(&["install", "--output-dir", out, "--server", "sb", "cursor"]);
         assert_eq!(output.status.code(), Some(2), "{}", text(&output.stderr));
-        assert_eq!(fs::read_to_string(cursor_config(&machine)).unwrap(), before);
+        assert_eq!(
+            fs::read_to_string(cursor_config(&machine)).expect("read file to string"),
+            before
+        );
         let output = machine.run(&[
             "install",
             "--output-dir",
@@ -421,7 +427,7 @@ mod on_a_temporary_home {
             "--scope",
             "project",
             "--output-dir",
-            out.to_str().unwrap(),
+            out.to_str().expect("convert to UTF-8 string"),
             "cursor",
         ]);
         assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
@@ -440,14 +446,22 @@ mod on_a_temporary_home {
     fn a_commented_file_is_exit_2_and_untouched() {
         let machine = Machine::new();
         let zed = machine.home().join(".config").join("zed");
-        fs::create_dir_all(&zed).unwrap();
+        fs::create_dir_all(&zed).expect("create directory");
         let file = zed.join("settings.json");
         let original = "// my settings\n{\n  \"theme\": \"One Dark\"\n}\n";
-        fs::write(&file, original).unwrap();
+        fs::write(&file, original).expect("write test file");
         let out = machine.output_dir();
-        let output = machine.run(&["install", "--output-dir", out.to_str().unwrap(), "zed"]);
+        let output = machine.run(&[
+            "install",
+            "--output-dir",
+            out.to_str().expect("convert to UTF-8 string"),
+            "zed",
+        ]);
         assert_eq!(output.status.code(), Some(2), "{}", text(&output.stderr));
-        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        assert_eq!(
+            fs::read_to_string(&file).expect("read file to string"),
+            original
+        );
         assert!(text(&output.stdout).contains("\"context_servers\""));
     }
 
@@ -456,13 +470,18 @@ mod on_a_temporary_home {
     /// stale config.
     fn stale_cursor_config(machine: &Machine) -> String {
         let out = machine.output_dir();
-        let output = machine.run(&["install", "--output-dir", out.to_str().unwrap(), "cursor"]);
+        let output = machine.run(&[
+            "install",
+            "--output-dir",
+            out.to_str().expect("convert to UTF-8 string"),
+            "cursor",
+        ]);
         assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
         let file = cursor_config(machine);
         let stale = fs::read_to_string(&file)
-            .unwrap()
+            .expect("read file to string")
             .replace(&registered_exe(), "/gone/sbrs-mcp");
-        fs::write(&file, &stale).unwrap();
+        fs::write(&file, &stale).expect("write test file");
         stale
     }
 
@@ -477,7 +496,11 @@ mod on_a_temporary_home {
         let stdout = text(&dry.stdout);
         assert!(stdout.contains("would be fixed"), "{stdout}");
         assert!(stdout.contains("/gone/sbrs-mcp"), "{stdout}");
-        assert_eq!(fs::read_to_string(&file).unwrap(), stale, "nothing written");
+        assert_eq!(
+            fs::read_to_string(&file).expect("read file to string"),
+            stale,
+            "nothing written"
+        );
 
         let fixed = machine.run(&["repair"]);
         assert_eq!(fixed.status.code(), Some(0), "{}", text(&fixed.stderr));
@@ -495,7 +518,10 @@ mod on_a_temporary_home {
             "the arguments stay"
         );
         let backup = file.with_file_name("mcp.json.bak-mcp-install");
-        assert_eq!(fs::read_to_string(backup).unwrap(), stale);
+        assert_eq!(
+            fs::read_to_string(backup).expect("read file to string"),
+            stale
+        );
 
         let again = machine.run(&["repair"]);
         assert_eq!(again.status.code(), Some(0), "{}", text(&again.stderr));
@@ -510,8 +536,9 @@ mod on_a_temporary_home {
     fn repair_does_not_rewrite_a_config_it_cannot_parse() {
         let machine = Machine::new();
         let file = cursor_config(&machine);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, "{ \"mcpServers\": { not json").unwrap();
+        fs::create_dir_all(file.parent().expect("path should have parent directory"))
+            .expect("create directory");
+        fs::write(&file, "{ \"mcpServers\": { not json").expect("write test file");
 
         let output = machine.run(&["repair"]);
 
@@ -522,7 +549,7 @@ mod on_a_temporary_home {
             text(&output.stdout)
         );
         assert_eq!(
-            fs::read_to_string(&file).unwrap(),
+            fs::read_to_string(&file).expect("read file to string"),
             "{ \"mcpServers\": { not json"
         );
         assert!(!file.with_file_name("mcp.json.bak-mcp-install").exists());
@@ -554,7 +581,11 @@ mod on_a_temporary_home {
             stdout.contains("https://github.com/MustCodeAl/seleniumbase-rs/releases"),
             "a binary in a build folder is neither brew's nor cargo's: {stdout}"
         );
-        assert_eq!(fs::read_to_string(&file).unwrap(), stale, "nothing written");
+        assert_eq!(
+            fs::read_to_string(&file).expect("read file to string"),
+            stale,
+            "nothing written"
+        );
 
         // `update` is the same command.
         let output = machine.run(&["update"]);
@@ -613,8 +644,9 @@ mod on_a_temporary_home {
                 log.display()
             ),
         )
-        .unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        .expect("write test file");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            .expect("set file permissions");
         let warmed = (0..128)
             .find_map(|_| {
                 match std::process::Command::new(&path)
@@ -652,7 +684,7 @@ mod on_a_temporary_home {
         let output = machine.run(&[
             "install",
             "--output-dir",
-            out.to_str().unwrap(),
+            out.to_str().expect("convert to UTF-8 string"),
             "claude-code",
         ]);
         assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
@@ -666,7 +698,7 @@ mod on_a_temporary_home {
             calls[1][..5],
             ["mcp", "add-json", "--scope", "user", "seleniumbase-dev"]
         );
-        let json: Value = serde_json::from_str(&calls[0][5]).unwrap();
+        let json: Value = serde_json::from_str(&calls[0][5]).expect("parse JSON string");
         assert_eq!(json["command"], registered_exe());
         assert!(
             !machine.home().join(".claude.json").exists(),
@@ -702,7 +734,7 @@ mod on_a_temporary_home {
         let output = machine.run(&[
             "install",
             "--output-dir",
-            out.to_str().unwrap(),
+            out.to_str().expect("convert to UTF-8 string"),
             "--only",
             "browser",
             "codex",
@@ -714,7 +746,10 @@ mod on_a_temporary_home {
         assert_eq!(calls[0][3], "--env");
         assert_eq!(
             calls[0][4],
-            format!("SB_MCP_OUTPUT_DIR={}", out.to_str().unwrap())
+            format!(
+                "SB_MCP_OUTPUT_DIR={}",
+                out.to_str().expect("convert to UTF-8 string")
+            )
         );
         assert_eq!(
             calls[0][5..],
@@ -732,9 +767,15 @@ mod on_a_temporary_home {
     fn codex_without_a_program_is_edited_through_config_toml() {
         let machine = Machine::new();
         let out = machine.output_dir();
-        let output = machine.run(&["install", "--output-dir", out.to_str().unwrap(), "codex"]);
+        let output = machine.run(&[
+            "install",
+            "--output-dir",
+            out.to_str().expect("convert to UTF-8 string"),
+            "codex",
+        ]);
         assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
-        let config = fs::read_to_string(machine.home().join(".codex").join("config.toml")).unwrap();
+        let config = fs::read_to_string(machine.home().join(".codex").join("config.toml"))
+            .expect("read file to string");
         assert!(config.contains("[mcp_servers.seleniumbase]"), "{config}");
         assert!(
             config.contains("[mcp_servers.seleniumbase-dev]"),
@@ -751,7 +792,7 @@ mod on_a_temporary_home {
         let machine = Machine::new();
         let _claude = fake(&machine, "claude", "");
         let out = machine.output_dir();
-        let out_str = out.to_str().unwrap();
+        let out_str = out.to_str().expect("convert to UTF-8 string");
 
         let all_clients = [
             "antigravity",
@@ -850,14 +891,16 @@ mod on_a_temporary_home {
                 .code(),
             Some(0)
         );
-        let hermes = fs::read_to_string(machine.home().join(".hermes/config.yaml")).unwrap();
+        let hermes = fs::read_to_string(machine.home().join(".hermes/config.yaml"))
+            .expect("read file to string");
         assert!(
             hermes.contains("mcp_servers:\n  seleniumbase:\n"),
             "{hermes}"
         );
         let openclaw = read_json(&machine.home().join(".openclaw/openclaw.json"));
         assert!(openclaw["mcp"]["servers"]["seleniumbase"].is_object());
-        let vibe = fs::read_to_string(machine.home().join(".vibe/config.toml")).unwrap();
+        let vibe = fs::read_to_string(machine.home().join(".vibe/config.toml"))
+            .expect("read file to string");
         assert!(vibe.contains("[[mcp_servers]]"), "{vibe}");
         let copilot = read_json(&machine.home().join(".copilot/mcp-config.json"));
         assert_eq!(copilot["mcpServers"]["seleniumbase"]["type"], "local");

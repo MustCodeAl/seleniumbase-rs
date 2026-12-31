@@ -98,11 +98,12 @@ anstream.workspace = true
 anstyle = "1.0.15"
 
 [features]
-# The prebuilt binaries and `cargo install` carry PDF text extraction, the MCP
-# server and the built-in browser plugins (`--plugin NAME`, `sbrs plugin list`), as
-# the release workflow builds them. The terminal UI, the desktop dialogs and the
-# results database stay opt-in, as in the library.
-default = ["pdf", "mcp-server", "mcp-client", "plugins-builtin"]
+# Default CLI installs stay lean (`sbrs`, `sbrs-mcp`, and `sbrs-dev` without
+# pulling PDF parsing or all built-in browser plugins). Opt in with
+# `--features pdf`, `--features plugins-builtin` (or individual `plugin-*`
+# features), `tui`, `gui`, or `turso`. Release CI archives explicitly pass
+# `--features mcp-server,pdf,plugins-builtin`.
+default = ["mcp-server", "mcp-client"]
 # The plugin API and its hooks, with no plugin of its own: a build with this and no
 # `plugin-*` feature accepts no name, and says which features add one.
 plugins = ["seleniumbase-rs/plugins"]
@@ -117,6 +118,7 @@ plugin-crawler = ["plugins", "seleniumbase-rs/plugin-crawler"]
 plugin-browser = ["plugins", "seleniumbase-rs/plugin-browser"]
 plugin-json-capture = ["plugins", "seleniumbase-rs/plugin-json-capture"]
 plugin-proxy-health = ["plugins", "seleniumbase-rs/plugin-proxy-health"]
+plugin-renderer = ["plugins", "seleniumbase-rs/plugin-renderer"]
 plugin-response-cache = ["plugins", "seleniumbase-rs/plugin-response-cache"]
 plugin-imap = ["plugins", "seleniumbase-rs/plugin-imap"]
 plugin-tor = ["plugins", "seleniumbase-rs/plugin-tor"]

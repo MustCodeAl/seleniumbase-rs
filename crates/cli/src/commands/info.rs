@@ -127,7 +127,7 @@ pub(crate) const METHODS: &[(&str, &str)] = &[
         "sb.wait_for_ready_state_complete()",
         "Wait until the page has finished loading.",
     ),
-    ("sb.sleep(seconds)", "Pause the test for some seconds."),
+    ("sb.sleep(duration)", "Pause the test for a Duration."),
     ("sb.save_screenshot(name)", "Save a screenshot of the page."),
     ("sb.save_page_source(name)", "Save the HTML of the page."),
     ("sb.switch_to_frame(frame)", "Switch into an iframe."),
@@ -249,9 +249,18 @@ mod tests {
         assert_eq!(rows.len(), METHODS.len());
         let columns: Vec<usize> = rows
             .iter()
-            .map(|row| row[2..].find("  ").map(|at| at + 2).unwrap())
+            .map(|row| {
+                row[2..]
+                    .find("  ")
+                    .map(|at| at + 2)
+                    .expect("map should succeed")
+            })
             .collect();
-        let widest = METHODS.iter().map(|(call, _)| call.len()).max().unwrap();
+        let widest = METHODS
+            .iter()
+            .map(|(call, _)| call.len())
+            .max()
+            .expect("iterator should have maximum");
         // The text begins in the same column on every row: after the widest call.
         for (row, (call, what)) in rows.iter().zip(METHODS) {
             assert!(row.starts_with(&format!("  {call}")), "{row}");

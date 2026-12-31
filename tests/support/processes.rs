@@ -118,13 +118,15 @@ mod tests {
     fn this_process_is_alive_and_a_child_that_ended_is_not() {
         assert!(alive(std::process::id()));
         // The test binary lists its tests and exits, on every system.
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--list")
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
+        let mut child = std::process::Command::new(
+            std::env::current_exe().expect("read current executable path"),
+        )
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn task or process");
         let pid = child.id();
-        child.wait().unwrap();
+        child.wait().expect("wait for completion");
         assert!(!alive(pid), "{pid} ended and was waited for");
     }
 }

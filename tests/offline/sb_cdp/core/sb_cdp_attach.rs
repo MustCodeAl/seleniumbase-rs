@@ -34,8 +34,10 @@ impl AttachServer {
     /// own browser WebSocket, as a misbehaving or hostile debugger would.
     async fn start_advertising(discovery: Option<Value>, advertised: Option<String>) -> Self {
         // One port serves both, as a real DevTools endpoint does.
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test TCP listener");
+        let address = listener.local_addr().expect("read local socket address");
         let http = format!("http://{address}");
         let websocket = format!("ws://{address}/devtools/browser/tauri");
         let port = address.port().to_string();
@@ -72,7 +74,7 @@ impl AttachServer {
     }
 
     fn calls(&self) -> Vec<Value> {
-        self.calls.lock().unwrap().clone()
+        self.calls.lock().expect("acquire mutex lock").clone()
     }
 }
 
@@ -106,17 +108,22 @@ async fn wants_websocket(stream: &TcpStream) -> bool {
 /// Answers the browser-level DevTools commands of one WebSocket connection,
 /// recording each.
 async fn serve_websocket(stream: TcpStream, recorded: Arc<Mutex<Vec<Value>>>) {
-    let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+    let mut socket = tokio_tungstenite::accept_async(stream)
+        .await
+        .expect("tokio_tungstenite::accept_async should succeed");
     while let Some(Ok(Message::Text(text))) = socket.next().await {
-        let call: Value = serde_json::from_str(&text).unwrap();
-        let result = match call["method"].as_str().unwrap() {
+        let call: Value = serde_json::from_str(&text).expect("parse JSON string");
+        let result = match call["method"]
+            .as_str()
+            .expect("JSON value should be a string")
+        {
             "Target.getTargets" => json!({ "targetInfos": [
                 { "targetId": "T1", "type": "page", "url": "https://tauri.localhost/", "title": "Tauri" },
                 { "targetId": "T2", "type": "page", "url": "https://tauri.localhost/settings", "title": "Settings" }
             ] }),
             "Target.createTarget" => json!({ "targetId": "T3" }),
             "Target.attachToTarget" => {
-                json!({ "sessionId": format!("S{}", call["params"]["targetId"].as_str().unwrap()) })
+                json!({ "sessionId": format!("S{}", call["params"]["targetId"].as_str().expect("JSON value should be a string")) })
             }
             "Target.getTargetInfo" => {
                 json!({ "targetInfo": { "browserContextId": "app" } })
@@ -128,7 +135,10 @@ async fn serve_websocket(stream: TcpStream, recorded: Arc<Mutex<Vec<Value>>>) {
             "Browser.getVersion" => json!({ "userAgent": "Chrome/155.0.0.0" }),
             _ => json!({}),
         };
-        recorded.lock().unwrap().push(call.clone());
+        recorded
+            .lock()
+            .expect("acquire mutex lock")
+            .push(call.clone());
         let mut reply = json!({ "id": call["id"], "result": result });
         if let Some(session) = call.get("sessionId") {
             reply["sessionId"] = session.clone();
@@ -158,9 +168,15 @@ async fn serve_http(
             Err(_) => return,
         }
     }
-    let request = String::from_utf8(bytes).unwrap();
-    let path = request.split_whitespace().nth(1).unwrap();
-    paths.lock().unwrap().push(path.to_owned());
+    let request = String::from_utf8(bytes).expect("decode UTF-8");
+    let path = request
+        .split_whitespace()
+        .nth(1)
+        .expect("expected nth iterator element");
+    paths
+        .lock()
+        .expect("acquire mutex lock")
+        .push(path.to_owned());
     let body = if path == "/app-token/cdp" {
         discovery
             .unwrap_or(json!({ "value": { "cdpEnabled": false, "cdpPort": null, "cdpUrl": null } }))
@@ -232,20 +248,26 @@ async fn attaches_without_launching_and_reuses_the_existing_driver() {
         .executable_path("/no-browser-is-installed")
         .timezone("Europe/Berlin")
         .build()
-        .unwrap();
-    let browser = Browser::launch(options).await.unwrap();
+        .expect("operation should complete before timeout");
+    let browser = Browser::launch(options).await.expect("launch instance");
     assert!(
         server.calls().is_empty(),
         "attaching must send nothing to the app"
     );
     let mut driver = CdpDriver::new();
-    driver.attach(browser.clone()).await.unwrap();
+    driver
+        .attach(browser.clone())
+        .await
+        .expect("attach session");
     assert_eq!(
-        driver.evaluate("document.title").await.unwrap(),
+        driver
+            .evaluate("document.title")
+            .await
+            .expect("evaluate script on page"),
         "Tauri window"
     );
-    driver.stop().await.unwrap();
-    browser.close().await.unwrap();
+    driver.stop().await.expect("stop session or service");
+    browser.close().await.expect("close handle");
     assert_prepared_tab(&server);
 }
 
@@ -256,8 +278,8 @@ async fn websocket_attachment_prepares_only_the_window_that_is_selected() {
         .cdp_url(&server.websocket)
         .timezone("Europe/Berlin")
         .build()
-        .unwrap();
-    let browser = Browser::launch(options).await.unwrap();
+        .expect("build instance");
+    let browser = Browser::launch(options).await.expect("launch instance");
     assert!(
         server
             .calls()
@@ -265,16 +287,28 @@ async fn websocket_attachment_prepares_only_the_window_that_is_selected() {
             .all(|call| call["method"] == "Browser.getVersion"),
         "only the browser's version is read"
     );
-    browser.default_page().await.unwrap();
+    browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     assert_prepared_tab(&server);
-    browser.close().await.unwrap();
-    assert!(server.requests.lock().unwrap().is_empty());
+    browser.close().await.expect("close handle");
+    assert!(
+        server
+            .requests
+            .lock()
+            .expect("acquire mutex lock")
+            .is_empty()
+    );
 }
 
 #[test_log::test(tokio::test)]
 async fn base_case_discovers_the_plugin_and_uses_the_pure_cdp_session() {
     let debugger = AttachServer::start(None).await;
-    let port = url::Url::parse(&debugger.http).unwrap().port().unwrap();
+    let port = url::Url::parse(&debugger.http)
+        .expect("parse test URL")
+        .port()
+        .expect("parse test URL");
     let plugin = AttachServer::start(Some(json!({ "value": {
         "cdpEnabled": true, "cdpPort": port, "cdpUrl": debugger.http
     } })))
@@ -285,19 +319,33 @@ async fn base_case_discovers_the_plugin_and_uses_the_pure_cdp_session() {
         .timezone("Europe/Berlin")
         .build()
         .expect("a valid config");
-    let mut case = BaseCase::new(config).await.unwrap();
+    let mut case = BaseCase::new(config).await.expect("construct instance");
     assert!(case.is_cdp_mode_active());
     assert!(case.is_connected().await);
     assert_eq!(
-        case.execute_script("return document.title;").await.unwrap(),
+        case.execute_script("return document.title;")
+            .await
+            .expect("execute script"),
         "Tauri window"
     );
-    case.activate_cdp_mode().await.unwrap();
-    assert_eq!(case.cdp_get_title().await.unwrap(), "Tauri window");
-    case.cdp_open("https://tauri.localhost/next").await.unwrap();
-    case.quit().await.unwrap();
+    case.activate_cdp_mode()
+        .await
+        .expect("activate cdp mode should succeed");
+    assert_eq!(
+        case.cdp_get_title()
+            .await
+            .expect("cdp get title should succeed"),
+        "Tauri window"
+    );
+    case.cdp_open("https://tauri.localhost/next")
+        .await
+        .expect("cdp open should succeed");
+    case.quit().await.expect("quit session");
     assert_prepared_tab(&debugger);
-    assert_eq!(*plugin.requests.lock().unwrap(), ["/app-token/cdp"]);
+    assert_eq!(
+        *plugin.requests.lock().expect("acquire mutex lock"),
+        ["/app-token/cdp"]
+    );
 }
 
 #[test_log::test(tokio::test)]
@@ -311,8 +359,11 @@ async fn discovery_refuses_disabled_and_non_loopback_endpoints_without_leaking_t
         let options = LaunchOptions::builder()
             .cdp_url(format!("{}/app-token/", plugin.http))
             .build()
-            .unwrap();
-        let error = Browser::launch(options).await.unwrap_err().to_string();
+            .expect("build instance");
+        let error = Browser::launch(options)
+            .await
+            .expect_err("Browser::launch should fail")
+            .to_string();
         assert!(!error.contains("app-token"), "{error}");
         assert!(plugin.calls().is_empty());
     }
@@ -320,10 +371,14 @@ async fn discovery_refuses_disabled_and_non_loopback_endpoints_without_leaking_t
 
 #[test]
 fn config_is_additive_and_passed_through_the_existing_builder() {
-    let mut old = serde_json::to_value(BrowserConfig::default()).unwrap();
-    old.as_object_mut().unwrap().remove("cdp_url");
-    old.as_object_mut().unwrap().remove("cdp_discovery");
-    let old: BrowserConfig = serde_json::from_value(old).unwrap();
+    let mut old = serde_json::to_value(BrowserConfig::default()).expect("serialize to JSON value");
+    old.as_object_mut()
+        .expect("JSON value should be a mutable object")
+        .remove("cdp_url");
+    old.as_object_mut()
+        .expect("JSON value should be a mutable object")
+        .remove("cdp_discovery");
+    let old: BrowserConfig = serde_json::from_value(old).expect("deserialize JSON value");
     assert!(old.cdp_url.is_none() && !old.cdp_discovery);
     let config = old
         .into_builder()
@@ -333,7 +388,7 @@ fn config_is_additive_and_passed_through_the_existing_builder() {
     let options = LaunchOptions::builder()
         .browser_config(&config)
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(options.cdp_url(), config.cdp_url.as_deref());
     assert!(!format!("{options:?}").contains("app-token"));
     assert!(!format!("{config:?}").contains("app-token"));
@@ -358,19 +413,27 @@ fn attached_options(server: &AttachServer) -> LaunchOptions {
         .cdp_url(&server.http)
         .timezone("Europe/Berlin")
         .build()
-        .unwrap()
+        .expect("build instance")
 }
 
 /// The reply of a Tauri plugin that points at `debugger`.
 fn tauri_discovery(debugger: &AttachServer) -> Value {
-    let port = url::Url::parse(&debugger.http).unwrap().port().unwrap();
+    let port = url::Url::parse(&debugger.http)
+        .expect("parse test URL")
+        .port()
+        .expect("parse test URL");
     json!({ "value": { "cdpEnabled": true, "cdpPort": port, "cdpUrl": debugger.http } })
 }
 
 /// A loopback HTTP server that answers every request with `response` as it is.
 async fn canned_http(response: Vec<u8>) -> (String, JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind test TCP listener");
+    let base = format!(
+        "http://{}",
+        listener.local_addr().expect("read local socket address")
+    );
     let task = tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             let mut request = Vec::new();
@@ -392,27 +455,38 @@ async fn canned_http(response: Vec<u8>) -> (String, JoinHandle<()>) {
 #[test_log::test(tokio::test)]
 async fn attaching_leaves_every_window_of_the_app_alone_until_one_is_picked() {
     let server = AttachServer::start(None).await;
-    let browser = Browser::launch(attached_options(&server)).await.unwrap();
+    let browser = Browser::launch(attached_options(&server))
+        .await
+        .expect("launch instance");
     assert!(server.calls().is_empty(), "{:#?}", server.calls());
 
     // Listing the windows reads them and prepares none.
-    assert_eq!(browser.list_pages().await.unwrap().len(), 2);
+    assert_eq!(
+        browser
+            .list_pages()
+            .await
+            .expect("list pages should succeed")
+            .len(),
+        2
+    );
     assert!(sent(&server, "Target.attachToTarget").is_empty());
 
     // Picking one by its id prepares that one and no other.
-    browser.page("T2").await.unwrap();
+    browser.page("T2").await.expect("page should succeed");
     let attached = sent(&server, "Target.attachToTarget");
     assert_eq!(attached.len(), 1, "{attached:#?}");
     assert_eq!(attached[0]["params"]["targetId"], "T2");
     assert!(!server.calls().iter().any(|call| call["sessionId"] == "ST1"));
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[test_log::test(tokio::test)]
 async fn a_tab_the_automation_opens_is_prepared_and_the_apps_windows_are_not() {
     let server = AttachServer::start(None).await;
-    let browser = Browser::launch(attached_options(&server)).await.unwrap();
-    let _page = browser.new_page().await.unwrap();
+    let browser = Browser::launch(attached_options(&server))
+        .await
+        .expect("launch instance");
+    let _page = browser.new_page().await.expect("create browser page");
 
     let calls = server.calls();
     assert!(
@@ -428,20 +502,30 @@ async fn a_tab_the_automation_opens_is_prepared_and_the_apps_windows_are_not() {
             .any(|call| call["sessionId"] == "ST1" || call["sessionId"] == "ST2"),
         "the app's windows were touched: {calls:#?}"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[test_log::test(tokio::test)]
 async fn closing_an_attached_browser_detaches_its_sessions_and_leaves_the_app_open() {
     let server = AttachServer::start(None).await;
-    let browser = Browser::launch(attached_options(&server)).await.unwrap();
-    let page = browser.default_page().await.unwrap();
-    let _opened = browser.new_page().await.unwrap();
-    browser.close().await.unwrap();
+    let browser = Browser::launch(attached_options(&server))
+        .await
+        .expect("launch instance");
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
+    let _opened = browser.new_page().await.expect("create browser page");
+    browser.close().await.expect("close handle");
 
     let mut detached: Vec<String> = sent(&server, "Target.detachFromTarget")
         .iter()
-        .map(|call| call["params"]["sessionId"].as_str().unwrap().to_owned())
+        .map(|call| {
+            call["params"]["sessionId"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .to_owned()
+        })
         .collect();
     detached.sort();
     assert_eq!(detached, ["ST1", "ST3"]);
@@ -451,15 +535,19 @@ async fn closing_an_attached_browser_detaches_its_sessions_and_leaves_the_app_op
     assert!(!browser.is_connected());
 
     // Every handle of the closed browser fails, instead of driving the app.
-    let error = browser.new_page().await.unwrap_err();
+    let error = browser.new_page().await.expect_err("new page should fail");
     assert!(
         matches!(error.kind(), ErrorKind::BrowserDisconnected { .. }),
         "{error:?}"
     );
-    let error = page.title().await.unwrap_err().to_string();
+    let error = page
+        .title()
+        .await
+        .expect_err("title should fail")
+        .to_string();
     assert!(error.contains("closed"), "{error}");
     // A second close is harmless.
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 #[test]
@@ -476,7 +564,7 @@ fn a_proxy_cannot_be_set_on_an_attached_browser() {
             .cdp_url(url)
             .proxy_pac_url("http://pac.example/proxy.pac"),
     ] {
-        let error = builder.build().unwrap_err();
+        let error = builder.build().expect_err("build should fail");
         let text = error.to_string();
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(_)) && text.contains("proxy"),
@@ -491,7 +579,7 @@ fn a_proxy_cannot_be_set_on_an_attached_browser() {
     LaunchOptions::builder()
         .proxy("http://alice:hunter2@proxy.example:3128")
         .build()
-        .unwrap();
+        .expect("build instance");
 }
 
 #[test_log::test(tokio::test)]
@@ -521,7 +609,7 @@ fn a_user_agent_or_locale_is_refused_on_an_attached_desktop_browser() {
             .user_agent("Custom/1.0"),
         LaunchOptions::builder().cdp_url(url).lang("de-DE"),
     ] {
-        let error = builder.build().unwrap_err();
+        let error = builder.build().expect_err("build should fail");
         assert!(
             matches!(error.kind(), ErrorKind::InvalidConfig(text) if text.contains("launch flags")),
             "{error:?}"
@@ -533,13 +621,13 @@ fn a_user_agent_or_locale_is_refused_on_an_attached_desktop_browser() {
         .mobile(true)
         .user_agent("CustomMobile/1.0")
         .build()
-        .unwrap();
+        .expect("build instance");
     // A browser the library launches takes both as command-line flags.
     LaunchOptions::builder()
         .user_agent("Custom/1.0")
         .lang("de-DE")
         .build()
-        .unwrap();
+        .expect("build instance");
 }
 
 #[test_log::test(tokio::test)]
@@ -568,17 +656,22 @@ async fn reconnect_attaches_to_the_same_endpoint_and_starts_no_driver() {
         .expect("a valid config");
     // Were a driver started, it would be a local chromedriver: not here.
     config.session.auto_start_driver = false;
-    let mut case = BaseCase::new(config).await.unwrap();
+    let mut case = BaseCase::new(config).await.expect("construct instance");
     assert_eq!(server.connections.load(Ordering::SeqCst), 1);
 
-    case.reconnect().await.unwrap();
+    case.reconnect().await.expect("reconnect should succeed");
 
     assert_eq!(server.connections.load(Ordering::SeqCst), 2);
     assert!(case.is_cdp_mode_active());
-    assert_eq!(case.cdp_get_title().await.unwrap(), "Tauri window");
+    assert_eq!(
+        case.cdp_get_title()
+            .await
+            .expect("cdp get title should succeed"),
+        "Tauri window"
+    );
     // The first attachment was let go before the second began.
     assert!(!sent(&server, "Target.detachFromTarget").is_empty());
-    case.quit().await.unwrap();
+    case.quit().await.expect("quit session");
     assert!(!sent(&server, "Target.detachFromTarget").is_empty());
 }
 
@@ -589,11 +682,16 @@ async fn a_call_that_needs_a_webdriver_on_a_cdp_attachment_is_an_error_not_a_pan
         .cdp_url(&server.http)
         .build()
         .expect("a valid config");
-    let session = BrowserSession::connect(config.clone()).await.unwrap();
+    let session = BrowserSession::connect(config.clone())
+        .await
+        .expect("connect to endpoint");
     // The driver itself, and the performance log only a driver keeps.
     for error in [
-        session.webdriver().unwrap_err(),
-        session.cdp_events().await.unwrap_err(),
+        session.webdriver().expect_err("webdriver should fail"),
+        session
+            .cdp_events()
+            .await
+            .expect_err("cdp events should fail"),
     ] {
         assert!(
             matches!(error.kind(), ErrorKind::Unsupported(text) if text.contains("CDP")),
@@ -602,15 +700,23 @@ async fn a_call_that_needs_a_webdriver_on_a_cdp_attachment_is_an_error_not_a_pan
     }
     // The title is the page's own, not a driver's.
 
-    assert_eq!(session.current_title().await.unwrap(), "Tauri window");
+    assert_eq!(
+        session
+            .current_title()
+            .await
+            .expect("current title should succeed"),
+        "Tauri window"
+    );
 
     let mut case = BaseCase::with_session(config, session);
-    let error = case.chromedriver_version().unwrap_err();
+    let error = case
+        .chromedriver_version()
+        .expect_err("chromedriver version should fail");
     assert!(
         matches!(error.kind(), ErrorKind::Unsupported(text) if text.contains("browser_version")),
         "the error names the alternative: {error:?}"
     );
-    case.quit().await.unwrap();
+    case.quit().await.expect("quit session");
 }
 
 #[test_log::test(tokio::test)]
@@ -628,8 +734,11 @@ async fn a_discovered_debugger_must_advertise_its_own_loopback_endpoint() {
             .cdp_url(format!("{}/app-token/", plugin.http))
             .startup_timeout(Duration::from_secs(2))
             .build()
-            .unwrap();
-        let error = Browser::launch(options).await.unwrap_err().to_string();
+            .expect("operation should complete before timeout");
+        let error = Browser::launch(options)
+            .await
+            .expect_err("Browser::launch should fail")
+            .to_string();
         assert!(error.contains("outside"), "{error}");
         assert!(!error.contains("app-token"), "{error}");
     }
@@ -651,11 +760,11 @@ async fn an_oversized_discovery_reply_is_refused_not_buffered() {
                 .cdp_url(address)
                 .startup_timeout(Duration::from_secs(2))
                 .build()
-                .unwrap();
+                .expect("operation should complete before timeout");
             let error = tokio::time::timeout(Duration::from_secs(10), Browser::launch(options))
                 .await
                 .expect("the size limit ends the attach")
-                .unwrap_err()
+                .expect_err("operation should time out")
                 .to_string();
             assert!(error.contains("too large"), "{error}");
             assert!(!error.contains("app-token"), "{error}");
@@ -676,8 +785,11 @@ async fn discovery_errors_name_the_failing_step_and_the_http_status() {
             .cdp_url(address)
             .startup_timeout(Duration::from_secs(2))
             .build()
-            .unwrap();
-        let error = Browser::launch(options).await.unwrap_err().to_string();
+            .expect("operation should complete before timeout");
+        let error = Browser::launch(options)
+            .await
+            .expect_err("Browser::launch should fail")
+            .to_string();
         assert!(error.contains(step), "{error}");
         assert!(error.contains("404"), "{error}");
         assert!(!error.contains("app-token"), "{error}");
@@ -688,30 +800,44 @@ async fn discovery_errors_name_the_failing_step_and_the_http_status() {
 #[test_log::test(tokio::test)]
 async fn a_window_is_picked_by_its_target_id_or_by_part_of_its_url() {
     let server = AttachServer::start(None).await;
-    let browser = Browser::launch(attached_options(&server)).await.unwrap();
+    let browser = Browser::launch(attached_options(&server))
+        .await
+        .expect("launch instance");
 
-    browser.select_page("/settings").await.unwrap();
+    browser
+        .select_page("/settings")
+        .await
+        .expect("select page should succeed");
     let attached = sent(&server, "Target.attachToTarget");
     assert_eq!(attached.len(), 1, "{attached:#?}");
     assert_eq!(attached[0]["params"]["targetId"], "T2");
 
     // A target id takes precedence over URL text, and a window already picked
     // is not attached to again.
-    browser.select_page("T2").await.unwrap();
+    browser
+        .select_page("T2")
+        .await
+        .expect("select page should succeed");
     assert_eq!(sent(&server, "Target.attachToTarget").len(), 1);
     assert_second_window_is_the_only_one_touched(&server);
 
-    let error = browser.select_page("nothing-has-this").await.unwrap_err();
+    let error = browser
+        .select_page("nothing-has-this")
+        .await
+        .expect_err("select page should fail");
     assert!(
         matches!(error.kind(), ErrorKind::CdpDriver(text) if text.contains("nothing-has-this")),
         "{error:?}"
     );
-    let error = browser.select_page("").await.unwrap_err();
+    let error = browser
+        .select_page("")
+        .await
+        .expect_err("select page should fail");
     assert!(
         matches!(error.kind(), ErrorKind::InvalidConfig(_)),
         "{error:?}"
     );
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 }
 
 /// Nothing was sent to the app's first window (target `T1`, session `ST1`).
@@ -733,15 +859,20 @@ async fn base_case_drives_the_window_named_in_the_configuration() {
         .timezone("Europe/Berlin")
         .build()
         .expect("a valid config");
-    let mut case = BaseCase::new(config).await.unwrap();
-    assert_eq!(case.cdp_get_title().await.unwrap(), "Tauri window");
+    let mut case = BaseCase::new(config).await.expect("construct instance");
+    assert_eq!(
+        case.cdp_get_title()
+            .await
+            .expect("cdp get title should succeed"),
+        "Tauri window"
+    );
     assert_second_window_is_the_only_one_touched(&server);
     assert!(
         sent(&server, "Emulation.setTimezoneOverride")
             .iter()
             .all(|call| call["sessionId"] == "ST2")
     );
-    case.quit().await.unwrap();
+    case.quit().await.expect("quit session");
 }
 
 #[test]
@@ -752,30 +883,44 @@ fn the_window_to_drive_survives_a_round_trip_through_serde_and_the_builder() {
         .build()
         .expect("a valid config");
     let again: BrowserConfig =
-        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+        serde_json::from_value(serde_json::to_value(&config).expect("serialize to JSON value"))
+            .expect("deserialize JSON value");
     assert_eq!(again.cdp_target.as_deref(), Some("/settings"));
     let options = LaunchOptions::builder()
         .browser_config(&again)
         .build()
-        .unwrap();
+        .expect("build instance");
     assert_eq!(options.cdp_target(), Some("/settings"));
     // A configuration written before the setting existed has none.
-    let mut old = serde_json::to_value(BrowserConfig::default()).unwrap();
-    assert!(old.as_object_mut().unwrap().remove("cdp_target").is_none());
-    let old: BrowserConfig = serde_json::from_value(old).unwrap();
+    let mut old = serde_json::to_value(BrowserConfig::default()).expect("serialize to JSON value");
+    assert!(
+        old.as_object_mut()
+            .expect("JSON value should be a mutable object")
+            .remove("cdp_target")
+            .is_none()
+    );
+    let old: BrowserConfig = serde_json::from_value(old).expect("deserialize JSON value");
     assert_eq!(old.cdp_target, None);
 }
 
 #[test_log::test(tokio::test)]
 async fn closing_resets_what_the_automation_set_for_the_whole_browser() {
     let server = AttachServer::start(None).await;
-    let browser = Browser::launch(attached_options(&server)).await.unwrap();
-    let downloads = tempfile::tempdir().unwrap();
-    browser.grant_all_permissions().await.unwrap();
-    browser.set_download_dir(downloads.path()).await.unwrap();
+    let browser = Browser::launch(attached_options(&server))
+        .await
+        .expect("launch instance");
+    let downloads = tempfile::tempdir().expect("create temp directory");
+    browser
+        .grant_all_permissions()
+        .await
+        .expect("grant all permissions should succeed");
+    browser
+        .set_download_dir(downloads.path())
+        .await
+        .expect("set download dir should succeed");
     assert!(sent(&server, "Browser.resetPermissions").is_empty());
 
-    browser.close().await.unwrap();
+    browser.close().await.expect("close handle");
 
     assert_eq!(sent(&server, "Browser.resetPermissions").len(), 1);
     let behaviour = sent(&server, "Browser.setDownloadBehavior");
@@ -805,11 +950,11 @@ mod plugins {
             panic!("an external app must not run launch hooks");
         }
         async fn on_browser(&self, _browser: &dyn BrowserHandle) -> PluginResult<()> {
-            self.0.lock().unwrap().push("browser");
+            self.0.lock().expect("acquire mutex lock").push("browser");
             Ok(())
         }
         async fn on_page_created(&self, page: &dyn PageHandle) -> PluginResult<()> {
-            self.0.lock().unwrap().push("page");
+            self.0.lock().expect("acquire mutex lock").push("page");
             page.add_init_script("window.tauriPluginHook = true;").await
         }
         async fn before_navigate(
@@ -817,13 +962,13 @@ mod plugins {
             _page: &dyn PageHandle,
             _navigation: &Navigation,
         ) -> PluginResult<NavDecision> {
-            self.0.lock().unwrap().push("navigate");
+            self.0.lock().expect("acquire mutex lock").push("navigate");
             Ok(NavDecision::Cancel(
                 "navigation rejected by the attached app's plugin".into(),
             ))
         }
         async fn on_close(&self) -> PluginResult<()> {
-            self.0.lock().unwrap().push("close");
+            self.0.lock().expect("acquire mutex lock").push("close");
             Ok(())
         }
     }
@@ -832,16 +977,21 @@ mod plugins {
     async fn base_case_passes_plugins_to_the_existing_cdp_host() {
         let server = AttachServer::start(None).await;
         let log = Arc::new(Mutex::new(Vec::new()));
-        let set = PluginSet::new().with(AttachPlugin(log.clone())).unwrap();
+        let set = PluginSet::new()
+            .with(AttachPlugin(log.clone()))
+            .expect("register plugin in PluginSet");
         let config = BrowserConfig::builder()
             .cdp_url(&server.http)
             .timezone("Europe/Berlin")
             .plugins(set)
             .build()
             .expect("a valid config");
-        let mut case = BaseCase::new(config).await.unwrap();
+        let mut case = BaseCase::new(config).await.expect("construct instance");
         assert_prepared_tab(&server);
-        assert_eq!(*log.lock().unwrap(), ["browser", "page"]);
+        assert_eq!(
+            *log.lock().expect("acquire mutex lock"),
+            ["browser", "page"]
+        );
         for session in ["ST1"] {
             for needle in ["tauriPluginStealth", "tauriPluginHook"] {
                 let calls = server.calls();
@@ -860,7 +1010,10 @@ mod plugins {
                 }
             }
         }
-        let error = case.cdp_open("https://blocked.example/").await.unwrap_err();
+        let error = case
+            .cdp_open("https://blocked.example/")
+            .await
+            .expect_err("cdp open should fail");
         assert!(matches!(
             error.kind(),
             seleniumbase_rs::ErrorKind::Plugin { .. }
@@ -871,9 +1024,9 @@ mod plugins {
                 .iter()
                 .any(|call| call["method"] == "Page.navigate")
         );
-        case.quit().await.unwrap();
+        case.quit().await.expect("quit session");
         assert_eq!(
-            *log.lock().unwrap(),
+            *log.lock().expect("acquire mutex lock"),
             ["browser", "page", "navigate", "close"]
         );
         assert_prepared_tab(&server);
@@ -895,10 +1048,16 @@ mod plugins {
         let server = AttachServer::start(None).await;
         let options = LaunchOptions::builder()
             .cdp_url(&server.http)
-            .plugins(PluginSet::new().with(LaunchOnly).unwrap())
+            .plugins(
+                PluginSet::new()
+                    .with(LaunchOnly)
+                    .expect("register plugin in PluginSet"),
+            )
             .build()
-            .unwrap();
-        let error = Browser::launch(options).await.unwrap_err();
+            .expect("build instance");
+        let error = Browser::launch(options)
+            .await
+            .expect_err("Browser::launch should fail");
         assert!(matches!(
             error.kind(),
             seleniumbase_rs::ErrorKind::Plugin { .. }

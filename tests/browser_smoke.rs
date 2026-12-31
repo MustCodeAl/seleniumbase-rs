@@ -128,7 +128,9 @@ async fn an_action_on_a_missing_element_times_out_and_names_it() {
         .await
         .expect("connect to browser");
     sb.open(DEMO_PAGE).await.expect("open demo page");
-    sb.set_timeout(1).await.expect("shorten the wait");
+    sb.set_timeout(std::time::Duration::from_secs(1))
+        .await
+        .expect("shorten the wait");
 
     let error = sb
         .click("#nope")
@@ -153,7 +155,9 @@ async fn checking_for_an_absent_element_does_not_wait_out_the_timeout() {
         .await
         .expect("connect to browser");
     sb.open(DEMO_PAGE).await.expect("open demo page");
-    sb.set_timeout(20).await.expect("lengthen the wait");
+    sb.set_timeout(std::time::Duration::from_secs(20))
+        .await
+        .expect("lengthen the wait");
 
     let present = tokio::time::timeout(
         std::time::Duration::from_secs(5),

@@ -426,7 +426,7 @@ status = "planned"
 note = "Needs the pdf feature."
 "#
         .parse()
-        .unwrap()
+        .expect("parse value")
     }
 
     #[test]
@@ -449,9 +449,13 @@ note = "Needs the pdf feature."
         assert_eq!(answer["found"], true);
         let sections: Vec<&str> = answer["matches"]
             .as_array()
-            .unwrap()
+            .expect("JSON value should be an array")
             .iter()
-            .map(|m| m["section"].as_str().unwrap())
+            .map(|m| {
+                m["section"]
+                    .as_str()
+                    .expect("JSON value should be a string")
+            })
             .collect();
         assert_eq!(sections, ["basecase", "cdp"]);
         assert_eq!(answer["matches"][0]["rust"], "BaseCase::click");
@@ -462,7 +466,13 @@ note = "Needs the pdf feature."
         );
 
         let only_cdp = lookup(&table, "sb.cdp.click");
-        assert_eq!(only_cdp["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            only_cdp["matches"]
+                .as_array()
+                .expect("JSON value should be an array")
+                .len(),
+            1
+        );
         assert_eq!(only_cdp["matches"][0]["rust"], "Page::click");
     }
 
@@ -488,7 +498,9 @@ note = "Needs the pdf feature."
 
         let answer = lookup(&manifest(), "reconnect");
         assert_eq!(answer["found"], false);
-        let close = answer["close_matches"].as_array().unwrap();
+        let close = answer["close_matches"]
+            .as_array()
+            .expect("JSON value should be an array");
         assert_eq!(close[0]["python_name"], "uc_open_with_reconnect");
     }
 
@@ -516,7 +528,12 @@ note = "Needs the pdf feature."
         assert_eq!(capped["total"], 4);
         assert_eq!(capped["returned"], 2);
         assert_eq!(capped["truncated"], true);
-        assert!(capped["note"].as_str().unwrap().contains("2 more entries"));
+        assert!(
+            capped["note"]
+                .as_str()
+                .expect("JSON value should be a string")
+                .contains("2 more entries")
+        );
 
         let cdp_only = list_entries(&table, None, Some("cdp"), 10);
         assert_eq!(cdp_only["total"], 1);
@@ -545,7 +562,12 @@ note = "Needs the pdf feature."
     #[tokio::test]
     async fn parity_lookup_supports_listing_mode_and_rejects_bad_arguments() {
         let host = crate::mcp::dev::host(crate::mcp::Settings::new("out"));
-        let args = |value: Value| value.as_object().cloned().unwrap();
+        let args = |value: Value| {
+            value
+                .as_object()
+                .cloned()
+                .expect("expected cloned option value")
+        };
 
         let listed = host
             .call(
@@ -553,10 +575,15 @@ note = "Needs the pdf feature."
                 args(json!({ "status": "not-applicable", "surface": "basecase", "limit": 3 })),
             )
             .await
-            .unwrap();
-        let payload = listed.as_json().unwrap();
+            .expect("invoke call");
+        let payload = listed.as_json().expect("as json should succeed");
         assert_eq!(payload["mode"], "list");
-        assert!(payload["returned"].as_u64().unwrap() <= 3);
+        assert!(
+            payload["returned"]
+                .as_u64()
+                .expect("JSON value should be u64")
+                <= 3
+        );
 
         for bad in [
             json!({}),
@@ -569,7 +596,7 @@ note = "Needs the pdf feature."
             let err = host
                 .call("parity_lookup", args(bad.clone()))
                 .await
-                .unwrap_err();
+                .expect_err("call task should fail");
             assert!(
                 matches!(err, ToolError::InvalidArgument { .. }),
                 "{bad}: {err}"

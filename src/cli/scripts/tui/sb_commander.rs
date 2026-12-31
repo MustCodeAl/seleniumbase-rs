@@ -532,7 +532,7 @@ mod tests {
 
     /// A project folder: two tests, a notes file that is not a test, and one example.
     fn project() -> tempfile::TempDir {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for file in [
             "tests/login.rs",
             "tests/about.rs",
@@ -540,8 +540,9 @@ mod tests {
             "examples/demo.rs",
         ] {
             let path = dir.path().join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "").unwrap();
+            std::fs::create_dir_all(path.parent().expect("path should have parent directory"))
+                .expect("create directory");
+            std::fs::write(path, "").expect("write test file");
         }
         dir
     }
@@ -564,7 +565,7 @@ mod tests {
     fn a_project_folder_lists_its_tests_and_its_examples() {
         let dir = project();
 
-        let app = App::new(Some(dir.path()), None).unwrap();
+        let app = App::new(Some(dir.path()), None).expect("construct instance");
 
         assert_eq!(
             listed(&app),
@@ -579,16 +580,16 @@ mod tests {
 
     #[test]
     fn a_folder_of_test_files_is_listed_as_tests_and_one_named_examples_as_examples() {
-        let plain = tempfile::tempdir().unwrap();
+        let plain = tempfile::tempdir().expect("create temp directory");
         for name in ["b.rs", "a.rs"] {
-            std::fs::write(plain.path().join(name), "").unwrap();
+            std::fs::write(plain.path().join(name), "").expect("write test file");
         }
-        let app = App::new(Some(plain.path()), None).unwrap();
+        let app = App::new(Some(plain.path()), None).expect("construct instance");
         assert_eq!(listed(&app), [("a", TestKind::Test), ("b", TestKind::Test)]);
 
         let project = project();
         let examples = project.path().join("examples");
-        let app = App::new(Some(examples.as_path()), None).unwrap();
+        let app = App::new(Some(examples.as_path()), None).expect("construct instance");
         assert_eq!(listed(&app), [("demo", TestKind::Example)]);
     }
 
@@ -598,11 +599,11 @@ mod tests {
         let test = dir.path().join("tests/login.rs");
         let example = dir.path().join("examples/demo.rs");
 
-        let app = App::new(Some(test.as_path()), None).unwrap();
+        let app = App::new(Some(test.as_path()), None).expect("construct instance");
         assert_eq!(listed(&app), [("login", TestKind::Test)]);
         assert_eq!(app.workdir(), test.parent());
 
-        let app = App::new(Some(example.as_path()), None).unwrap();
+        let app = App::new(Some(example.as_path()), None).expect("construct instance");
         assert_eq!(listed(&app), [("demo", TestKind::Example)]);
     }
 
@@ -617,11 +618,15 @@ mod tests {
         let missing = dir.path().join("nope");
         let notes = dir.path().join("tests/notes.txt");
 
-        let error = App::new(Some(missing.as_path()), None).err().unwrap();
+        let error = App::new(Some(missing.as_path()), None)
+            .err()
+            .expect("expected Err result");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
         assert!(error.to_string().contains("nope"), "{error}");
 
-        let error = App::new(Some(notes.as_path()), None).err().unwrap();
+        let error = App::new(Some(notes.as_path()), None)
+            .err()
+            .expect("expected Err result");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert!(error.to_string().contains("not a Rust file"), "{error}");
     }
@@ -629,12 +634,12 @@ mod tests {
     #[test]
     fn the_filter_given_at_the_start_narrows_the_list_and_survives_a_refresh() {
         let dir = project();
-        let mut app = App::new(Some(dir.path()), Some("lo")).unwrap();
+        let mut app = App::new(Some(dir.path()), Some("lo")).expect("construct instance");
         assert_eq!(app.filter, "lo");
         assert_eq!(shown(&app), ["login"]);
 
-        std::fs::write(dir.path().join("tests/logout.rs"), "").unwrap();
-        app.refresh().unwrap();
+        std::fs::write(dir.path().join("tests/logout.rs"), "").expect("write test file");
+        app.refresh().expect("refresh should succeed");
 
         assert_eq!(app.filter, "lo");
         assert_eq!(shown(&app), ["login", "logout"]);
@@ -644,7 +649,7 @@ mod tests {
     fn a_filter_that_matches_nothing_leaves_an_empty_list_not_an_error() {
         let dir = project();
 
-        let app = App::new(Some(dir.path()), Some("zzz")).unwrap();
+        let app = App::new(Some(dir.path()), Some("zzz")).expect("construct instance");
 
         assert!(app.filtered.is_empty());
         assert!(app.selected_item().is_none());
@@ -653,7 +658,7 @@ mod tests {
 
     #[test]
     fn cargo_is_started_in_the_folder_of_the_path() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         let missing = dir.path().join("no-such-folder");
 
         // A folder that is not there cannot be entered, so the failure is the popup's "could
@@ -733,14 +738,15 @@ mod tests {
 
     #[test]
     fn discovered_tests_are_sorted_and_only_rust_files() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
         for name in ["zeta.rs", "alpha.rs", "mid.rs", "notes.txt"] {
-            std::fs::write(dir.path().join(name), "").unwrap();
+            std::fs::write(dir.path().join(name), "").expect("write test file");
         }
-        std::fs::create_dir(dir.path().join("sub.rs")).unwrap();
+        std::fs::create_dir(dir.path().join("sub.rs")).expect("create directory");
         let mut items = vec![item("earlier")];
 
-        discover_tests(dir.path(), TestKind::Example, &mut items).unwrap();
+        discover_tests(dir.path(), TestKind::Example, &mut items)
+            .expect("discover tests should succeed");
 
         let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, ["earlier", "alpha", "mid", "zeta"]);

@@ -38,7 +38,10 @@ fn exception(description: &str) -> Value {
 /// tests finish quickly.
 async fn quick_page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    let page = browser.default_page().await.unwrap();
+    let page = browser
+        .default_page()
+        .await
+        .expect("default page should succeed");
     (page.with_timeout(Duration::from_millis(150)), mock)
 }
 
@@ -193,7 +196,7 @@ async fn a_strict_locator_counts_the_matches_of_every_frame_it_cannot_read() {
         .strict()
         .click()
         .await
-        .unwrap_err();
+        .expect_err("click should fail");
 
     assert!(
         matches!(
@@ -215,7 +218,7 @@ async fn a_strict_locator_clicks_the_only_match_in_a_frame_it_cannot_read() {
         .strict()
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     assert_eq!(mouse_events(&mock).len(), 3);
 }
@@ -227,7 +230,14 @@ async fn a_chain_the_page_can_search_sends_no_frame_command() {
     mock.on("Runtime.evaluate", |_| Ok(value(json!(1))));
     let before = mock.calls_to("Runtime.evaluate").len();
 
-    assert_eq!(page.locator("#a").locator("#b").count().await.unwrap(), 1);
+    assert_eq!(
+        page.locator("#a")
+            .locator("#b")
+            .count()
+            .await
+            .expect("count should succeed"),
+        1
+    );
 
     assert_eq!(mock.calls_to("Runtime.evaluate").len() - before, 1);
     for method in [
@@ -249,7 +259,7 @@ async fn a_frame_of_the_tabs_process_is_entered_in_an_isolated_world() {
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     let calls = mock.calls();
     let describe = position(&calls, "DOM.describeNode", |_| true).expect("the frame is described");
@@ -273,7 +283,9 @@ async fn a_frame_of_the_tabs_process_is_entered_in_an_isolated_world() {
         position(&calls, "Runtime.evaluate", is_frame_center).expect("the centre is asked for");
     assert_eq!(calls[center].params["contextId"], json!(7));
     assert_eq!(calls[center].session_id.as_deref(), Some("S1"));
-    let expression = calls[center].params["expression"].as_str().unwrap();
+    let expression = calls[center].params["expression"]
+        .as_str()
+        .expect("JSON value should be a string");
     assert!(!expression.contains("iframe#f"), "{expression}");
     assert!(expression.contains("#b"), "{expression}");
 
@@ -294,7 +306,7 @@ async fn a_click_in_a_frame_lands_where_the_frame_starts_plus_the_point_in_it() 
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     // The point in the frame is (10, 20) and the frame's content starts at
     // (30, 100); the mouse is the tab's, so its events go to the tab.
@@ -316,8 +328,10 @@ async fn a_click_in_a_frame_lands_where_the_frame_starts_plus_the_point_in_it() 
     .expect("the frame is scrolled into view");
     assert_eq!(calls[reveal].params["objectId"], json!(FRAME_ELEMENT));
     assert_eq!(calls[reveal].params["awaitPromise"], json!(true));
-    let center = position(&calls, "Runtime.evaluate", is_frame_center).unwrap();
-    let press = position(&calls, "Input.dispatchMouseEvent", |_| true).unwrap();
+    let center = position(&calls, "Runtime.evaluate", is_frame_center)
+        .expect("matching element position should exist");
+    let press = position(&calls, "Input.dispatchMouseEvent", |_| true)
+        .expect("matching element position should exist");
     assert!(reveal < center && center < press);
 }
 
@@ -330,7 +344,7 @@ async fn the_handles_of_the_frame_elements_are_let_go_after_use() {
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     let described = mock.calls_to("DOM.describeNode").len();
     let released = mock.calls_to("Runtime.releaseObject");
@@ -364,7 +378,7 @@ async fn a_frame_of_another_process_is_attached_to_and_scripts_go_to_its_session
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     let calls = mock.calls();
     let refused = position(&calls, "Target.attachToTarget", |call| {
@@ -379,7 +393,7 @@ async fn a_frame_of_another_process_is_attached_to_and_scripts_go_to_its_session
     let attached = calls
         .iter()
         .rposition(|call| call.method == "Target.attachToTarget" && call.params["targetId"] == "F2")
-        .unwrap();
+        .expect("rposition should succeed");
     assert!(
         refused < listed && listed < attached,
         "{refused} {listed} {attached}"
@@ -424,9 +438,14 @@ async fn the_session_of_a_frame_of_another_process_is_attached_once() {
     });
 
     let button = page.locator("iframe#f").locator("#b");
-    button.click().await.unwrap();
-    button.click().await.unwrap();
-    assert!(button.is_visible().await.unwrap());
+    button.click().await.expect("click element");
+    button.click().await.expect("click element");
+    assert!(
+        button
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
 
     let to_frame = mock
         .calls_to("Target.attachToTarget")
@@ -442,11 +461,22 @@ async fn a_frame_that_holds_no_match_gives_not_found_and_clicks_nothing() {
     script_frame(&mock, 0, false);
     let button = page.locator("iframe#f").locator("#b");
 
-    assert!(!button.exists().await.unwrap());
-    assert_eq!(button.count().await.unwrap(), 0);
-    assert!(!button.is_visible().await.unwrap());
-    assert!(button.infos().await.unwrap().is_empty());
-    let error = button.click().await.unwrap_err();
+    assert!(!button.exists().await.expect("exists should succeed"));
+    assert_eq!(button.count().await.expect("count should succeed"), 0);
+    assert!(
+        !button
+            .is_visible()
+            .await
+            .expect("is visible should succeed")
+    );
+    assert!(
+        button
+            .infos()
+            .await
+            .expect("infos should succeed")
+            .is_empty()
+    );
+    let error = button.click().await.expect_err("click should fail");
     assert!(
         matches!(error.kind(), ErrorKind::ElementNotFound { .. }),
         "unexpected error: {error}"
@@ -468,7 +498,7 @@ async fn a_frame_that_cannot_be_entered_is_a_frame_without_matches() {
             .locator("#b")
             .exists()
             .await
-            .unwrap()
+            .expect("exists should succeed")
     );
 }
 
@@ -511,7 +541,7 @@ async fn a_frame_that_goes_away_during_the_click_is_looked_for_again() {
         .locator("#b")
         .click()
         .await
-        .unwrap();
+        .expect("click element");
 
     assert_eq!(mouse_events(&mock).len(), 3, "the click happened once");
     assert!(

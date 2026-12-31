@@ -114,11 +114,6 @@ impl CdpElement<'_> {
         self.locator.text().await
     }
 
-    /// The text the browser renders for the element.
-    pub(super) async fn rendered_text(self) -> Result<String, SeleniumBaseError> {
-        self.string_of("return el.innerText;").await
-    }
-
     pub(super) async fn html(self) -> Result<String, SeleniumBaseError> {
         self.locator.html().await
     }

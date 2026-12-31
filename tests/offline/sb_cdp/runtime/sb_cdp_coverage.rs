@@ -8,14 +8,22 @@ use serde_json::json;
 
 async fn page() -> (Page, MockCtrl) {
     let (browser, mock) = Browser::new_mocked();
-    (browser.default_page().await.unwrap(), mock)
+    (
+        browser
+            .default_page()
+            .await
+            .expect("default page should succeed"),
+        mock,
+    )
 }
 
 #[test_log::test(tokio::test)]
 async fn collects_precise_coverage_and_exports_lcov() {
     let (page, mock) = page().await;
     let source = "function add(a, b) {\n  return a + b;\n}\nfunction unused() {\n  return 0;\n}\n";
-    let add_end = source.find("function unused").unwrap() as u64;
+    let add_end = source
+        .find("function unused")
+        .expect("matching item should exist") as u64;
     let total_len = source.len() as u64;
 
     mock.reply(
@@ -59,7 +67,7 @@ async fn collects_precise_coverage_and_exports_lcov() {
     let recorder = page
         .start_js_coverage_with(CoverageOptions::new().call_count(true).detailed(true))
         .await
-        .unwrap();
+        .expect("start js coverage with should succeed");
 
     assert_eq!(mock.calls_to("Profiler.enable").len(), 1);
     assert_eq!(mock.calls_to("Debugger.enable").len(), 1);
@@ -67,7 +75,7 @@ async fn collects_precise_coverage_and_exports_lcov() {
     assert_eq!(start["callCount"], true);
     assert_eq!(start["detailed"], true);
 
-    let report = recorder.stop().await.unwrap();
+    let report = recorder.stop().await.expect("stop session or service");
     assert_eq!(mock.calls_to("Profiler.stopPreciseCoverage").len(), 1);
     assert_eq!(report.script_count(), 2);
     assert!(!report.is_empty());
@@ -82,8 +90,13 @@ async fn collects_precise_coverage_and_exports_lcov() {
     assert!(lcov.contains("DA:1,3\nDA:2,3\nDA:3,3\nDA:4,0\nDA:5,0\nDA:6,0\n"));
     assert!(lcov.contains("LF:6\nLH:3\nend_of_record\n"));
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().expect("create temp directory");
     let lcov_path = dir.path().join("coverage.info");
-    report.save_lcov(&lcov_path).unwrap();
-    assert_eq!(std::fs::read_to_string(&lcov_path).unwrap(), lcov);
+    report
+        .save_lcov(&lcov_path)
+        .expect("save lcov should succeed");
+    assert_eq!(
+        std::fs::read_to_string(&lcov_path).expect("read file to string"),
+        lcov
+    );
 }

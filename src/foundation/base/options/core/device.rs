@@ -264,11 +264,13 @@ mod tests {
     #[test]
     fn the_metrics_python_documents_are_read() {
         assert_eq!(
-            "412,732,3".parse::<DeviceMetrics>().unwrap(),
+            "412,732,3".parse::<DeviceMetrics>().expect("parse value"),
             DeviceMetrics::new(412, 732, 3.0)
         );
         assert_eq!(
-            " 360 , 640 , 2.625 ".parse::<DeviceMetrics>().unwrap(),
+            " 360 , 640 , 2.625 "
+                .parse::<DeviceMetrics>()
+                .expect("parse value"),
             DeviceMetrics::new(360, 640, 2.625)
         );
     }
@@ -305,7 +307,10 @@ mod tests {
     fn display_round_trips() {
         for metrics in [DeviceMetrics::default(), DeviceMetrics::new(360, 640, 2.5)] {
             assert_eq!(
-                metrics.to_string().parse::<DeviceMetrics>().unwrap(),
+                metrics
+                    .to_string()
+                    .parse::<DeviceMetrics>()
+                    .expect("parse value"),
                 metrics
             );
         }
@@ -379,21 +384,21 @@ mod tests {
 
     #[test]
     fn mobile_user_agent_resolves_from_bundle_version_dir_and_falls_back_offline() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         // macOS app bundle Info.plist (major 160 and major 165).
         for major in [160_u32, 165] {
             let contents = dir.path().join(format!("Chrome{major}.app/Contents"));
-            std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+            std::fs::create_dir_all(contents.join("MacOS")).expect("create directory");
             std::fs::write(
                 contents.join("Info.plist"),
                 format!(
                     "<dict><key>CFBundleShortVersionString</key><string>{major}.0.9000.12</string></dict>"
                 ),
             )
-            .unwrap();
+            .expect("write test file");
             let bin = contents.join("MacOS/Google Chrome");
-            std::fs::write(&bin, b"").unwrap();
+            std::fs::write(&bin, b"").expect("write test file");
             assert_eq!(
                 mobile_user_agent_for_binary(Some(&bin)),
                 mobile_user_agent_for_major(major)
@@ -402,9 +407,9 @@ mod tests {
 
         // Windows-style version directory beside executable (major 162).
         let win_dir = dir.path().join("win-chrome");
-        std::fs::create_dir_all(win_dir.join("162.0.8400.7")).unwrap();
+        std::fs::create_dir_all(win_dir.join("162.0.8400.7")).expect("create directory");
         let win_bin = win_dir.join("chrome.exe");
-        std::fs::write(&win_bin, b"").unwrap();
+        std::fs::write(&win_bin, b"").expect("write test file");
         assert_eq!(
             mobile_user_agent_for_binary(Some(&win_bin)),
             mobile_user_agent_for_major(162)
@@ -436,18 +441,18 @@ mod tests {
 
     #[test]
     fn mobile_user_agent_for_vivaldi_and_opera_uses_embedded_chromium_major_never_marketing() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create temp directory");
 
         // Vivaldi bundle with marketing 7.3.3635.9 and framework Chromium 134.0.6998.178.
         let vivaldi_contents = dir.path().join("Vivaldi.app/Contents");
-        std::fs::create_dir_all(vivaldi_contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(vivaldi_contents.join("MacOS")).expect("create directory");
         std::fs::write(
             vivaldi_contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>7.3.3635.9</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let vivaldi_bin = vivaldi_contents.join("MacOS/Vivaldi");
-        std::fs::write(&vivaldi_bin, b"").unwrap();
+        std::fs::write(&vivaldi_bin, b"").expect("write test file");
 
         // Without framework Chromium metadata, must fall back to MOBILE_USER_AGENT (never Chrome/7.0.0.0).
         let fallback_ua = mobile_user_agent_for_browser(Browser::Vivaldi, Some(&vivaldi_bin));
@@ -457,12 +462,12 @@ mod tests {
         // With framework Chromium metadata, must use Chromium 134.
         let fw_resources = vivaldi_contents
             .join("Frameworks/Vivaldi Framework.framework/Versions/134.0.6998.178/Resources");
-        std::fs::create_dir_all(&fw_resources).unwrap();
+        std::fs::create_dir_all(&fw_resources).expect("create directory");
         std::fs::write(
             fw_resources.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>134.0.6998.178</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         assert_eq!(
             mobile_user_agent_for_browser(Browser::Vivaldi, Some(&vivaldi_bin)),
             mobile_user_agent_for_major(134)
@@ -470,14 +475,14 @@ mod tests {
 
         // Opera bundle with marketing 117.0.5408.53 and framework Chromium 132.0.6834.160.
         let opera_contents = dir.path().join("Opera.app/Contents");
-        std::fs::create_dir_all(opera_contents.join("MacOS")).unwrap();
+        std::fs::create_dir_all(opera_contents.join("MacOS")).expect("create directory");
         std::fs::write(
             opera_contents.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>117.0.5408.53</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         let opera_bin = opera_contents.join("MacOS/Opera");
-        std::fs::write(&opera_bin, b"").unwrap();
+        std::fs::write(&opera_bin, b"").expect("write test file");
 
         // Without embedded Chromium info, Opera must NOT emit Chrome/117.0.0.0 (marketing).
         assert_eq!(
@@ -487,12 +492,12 @@ mod tests {
 
         let opera_fw = opera_contents
             .join("Frameworks/Opera Framework.framework/Versions/132.0.6834.160/Resources");
-        std::fs::create_dir_all(&opera_fw).unwrap();
+        std::fs::create_dir_all(&opera_fw).expect("create directory");
         std::fs::write(
             opera_fw.join("Info.plist"),
             "<dict><key>CFBundleShortVersionString</key><string>132.0.6834.160</string></dict>",
         )
-        .unwrap();
+        .expect("write test file");
         assert_eq!(
             mobile_user_agent_for_browser(Browser::Opera, Some(&opera_bin)),
             mobile_user_agent_for_major(132)

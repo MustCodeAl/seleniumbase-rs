@@ -1,18 +1,18 @@
 ---
 title: "network::convert"
 sidebarTitle: "Convert"
-description: "Plain functions from the codec specs to wreq and BoringSSL options."
+description: "Validation and proxy-scheme helpers mapping pure wire specs onto the BoringSSL client stack (`check_emittable`, `proxy_scheme`, `ConvertError`)."
 ---
 
 <Visibility for="agents">
 
-Summary for AI exports (network::convert): Plain functions from the codec specs to wreq and BoringSSL options. Badges/requirements: Experimental, Feature: network, enum, function. Topics covered: `ConvertError`; Functions; Related. Key APIs/items on this page: `tls_options`, `http2_options`, `wreq_headers`, `check_emittable`, `ConvertError`. Crate: companion `seleniumbase-rs-stealth` v0.18.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, modules `identity`, `client`, `network`, `session`, plus standalone `sbrs-h3d`), NOT core `seleniumbase-rs`. Use `Spoof<T>` per setting (`Fingerprint::builder()`), `gecko_oscpu(os)` for Firefox `oscpu`, `LaunchOptions::with_stealth(&layer)` / `with_fingerprint(&fp)` (sync builders), and `page.apply_stealth_layer(&layer).await?` / `page.apply_stealth(&bundle).await?` / `capture_fingerprint().await?` (async).
+Summary for AI exports (network::convert): Validation and proxy-scheme helpers mapping pure wire specs onto the BoringSSL client stack (`check_emittable`, `proxy_scheme`, `ConvertError`). Badges/requirements: Experimental, Feature: network, enum, function. Topics covered: `ConvertError`; Functions (`check_emittable`, `proxy_scheme`); Related. Key APIs/items on this page: `check_emittable`, `proxy_scheme`, `ConvertError`. Crate: companion `seleniumbase-rs-stealth` v0.20.0 (`https://github.com/MustCodeAl/seleniumbase-rs-stealth`, `prelude::*` and `advanced::*`, layers `identity`, `client`, `network`, `session`, unified in-process HTTP/1.1+2+3 `WireClient`), NOT core `seleniumbase-rs`. Use `Fingerprint` as front door, `Spoof<T>` per setting, `Http3Policy` (`Auto`, `Prefer`, `Force`, `Disabled`), `LaunchOptions::with_stealth(impl Into<StealthLayer>)` (sync builder), and `page.apply_stealth(impl Into<StealthLayer>).await?` / `capture_fingerprint().await?` (async).
 
 </Visibility>
 
 <Badge color="orange">Experimental</Badge> <Badge color="blue">Feature: network</Badge>
 
-`convert` maps a codec spec onto what BoringSSL and wreq can emit. `tls_options`, `http2_options` and `wreq_headers` do the mapping. `check_emittable` reports a spec that cannot be sent. `ConvertError` names the gap. This module and `client` are the ones that name wreq types.
+`network::convert` is the internal translation boundary between pure `network::spec` types (`TlsSpec`, `H2Spec`, `HeaderSpec`, `ProxyRoute`) and the BoringSSL-backed client transport stack. Transport-specific profile builders stay `pub(crate)` so zero third-party transport types appear in the public API; the module publicly exposes `check_emittable`, `proxy_scheme`, and `ConvertError`.
 
 See [Wire formats](/stealth/advanced/network/wire-formats).
 
@@ -34,38 +34,35 @@ fn can_send(spec: &TlsSpec) -> Result<(), ConvertError> {
 <Badge color="blue" shape="pill">enum</Badge>
 
 ```rust
+#[non_exhaustive]
 pub enum ConvertError {
     UnsupportedAlpn(String),
     UnsupportedAlps(String),
-    CipherName(u16),
-    SigalgName(u16),
-    GroupName(u16),
-    KeyShare(u16),
+    UnsupportedVersion(u16),
     Tls13SuitesNotFirst,
     VersionGap(Vec<u16>),
     ExtensionAlwaysSent(u16),
     ExtensionVersion {
-            /// The extension.
-            id: u16,
-            /// The version rule that forbids it.
-            reason: &'static str,
-        },
-    PaddingUnavailable,
-    PaddingAppended,
+        /// The extension identifier.
+        id: u16,
+        /// The TLS version rule that forbids it.
+        reason: &'static str,
+    },
     GroupNeedsTls13(u16),
     CertCompression(u16),
     StreamId(u32),
     Weight(u16),
     Header {
-            /// The header name.
-            name: String,
-            /// Why it was refused.
-            reason: &'static str,
-        },
+        /// The header or HTTP/2 frame name.
+        name: String,
+        /// Why it was refused.
+        reason: &'static str,
+    },
+    InvalidProxy(String),
 }
 ```
 
-Why a spec could not be turned into wreq options.
+Reports why a `TlsSpec`, `H2Spec`, wire header list, or proxy URL cannot be turned into an emittable client transport profile.
 
 ## Functions
 
@@ -77,40 +74,17 @@ Why a spec could not be turned into wreq options.
 pub fn check_emittable(spec: &TlsSpec) -> Result<(), ConvertError>
 ```
 
-Checks the rules of this client stack that the spec's own check cannot know.
+Checks the rules of the BoringSSL client stack that `TlsSpec::check_reproducible` cannot verify on its own, including supported ALPN/ALPS protocols, contiguous TLS versions, TLS 1.3 cipher-suite ordering, extension version gates, key-share groups, and certificate compression algorithms.
 
-### `tls_options`
-
-<Badge color="green" shape="pill">function</Badge>
-
-```rust
-pub fn tls_options(spec: &TlsSpec) -> Result<TlsOptions, ConvertError>
-```
-
-Turns a TLS spec into the options of a wreq client.
-
-### `http2_options`
+### `proxy_scheme`
 
 <Badge color="green" shape="pill">function</Badge>
 
 ```rust
-pub fn http2_options(spec: &H2Spec) -> Result<Http2Options, ConvertError>
+pub fn proxy_scheme(scheme: &str) -> &str
 ```
 
-Turns an HTTP/2 spec into the options of a wreq client.
-
-### `wreq_headers`
-
-<Badge color="green" shape="pill">function</Badge>
-
-```rust
-pub fn wreq_headers(
-    list: &[(String, String)],
-    leading: &[&'static str],
-) -> Result<(HeaderMap, OrigHeaderMap), ConvertError>
-```
-
-===== Headers ===== Turns a rendered header list into the default headers and the order and capitalisation wreq writes them in.
+Normalizes `"socks5"` to `"socks5h"` so hostname resolution runs on the remote SOCKS5 proxy rather than leaking local DNS queries. All other schemes (`"http"`, `"https"`, `"socks4"`, `"socks4a"`, `"socks5h"`) pass through unchanged.
 
 ## Related
 
