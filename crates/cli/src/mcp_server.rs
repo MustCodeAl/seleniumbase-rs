@@ -62,7 +62,7 @@ mod diagnostic;
 #[cfg(feature = "mcp-client")]
 mod mcp_client;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "mcp-client"))]
 mod man;
 mod mcp_cmd;
 mod mcp_install;
